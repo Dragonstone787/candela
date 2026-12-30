@@ -16,7 +16,7 @@ async fn the_live_status_names_the_version() {
     // The status goes out once a second while a page is connected.
     s.live_clients.fetch_add(1, Ordering::Relaxed);
     let render = crate::render::spawn(Arc::clone(&s)).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let status = loop {
         assert!(Instant::now() < deadline, "no status message");
         match rx.try_recv() {
@@ -150,7 +150,7 @@ async fn a_page_without_leds_is_sent_no_colours() {
     assert!(frames > 0, "again, as asked");
     assert_eq!(wanted(), 1);
     drop(page);
-    let gone = Instant::now() + Duration::from_secs(5);
+    let gone = Instant::now() + Duration::from_secs(30);
     while wanted() > 0 {
         assert!(Instant::now() < gone, "a closed page wants nothing");
         tokio::time::sleep(Duration::from_millis(20)).await;

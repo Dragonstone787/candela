@@ -1046,7 +1046,7 @@ mod tests {
     }
 
     fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !ok() {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
             std::thread::sleep(Duration::from_millis(10));
@@ -1489,7 +1489,7 @@ mod tests {
         let (_, v) = app.call("GET", "/api/audio", None, HERE).await;
         assert_eq!(v["in_use"]["audio"], true);
         assert_eq!(v["capture"]["active"], true, "{v}");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let (_, v) = app.call("GET", "/api/signals", None, HERE).await;
             if v["signals"]["audio.level"].is_number() {
@@ -1512,7 +1512,7 @@ mod tests {
         app.frame();
         let (_, v) = app.call("GET", "/api/audio", None, HERE).await;
         assert_eq!(v["capture"]["state"], "idle", "{v}");
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while lock(&app.state.signals).get(LEVEL).is_some() {
             assert!(Instant::now() < deadline, "the values stay");
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -1540,7 +1540,7 @@ mod tests {
             )
             .await;
         assert_eq!(status, 200, "{v}");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             // The render loop's part.
             app.frame();

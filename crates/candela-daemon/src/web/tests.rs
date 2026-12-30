@@ -150,7 +150,7 @@ impl TestApp {
 
     /// Waits until the device's worker reports `state`.
     async fn wait_state(&self, id: &str, state: &str) {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while self.device(id).await["status"]["state"] != state {
             assert!(Instant::now() < deadline, "{id} never became {state}");
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -542,7 +542,7 @@ async fn device_options_are_checked_and_shown() {
     let app = TestApp::new("options");
     // The worker thread starts the device asynchronously after a rescan.
     let mut fan = app.device("virtual:keyboard").await;
-    for _ in 0..100 {
+    for _ in 0..1500 {
         if fan["status"]["state"] == "running" {
             break;
         }

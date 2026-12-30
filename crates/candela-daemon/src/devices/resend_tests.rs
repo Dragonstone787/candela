@@ -251,7 +251,7 @@ fn wipe_with_a_lost_write(rule: Resend, lose: usize) -> (Option<Duration>, Worke
     let (dev, panel) = Forgetful::new("wipe", rule);
     panel.lock().unwrap().lose = vec![lose];
     let (mailbox, status, t) = spawn(Box::new(dev));
-    wait_for("it runs", Duration::from_secs(3), || status.lock().unwrap().state == WorkerState::Running);
+    wait_for("it runs", Duration::from_secs(30), || status.lock().unwrap().state == WorkerState::Running);
     let frame = |k: usize| (0..LEDS).map(|i| if i <= k { Rgb::new(255, 255, 255) } else { Rgb::BLACK }).collect::<Vec<_>>();
     for k in 0..LEDS {
         mailbox.post_frame(frame(k));
@@ -351,8 +351,8 @@ fn a_still_scene_reaches_a_device_that_missed_it_while_the_render_loop_rests() {
     let render = crate::render::spawn(Arc::clone(&state)).unwrap();
     let resends = || state.devices.snapshot()[0].status.resends;
 
-    let first = wait_for("a frame", Duration::from_secs(3), || panel.lock().unwrap().writes > 0);
-    let took = wait_for("the device shows the scene", Duration::from_secs(4), || panel.lock().unwrap().shows_it());
+    let first = wait_for("a frame", Duration::from_secs(30), || panel.lock().unwrap().writes > 0);
+    let took = wait_for("the device shows the scene", Duration::from_secs(30), || panel.lock().unwrap().shows_it());
     {
         let p = panel.lock().unwrap();
         assert_eq!((p.lost.as_slice(), p.distinct), (&[0][..], 1), "the one frame of the scene was lost");
@@ -364,14 +364,14 @@ fn a_still_scene_reaches_a_device_that_missed_it_while_the_render_loop_rests() {
 
     // Back on its own effect by itself: the next resend brings the scene back.
     panel.lock().unwrap().leds = vec![OWN; LEDS];
-    let took = wait_for("the device shows the scene again", Duration::from_secs(4), || panel.lock().unwrap().shows_it());
+    let took = wait_for("the device shows the scene again", Duration::from_secs(30), || panel.lock().unwrap().shows_it());
     assert!(took < Duration::from_millis(2500), "{took:?}");
     assert!(lock(&state.stats).idle, "the render loop rests");
 
     // Held for a game: no frames, so nothing at all goes to it.
     let id = state.devices.snapshot()[0].info.id.clone();
     // (Looked at again and again, as the service does: it started not long ago.)
-    wait_for("it is held", Duration::from_secs(5), || {
+    wait_for("it is held", Duration::from_secs(30), || {
         state.devices.set_held(&[id.clone()].into());
         state.devices.snapshot()[0].held
     });
@@ -385,7 +385,7 @@ fn a_still_scene_reaches_a_device_that_missed_it_while_the_render_loop_rests() {
     panel.lock().unwrap().lose_color = Some(Rgb::BLACK);
     lock(&state.engine).set_master_brightness(0.0);
     state.render_wake.wake();
-    let took = wait_for("the device goes dark", Duration::from_secs(4), || {
+    let took = wait_for("the device goes dark", Duration::from_secs(30), || {
         let p = panel.lock().unwrap();
         p.shows_it() && p.leds.iter().all(|&c| c == Rgb::BLACK)
     });
@@ -424,7 +424,7 @@ fn memory_opened_or_identified_during_a_game_shows_the_scene_and_holds() {
         std::thread::sleep(Duration::from_millis(2500));
         assert_eq!(panel.lock().unwrap().writes, writes, "a held device gets nothing");
     };
-    wait_for("it is held", Duration::from_secs(8), || {
+    wait_for("it is held", Duration::from_secs(30), || {
         state.devices.set_held(&[id.clone()].into());
         held()
     });
@@ -445,15 +445,15 @@ fn memory_opened_or_identified_during_a_game_shows_the_scene_and_holds() {
     });
     let mut hold = crate::game_hold::Hold::default();
     let mut look = || crate::game_hold::tick(&state, &mut hold, Instant::now());
-    wait_for("the game's hold", Duration::from_secs(8), || {
+    wait_for("the game's hold", Duration::from_secs(30), || {
         look();
         held()
     });
     let until = state.now_s() + 3.0;
     lock(&state.engine).set_highlight(&id, Some(candela_core::Highlight { fill: Rgb::WHITE, ranges: vec![], until }));
     look();
-    wait_for("it is identified", Duration::from_secs(2), || panel.lock().unwrap().leds.iter().all(|&c| c == Rgb::WHITE));
-    wait_for("it is held again", Duration::from_secs(10), || {
+    wait_for("it is identified", Duration::from_secs(30), || panel.lock().unwrap().leds.iter().all(|&c| c == Rgb::WHITE));
+    wait_for("it is held again", Duration::from_secs(30), || {
         std::thread::sleep(Duration::from_millis(100));
         look();
         held()
@@ -492,7 +492,7 @@ fn frames_reach_their_own_device_while_a_scan_has_dropped_another() {
     lock(&state.engine).set_scene(scene(["#ff0000", "#00ff00", "#0000ff"])).unwrap();
     let render = crate::render::spawn(Arc::clone(&state)).unwrap();
     let shows = |panel: &SharedPanel, c: Rgb| panel.lock().unwrap().handed.iter().all(|&l| l == c) && !panel.lock().unwrap().handed.is_empty();
-    wait_for("each shows its colour", Duration::from_secs(5), || {
+    wait_for("each shows its colour", Duration::from_secs(30), || {
         shows(&panels[0], Rgb::new(255, 0, 0)) && shows(&panels[1], Rgb::new(0, 255, 0)) && shows(&panels[2], Rgb::new(0, 0, 255))
     });
 
@@ -500,7 +500,7 @@ fn frames_reach_their_own_device_while_a_scan_has_dropped_another() {
     assert_eq!(state.devices.stop_where(|d| d.info.id == "virtual:first", Ending::Dropped), 1);
     lock(&state.engine).set_scene(scene(["#ffffff", "#ffff00", "#00ffff"])).unwrap();
     state.render_wake.wake();
-    wait_for("the two left show their own new colours", Duration::from_secs(5), || {
+    wait_for("the two left show their own new colours", Duration::from_secs(30), || {
         shows(&panels[1], Rgb::new(255, 255, 0)) && shows(&panels[2], Rgb::new(0, 255, 255))
     });
     // And they keep them: nothing drawn for another device follows.

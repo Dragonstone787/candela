@@ -114,7 +114,7 @@ async fn a_run_starts_shows_its_progress_and_stops() {
     let (status, _) = app.send("POST", "/api/gpu-test/start", json!({"card": "demo:gpu0", "preset": "quick"})).await;
     assert_eq!(status, StatusCode::CONFLICT);
     // It runs: ticks with the load's trace and readings come in.
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = live(&app).await;
         if l["state"] == "running" && l["busy"].as_array().is_some_and(|b| b.len() >= 3) && l["trace"].as_array().is_some_and(|t| !t.is_empty()) {
@@ -128,7 +128,7 @@ async fn a_run_starts_shows_its_progress_and_stops() {
     let (status, v) = app.send("POST", "/api/gpu-test/stop", json!({})).await;
     assert_eq!(status, OK);
     assert_eq!(v["stopping"], true);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = live(&app).await;
         if l["state"] == "done" {
@@ -195,7 +195,7 @@ async fn the_page_fixture_matches_the_service() {
     covered(&fixture["crashes"], &app.get("/api/gpu-test/crashes").await, "crashes");
     let (status, v) = app.send("POST", "/api/gpu-test/start", json!({"card": "demo:gpu0", "preset": "quick"})).await;
     assert_eq!(status, OK, "{v}");
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = app.get("/api/gpu-test/live").await;
         if l["live"]["trace"].as_array().is_some_and(|t| t.len() >= 2) && l["live"]["coverage"].as_array().is_some_and(|c| !c.is_empty()) {

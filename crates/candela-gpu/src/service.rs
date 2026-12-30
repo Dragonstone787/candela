@@ -836,9 +836,11 @@ mod tests {
         let held = svc.lock();
         assert!(svc.last_read(long).is_none(), "a driver being read isn't waited for");
         drop(held);
-        // Asked for all the time, the drivers close all the same.
-        let end = Instant::now() + Duration::from_secs(5);
-        while svc.last_read(long).is_some() && Instant::now() < end {
+        // Asked for all the time, the drivers close all the same. (No reading alone
+        // doesn't say so: there is none either while the thread that closes them looks.)
+        let end = Instant::now() + Duration::from_secs(30);
+        while svc.is_open() && Instant::now() < end {
+            svc.last_read(long);
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(!svc.is_open() && svc.last_read(long).is_none());
@@ -1058,13 +1060,13 @@ mod tests {
         let (svc, _log) = service(vec![rtx()], Duration::from_millis(40));
         svc.list(admin());
         assert!(svc.is_open());
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while svc.is_open() {
             assert!(Instant::now() < deadline, "the drivers were never closed");
             std::thread::sleep(Duration::from_millis(10));
         }
         // The closing thread has ended or is about to: give it a moment.
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while svc.closer.load(Ordering::SeqCst) {
             assert!(Instant::now() < deadline, "the closing thread kept running");
             std::thread::sleep(Duration::from_millis(5));

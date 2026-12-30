@@ -2785,7 +2785,7 @@ mod tests {
     }
 
     fn until(mut what: impl FnMut() -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while !what() {
             assert!(Instant::now() < end, "it took too long");
             std::thread::sleep(Duration::from_millis(5));

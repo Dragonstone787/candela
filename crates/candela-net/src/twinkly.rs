@@ -1647,7 +1647,7 @@ mod tests {
         dev.check_every = Duration::from_millis(10);
         dev.start().unwrap();
         dead.store(true, Ordering::SeqCst);
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while dev.keepalive().is_ok() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }

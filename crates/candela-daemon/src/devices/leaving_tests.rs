@@ -40,7 +40,7 @@ impl Rig {
     }
 
     fn wait(&self, what: &str, ok: impl Fn(&WorkerStatus) -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while !ok(&self.status.lock().unwrap()) {
             assert!(Instant::now() < end, "never {what}");
             std::thread::sleep(Duration::from_millis(2));
@@ -56,7 +56,7 @@ impl Rig {
             owed,
             reply: tx,
         });
-        rx.recv_timeout(Duration::from_secs(2)).unwrap()
+        rx.recv_timeout(Duration::from_secs(30)).unwrap()
     }
 
     /// The pump at 60 %, and 70 % when it is let go of.
@@ -153,7 +153,7 @@ fn a_closed_handle_of_a_device_that_doesnt_answer() {
 fn a_closed_handle_of_a_device_without_fans_is_no_unplugged_device() {
     let third = WorkerStatus { cycles: worker::MAX_CYCLES - 1, ..Default::default() };
     let rig = Rig::after(third, FAST, true, |log| (log.no_fans, log.times_out, log.quiet) = (true, true, true));
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     // (Only frames that change are written.)
     for shade in (0..=255).cycle() {
         if rig.thread.is_finished() {
@@ -293,7 +293,7 @@ fn a_device_started_again_waits_for_fan_control() {
     if waits.elapsed() < Duration::from_millis(1900) {
         assert!(sent.is_empty(), "{sent:?}");
     }
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     while !rig.sent().contains(&FanSet::Duty(100.0)) {
         assert!(Instant::now() < end, "never flat out");
         std::thread::sleep(Duration::from_millis(5));
@@ -314,7 +314,7 @@ fn a_device_with_a_pump_still_at_candelas_speed_is_not_given_up() {
             last(&mut rig.log.lock().unwrap());
         }
         // Colours go on, as from the render loop, so that it notices.
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while !rig.thread.is_finished() {
             assert!(Instant::now() < end, "never ended");
             rig.mailbox.post_frame(vec![Rgb::WHITE; 4]);
@@ -422,7 +422,7 @@ fn a_paused_device_gets_what_it_is_owed_before_the_end() {
         for ask in [ask, ask].into_iter().flatten() {
             let (tx, rx) = mpsc::channel();
             rig.mailbox.post_command(ask(tx));
-            rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            rx.recv_timeout(Duration::from_secs(30)).unwrap();
             assert_eq!(log.lock().unwrap().order, left);
         }
         let (status, _) = rig.stop();
@@ -441,7 +441,7 @@ fn a_fresh_entry_still_says_how_the_fans_were_left() {
         let m = DeviceManager::with_timing(FAST);
         let status = || m.snapshot()[0].status.clone();
         let until = |want: WorkerState| {
-            let end = Instant::now() + Duration::from_secs(5);
+            let end = Instant::now() + Duration::from_secs(30);
             while status().state != want {
                 assert!(Instant::now() < end, "never {want:?}");
                 std::thread::sleep(Duration::from_millis(2));

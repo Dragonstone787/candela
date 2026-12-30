@@ -128,7 +128,7 @@ fn a_setting_plays_its_sound_and_never_nothing_by_mistake() {
     let windows = (WINDOWS.to_string(), 80);
     assert_eq!(played, [windows, ("io".into(), 40), (bell.id.clone(), 100), ("0123456789abcdef".into(), 60)]);
     // The last one isn't there: the first of Candela's own was played in its place.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !lock(&sounds.missed).contains("0123456789abcdef") {
         assert!(Instant::now() < deadline, "it was never looked for");
         std::thread::sleep(Duration::from_millis(5));

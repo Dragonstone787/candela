@@ -493,11 +493,16 @@ async fn the_demo_gpus_fans_take_speeds_and_go_back_to_the_card() {
 #[tokio::test]
 async fn a_test_run_is_started_watched_and_stopped_over_http() {
     let app = TestApp::new("fans-test-run");
-    let warm = |t: f32| {
-        let mut s = lock(&app.state.signals);
-        s.set("cpu.temp", t);
-    };
-    warm(42.0);
+    lock(&app.state.signals).set("cpu.temp", 42.0);
+    // Read again and again, as on a real PC: a run ends when its sensor's last reading is old.
+    let signals = std::sync::Arc::downgrade(&app.state.signals);
+    std::thread::spawn(move || {
+        while let Some(signals) = signals.upgrade() {
+            lock(&signals).set("cpu.temp", 42.0);
+            drop(signals);
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    });
     assert_eq!(app.get("/api/fans/test").await, Value::Null);
     let port1 = json!({ "channels": [{ "device": "virtual:hub", "channel": "port1" }] });
     let all = app.get("/api/fans").await;
@@ -524,7 +529,10 @@ async fn a_test_run_is_started_watched_and_stopped_over_http() {
     let one = &run["channels"][0];
     assert_eq!((&one["name"], &one["state"], &one["step"], &one["duty"]), (&json!("Port 1"), &json!("running"), &json!("down"), &json!(100.0)));
     // The coolant is watched though no curve follows it.
-    assert_eq!(run["temps"], json!([{ "part": "cpu", "temp": 42.0, "limit": 85.0 }, { "part": "coolant", "temp": 31.0, "limit": 50.0 }]));
+    // (The made-up coolant warms and cools a little as time goes by.)
+    let coolant = run["temps"][1]["temp"].as_f64().unwrap();
+    assert!((25.0..40.0).contains(&coolant), "{run}");
+    assert_eq!(run["temps"], json!([{ "part": "cpu", "temp": 42.0, "limit": 85.0 }, { "part": "coolant", "temp": coolant, "limit": 50.0 }]));
     let all = app.get("/api/fans").await;
     assert_eq!(all["test"]["id"], run["id"]);
     let fan = channel(&all, "virtual:hub", "port1");

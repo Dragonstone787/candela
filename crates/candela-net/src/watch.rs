@@ -119,7 +119,7 @@ mod tests {
                 Err("no answer".into())
             }
         });
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while w.gone().is_none() && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }

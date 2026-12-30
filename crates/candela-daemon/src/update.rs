@@ -3578,7 +3578,7 @@ mod tests {
         // A script just written can be "busy" while another test's process starts.
         let run = |path: &Path, version: &str| {
             let mut result = runs(path, version);
-            for _ in 0..20 {
+            for _ in 0..600 {
                 match &result {
                     Err(e) if e.contains("busy") => {
                         std::thread::sleep(Duration::from_millis(50));

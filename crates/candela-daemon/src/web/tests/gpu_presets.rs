@@ -656,7 +656,7 @@ async fn a_profile_sets_monitors() {
     assert_eq!(v["displays"], json!({"demo-display-1": {"hdr": true, "refresh": 120, "name": "Ultrawide"}}), "one it sets nothing on isn't kept");
     assert_eq!(app.get("/api/profiles").await["summary"]["Default"]["displays"], 1);
     let is = async |hdr: bool, refresh: u32| {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             let one = app.get("/api/displays").await["displays"][0].clone();
             if one["hdr"] == hdr && one["refresh"] == refresh {
@@ -700,7 +700,7 @@ async fn a_profile_sets_a_mouse_for_now() {
     assert_eq!(v["device_status"][mouse]["state"], "waiting", "{v}");
     assert_eq!(app.get("/api/profiles").await["summary"]["Default"]["devices"], 1);
     let becomes = async |state: &str| {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
             let v = app.get(path).await;
             if v["device_status"][mouse]["state"] == state || (state.is_empty() && app.device(mouse).await["own_options"] == json!({})) {

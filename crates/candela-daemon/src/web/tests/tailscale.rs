@@ -75,7 +75,7 @@ impl Served {
 
     /// Waits until the listener followed by itself, without being asked.
     async fn until(&self, what: &str, ip: IpAddr, open: bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while TcpStream::connect(self.on(ip)).await.is_ok() != open {
             assert!(Instant::now() < deadline, "{what}");
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -95,7 +95,7 @@ async fn ask(to: SocketAddr, method: &str, uri: &str, headers: &str, body: Optio
     );
     tcp.write_all(text.as_bytes()).await.ok()?;
     let mut reply = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), tcp.read_to_end(&mut reply)).await.expect("an answer").ok()?;
+    tokio::time::timeout(Duration::from_secs(30), tcp.read_to_end(&mut reply)).await.expect("an answer").ok()?;
     let reply = String::from_utf8_lossy(&reply);
     let (head, body) = reply.split_once("\r\n\r\n")?;
     let status = head.split(' ').nth(1)?.parse().ok()?;
@@ -217,7 +217,7 @@ async fn a_port_already_used_there_stops_nothing_else() {
     // Free again: taken without being asked.
     drop(other);
     s.until("listening once the port is free", A, true).await;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while s.pairing().await["tailscale"]["state"] != "listening" {
         assert!(Instant::now() < deadline);
     }
@@ -233,7 +233,7 @@ async fn the_service_stops_within_its_grace_with_devices_connected() {
     let (main, a) = (s.main, s.on(A));
     let asked = Instant::now();
     s.stop.notify_one();
-    tokio::time::timeout(Duration::from_secs(5), s.server).await.expect("stopped").unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(30), s.server).await.expect("stopped").unwrap().unwrap();
     assert!(asked.elapsed() < GRACE * 5, "{:?}", asked.elapsed());
     assert!(ends(&mut socket).await && ends(&mut silent).await);
     // The next start (an update's) finds both free.

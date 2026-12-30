@@ -1254,14 +1254,14 @@ mod tests {
         });
         let runner = conn.clone();
         let first = std::thread::spawn(move || runner.initialize(&|| false));
-        entered.recv_timeout(Duration::from_secs(2)).unwrap();
+        entered.recv_timeout(Duration::from_secs(30)).unwrap();
         let waiter = conn.clone();
         let (done_tx, done) = mpsc::channel();
         let second = std::thread::spawn(move || done_tx.send(waiter.initialize(&|| false)).unwrap());
         assert!(done.recv_timeout(Duration::from_millis(150)).is_err(), "waits for the runner");
         release.send(()).unwrap();
         first.join().unwrap().unwrap();
-        done.recv_timeout(Duration::from_secs(2)).unwrap().unwrap();
+        done.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
         second.join().unwrap();
         let fw = bus.hid_writes().iter().filter(|w| w[1] == CMD_GET_FIRMWARE).count();
         assert_eq!(fw, 1, "one start-up");

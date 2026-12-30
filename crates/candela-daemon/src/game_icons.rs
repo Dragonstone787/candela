@@ -471,7 +471,7 @@ mod tests {
         let old = Found { at: long_ago, installed: true, icon: None, art: installed::SteamArt::default() };
         lock(&FOUND).insert(key(&e), old);
         assert!(found(&e).installed, "as it was known");
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_secs(30);
         while found(&e).installed || searching() {
             assert!(Instant::now() < until, "never looked for again");
             std::thread::sleep(Duration::from_millis(5));

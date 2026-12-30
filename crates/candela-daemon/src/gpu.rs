@@ -2218,9 +2218,9 @@ mod tests {
         }
     }
 
-    /// Waits until `ok`, for at most 3 s.
+    /// Waits until `ok`, for at most 30 s (a busy computer takes its time).
     fn wait_for(what: &str, ok: impl Fn() -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while !ok() {
             assert!(
                 std::time::Instant::now() < deadline,

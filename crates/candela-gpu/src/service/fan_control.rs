@@ -388,7 +388,7 @@ mod tests {
         let (svc, log) = service(Duration::from_millis(40));
         svc.set_fan("nvml:GPU-1", 1, FanSpeed::Percent(80.0), admin())
             .unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while svc.is_open() {
             assert!(std::time::Instant::now() < deadline, "never closed");
             std::thread::sleep(Duration::from_millis(10));

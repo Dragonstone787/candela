@@ -327,7 +327,7 @@ fn the_devices_want_the_rate_of_the_fastest_that_takes_frames() {
     let ms = Duration::from_millis;
     let m = DeviceManager::with_timing(FAST);
     let running = |m: &DeviceManager, n: usize| {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while m.snapshot().iter().filter(|d| d.status.state == WorkerState::Running).count() < n {
             assert!(Instant::now() < deadline, "{n} devices running");
             std::thread::sleep(ms(5));

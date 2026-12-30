@@ -38,7 +38,7 @@ fn take(devices: &mut Vec<OpenRgbDevice>, name: &str) -> OpenRgbDevice {
 
 /// Polls the server state until `cond` holds (packets arrive asynchronously).
 fn wait_until(srv: &FakeServer, what: &str, cond: impl Fn(&State) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !cond(&srv.state()) {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(2));
@@ -599,7 +599,7 @@ fn requests_to_a_server_that_stops_answering_time_out() {
 
 /// Writes frames until one fails, as the worker would; returns that error.
 fn write_until_error(dev: &mut OpenRgbDevice, n: usize) -> DeviceError {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Err(e) = dev.write_frame(&frame(n, 3)) {
             return e;
@@ -697,7 +697,7 @@ fn index_shifts_after_a_device_list_change_are_followed() {
     srv.device_list_updated();
     let colors = frame(4, 77);
     // The notice may need a moment to arrive; the next frames find the hub again.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while hub.dev_id() != 1 {
         hub.write_frame(&colors).unwrap();
         assert!(Instant::now() < deadline, "the hub was not found again");
@@ -742,7 +742,7 @@ fn a_controller_recreated_under_a_new_id_is_found_and_taken_back() {
     }
     srv.device_list_updated();
     let colors = frame(4, 120);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while hub.dev_id() != 999 {
         hub.write_frame(&colors).unwrap();
         assert!(Instant::now() < deadline, "the hub was not found again");

@@ -85,7 +85,7 @@ async fn one_run_at_a_time_with_the_tests_and_the_tuning() {
     }
     // It has a view of its own; the test's page shows no test.
     assert_eq!(app.get("/api/gpu-test/live").await["live"], Value::Null);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let r = app.get(URI).await["running"].clone();
         if r["state"] == "warming" && r["live"]["power_w"].is_number() && r["live"]["fps"].is_number() {

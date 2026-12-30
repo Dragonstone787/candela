@@ -79,7 +79,7 @@ fn a_screen_whose_worker_panics_is_started_again_then_given_up() {
     h.panics
         .store(u32::MAX, std::sync::atomic::Ordering::SeqCst);
     // Pauses of 2 s, then giving up: longer than `wait_until` waits.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !m.get(id).is_some_and(|s| {
         s.status.state == LcdState::Error
             && s.status

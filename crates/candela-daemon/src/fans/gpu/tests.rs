@@ -337,7 +337,7 @@ fn the_fans_go_back_when_the_ticks_stop() {
     rig.set("fan2", fixed(65.0));
     tick(&rig.state);
     assert_eq!(rig.state.gpu.held_fans().len(), 1);
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !rig.state.gpu.held_fans().is_empty() {
         assert!(
             Instant::now() < deadline,
@@ -346,7 +346,7 @@ fn the_fans_go_back_when_the_ticks_stop() {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert_eq!(rig.last_set(), Some(auto(1)));
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while rig.file().exists() {
         assert!(Instant::now() < deadline, "the file stayed");
         std::thread::sleep(Duration::from_millis(20));
@@ -596,7 +596,7 @@ fn a_round_without_card_fans_never_waits_for_a_hanging_driver() {
         tick(&round);
         let _ = tx.send(());
     });
-    let done = rx.recv_timeout(Duration::from_secs(3));
+    let done = rx.recv_timeout(Duration::from_secs(30));
     gate.0.lock().unwrap().0 = false;
     gate.1.notify_all();
     stuck.join().unwrap();

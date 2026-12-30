@@ -1996,7 +1996,7 @@ fn settle(runner: &Runner) {
 
 /// Waits until the library's thread is free again (a stuck call is over).
 fn freed(runner: &Runner) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while runner.run(|_| ()).is_err() {
         assert!(Instant::now() < deadline, "still stuck");
         std::thread::sleep(Duration::from_millis(20));

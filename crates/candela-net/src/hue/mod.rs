@@ -1759,7 +1759,7 @@ mod tests {
         );
         // The desk lamp gets its colour over CLIP v2.
         let desk = format!("/clip/v2/resource/light/{DESK}");
-        let deadline = std::time::Instant::now() + Duration::from_secs(3);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while fake.http.count("PUT", &desk) == 0 && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -1825,7 +1825,7 @@ mod tests {
         // The Hue app took the area.
         *fake.streamer.lock().unwrap() = Some("0000aaaa-bbbb-cccc-dddd-eeeeffff0000".into());
         let colors = [Rgb::BLACK; 5];
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while dev.write_frame(&colors).is_ok() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }

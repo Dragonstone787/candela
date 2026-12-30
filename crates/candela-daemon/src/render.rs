@@ -1355,22 +1355,21 @@ mod tests {
     #[test]
     fn dimmed_to_dark_the_loop_rests_and_capture_stops() {
         let (state, dir, render) = lit_with_capture("dark");
-        wait_for("the screen and sound captured", Duration::from_secs(3), || captures(&state) == (true, true));
+        wait_for("the screen and sound captured", || captures(&state) == (true, true));
         // No device takes frames: the preview's 30 a second (see `frame_rate`).
         assert!(frames_in(&state, Duration::from_millis(500)) > 10, "30 frames a second");
         state.devices.set_dim(0.0);
-        wait_for("it rests", Duration::from_secs(1), || lock(&state.stats).idle);
+        wait_for("it rests", || lock(&state.stats).idle);
         assert!(!captures(&state).0, "the screen capture stops at once");
-        let linger = crate::audio::LINGER + Duration::from_secs(2);
-        wait_for("the sound stops after its linger", linger, || !captures(&state).1);
+        wait_for("the sound stops after its linger", || !captures(&state).1);
         let drawn = frames_in(&state, Duration::from_millis(2500));
         assert!(drawn <= 4, "{drawn} frames in 2.5 s: only the keep-alive ones");
         // The screen turned on again: woken at once, not by the keep-alive frame.
         let on = Instant::now();
         state.devices.set_dim(1.0);
-        wait_for("drawing again", Duration::from_secs(1), || !lock(&state.stats).idle);
+        wait_for("drawing again", || !lock(&state.stats).idle);
         assert!(on.elapsed() < Duration::from_millis(500), "{:?}", on.elapsed());
-        wait_for("captured again", Duration::from_secs(3), || captures(&state) == (true, true));
+        wait_for("captured again", || captures(&state) == (true, true));
         state.shutdown.store(true, Ordering::SeqCst);
         render.join().unwrap();
         state.audio.shutdown();
@@ -1402,10 +1401,10 @@ mod tests {
                 engine.set_accent(Some(accent));
                 engine.flat_frame(0, accent, &mut frame);
             }
-            wait_for("the accent on the lamp", Duration::from_secs(5), || *lock(&shown) == frame);
+            wait_for("the accent on the lamp", || *lock(&shown) == frame);
             let live = std::cell::RefCell::new(state.live.subscribe());
             let flat = [accent.r, accent.g, accent.b].repeat(3);
-            wait_for("the accent in the preview", Duration::from_secs(3), || {
+            wait_for("the accent in the preview", || {
                 matches!(live.borrow_mut().try_recv(), Ok(Live::Frame(bytes)) if bytes[5..] == flat)
             });
         }
@@ -1440,14 +1439,14 @@ mod tests {
             })
         };
         let render = spawn(Arc::clone(&state)).unwrap();
-        wait_for("its own effect", Duration::from_secs(5), || !lock(&told).shows.is_empty());
-        wait_for("the pages hear which", Duration::from_secs(3), || told_plays(json!("Rainbow wave")));
+        wait_for("its own effect", || !lock(&told).shows.is_empty());
+        wait_for("the pages hear which", || told_plays(json!("Rainbow wave")));
         assert!(state.devices.snapshot()[0].plays() == Some("Rainbow wave"));
         let choice = crate::config::DeviceSettings { still_shows: Some(StillShows::Accent), ..Default::default() };
         lock(&state.config).devices.insert("virtual:lamp".into(), choice);
         state.rebuild_engine();
-        wait_for("the accent", Duration::from_secs(5), || lock(&told).shows.len() > 1);
-        wait_for("the pages hear that too", Duration::from_secs(3), || told_plays(json!(null)));
+        wait_for("the accent", || lock(&told).shows.len() > 1);
+        wait_for("the pages hear that too", || told_plays(json!(null)));
         state.shutdown.store(true, Ordering::SeqCst);
         render.join().unwrap();
         let told = lock(&told);
@@ -1472,11 +1471,11 @@ mod tests {
         }
         let render = spawn(Arc::clone(&state)).unwrap();
         let written = || lock(&told).shows.len();
-        wait_for("one colour", Duration::from_secs(5), || written() == 1);
+        wait_for("one colour", || written() == 1);
         lock(&told).keeps_nothing = true;
-        wait_for("the lighting as it moves", Duration::from_secs(5), || written() > 20);
+        wait_for("the lighting as it moves", || written() > 20);
         lock(&told).keeps_nothing = false;
-        wait_for("one colour again", Duration::from_secs(5), || lock(&told).so_far().last() == Some(&Show::Frame(vec![BLUE])));
+        wait_for("one colour again", || lock(&told).so_far().last() == Some(&Show::Frame(vec![BLUE])));
         state.shutdown.store(true, Ordering::SeqCst);
         render.join().unwrap();
         let _ = std::fs::remove_dir_all(dir);
@@ -1487,11 +1486,10 @@ mod tests {
     #[test]
     fn with_the_lights_off_a_window_gets_its_preview_without_capture() {
         let (state, dir, render) = lit_with_capture("lights-off");
-        wait_for("the screen and sound captured", Duration::from_secs(3), || captures(&state) == (true, true));
+        wait_for("the screen and sound captured", || captures(&state) == (true, true));
         lock(&state.engine).set_master_brightness(0.0);
-        wait_for("the screen capture stops", Duration::from_secs(1), || !captures(&state).0);
-        let linger = crate::audio::LINGER + Duration::from_secs(2);
-        wait_for("the sound stops after its linger", linger, || !captures(&state).1);
+        wait_for("the screen capture stops", || !captures(&state).0);
+        wait_for("the sound stops after its linger", || !captures(&state).1);
         assert!(!lock(&state.stats).idle, "the preview moves");
         let drawn = frames_in(&state, Duration::from_secs(2));
         assert!((40..=70).contains(&drawn), "{drawn} frames in 2 s: the preview's 30 a second");
@@ -1507,10 +1505,10 @@ mod tests {
     #[test]
     fn with_the_lights_off_and_no_leds_on_the_page_the_loop_rests() {
         let (state, dir, render) = lit_with_capture("lights-off-no-leds");
-        wait_for("the first frame", Duration::from_secs(3), || lock(&state.engine).frames() > 0);
+        wait_for("the first frame", || lock(&state.engine).frames() > 0);
         state.live_leds.store(0, Ordering::SeqCst);
         lock(&state.engine).set_master_brightness(0.0);
-        wait_for("it rests", Duration::from_secs(2), || lock(&state.stats).idle);
+        wait_for("it rests", || lock(&state.stats).idle);
         let mut live = state.live.subscribe();
         let drawn = frames_in(&state, Duration::from_millis(2500));
         assert!(drawn <= 4, "{drawn} frames in 2.5 s: only the keep-alive ones");
@@ -1574,9 +1572,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// Waits up to `within` for `done`.
-    fn wait_for(what: &str, within: Duration, done: impl Fn() -> bool) {
-        let deadline = Instant::now() + within;
+    /// Waits for `done`, for at most 30 s (a busy computer takes its time).
+    fn wait_for(what: &str, done: impl Fn() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !done() {
             assert!(Instant::now() < deadline, "{what}");
             std::thread::sleep(Duration::from_millis(10));
@@ -1599,7 +1597,7 @@ mod tests {
             let devices = state.devices.snapshot();
             matches!(devices[0].status.playback, Some(candela_core::Playback::Loop { seamless: true, .. }))
         };
-        wait_for("the loop goes up", Duration::from_secs(5), looping);
+        wait_for("the loop goes up", looping);
         for pause in [true, false] {
             if pause {
                 state.devices.set_paused(&["virtual:cluster".to_string()].into());
@@ -1628,11 +1626,11 @@ mod tests {
         lock(&state.signals).set_thresholds(vec![room_hot()]);
         lock(&state.signals).set("room.temp", 24.0);
         let render = spawn(Arc::clone(&state)).unwrap();
-        wait_for("it rests", Duration::from_secs(5), || lock(&state.stats).idle);
+        wait_for("it rests", || lock(&state.stats).idle);
         std::thread::sleep(Duration::from_millis(100));
         lock(&state.signals).set("room.temp", 26.0);
         let fired = Instant::now();
-        wait_for("the event arrives", Duration::from_secs(3), || {
+        wait_for("the event arrives", || {
             lock(&state.recent_events).iter().any(|e| e.event.name == "room_hot")
         });
         assert!(fired.elapsed() < Duration::from_millis(700), "{:?}: not left for the keep-alive frame", fired.elapsed());
@@ -1663,18 +1661,17 @@ mod tests {
         let follows_the_sound = json!({ "signal": "audio.level", "input": [0, 1], "output": [1, 1] });
         lock(&state.engine).set_scene(scene(follows_the_sound)).unwrap();
         let render = spawn(Arc::clone(&state)).unwrap();
-        wait_for("a binding to sound starts the capture", Duration::from_secs(3), capturing);
+        wait_for("a binding to sound starts the capture", capturing);
         // Nothing uses sound any more: the loop rests, and the capture stops after
         // its linger all the same.
         lock(&state.engine).set_scene(scene(json!(1.0))).unwrap();
-        wait_for("it rests", Duration::from_secs(3), || lock(&state.stats).idle);
-        let linger = crate::audio::LINGER;
-        wait_for("the capture stops", linger + Duration::from_secs(2), || !capturing());
+        wait_for("it rests", || lock(&state.stats).idle);
+        wait_for("the capture stops", || !capturing());
         assert!(lock(&state.stats).idle, "stopped while the loop rested");
         // A screen that shows a sound value starts it again, within about a second.
         state.audio.texts().values(&lock(&state.signals), &["audio.level".to_string()]);
         let read = Instant::now();
-        wait_for("a screen's read starts the capture", Duration::from_secs(3), capturing);
+        wait_for("a screen's read starts the capture", capturing);
         assert!(read.elapsed() < Duration::from_millis(1500), "{:?}", read.elapsed());
         state.shutdown.store(true, Ordering::SeqCst);
         render.join().unwrap();

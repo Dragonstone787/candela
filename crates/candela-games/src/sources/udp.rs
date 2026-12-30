@@ -252,7 +252,7 @@ mod tests {
 
     /// Polls until `f` accepts the update (datagrams may take a moment).
     fn poll_until(s: &mut UdpSource, f: impl Fn(&GameUpdate) -> bool) -> GameUpdate {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let u = s.poll();
             if f(&u) {

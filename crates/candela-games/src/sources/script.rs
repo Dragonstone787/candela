@@ -514,7 +514,7 @@ mod tests {
 
     /// Polls until `f` accepts the update.
     fn poll_until(s: &mut ScriptSource, what: &str, f: impl Fn(&GameUpdate, &ScriptSource) -> bool) -> GameUpdate {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let u = s.poll();
             if f(&u, s) {
@@ -575,7 +575,7 @@ mod tests {
             exec sleep 30"#;
         let mut s = source(&["sh", "-c", script], json!({}));
         let mut events = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let u = loop {
             let u = s.poll();
             events.extend(u.events.iter().cloned());
@@ -684,7 +684,7 @@ mod tests {
     #[test]
     fn dropping_kills_the_script_and_its_children() {
         let mut s = source(&["sh", "-c", "sleep 30 & echo \"$!\"; wait"], json!({}));
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         // The script prints the pid of its own child, which is logged (a number is
         // not a JSON object).
         let grandchild = loop {
@@ -699,7 +699,7 @@ mod tests {
         let script_pid = s.pid().unwrap() as i32;
         drop(s);
         for pid in [script_pid, grandchild] {
-            let deadline = Instant::now() + Duration::from_secs(5);
+            let deadline = Instant::now() + Duration::from_secs(30);
             // SAFETY: signal 0 only checks whether the process exists.
             while unsafe { libc::kill(pid, 0) } == 0 && !is_zombie(pid) {
                 assert!(Instant::now() < deadline, "process {pid} still runs");

@@ -444,7 +444,7 @@ fn a_fan_isnt_left_standing_whichever_way_candela_lets_go() {
         ("sleep", |b| b.state().devices.suspend_all(Duration::from_secs(5))),
         ("game", |b| {
             b.state().devices.set_paused(&BTreeSet::from(["test:hub".to_string()]));
-            let end = Instant::now() + Duration::from_secs(5);
+            let end = Instant::now() + Duration::from_secs(30);
             while b.state().devices.snapshot()[0].status.state != WorkerState::Paused {
                 assert!(Instant::now() < end, "never paused");
                 std::thread::sleep(Duration::from_millis(2));
@@ -461,6 +461,8 @@ fn a_fan_isnt_left_standing_whichever_way_candela_lets_go() {
     ];
     let keep = |b: &Bench| {
         put(b.state(), "test:hub", "front", json!({ "on_exit": "keep" }).as_object().unwrap()).unwrap();
+        // (Read anew: a reading older than three seconds counts as none, and the fan goes to full speed.)
+        b.cpu(40.0);
         tick(b.state());
     };
     for (name, let_go) in ways {

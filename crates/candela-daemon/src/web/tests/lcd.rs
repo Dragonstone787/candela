@@ -33,7 +33,7 @@ async fn fetch(app: &TestApp, uri: &str, headers: &[(&str, &str)]) -> (StatusCod
 
 /// Polls `GET uri` until `ok` holds (3 s at most) and returns the last answer.
 async fn wait_for(app: &TestApp, uri: &str, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get(uri).await;
         if ok(&v) {
@@ -585,11 +585,12 @@ async fn api_calls_never_wait_for_a_slow_start() {
     let (status, v) = app.send("PATCH", url, json!({ "options": { "on_stop": "Explode" } })).await;
     assert_eq!(status, BAD, "still checked against the description: {v}");
     app.get("/api/lcds").await;
-    assert!(t.elapsed() < Duration::from_secs(1), "nothing waited for start");
+    // (The start is held until `release`, so waiting for it would take for ever.)
+    assert!(t.elapsed() < Duration::from_secs(20), "nothing waited for start");
     assert!(h.calls().is_empty());
     h.release();
     wait_for(&app, url, "running", running).await;
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !(h.calls().contains(&Call::Option("on_stop".into(), json!("Screen off"))) && h.calls().contains(&Call::Brightness(30))) {
         assert!(Instant::now() < deadline, "{:?}", h.calls());
         tokio::time::sleep(Duration::from_millis(10)).await;

@@ -54,7 +54,7 @@ impl Rig {
     }
 
     fn wait(&self, what: &str, ok: impl Fn(&WorkerStatus, &FlakyLog) -> bool) {
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while !ok(&self.status.lock().unwrap(), &self.log.lock().unwrap()) {
             assert!(Instant::now() < end, "never {what}");
             std::thread::sleep(Duration::from_millis(2));
@@ -79,7 +79,7 @@ impl Rig {
             owed: false,
             reply: tx,
         });
-        assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap().errors.is_empty());
+        assert!(rx.recv_timeout(Duration::from_secs(30)).unwrap().errors.is_empty());
     }
 
     /// Told to stop for good; its status then.
@@ -161,7 +161,7 @@ fn a_hubs_fans_count_as_handed_back_only_once_it_was_stopped() {
     rig.drive();
     let (tx, rx) = mpsc::channel();
     rig.mailbox.post_command(Command::HandBackFans { reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
     let s = rig.status();
     assert!(s.taken && !s.fans_left, "exit settings alone don't give a hub back");
     let (s, order) = rig.close();

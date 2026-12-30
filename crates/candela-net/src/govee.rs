@@ -1141,7 +1141,7 @@ mod tests {
         std::thread::sleep(SETTLE + Duration::from_millis(20));
         // The light restarts: its stream is off.
         fake.streaming.store(false, Ordering::SeqCst);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !fake.streaming.load(Ordering::SeqCst) && Instant::now() < deadline {
             let _ = dev.write_frame(&frame);
             std::thread::sleep(Duration::from_millis(20));
