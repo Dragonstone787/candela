@@ -28,7 +28,7 @@ cbc = "0.2"
 png = "0.18"
 gif = { version = "0.14", default-features = false, features = ["std"] }
 # Picks the 256 colours of a GIF frame that has more.
-color_quant = "1.1"
+color_quant = "2.0"
 jpeg-decoder = { version = "0.3", default-features = false }
 # Turing Smart Screens and similar panels on USB serial ports.
 serialport.workspace = true
