@@ -16,8 +16,10 @@ export default all({`;
  * Has the page's translations come with their marks, and keeps what is drawn on its
  * canvases (`window.drawnTexts`), which the page's own elements don't have.
  * @param {import('playwright-core').Page} page
+ * @param {(url: string) => Promise<string>} file  a file of the website by its address: from the
+ *   disk, as a second request for each of them can get stuck when many pages load at once
  */
-export async function markTranslations(page) {
+export async function markTranslations(page, file) {
   await page.addInitScript(() => {
     localStorage.setItem('candela.language', 'de');
     const drawn = /** @type {any} */ (window).drawnTexts = new Set();
@@ -30,11 +32,10 @@ export async function markTranslations(page) {
     }
   });
   await page.route(/\/js\/i18n\/de\/[\w-]+\.js$/, async (route) => {
-    const answer = await route.fetch();
-    const body = await answer.text();
+    const body = await file(route.request().url());
     if (!body.includes('export default {')) throw new Error(`${route.request().url()} isn't one export default {…}`);
     const marked = body.replace('export default {', WRAP).replace(/\};\s*$/, '});\n');
-    await route.fulfill({ response: answer, body: marked, headers: { ...answer.headers(), 'content-encoding': 'identity', 'cache-control': 'no-store' } });
+    await route.fulfill({ body: marked, headers: { 'content-type': 'text/javascript', 'cache-control': 'no-store' } });
   });
 }
 

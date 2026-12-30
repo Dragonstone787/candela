@@ -664,7 +664,7 @@ describe('Home: sizes', { skip }, () => {
     await page.getByRole('button', { name: 'Load default' }).click();
     const sections = () => page.locator('cd-home-page .home-sec').evaluateAll((l) => l.map((s) => /** @type {HTMLElement} */ (s).dataset.id));
     assert.deepEqual(await sections(), ['now', 'system', 'cooling', 'gpu', 'lighting']);
-    assert.ok(await page.locator('.home-load-default button').isDisabled(), 'nothing more to load');
+    await page.locator('.home-load-default button[disabled]').waitFor(); // (Nothing more to load.)
     await page.keyboard.press('Control+z');
     assert.deepEqual(await cardsOf(page), own);
     await page.getByRole('button', { name: 'Load default' }).click();
