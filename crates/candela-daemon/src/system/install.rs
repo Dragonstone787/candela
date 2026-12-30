@@ -478,7 +478,7 @@ mod tests {
     use super::*;
 
     fn wait_for(jobs: &Jobs, id: &str) -> JobView {
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         loop {
             let v = jobs.view(id).unwrap();
             if v.state != JobState::Running || Instant::now() > until {

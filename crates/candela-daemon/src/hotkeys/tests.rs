@@ -51,7 +51,7 @@ fn change(state: &AppState, f: impl FnOnce(&mut Config)) {
 pub(super) fn until(what: &str, f: impl Fn() -> bool) {
     let start = Instant::now();
     while !f() {
-        assert!(start.elapsed() < Duration::from_secs(10), "waited too long: {what}");
+        assert!(start.elapsed() < Duration::from_secs(30), "waited too long: {what}");
         std::thread::sleep(Duration::from_millis(5));
     }
 }

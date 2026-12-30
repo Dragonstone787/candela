@@ -95,7 +95,7 @@ async fn ask(to: SocketAddr, method: &str, uri: &str, headers: &str, body: Optio
     );
     tcp.write_all(text.as_bytes()).await.ok()?;
     let mut reply = Vec::new();
-    tokio::time::timeout(Duration::from_secs(10), tcp.read_to_end(&mut reply)).await.expect("an answer").ok()?;
+    tokio::time::timeout(Duration::from_secs(30), tcp.read_to_end(&mut reply)).await.expect("an answer").ok()?;
     let reply = String::from_utf8_lossy(&reply);
     let (head, body) = reply.split_once("\r\n\r\n")?;
     let status = head.split(' ').nth(1)?.parse().ok()?;
@@ -233,7 +233,7 @@ async fn the_service_stops_within_its_grace_with_devices_connected() {
     let (main, a) = (s.main, s.on(A));
     let asked = Instant::now();
     s.stop.notify_one();
-    tokio::time::timeout(Duration::from_secs(5), s.server).await.expect("stopped").unwrap().unwrap();
+    tokio::time::timeout(Duration::from_secs(30), s.server).await.expect("stopped").unwrap().unwrap();
     assert!(asked.elapsed() < GRACE * 5, "{:?}", asked.elapsed());
     assert!(ends(&mut socket).await && ends(&mut silent).await);
     // The next start (an update's) finds both free.

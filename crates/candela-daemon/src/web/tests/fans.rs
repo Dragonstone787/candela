@@ -493,11 +493,16 @@ async fn the_demo_gpus_fans_take_speeds_and_go_back_to_the_card() {
 #[tokio::test]
 async fn a_test_run_is_started_watched_and_stopped_over_http() {
     let app = TestApp::new("fans-test-run");
-    let warm = |t: f32| {
-        let mut s = lock(&app.state.signals);
-        s.set("cpu.temp", t);
-    };
-    warm(42.0);
+    lock(&app.state.signals).set("cpu.temp", 42.0);
+    // Read again and again, as on a real PC: a run ends when its sensor's last reading is old.
+    let signals = std::sync::Arc::downgrade(&app.state.signals);
+    std::thread::spawn(move || {
+        while let Some(signals) = signals.upgrade() {
+            lock(&signals).set("cpu.temp", 42.0);
+            drop(signals);
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    });
     assert_eq!(app.get("/api/fans/test").await, Value::Null);
     let port1 = json!({ "channels": [{ "device": "virtual:hub", "channel": "port1" }] });
     let all = app.get("/api/fans").await;

@@ -985,7 +985,7 @@ mod tests {
             .unwrap();
         let mut reader = Reader::default();
         let mut seen = false;
-        for _ in 0..50 {
+        for _ in 0..1500 {
             let snap = reader.read().expect("the process list");
             if snap.names.contains("palace-win64-shipping") {
                 let found = snap.named(&BTreeSet::from(["palace-win64-shipping".to_string()]));

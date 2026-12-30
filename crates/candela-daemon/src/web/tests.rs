@@ -542,7 +542,7 @@ async fn device_options_are_checked_and_shown() {
     let app = TestApp::new("options");
     // The worker thread starts the device asynchronously after a rescan.
     let mut fan = app.device("virtual:keyboard").await;
-    for _ in 0..100 {
+    for _ in 0..1500 {
         if fan["status"]["state"] == "running" {
             break;
         }

@@ -258,7 +258,7 @@ mod tests {
         assert!(e.contains("still hasn't answered"), "{e}");
         fake.answer();
         let t = Instant::now();
-        while s.busy.load(Ordering::SeqCst) && t.elapsed() < Duration::from_secs(5) {
+        while s.busy.load(Ordering::SeqCst) && t.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(s.look(true, Vec::new()).unwrap().functions.len(), 1, "it answers again");

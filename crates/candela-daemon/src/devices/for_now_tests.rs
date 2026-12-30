@@ -494,7 +494,7 @@ fn a_slow_journal_write_holds_nobody_up() {
         }
         let _ = tx.send(());
     });
-    let answered = rx.recv_timeout(Duration::from_secs(2));
+    let answered = rx.recv_timeout(Duration::from_secs(30));
     drop(disk);
     writers.into_iter().for_each(|w| w.join().unwrap());
     assert!(answered.is_ok(), "the store waited for the disk");

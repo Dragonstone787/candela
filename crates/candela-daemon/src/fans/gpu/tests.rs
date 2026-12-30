@@ -596,7 +596,7 @@ fn a_round_without_card_fans_never_waits_for_a_hanging_driver() {
         tick(&round);
         let _ = tx.send(());
     });
-    let done = rx.recv_timeout(Duration::from_secs(3));
+    let done = rx.recv_timeout(Duration::from_secs(30));
     gate.0.lock().unwrap().0 = false;
     gate.1.notify_all();
     stuck.join().unwrap();

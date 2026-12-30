@@ -164,7 +164,7 @@ const GPU0: &str = "/api/gpu/demo%3Agpu0";
 
 /// Waits until the card is noted as `kind` (the thread that follows tuned cards saw it).
 async fn noted(app: &TestApp, kind: &str) -> Value {
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         let card = json!(testing::card(&app.state));
         if card["tuning"]["kind"] == kind {

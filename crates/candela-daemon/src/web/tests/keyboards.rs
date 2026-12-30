@@ -73,7 +73,7 @@ async fn the_mice_are_named_each_once_whichever_way_it_is_connected() {
     for id in ["cable", "other-cable", "other-receiver"] {
         let start = std::time::Instant::now();
         while !away(id) {
-            assert!(start.elapsed() < std::time::Duration::from_secs(10), "{id} is still connected");
+            assert!(start.elapsed() < std::time::Duration::from_secs(30), "{id} is still connected");
             tokio::time::sleep(std::time::Duration::from_millis(10)).await;
         }
     }

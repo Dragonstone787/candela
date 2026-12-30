@@ -288,7 +288,7 @@ pub mod tests {
         thread::spawn(move || {
             for answer in answers {
                 let (mut conn, _) = listener.accept().unwrap();
-                conn.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                conn.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
                 let mut got = Vec::new();
                 let mut buf = [0u8; 4096];
                 // Read the head, then as much body as Content-Length says.

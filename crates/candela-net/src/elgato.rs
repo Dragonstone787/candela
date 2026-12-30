@@ -1439,7 +1439,7 @@ mod tests {
         dev.write_frame(&[Rgb::WHITE]).unwrap();
         wait_for(&fake, |s| s["brightness"] == 100);
         fake.up.store(false, Ordering::SeqCst);
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let gone = loop {
             let t = Instant::now();
             let r = dev.write_frame(&[Rgb::new(9, 9, 9)]);

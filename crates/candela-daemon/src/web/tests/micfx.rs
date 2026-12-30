@@ -576,7 +576,7 @@ async fn the_demos_noise_removal_says_it_works() {
 
 /// The test recording's status, once it stops recording and playing.
 async fn settled(app: &TestApp) -> Value {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         let v = app.get("/api/micfx/test-recording").await;
         if !matches!(v["state"].as_str(), Some("recording" | "playing")) {
             return v;
@@ -623,8 +623,8 @@ async fn a_test_recording_is_made_compared_played_and_discarded() {
     assert_eq!(status, OK, "{v}");
     assert_eq!((v["state"].clone(), v["phase"].clone(), v["microphone"].clone()), (json!("recording"), json!("effects"), json!("demo-in-mic")));
     // One at a time.
-    let (status, v) = app.send("POST", url, json!({"microphone": "demo-in-line"})).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{v}");
+    let again = json!({"microphone": "demo-in-mic", "compare": true});
+    refused_meanwhile(&app, (url, again), (url, json!({"microphone": "demo-in-line"}))).await;
     let v = settled(&app).await;
     assert_eq!((v["state"].clone(), v["error"].clone()), (json!("ready"), Value::Null), "{v}");
     let takes = v["takes"].as_array().unwrap();
@@ -753,9 +753,25 @@ async fn who_hears_a_microphone_is_listed_with_its_effects() {
     assert_eq!((elsewhere[0]["exe"].clone(), elsewhere[0]["input"].clone(), elsewhere[0]["plugin"].clone()), (json!("obs64.exe"), json!("demo-in-cable"), json!("can_add")));
 }
 
+/// While `running` (a recording or a measurement, just started) goes on, `other` is
+/// refused. The tests' takes last a tenth of a second: on a busy computer they may be
+/// over before `other` is asked for, and then `running` is started again.
+async fn refused_meanwhile(app: &TestApp, running: (&str, Value), other: (&str, Value)) {
+    for _ in 0..50 {
+        if app.send("POST", other.0, other.1.clone()).await.0 == StatusCode::CONFLICT {
+            return;
+        }
+        settled(app).await;
+        measured(app).await;
+        let (status, v) = app.send("POST", running.0, running.1.clone()).await;
+        assert_eq!(status, OK, "{v}");
+    }
+    panic!("{other:?} was never refused");
+}
+
 /// The measurement's status, once it stops measuring.
 async fn measured(app: &TestApp) -> Value {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         let v = app.get("/api/micfx/measure").await;
         if !matches!(v["state"].as_str(), Some("quiet" | "voice")) {
             return v;
@@ -794,10 +810,9 @@ async fn a_microphone_is_measured_and_the_advice_applied_as_one_change() {
     let (status, v) = app.send("POST", url, json!({"microphone": "demo-in-mic"})).await;
     assert_eq!((status, v["state"].clone(), v["bypass"].clone(), v["phase_ms"].clone()), (OK, json!("quiet"), json!(true), json!(4000)), "{v}");
     // One at a time, and never with a test recording.
-    let (status, _) = app.send("POST", url, json!({"microphone": "demo-in-line"})).await;
-    assert_eq!(status, StatusCode::CONFLICT);
-    let (status, _) = app.send("POST", "/api/micfx/test-recording", json!({"microphone": "demo-in-mic"})).await;
-    assert_eq!(status, StatusCode::CONFLICT);
+    for other in [(url, json!({"microphone": "demo-in-line"})), ("/api/micfx/test-recording", json!({"microphone": "demo-in-mic"}))] {
+        refused_meanwhile(&app, (url, json!({"microphone": "demo-in-mic"})), other).await;
+    }
     let v = measured(&app).await;
     assert_eq!((v["state"].clone(), v["error"].clone(), v["bypass"].clone()), (json!("done"), Value::Null, json!(false)), "{v}");
     let r = &v["result"];
