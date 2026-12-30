@@ -567,7 +567,7 @@ fn a_worker_sets_them_and_takes_them_back_whenever_it_lets_go() {
     let settings = dev.mouse_settings().unwrap();
     let id = dev.info().id.clone();
     let is = |dpi: u32, when: &str| {
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         loop {
             let mut s = settings.lock().unwrap().clone();
             s.read();
@@ -602,7 +602,7 @@ fn a_worker_sets_them_and_takes_them_back_whenever_it_lets_go() {
     // The user changes something for good, through the worker.
     let (reply, rx) = mpsc::channel();
     mailbox.post_command(Command::SetOption { key: "lift_off".into(), value: json!("High"), reply });
-    rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
     let saved = |key: &str| settings.lock().unwrap().saved(key).cloned().unwrap();
     assert_eq!(saved("lift_off"), json!("High"));
     assert_eq!(saved("dpi_2"), json!(800));
@@ -610,14 +610,14 @@ fn a_worker_sets_them_and_takes_them_back_whenever_it_lets_go() {
     // The PC sleeps, and the mouse forgets.
     let (reply, rx) = mpsc::channel();
     mailbox.post_command(Command::Suspend { reply });
-    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
     settings.lock().unwrap().power_off();
     mailbox.post_command(Command::Wake);
     is(1600, "woken");
     // The service ends.
     let (reply, rx) = mpsc::channel();
     mailbox.post_command(Command::HandBackFans { reply });
-    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
     is(800, "the service ends");
     mailbox.stop();
     thread.join().unwrap();

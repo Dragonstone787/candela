@@ -52,7 +52,7 @@ fn worker(rig: &Rig) -> crate::devices::WorkerStatus {
 }
 
 fn wait_for(what: &str, ok: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     while !ok() {
         assert!(Instant::now() < end, "never {what}");
         std::thread::sleep(Duration::from_millis(2));

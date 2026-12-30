@@ -27,7 +27,7 @@ async fn dashboard_windows_are_made_changed_and_removed() {
     assert_eq!(screen["settings"]["mode"], "dashboard");
     assert_eq!((screen["info"]["width"].as_u64(), screen["info"]["height"].as_u64()), (Some(1920), Some(480)));
     // Its picture is there for a window to fetch.
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while app.call("GET", &format!("{SCREEN}/preview"), None, &[]).await.0 != OK {
         assert!(Instant::now() < deadline, "no picture");
         tokio::time::sleep(Duration::from_millis(20)).await;

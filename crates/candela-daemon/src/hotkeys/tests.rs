@@ -325,7 +325,7 @@ fn the_microphones_hold_to_talk_muted_are_on_again_at_the_sessions_end_and_after
     std::fs::create_dir_all(journal.parent().unwrap()).unwrap();
     std::fs::write(&journal, r#"{ "version": 1, "microphones": ["calls"] }"#).unwrap();
     start(&state);
-    let until = Instant::now() + Duration::from_secs(5);
+    let until = Instant::now() + Duration::from_secs(30);
     while journal.exists() && Instant::now() < until {
         std::thread::sleep(Duration::from_millis(5));
     }

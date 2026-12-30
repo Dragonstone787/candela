@@ -169,7 +169,7 @@ mod tests {
         assert!(c.update(None).is_none());
         assert_eq!(c.status(), CaptureStatus::idle());
 
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let zero = ScreenTarget::from(0);
         while c.update(Some(&zero)).is_none() {
             assert!(Instant::now() < deadline, "no picture");

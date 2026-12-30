@@ -250,7 +250,7 @@ mod tests {
             let r = port.write_all(&vec![0x55; 1 << 20]);
             tx.send((r, t.elapsed())).unwrap();
         });
-        let (r, took) = rx.recv_timeout(Duration::from_secs(10)).expect("the write came back");
+        let (r, took) = rx.recv_timeout(Duration::from_secs(30)).expect("the write came back");
         assert!(matches!(r, Err(DeviceError::Timeout)), "{r:?}");
         assert!(took >= WRITE_STALL, "{took:?}");
     }

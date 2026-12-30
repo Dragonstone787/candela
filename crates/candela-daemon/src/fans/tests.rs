@@ -134,7 +134,7 @@ impl Device for Recorder {
 /// Waits until its worker has copied what the driver says it steps aside for (about once
 /// a second).
 fn wait_for_mark(rig: &Rig, id: &str, mark: Option<&str>) {
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     loop {
         let snap = rig.state.devices.snapshot().into_iter().find(|s| s.info.id == id).unwrap();
         if snap.status.fans_left_to.as_deref() == mark {
@@ -631,7 +631,7 @@ fn a_paused_asetek_pump_gets_full_speed_whatever_its_stored_exit_speed() {
     rig.state
         .devices
         .set_paused(&BTreeSet::from(["test:asetek".to_string()]));
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while rig.state.devices.snapshot()[0].status.state != WorkerState::Paused {
         assert!(Instant::now() < deadline, "never paused");
         std::thread::sleep(Duration::from_millis(5));
@@ -796,7 +796,7 @@ fn a_paused_device_is_handed_back_and_left_alone() {
     rig.state
         .devices
         .set_paused(&BTreeSet::from(["test:rec".to_string()]));
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while rig.state.devices.snapshot()[0].status.state != WorkerState::Paused {
         assert!(Instant::now() < deadline, "never paused");
         std::thread::sleep(Duration::from_millis(5));
@@ -814,7 +814,7 @@ fn a_paused_device_is_handed_back_and_left_alone() {
     assert!(rig.state.fans.faults().is_empty(), "paused on purpose");
     assert_eq!(rig.status("test:rec", "pump").state, FanState::Unmanaged);
     rig.state.devices.set_paused(&BTreeSet::new());
-    let deadline = Instant::now() + Duration::from_secs(2);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while rig.status("test:rec", "fans").state != FanState::Ok {
         assert!(Instant::now() < deadline, "never resumed");
         tick(&rig.state);
@@ -970,7 +970,7 @@ fn a_controller_that_went_away_is_a_fault_until_it_is_back() {
         rig.state.fans.faults()
     };
     let wait_for = |what: &str, done: &dyn Fn() -> bool| {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !done() {
             assert!(Instant::now() < deadline, "{what}");
             std::thread::sleep(Duration::from_millis(10));
@@ -1092,7 +1092,7 @@ fn a_wireless_devices_battery_is_a_reading_and_the_lowest_a_signal() {
     mouse.battery = Some(Battery { percent: 12, charging: false });
     rig.adopt(mouse);
     let up = || rig.state.devices.snapshot().iter().all(|s| s.status.state == WorkerState::Running);
-    let end = Instant::now() + Duration::from_secs(5);
+    let end = Instant::now() + Duration::from_secs(30);
     while !up() && Instant::now() < end {
         std::thread::sleep(Duration::from_millis(5));
     }

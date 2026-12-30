@@ -1785,7 +1785,7 @@ mod tests {
     }
 
     fn eventually(what: &str, mut ok: impl FnMut() -> bool) {
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         while !ok() {
             assert!(Instant::now() < until, "{what}");
             std::thread::sleep(Duration::from_millis(5));

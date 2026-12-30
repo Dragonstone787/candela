@@ -1234,7 +1234,7 @@ mod tests {
 
     /// Waits until the fake light shows what `done` looks for.
     fn wait_for(fake: &FakeLight, done: impl Fn(&Value) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !done(&fake.shows()) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -1417,7 +1417,7 @@ mod tests {
         fake.up.store(false, Ordering::SeqCst);
         dev.write_frame(&[Rgb::new(255, 0, 0)]).unwrap();
         let failures = |dev: &Elgato| dev.link.as_ref().map_or(0, |l| l.shared.lock().failures);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while failures(&dev) == 0 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }

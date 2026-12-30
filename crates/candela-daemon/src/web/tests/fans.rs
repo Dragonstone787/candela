@@ -524,7 +524,10 @@ async fn a_test_run_is_started_watched_and_stopped_over_http() {
     let one = &run["channels"][0];
     assert_eq!((&one["name"], &one["state"], &one["step"], &one["duty"]), (&json!("Port 1"), &json!("running"), &json!("down"), &json!(100.0)));
     // The coolant is watched though no curve follows it.
-    assert_eq!(run["temps"], json!([{ "part": "cpu", "temp": 42.0, "limit": 85.0 }, { "part": "coolant", "temp": 31.0, "limit": 50.0 }]));
+    // (The made-up coolant warms and cools a little as time goes by.)
+    let coolant = run["temps"][1]["temp"].as_f64().unwrap();
+    assert!((25.0..40.0).contains(&coolant), "{run}");
+    assert_eq!(run["temps"], json!([{ "part": "cpu", "temp": 42.0, "limit": 85.0 }, { "part": "coolant", "temp": coolant, "limit": 50.0 }]));
     let all = app.get("/api/fans").await;
     assert_eq!(all["test"]["id"], run["id"]);
     let fan = channel(&all, "virtual:hub", "port1");

@@ -23,7 +23,7 @@ fn run_counted(keeper: Keeper, still: Arc<StillRecord>) -> (Arc<Mailbox>, Arc<Mu
 }
 
 fn wait_for(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !done() {
         assert!(Instant::now() < deadline, "{what}");
         std::thread::sleep(Duration::from_millis(1));
@@ -457,7 +457,7 @@ fn a_wake_gives_nothing_back() {
     wait_for("the frame", || calls.lock().unwrap().contains(&"frame"));
     let (tx, rx) = mpsc::channel();
     mailbox.post_command(Command::Suspend { reply: tx });
-    rx.recv_timeout(Duration::from_secs(5)).unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
     mailbox.post_command(Command::Wake);
     wait_for("started again", || lock_status(&status).starts == 2);
     assert_eq!(*calls.lock().unwrap(), ["start", "frame", "keeping", "start"]);

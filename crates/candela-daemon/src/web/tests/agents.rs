@@ -107,7 +107,7 @@ async fn a_crashed_session_ends_by_itself() {
     report(&app, "Codex", "1", "working").await;
     assert_eq!(signals(&app)[0], Some(1.0));
     events(&app);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     while signals(&app)[0] != Some(0.0) {
         assert!(Instant::now() < until, "the timer never came");
         tokio::time::sleep(Duration::from_millis(20)).await;

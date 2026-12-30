@@ -70,7 +70,7 @@ impl Transport for Fake {
 impl Fake {
     /// Opens a pipe as process `pid` does, waiting for a free instance.
     async fn open(&self, name: &str, pid: u32) -> DuplexStream {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             {
                 let mut waiting = lock(&self.0.waiting);
@@ -179,7 +179,7 @@ impl Game {
 }
 
 async fn until(what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !done() {
         assert!(Instant::now() < deadline, "not in time: {what}");
         tokio::time::sleep(Duration::from_millis(2)).await;

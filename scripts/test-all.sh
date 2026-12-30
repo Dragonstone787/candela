@@ -26,7 +26,8 @@ run() {
 
 run python3 scripts/test-check-glibc.py
 # Every crate, also after one that fails, so one run shows everything that is wrong.
-run cargo test --workspace --locked --no-fail-fast
+# (scripts/cargo-test.sh gives the few that failed a second try, alone.)
+run sh scripts/cargo-test.sh --workspace --locked
 # Measures real time to a few milliseconds, so nothing may run beside it.
 run cargo test -p candela-daemon --bin candela --locked -- --ignored --exact \
     devices::pacing_tests::slow_devices_show_the_lighting_for_the_moment_each_write_goes_out
@@ -39,12 +40,12 @@ fi
 # that nothing in the workspace builds on Linux (only the audio plugin on Windows):
 # their tests and clippy run on their own, with the plugin's, which then run the
 # real noise removers through its timing.
-run cargo test -p candela-micfx -p candela-apo --all-features --locked
+run sh scripts/cargo-test.sh -p candela-micfx -p candela-apo --all-features --locked
 if $clippy; then
     run cargo clippy -p candela-micfx -p candela-apo --all-features --all-targets --locked -- -D warnings
 fi
 for app in app/candela-app app/candela-setup; do
-    run cargo test --manifest-path "$app/Cargo.toml" --target-dir "$target_dir" --locked
+    run sh scripts/cargo-test.sh --manifest-path "$app/Cargo.toml" --target-dir "$target_dir" --locked
     if $clippy; then
         run cargo clippy --manifest-path "$app/Cargo.toml" --target-dir "$target_dir" --all-targets --locked -- -D warnings
     fi

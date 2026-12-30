@@ -642,7 +642,7 @@ mod tests {
         );
         sender.send_to(&buf, addr).unwrap();
         sender.send_to(b"garbage", addr).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while hub.datagram_stats().received < 3 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }

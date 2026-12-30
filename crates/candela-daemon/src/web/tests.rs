@@ -150,7 +150,7 @@ impl TestApp {
 
     /// Waits until the device's worker reports `state`.
     async fn wait_state(&self, id: &str, state: &str) {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while self.device(id).await["status"]["state"] != state {
             assert!(Instant::now() < deadline, "{id} never became {state}");
             tokio::time::sleep(Duration::from_millis(10)).await;

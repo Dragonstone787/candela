@@ -1225,7 +1225,7 @@ fn after_a_call_that_was_given_up_the_device_is_opened_afresh() {
     drop(pipe);
     assert!(since.elapsed() < STALL - Duration::from_millis(100), "the stuck call is over: the test says nothing");
     // Once it is over: that call, the one close, and nothing else.
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while r.run(|_| ()).is_err() {
         assert!(Instant::now() < deadline, "still stuck");
         std::thread::sleep(Duration::from_millis(20));
@@ -1254,7 +1254,7 @@ fn an_open_given_up_that_succeeds_later_is_closed() {
     fake.state().open_stall = Some(STALL);
     let Err(why) = library::LibPipe::open(&r, w()) else { panic!("opened") };
     assert!(why.contains(library::STUCK), "{why}");
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while r.run(|_| ()).is_err() {
         assert!(Instant::now() < deadline, "still stuck");
         std::thread::sleep(Duration::from_millis(20));

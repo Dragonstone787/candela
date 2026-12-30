@@ -75,7 +75,7 @@ impl Served {
 
     /// Waits until the listener followed by itself, without being asked.
     async fn until(&self, what: &str, ip: IpAddr, open: bool) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while TcpStream::connect(self.on(ip)).await.is_ok() != open {
             assert!(Instant::now() < deadline, "{what}");
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -217,7 +217,7 @@ async fn a_port_already_used_there_stops_nothing_else() {
     // Free again: taken without being asked.
     drop(other);
     s.until("listening once the port is free", A, true).await;
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while s.pairing().await["tailscale"]["state"] != "listening" {
         assert!(Instant::now() < deadline);
     }

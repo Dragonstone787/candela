@@ -658,6 +658,11 @@ describe('Home: sizes', { skip }, () => {
     const { page, problems, context } = await h.page({ width: 1920, height: 1080, scheme: 'dark', api: everything(k.api) });
     await openHome(page, h.url, '#/home/mine');
     await boxes(page);
+    // (The default cards are made from what Home has heard of the PC so far, the presets of the graphics card last.)
+    await page.waitForFunction(() => {
+      const pc = /** @type {any} */ (document.querySelector('cd-home-page')).hardware;
+      return pc.gpuPreset && pc.pins && pc.cooling && pc.memory && pc.wholePc && pc.fans && pc.pumps.length && pc.lighting.length;
+    });
     await page.locator('cd-button[icon="edit"] button').first().click();
     await page.waitForSelector('cd-home-page .home-editbar');
     const own = await cardsOf(page);

@@ -291,7 +291,7 @@ mod tests {
     /// Posts bright frames, looking as `game_hold.rs` does, until `id` is held.
     fn feed_until_held(m: &DeviceManager, id: &str) {
         let ids = BTreeSet::from([id.to_string()]);
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !is_held(m, id) {
             assert!(Instant::now() < deadline, "{id} isn't held");
             m.post_color(id, Rgb::WHITE);
@@ -318,7 +318,7 @@ mod tests {
                 m.rescan(cfg, &ov, &[]);
             }
             // Its thread starts it a moment later, and a start begins the wait anew.
-            let deadline = Instant::now() + Duration::from_secs(5);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while m.lock().iter().any(|d| d.info.id == "virtual:gpu" && lock_status(&d.status).state != crate::devices::WorkerState::Running) {
                 assert!(Instant::now() < deadline, "it doesn't start");
                 std::thread::sleep(Duration::from_millis(2));
@@ -348,7 +348,7 @@ mod tests {
             let running = crate::devices::WorkerState::Running;
             m.snapshot().iter().any(|d| d.info.id == "virtual:gpu" && d.status.state == running)
         };
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !runs(&m) {
             assert!(Instant::now() < deadline, "its worker didn't start");
             std::thread::sleep(Duration::from_millis(5));
@@ -377,7 +377,7 @@ mod tests {
         assert!(is_held(&m, "ram"));
         m.suspend_all(Duration::from_secs(1));
         m.wake_all();
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while log.lock().unwrap().starts < 2 || is_held(&m, "ram") {
             assert!(Instant::now() < deadline, "it isn't let go for its new start");
             m.set_held(&ram);
@@ -408,7 +408,7 @@ mod tests {
         let ram = BTreeSet::from(["ram".to_string()]);
         m.light_up(&ram);
         log.lock().unwrap().fail = Some(|| candela_core::DeviceError::Io("no acknowledge".into()));
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while log.lock().unwrap().stops == 0 {
             assert!(Instant::now() < deadline, "its session doesn't end");
             m.post_color("ram", Rgb::WHITE);

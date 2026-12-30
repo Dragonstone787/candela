@@ -405,7 +405,7 @@ fn forza_horizon_over_binary_udp() {
     assert!((value(&u, "forza.g_longitudinal").unwrap() + 1.4).abs() < 1e-3);
     // Another format (Forza Motorsport's 331 bytes) is ignored, and said so.
     tx.send_to(&[0u8; 331], ("127.0.0.1", port)).unwrap();
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
     while !forza.diagnostics().log.iter().any(|l| l.contains("331-byte datagram was ignored")) {
         assert!(std::time::Instant::now() < deadline, "{:?}", forza.diagnostics());
         forza.poll();

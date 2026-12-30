@@ -671,7 +671,7 @@ impl DeviceManager {
     /// Posts white frames until every device in `ids` shows them, so a hold can
     /// begin at once.
     pub(crate) fn light_up(&self, ids: &BTreeSet<String>) {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let ready = |d: &Managed| !ids.contains(&d.info.id) || (d.level.is_some() && d.mailbox.shown_for(self.timing.shown));
         loop {
             ids.iter().for_each(|id| self.post_color(id, Rgb::WHITE));

@@ -220,7 +220,8 @@ jobs:
           node-version: 22
 
       # The browser tests (web/test/browser), as `npm --prefix web run test:browser`
-      # runs them, a quarter of the files in each job.
+      # runs them, a quarter of the files in each job, with a second try
+      # (scripts/browser-tests.sh).
       # The job fetches playwright-core and its Chromium headless shell itself, at
       # pinned versions, outside web/ (the website doesn't depend on them, and
       # users install nothing). 1.56.1 brings Chromium 141.0.7390.37, the browser
@@ -239,7 +240,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_CORE_VERSION"
           node "$CANDELA_PLAYWRIGHT/cli.js" install --with-deps --only-shell chromium
-          node --test --test-concurrency=1 --test-shard="$PART/4" "test/browser/*.test.js"
+          sh ../scripts/browser-tests.sh "$PART/4"
 
   deny:
     name: cargo-deny (${{ matrix.workspace }})

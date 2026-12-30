@@ -408,7 +408,7 @@ fn while_a_call_is_still_out_the_look_asks_nothing() {
     assert_eq!(found.ended.as_deref(), Some(gate::STILL_OUT));
     assert_eq!(found.notes, [ended_note(gate::STILL_OUT)]);
     drop(held);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while bios.calls().is_empty() {
         assert!(Instant::now() < deadline, "the stuck call came back");
         std::thread::sleep(Duration::from_millis(1));

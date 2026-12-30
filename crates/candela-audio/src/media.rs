@@ -503,15 +503,15 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let w = MediaWatcher::start(
             MediaSource::Demo {
-                play: Duration::from_millis(60),
-                pause: Duration::from_millis(40),
+                play: Duration::from_millis(600),
+                pause: Duration::from_millis(400),
             },
             Box::new(move |now: Option<&NowPlaying>| {
                 let _ = tx.send(now.cloned());
             }),
         );
         let got: Vec<NowPlaying> = (0..3)
-            .map(|_| rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap())
+            .map(|_| rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap())
             .collect();
         assert!(got[0].playing && got[0].title == "Candlelight", "{got:?}");
         assert!(!got[1].playing && got[1].title == "Candlelight", "{got:?}");

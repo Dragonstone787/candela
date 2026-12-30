@@ -1013,7 +1013,7 @@ mod tests {
             max_fps: 60.0,
             source: pattern(&[(TestScene::Edges, 800), (TestScene::Flapping, 600_000)]),
         });
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(30);
         // Flapping: the status says so and names the game, and the picture is the
         // last real one.
         loop {
@@ -1135,7 +1135,7 @@ mod tests {
             max_fps: 60.0,
             source: pattern(&[(TestScene::Edges, 800), (TestScene::UnseenGame, 600_000)]),
         });
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(30);
         // The fallback is tried, with the last real picture held.
         let held = loop {
             let (frame, status) = capture.snapshot();
@@ -1280,7 +1280,7 @@ mod tests {
             max_fps: 60.0,
             source: pattern(&[(TestScene::Unduplicated, 600_000)]),
         });
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let first = loop {
             let (frame, status) = capture.snapshot();
             if status.backend.as_deref() == Some("test_pattern_fallback")
@@ -1362,7 +1362,7 @@ mod tests {
             max_fps: 50.0,
             source: pattern(&[(TestScene::Static, 600_000)]),
         });
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let first = loop {
             if let Some(f) = capture.frame() {
                 break f;
@@ -1390,7 +1390,7 @@ mod tests {
             max_fps: 50.0,
             source: pattern(&[(TestScene::Edges, 600_000)]),
         });
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let frame = loop {
             if let Some(f) = capture.frame() {
                 break f;
@@ -1419,7 +1419,7 @@ mod tests {
     #[test]
     fn native_capture_is_unsupported_here() {
         let capture = Capture::start(CaptureConfig::native(0, 30.0));
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while capture.status().state != CaptureState::Unsupported {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));

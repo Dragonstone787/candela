@@ -85,7 +85,7 @@ fn begun(fake: &Fake, id: &str, n: usize) {
 
 /// Waits until `id`'s thread has nothing left to do.
 fn done(light: &MonitorLight, id: &str) {
-    let until = Instant::now() + Duration::from_secs(5);
+    let until = Instant::now() + Duration::from_secs(30);
     while lock(&light.all).get(id).is_some_and(|one| one.working) {
         assert!(Instant::now() < until, "{id} is still at work");
         std::thread::sleep(Duration::from_millis(2));

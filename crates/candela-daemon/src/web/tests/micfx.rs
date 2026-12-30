@@ -427,10 +427,12 @@ async fn the_demos_plugin_goes_on_and_off_and_touches_nothing() {
     let (_, v) = post(json!({"output": "usb-speaker", "action": "add"})).await;
     assert_eq!((v["job"]["result"].as_str(), v["job"]["message"].as_str()), (Some("no_endpoint"), Some("This output isn't connected")));
     // One job at a time.
-    let (a, b) = tokio::join!(post(json!({"microphone": "demo-in-line", "action": "add"})), post(json!({"output": "demo-out-monitor", "action": "add"})));
-    let mut statuses = [a.0.as_u16(), b.0.as_u16()];
-    statuses.sort();
-    assert_eq!(statuses, [200, 409], "{} {}", a.1, b.1);
+    let another = app.state.micfx_demo.as_ref().unwrap().start().unwrap();
+    let (status, v) = post(json!({"microphone": "demo-in-line", "action": "add"})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{v}");
+    drop(another);
+    let (status, v) = post(json!({"output": "demo-out-monitor", "action": "add"})).await;
+    assert_eq!(status, OK, "{v}");
     // Nothing of it reached the settings, and no real job ran.
     assert!(lock(&app.state.config).micfx.is_empty() && lock(&app.state.config).micfx_outputs.is_empty());
     assert!(!crate::micfx_host::busy());

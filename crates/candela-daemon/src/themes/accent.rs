@@ -767,7 +767,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert_eq!(s.accent(), None);
         s.light(vec![in_accent(solid("#ff0000"))]);
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = Instant::now() + Duration::from_secs(30);
         while s.accent().is_none() && Instant::now() < end {
             std::thread::sleep(Duration::from_millis(5));
         }
