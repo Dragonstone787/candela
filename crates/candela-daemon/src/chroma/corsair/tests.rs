@@ -242,6 +242,32 @@ async fn a_game_connects_lights_the_devices_and_leaves() {
     assert_eq!(pc.count(), 0);
 }
 
+/// A game with Corsair's game state SDK (Far Cry 6, say) sends names instead of colours.
+#[tokio::test]
+async fn a_game_that_only_says_what_happens() {
+    let pc = Fake::default();
+    let (_corsair, hub) = start(&pc);
+    let mut game = Game::connect(&pc, 42, true).await;
+    let v = game.call("CgSdkPerfromProtocolHandshake", json!({ "gameSdkProtocolVersion": "1" })).await;
+    assert_eq!(v["serverProtocolVersion"], 1);
+    assert_eq!(game.call("CgSdkRequestControl", Value::Null).await["result"], true);
+    for (method, name) in [("CgSdkSetGame", "FarCry6"), ("CgSdkSetState", "SDKL_StaticBlue"), ("CgSdkSetEvent", "METE_Guitar")] {
+        let v = game.call(method, json!({ "name": name })).await;
+        assert_eq!(v, json!({ "result": true, "errorCode": 0 }), "{method}");
+    }
+    until("blue", || esc(&hub).is_some_and(|c| c.b > 200)).await;
+    let app = hub.status(None, &|_| false, Instant::now()).remove(0);
+    assert_eq!((app.name.as_str(), app.exe.as_str(), app.source), ("FarCry6", "game42.exe", Some(LightingSdk::Corsair)));
+    until("the last name", || {
+        hub.status(None, &|_| false, Instant::now())[0].last_event.as_deref() == Some("METE_Guitar")
+    })
+    .await;
+    game.call("CgSdkReleaseControl", Value::Null).await;
+    until("the user's own lighting", || esc(&hub).is_none()).await;
+    drop(game);
+    until("the app is gone", || hub.status(None, &|_| false, Instant::now()).is_empty()).await;
+}
+
 #[tokio::test]
 async fn several_games_and_a_game_that_connects_twice() {
     let pc = Fake::default();

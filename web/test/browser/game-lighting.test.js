@@ -170,7 +170,7 @@ describe('Game lighting', { skip }, () => {
     });
     assert.equal(await block(m.page, 'razer').getByRole('button', { name: 'Update the library for Razer Chroma' }).isEnabled(), true);
     assert.deepEqual(await facts(m.page, 'corsair'), { Connection: 'Listening', 'Connected games': '2' });
-    assert.match(await block(m.page, 'corsair').innerText(), /Works while iCUE is closed, with games that use Corsair’s older lighting SDK\./);
+    assert.match(await block(m.page, 'corsair').innerText(), /Works while iCUE is closed, with games made for Corsair’s older SDKs\./);
     assert.equal(await block(m.page, 'corsair').locator('[data-action]').count(), 0, 'nothing to install');
     assert.deepEqual(await facts(m.page, 'logitech'), {
       Receiver: 'Listening on 127.0.0.1:47235', 'Library, 64-bit games': 'Installed', 'Library, 32-bit games': 'Installed',

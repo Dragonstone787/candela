@@ -2,7 +2,7 @@ use super::*;
 use crate::chroma::{ChromaHub, GameApp};
 use candela_core::{ChromaDevice, ChromaFrame, LightingSdk, Rgb};
 use serde_json::{Value, json};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const RED: Rgb = Rgb { r: 255, g: 0, b: 0 };
 const GREEN: Rgb = Rgb { r: 0, g: 255, b: 0 };
@@ -20,10 +20,17 @@ impl Game {
 
     /// Sends a request; returns the reply's text.
     fn ask(&mut self, request: &str) -> String {
+        self.ask_at(request, Instant::now())
+    }
+
+    fn ask_at(&mut self, request: &str, now: Instant) -> String {
         let answer = self.session.handle(request);
+        let app = GameApp { source: LightingSdk::Corsair, pid: 4321, title: self.session.game(), exe: "game.exe" };
         if let Some(grids) = answer.show {
-            let app = GameApp { source: LightingSdk::Corsair, pid: 4321, title: "", exe: "game.exe" };
-            self.hub.show(&app, grids, Instant::now());
+            self.hub.show(&app, grids, now);
+        }
+        if let Some(says) = answer.says {
+            self.hub.hear(&app, &says, now);
         }
         answer.reply
     }
@@ -39,6 +46,18 @@ impl Game {
 
     fn frame(&self) -> ChromaFrame {
         self.hub.current(None, &|_| false).expect("the game lights something").as_ref().clone()
+    }
+
+    /// A request of the game state SDK, sent at `now`; an empty `name` for none.
+    fn say(&mut self, method: &str, name: &str, now: Instant) {
+        let params = if name.is_empty() { Value::Null } else { json!({ "name": name }) };
+        let request = json!({ "method": format!("CgSdk{method}"), "params": params }).to_string();
+        assert_eq!(self.ask_at(&request, now), r#"{"result":true,"errorCode":0}"#, "{method} {name}");
+    }
+
+    /// What all devices without a grid of their own show at `now`; none without lighting.
+    fn fans(&self, now: Instant) -> Option<Rgb> {
+        self.hub.current_at(now, None, &|_| false)?.ambient()
     }
 
     fn at(&self, device: ChromaDevice, row: usize, col: usize) -> Rgb {
@@ -291,20 +310,202 @@ fn requests_that_only_need_a_yes() {
     assert_eq!(g.call("CorsiarHandshakeMethod", json!({ "sdkProtocolVersion": 18 }))["serverProtocolVersion"], 18);
 }
 
-/// The game state SDK sends names, no colours: answered, and nothing lights.
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+/// Everything Far Cry 6 says, in Corsair's list of its names.
+const FAR_CRY_6: &str = "FC6_TimeDay FC6_TimeDusk FC6_TimeNight FC6_TimeDawn SDKL_LightningStrike SDKL_FlashWhite \
+    SDKL_Flashlight FC6_EnvOutside FC6_EnvUnderground FC6_EnvVillage FC6_EnvCity FC6_EnvFlight FC6_EnvWater \
+    SDKL_WaterBlue SDKL_Rain SDKL_StaticRed SDKL_StaticCyan SDKL_StaticBlue SDKL_StaticGreen FC6_Phone SDKL_FlashGreen \
+    FC6_Horn SDKL_HintYellow SDKL_HintBlue SDKL_HintRed SDKL_HintGreen SDKL_StaticYellow SDKL_WaveUpRed \
+    SDKL_WaveUpYellow SDKL_BloodSplatter FC6_Spotted SDKL_AlertEdgesPurple SDKL_DamageSides SDKL_Melee SDKL_Explosion \
+    SDKL_Fire SDKL_FireRed SDKL_Injured SDKL_Alarm SDKL_Downed FC6_Death FC6_Mission FC6_MatchWon FC6_MatchLost \
+    FC6_Liberated FC6_MenuDark FC6_MenuLight FC6_MenuMission FC6_MenuMap FC6_MenuMain SDKL_Cutscene SDKL_StaticBlack";
+
+/// The game state SDK sends names, no colours. The replies are the description's.
 #[test]
-fn the_game_state_sdk_lights_nothing() {
+fn a_game_that_only_says_what_happens_is_answered() {
     let mut g = Game::new();
     assert_eq!(
         g.ask(r#"{"method":"CgSdkPerfromProtocolHandshake","params":{"gameSdkProtocolVersion":"1"}}"#),
         r#"{"serverProtocolVersion":1,"serverVersion":"5.30.90","breakingChanges":false}"#
     );
     assert_eq!(g.ask(r#"{"method":"CgSdkRequestControl"}"#), r#"{"result":true}"#);
-    for method in ["CgSdkSetGame", "CgSdkSetState", "CgSdkSetEvent", "CgSdkClearAllStates", "CgSdkReleaseControl"] {
-        let request = json!({ "method": method, "params": { "name": "Burning" } }).to_string();
-        assert_eq!(g.ask(&request), r#"{"result":true,"errorCode":0}"#, "{method}");
+    let now = Instant::now();
+    let status = |g: &Game| g.hub.status(None, &|_| false, now).remove(0);
+    assert_eq!(status(&g).name, "game.exe");
+    g.say("SetGame", "FarCry6", now);
+    let app = status(&g);
+    assert_eq!((app.name.as_str(), app.devices.len(), app.active), ("FarCry6", 0, false));
+    // Without a name, of the wrong kind, and one Candela can't place: nothing.
+    for name in ["", "  ", "METE_Guitar"] {
+        g.say("SetState", name, now);
     }
-    assert!(g.hub.status(None, &|_| false, Instant::now()).is_empty());
+    g.ask(r#"{"method":"CgSdkSetState","params":{"name":7}}"#);
+    assert_eq!(g.fans(now), None);
+
+    g.say("SetState", "SDKL_StaticRed", now);
+    assert_eq!(g.fans(now), Some(RED));
+    let app = status(&g);
+    assert_eq!((app.devices.len(), app.active, app.last_event.as_deref()), (6, true, Some("SDKL_StaticRed")));
+}
+
+#[test]
+fn what_a_game_says_shows_until_it_is_over() {
+    let mut g = Game::new();
+    let t = Instant::now();
+    g.say("SetState", "SDKL_StaticBlue", t);
+    let blue = g.fans(t);
+    // An event goes by itself, and a second one starts over.
+    g.say("SetEvent", "SDKL_FlashRed", t + MS(1000));
+    assert_eq!(g.fans(t + MS(1000)), Some(RED));
+    assert_eq!(g.fans(t + MS(1750)), blue);
+    g.say("SetEvent", "SDKL_FlashRed", t + MS(2000));
+    g.say("SetEvent", "SDKL_FlashRed", t + MS(2600));
+    assert_eq!(g.fans(t + MS(2600)), Some(RED));
+    g.say("ClearAllEvents", "", t + MS(2700));
+    assert_eq!(g.fans(t + MS(2700)), blue);
+    // A state said twice is over with one "over", in a moment.
+    g.say("SetState", "SDKL_StaticBlue", t + MS(3000));
+    g.say("ClearState", "SDKL_StaticBlue", t + MS(4000));
+    assert_eq!(g.fans(t + MS(4100)), blue, "the engine fades it out");
+    assert_eq!(g.fans(t + MS(4400)), None);
+    // Said again before it was gone: it stays.
+    g.say("SetState", "SDKL_StaticBlue", t + MS(5000));
+    g.say("ClearAllStates", "", t + MS(6000));
+    g.say("SetState", "SDKL_StaticBlue", t + MS(6100));
+    assert_eq!(g.fans(t + MS(9000)), blue);
+    g.say("ReleaseControl", "", t + MS(9000));
+    assert_eq!(g.fans(t + MS(9000)), None);
+}
+
+#[test]
+fn what_matters_more_covers_the_rest() {
+    let mut g = Game::new();
+    let t = Instant::now();
+    // The other way round than they lie over each other.
+    let rising = ["FC6_TimeNight", "FC6_EnvCity", "SDKL_Rain", "FC6_Phone", "FC6_Spotted", "SDKL_Injured", "FC6_Death", "FC6_Mission", "FC6_MenuMain"];
+    let rank = |name: &str| Look::of(name, false).unwrap().rank;
+    assert!(rising.windows(2).all(|w| rank(w[0]) < rank(w[1])), "{:?}", rising.map(rank));
+    g.say("SetState", "FC6_MenuMain", t);
+    let menu = |g: &Game| g.hub.current_at(t + MS(1000), None, &|_| false).unwrap().as_ref().clone();
+    let alone = menu(&g);
+    for name in rising.iter().rev() {
+        g.say("SetState", name, t);
+    }
+    assert_eq!(menu(&g), alone, "a menu hides the game");
+    // The same place is darker at night.
+    let city = |time: &str| {
+        let mut g = Game::new();
+        g.say("SetState", "FC6_EnvCity", t);
+        g.say("SetState", time, t);
+        let c = g.fans(t + MS(1000)).unwrap();
+        u32::from(c.r) + u32::from(c.g) + u32::from(c.b)
+    };
+    assert!(city("FC6_TimeNight") * 3 < city("FC6_TimeDay") * 2);
+}
+
+/// Every name shows, and an alarm reaches the devices without keys as well.
+#[test]
+fn far_cry_6_lights_the_devices() {
+    let t = Instant::now();
+    let names: Vec<&str> = FAR_CRY_6.split_whitespace().collect();
+    assert_eq!(names.len(), 52);
+    for name in names {
+        for method in ["SetState", "SetEvent"] {
+            let mut g = Game::new();
+            g.say(method, name, t);
+            let brightest = (0..30).filter_map(|i| g.fans(t + MS(i * 50))).map(|c| c.r.max(c.g).max(c.b)).max();
+            let lit = brightest.unwrap_or(0) >= 25;
+            assert_eq!(lit, name != "SDKL_StaticBlack", "{method} {name}: {brightest:?}");
+        }
+    }
+    let mut g = Game::new();
+    g.say("SetState", "FC6_TimeNight", t);
+    g.say("SetEvent", "FC6_Spotted", t);
+    let peak = g.fans(t + MS(450)).unwrap();
+    assert!(peak.r > 240 && peak.b < 10, "{peak:?}");
+    let frame = g.hub.current_at(t + MS(450), None, &|_| false).unwrap();
+    let keys = frame.grid(ChromaDevice::Keyboard).unwrap();
+    assert!(keys.at(0, 5).r > 240 && keys.at(3, 10).r < 30, "the border, not the middle");
+}
+
+#[test]
+fn names_are_read_by_their_words() {
+    let of = |name| Look::of(name, false).unwrap_or_else(|| panic!("{name}"));
+    let red = Rgb::new(255, 0, 0);
+    for (name, motion, main) in [
+        ("SDKL_PulseRed", Motion::Pulse, red),
+        ("SDKL_PulseBarRed", Motion::Bar, red),
+        ("SDKL_PulseStarRed", Motion::Ring, red),
+        ("SDKL_WaveDownRed", Motion::Down, red),
+        ("SDKL_FlyingDown", Motion::Down, of("SDKL_FlyingUp").main),
+        ("SDKL_StaticEdgeRed", Motion::Border, red),
+        ("SDKL_FireHitRed", Motion::Flash, red),
+        ("SDKL_FadeToBlack", Motion::FadeTo, Rgb::BLACK),
+        ("SDKL_TVNoise", Motion::Noise, of("SDKL_TVNoise").main),
+        ("MEDI_EnvDark_H", Motion::Drift, of("SDKL_EnvDark").main),
+        ("SDKL_Explosion ", Motion::Ring, of("SDKL_Explosion").main),
+        ("ExplosionRed", Motion::Ring, red),
+    ] {
+        assert_eq!((of(name).motion, of(name).main), (motion, main), "{name}");
+    }
+    assert_eq!(of("SDKL_FireworksYellowWhiteOrange").other, Rgb::WHITE);
+    assert_eq!(of("SDKL_StaticBlack25").cover, 0.25);
+    assert_ne!(of("FRFR_World01").main, of("FRFR_World02").main);
+    assert_ne!(of("METE_DeathWater").main, of("METE_DeathGas").main);
+    assert!(of("FC_FlyNight").main.b < of("FC_FlyDay").main.b);
+    // A state it can't place shows nothing, an event a soft pulse.
+    for name in ["METE_Guitar", "", "_", "FC6_", "ÄÖ_ß", "9"] {
+        assert_eq!((Look::of(name, false), Look::knows(name)), (None, false), "{name:?}");
+        assert_eq!(Look::of(name, true).map(|l| l.motion), Some(Motion::Pulse), "{name:?}");
+    }
+}
+
+/// No look flashes a whole device faster than three times a second, whatever its motion.
+#[test]
+fn looks_do_not_flicker() {
+    let t = Instant::now();
+    for name in FAR_CRY_6.split_whitespace().chain(["SDKL_PoliceLightsFull", "SDKL_HeartRed", "SDKL_TVNoise", "SDKL_ShockBlue"]) {
+        let mut g = Game::new();
+        g.say("SetState", name, t);
+        let light = |i: u64| g.fans(t + MS(1000 + i * 20)).map_or(0, |c| i32::from(c.r) + i32::from(c.g) + i32::from(c.b));
+        // Turns from dark to light by more than a tenth of full white, in five seconds.
+        let (mut low, mut high, mut flashes) = (light(0), light(0), 0);
+        for i in 0..250 {
+            let now = light(i);
+            if now > low + 76 && high <= low {
+                flashes += 1;
+                high = now;
+            }
+            if high > low {
+                high = high.max(now);
+                if now < high - 76 {
+                    (low, high) = (now, now);
+                }
+            } else {
+                (low, high) = (low.min(now), low.min(now));
+            }
+        }
+        assert!(flashes <= 15, "{name}: {flashes} in 5 s");
+    }
+}
+
+/// A game can't make it grow without end.
+#[test]
+fn only_so_much_is_kept() {
+    let mut g = Game::new();
+    let t = Instant::now();
+    for i in 0..500 {
+        g.say("SetState", &format!("X_World{i}"), t + MS(i));
+        g.say("SetEvent", &format!("X_PulseRed{i}"), t + MS(i));
+    }
+    g.say("ClearAllEvents", "", t + MS(600));
+    assert!(g.fans(t + MS(600)).is_some());
+    g.say("ClearAllStates", "", t + MS(600));
+    assert_eq!(g.fans(t + MS(1000)), None);
+    let long = "A".repeat(5000);
+    g.say("SetEvent", &long, t + MS(1000));
+    assert_eq!(g.hub.status(None, &|_| false, t).remove(0).last_event.map(|e| e.len()), Some(255));
 }
 
 #[test]

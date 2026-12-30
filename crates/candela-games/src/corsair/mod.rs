@@ -13,15 +13,23 @@
 //! - [`Session`]: one game's requests, what each is answered, and the lighting that
 //!   follows from it for [`ChromaHub::show`](crate::chroma::ChromaHub::show).
 //!
+//! Corsair's game state SDK uses the same pipes. Its games send no colours, only the
+//! names of what happens ([`Says`]), for which iCUE has effects of its own. Candela draws
+//! others ([`Look`]) by what the names say, and [`Stage`] keeps what still counts.
+//!
 //! Nothing of this has met Corsair's library yet. What the description leaves open is
 //! marked "unverified" where it is decided.
 
 mod board;
+mod looks;
 mod session;
+mod stage;
 pub mod wire;
 
 pub use board::{Device, KeyboardLayout, Place};
+pub use looks::{Look, Motion, Rank};
 pub use session::{Answer, Session};
+pub use stage::{Says, Stage};
 
 /// The pipes games look for, without the endings [`IN`], [`OUT`] and [`CALLBACK`].
 /// Seen with Corsair's libraries 3.0.234, 3.0.301 and 3.0.464. Unverified for older ones:

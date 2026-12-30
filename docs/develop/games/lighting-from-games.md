@@ -47,6 +47,23 @@ Don't copy code from the makers. What our libraries answer comes from public hea
 The REST server only answers programs on this PC. It refuses web pages (requests with an `Origin` header) and other host
 names.
 
+## Games that only say what happens
+
+Corsair has a second library, the game state SDK, and most of the games on Corsair's own list use it, Far Cry 6 among
+them. It talks over the same pipes, but sends only names. A **state** such as `FC6_TimeNight` holds until the game ends
+it, an **event** such as `FC6_Spotted` is over by itself. iCUE has an effect file for each name.
+
+We don't use those files. `corsair/looks.rs` takes a name apart into words, finds the first one it knows in its table
+and gets a motion, two colours and a rank from it. A colour in the name replaces the table's, so `SDKL_PulseRed` is a
+red pulse. That's why there is no list of games, and a game we've never seen lights up too if its names are clear.
+
+`corsair/stage.rs` keeps the states and events that count and draws them over each other. The rank decides what is on
+top: time of day, place, weather, signs, alerts, injuries, death, victory or defeat, menus. A state without a known word
+shows nothing, an event a soft pulse.
+
+The log lists every name a game sends, once. To add a word, put it into `WORDS`, above the words that should lose
+against it, and run `cargo test -p candela-games corsair`.
+
 ## Which game's colours you see
 
 You see the colours of the game whose window is in front. If that window sends no lighting, you see the game that last
@@ -78,8 +95,8 @@ the libraries themselves you need the [Windows target](../building.md#windows-fr
 
 ## What doesn't work
 
-- Corsair's SDK version 4 (`iCUESDK`) and its "game state" SDK, with which games only say what happens and leave the
-  colours to iCUE.
+- Corsair's SDK version 4 (`iCUESDK`), and in the game state SDK the requests for single keys and progress bars, whose
+  messages we don't know.
 - Games with Razer's helper library that checks for Razer's signature, and games with Logitech's loader built in.
   Candela shows no lighting from either.
 - SteelSeries GameSense.

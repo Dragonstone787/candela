@@ -32,6 +32,7 @@ mod effects;
 pub mod rest;
 pub mod wire;
 
+use crate::corsair::{Says, Stage};
 use candela_core::{ChromaDevice, ChromaFrame, ChromaGrid, LightingSdk, Rgb};
 use effects::Effects;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -211,7 +212,9 @@ struct App {
     frame: ChromaFrame,
     /// Its timed effects.
     effects: Effects,
-    /// Bumped whenever `frame` or `effects` change.
+    /// What it says happens in it (Corsair's game state SDK), which Candela draws.
+    stage: Stage,
+    /// Bumped whenever `frame`, `effects` or `stage` change.
     version: u64,
     /// REST effects stored for later (`POST /chromasdk/keyboard`), by id.
     stored: HashMap<String, (ChromaDevice, Option<ChromaGrid>)>,
@@ -237,6 +240,7 @@ impl App {
             exe: String::new(),
             frame,
             effects: Effects::default(),
+            stage: Stage::default(),
             version: 0,
             stored: HashMap::new(),
             stored_order: VecDeque::new(),
@@ -285,7 +289,7 @@ impl App {
 
     /// Ends the effects whose time is up.
     fn settle(&mut self, now: Instant) {
-        let Some(ended) = self.effects.end_finished(now) else {
+        let Some(ended) = self.effects.end_finished(now).max(self.stage.end_finished(now)) else {
             return;
         };
         self.version += 1;
@@ -296,12 +300,12 @@ impl App {
 
     /// Whether it lights any device, if only with black.
     fn shows(&self) -> bool {
-        !self.frame.is_empty() || !self.effects.is_empty()
+        !self.frame.is_empty() || !self.effects.is_empty() || !self.stage.is_empty()
     }
 
     /// Whether it shows any light.
     fn lit(&self, now: Instant) -> bool {
-        !self.frame.is_dark() || self.effects.lit(now)
+        !self.frame.is_dark() || self.effects.lit(now) || self.stage.lit()
     }
 
     /// Whether it shows light, or did a moment ago ([`DARK_AFTER`]).
@@ -476,6 +480,23 @@ impl ChromaHub {
         a.introduce(wire::clip(app.title, wire::MAX_NAME), wire::clip(app.exe, wire::MAX_NAME), now);
         for (device, grid) in grids {
             a.show(device, grid, now);
+        }
+    }
+
+    /// Takes what a game says happens in it, which Candela then draws (Corsair's game
+    /// state SDK). Otherwise as [`ChromaHub::show`].
+    pub fn hear(&self, app: &GameApp<'_>, says: &Says, now: Instant) {
+        let mut st = lock(&self.state);
+        if !st.sources.contains(&app.source) {
+            return;
+        }
+        let a = Self::app(&mut st, Key::Game(app.source, app.pid), now);
+        a.introduce(wire::clip(app.title, wire::MAX_NAME), wire::clip(app.exe, wire::MAX_NAME), now);
+        a.change(now, |a| a.stage.hear(says, now));
+        if let Some(name) = says.name() {
+            a.last_event = Some(name.to_string());
+            a.frames += 1;
+            a.last_frame = Some(now);
         }
     }
 
@@ -729,6 +750,7 @@ impl ChromaHub {
         let (id, version) = (app.id, app.version);
         let shown = st.shown.as_ref().filter(|(sid, _, _)| *sid == id);
         if app.effects.is_empty()
+            && app.stage.is_empty()
             && let Some((_, sv, frame)) = shown
             && *sv == version
         {
@@ -737,6 +759,7 @@ impl ChromaHub {
         let mut frame = app.frame.clone();
         frame.app = app.name();
         app.effects.draw(&mut frame, now);
+        app.stage.draw(&mut frame, now);
         // An effect between two changes (a flash holding its colour): the same frame.
         let frame = match shown {
             Some((_, _, same)) if **same == frame => Arc::clone(same),
@@ -767,7 +790,7 @@ impl ChromaHub {
                 pid: a.key.pid(),
                 devices: ChromaDevice::ALL
                     .into_iter()
-                    .filter(|d| a.frame.grid(*d).is_some() || a.effects.on(*d))
+                    .filter(|d| a.frame.grid(*d).is_some() || a.effects.on(*d) || !a.stage.is_empty())
                     .collect(),
                 active: active == Some(i),
                 blocked: a.key != Key::Test && blocked(&a.name()),
