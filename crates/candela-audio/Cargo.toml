@@ -16,7 +16,7 @@ tracing.workspace = true
 # Wave Link's local API is a WebSocket on 127.0.0.1 (the wavelink module): the
 # synchronous client, without TLS. The version the service already builds for
 # its website (through axum's WebSocket support), so nothing new is compiled.
-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 # Windows: WASAPI capture (shared mode, event driven) of output devices (loopback),
 # input devices and one app's sound (process loopback), the devices' and apps'
