@@ -800,7 +800,7 @@ mod tests {
         dev.start().unwrap();
         fake.up.store(false, Ordering::SeqCst);
         let frame = vec![Rgb::new(1, 2, 3); 30];
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let gone = loop {
             let t = Instant::now();
             let r = dev.write_frame(&frame);

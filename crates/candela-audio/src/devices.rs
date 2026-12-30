@@ -366,7 +366,7 @@ mod tests {
         );
         assert!(m.running());
         // Ask for inputs: they come with the next look.
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             let snap = m.get(true, Duration::from_secs(1)).unwrap();
             if snap.levels.contains_key("input:demo-in-mic") {
@@ -381,7 +381,7 @@ mod tests {
     fn inputs_stay_open_for_a_moment_after_they_were_last_asked_for() {
         let m = DeviceMonitor::new(DeviceSource::Demo);
         let measured = |snap: DeviceSnapshot| snap.levels.contains_key("input:demo-in-mic");
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !measured(m.get(true, Duration::from_secs(1)).unwrap()) {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));

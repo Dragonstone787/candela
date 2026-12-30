@@ -24,10 +24,16 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
     let path = dir.file("Configurations/userConfig.json", &g1_file());
     let g4 = dir.file("Configurations/gpu.json", &g4_file());
     let app = TestApp::new("fan-import");
-    lock(&app.state.signals).set("cpu.temp", 52.0);
-    lock(&app.state.signals).set("gpu.hotspot", 61.0);
+    // Read anew before each request: a busy computer needs longer for them all than a reading counts.
+    let read = || {
+        let mut signals = lock(&app.state.signals);
+        signals.set("cpu.temp", 52.0);
+        signals.set("gpu.hotspot", 61.0);
+    };
+    read();
     let folder = dir.0.display().to_string();
     let uri = format!("/api/fans/import?folder={}", query(&folder));
+    read();
     let (status, _) = app.lan_call("GET", &uri, None).await;
     assert_eq!(status, FORBIDDEN, "from this PC only");
     let v = app.get(&uri).await;
@@ -51,8 +57,10 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
         b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         b
     };
+    read();
     let (status, _) = app.lan_call("POST", "/api/fans/import", Some(body("curve:CPU radiator fans", json!({})))).await;
     assert_eq!(status, FORBIDDEN);
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", body("curve:CPU radiator fans", json!({}))).await;
     assert_eq!(status, OK, "{v}");
     let c = &v["curve"];
@@ -61,6 +69,7 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
     assert_eq!((c["smooth"].as_bool(), c["hysteresis"].as_f64(), c["sensors"].clone()), (Some(false), Some(3.0), json!(["cpu.temp"])));
     assert_eq!(c["channels"], json!([]), "nothing applied: no channel follows it");
     assert!(v["stop_other"].is_string());
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", body("curve:CPU radiator fans", json!({"name": "CPU radiator fans"}))).await;
     assert_eq!((status, v["curve"]["name"].as_str()), (OK, Some("CPU radiator fans (2)")), "{v}");
     // Nothing on the channels; the other program's file as it was.
@@ -75,9 +84,11 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
         b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         b
     };
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", g4body(json!({}))).await;
     assert_eq!(status, BAD, "{v}");
     assert!(v.to_string().contains("accept"), "{v}");
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", g4body(json!({"accept_error": true}))).await;
     assert_eq!(status, OK, "{v}");
     assert_eq!(v["curve"]["points"].as_array().unwrap().len(), 8);
@@ -87,6 +98,7 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
     assert_eq!(v["curve"]["sensors"], json!([calc[0].signal()]));
 
     // The mix itself isn't a curve; a fixed speed or a trigger aren't either.
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", g4body(json!({"offer": "curve:GPU"}))).await;
     assert_eq!(status, BAD, "{v}");
     // A sensor that must be picked: refused without a pick, and a pick must be a sensor Candela reads.
@@ -98,10 +110,13 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
         b.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
         b
     };
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", wbody(json!({}))).await;
     assert!(status == BAD && v.to_string().contains("choose a Candela sensor"), "{status} {v}");
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", wbody(json!({"sensors": {"HWInfo/HWInfo/Loop/Water": "nope"}}))).await;
     assert_eq!(status, BAD, "{v}");
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", wbody(json!({"sensors": {"HWInfo/HWInfo/Loop/Water": "cpu.temp"}}))).await;
     assert_eq!((status, v["curve"]["sensors"].clone()), (OK, json!(["cpu.temp"])), "{v}");
 
@@ -112,9 +127,11 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
         "/lpc/nct6799d/temperature/22": "cpu.temp", "NVApiWrapper/0-GB202-A/sensor/0": "gpu.hotspot"}});
     let count = || lock(&app.state.config).fan_curves.len();
     let had = count();
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", mix(json!({}))).await;
     assert!(status == BAD && v.to_string().contains("choose a Candela sensor"), "{status} {v}");
     assert_eq!(count(), had);
+    read();
     let (status, v) = app.send("POST", "/api/fans/import", mix(picks.clone())).await;
     assert_eq!(status, OK, "{v}");
     let names = |v: &Value| -> Vec<String> { v["curves"].as_array().unwrap().iter().map(|c| c["name"].as_str().unwrap().to_string()).collect() };
@@ -126,8 +143,10 @@ async fn a_found_curve_is_saved_as_a_shared_curve_and_nothing_else_changes() {
     assert_eq!((status, names(&again), count()), (OK, names(&v), had + 5), "{again}");
 
     // Only files the search finds; only offers the file has.
+    read();
     let (status, _) = app.send("POST", "/api/fans/import", json!({"path": "/etc/passwd", "offer": "x"})).await;
     assert_eq!(status, NOT_FOUND);
+    read();
     let (status, _) = app.send("POST", "/api/fans/import", body("curve:nope", json!({}))).await;
     assert_eq!(status, NOT_FOUND);
     assert_eq!(count(), 9);

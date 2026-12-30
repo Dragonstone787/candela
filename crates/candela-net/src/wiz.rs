@@ -660,9 +660,9 @@ mod tests {
     const MAC: &str = "a8bb50112233";
     const NOTHING: [Value; 0] = [];
     const FAST: Tries = [
-        Duration::from_millis(50),
-        Duration::from_millis(100),
-        Duration::from_millis(250),
+        Duration::from_millis(150),
+        Duration::from_millis(300),
+        Duration::from_millis(750),
     ];
 
     fn change(show: Show) -> String {

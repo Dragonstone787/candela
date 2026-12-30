@@ -431,7 +431,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
             let _ = tx.send(other.accepts(&old));
         });
-        let checked = rx.recv_timeout(Duration::from_secs(2));
+        let checked = rx.recv_timeout(Duration::from_secs(30));
         drop(disk);
         let new = rotation.join().unwrap();
         assert_eq!(checked, Ok(true));

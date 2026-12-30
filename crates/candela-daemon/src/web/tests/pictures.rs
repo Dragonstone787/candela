@@ -82,7 +82,7 @@ async fn pictures_are_uploaded_listed_served_and_deleted() {
     let (_, _, body) = send(&app, "GET", PICTURES, vec![], super::LOOPBACK).await;
     assert_eq!(json_of(&body)["pictures"][0]["used_by"], json!(["virtual_lcd:aio"]));
     let mut seen = (false, false);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while seen != (true, true) {
         assert!(Instant::now() < deadline, "the preview never showed both frames: {seen:?}");
         let (status, _, jpeg) = send(&app, "GET", &format!("{AIO}/preview"), vec![], super::LOOPBACK).await;
@@ -112,7 +112,7 @@ async fn pictures_are_uploaded_listed_served_and_deleted() {
     assert_eq!(status, NOT_FOUND);
     let (status, ..) = send(&app, "DELETE", &format!("{PICTURES}/{id}"), vec![], super::LOOPBACK).await;
     assert_eq!(status, NOT_FOUND);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let (_, _, jpeg) = send(&app, "GET", &format!("{AIO}/preview"), vec![], super::LOOPBACK).await;
         let shown = picture::decode(&jpeg, &Limits::default()).unwrap();

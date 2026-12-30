@@ -8,7 +8,7 @@ fn new_status() -> Arc<Mutex<WorkerStatus>> {
 }
 
 fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !ok() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(5));
@@ -203,7 +203,7 @@ fn manage_pump(mailbox: &Mailbox, duty: f32) -> FanReply {
         owed: false,
         reply: tx,
     });
-    rx.recv_timeout(Duration::from_secs(2)).unwrap()
+    rx.recv_timeout(Duration::from_secs(30)).unwrap()
 }
 
 fn fans_of(log: &Mutex<FlakyLog>) -> Vec<(String, FanSet)> {
@@ -263,7 +263,7 @@ fn a_device_that_takes_frames_again_wakes_the_render_loop() {
     woken("was resumed");
     let (reply, asleep) = std::sync::mpsc::channel();
     mailbox.post_command(Command::Suspend { reply });
-    asleep.recv_timeout(Duration::from_secs(3)).unwrap();
+    asleep.recv_timeout(Duration::from_secs(30)).unwrap();
     wake.clear();
     mailbox.post_command(Command::Wake);
     woken("woke from sleep");
@@ -383,7 +383,7 @@ fn failing_fan_commands_restart_the_device() {
             owed: false,
             reply: tx,
         });
-        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
     }
     assert_eq!(log.lock().unwrap().starts, 2);
     mailbox.stop();
@@ -651,7 +651,7 @@ fn full_speed_and_exit_settings_reach_a_driver_that_only_notes_duties() {
     fn answered(m: &Mailbox, command: fn(mpsc::Sender<()>) -> Command) {
         let (tx, rx) = mpsc::channel();
         m.post_command(command(tx));
-        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
     }
     // Every way in which the worker lets go of the fans.
     type LetGo = fn(&Mailbox);
@@ -680,7 +680,7 @@ fn full_speed_and_exit_settings_reach_a_driver_that_only_notes_duties() {
             owed: false,
             reply: tx,
         });
-        assert!(!rx.recv_timeout(Duration::from_secs(2)).unwrap().paused);
+        assert!(!rx.recv_timeout(Duration::from_secs(30)).unwrap().paused);
         assert_eq!(sent.lock().unwrap()[0], both(60.0));
         // Fan control hangs.
         wait_until("full speed", || sent.lock().unwrap().contains(&both(100.0)));
@@ -3006,7 +3006,7 @@ fn counted_board() -> (Box<dyn Device>, Arc<Mutex<Vec<Rgb>>>) {
 fn count(mailbox: &Mailbox, port: Option<(usize, usize)>) -> Result<(), String> {
     let (tx, rx) = mpsc::channel();
     mailbox.post_command(Command::Count { port, reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).unwrap()
+    rx.recv_timeout(Duration::from_secs(30)).unwrap()
 }
 
 /// Counting a port's LEDs: frames wait meanwhile, and the lighting is back at once
@@ -3046,7 +3046,7 @@ fn counting_leds_holds_the_lighting_until_it_ends() {
     count(&mailbox, Some((0, 3))).unwrap();
     let (tx, rx) = mpsc::channel();
     mailbox.post_command(Command::SetSetup { value: json!({ "channels": [{ "devices": [{ "leds": 5 }] }] }), reply: tx });
-    let shape = rx.recv_timeout(Duration::from_secs(2)).unwrap().unwrap_or_else(|e| panic!("{e}"));
+    let shape = rx.recv_timeout(Duration::from_secs(30)).unwrap().unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(shape.setup.unwrap().value["channels"][0], json!({ "devices": [{ "leds": 5 }] }));
     assert!(status.lock().unwrap().counting.is_none());
 
@@ -3061,7 +3061,7 @@ fn counting_leds_holds_the_lighting_until_it_ends() {
     count(&mailbox, Some((0, 3))).unwrap();
     let (tx, rx) = mpsc::channel();
     mailbox.post_command(Command::Suspend { reply: tx });
-    rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    rx.recv_timeout(Duration::from_secs(30)).unwrap();
     assert!(count(&mailbox, Some((0, 3))).unwrap_err().contains("sleep"));
     mailbox.stop();
     t.join().unwrap();

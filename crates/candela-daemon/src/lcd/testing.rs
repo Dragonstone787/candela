@@ -394,7 +394,7 @@ pub fn env_running(running: Arc<Mutex<Vec<String>>>) -> LcdEnv {
 
 /// Waits up to 3 s for `ok`.
 pub fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(3);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while !ok() {
         assert!(Instant::now() < deadline, "timed out waiting for {what}");
         std::thread::sleep(Duration::from_millis(5));

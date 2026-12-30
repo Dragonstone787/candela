@@ -205,7 +205,7 @@ fn a_patcher_that_doesnt_finish_is_stopped() {
     let started = Instant::now();
     let plan = Plan { time_limit: Duration::from_millis(500), ..plan(program) };
     let err = make(&plan, &dir, &stock(), &|_, _, _| {}).unwrap_err();
-    assert!(started.elapsed() < Duration::from_secs(10));
+    assert!(started.elapsed() < Duration::from_secs(25), "not waited for until its 30 s are over");
     assert_eq!(err.problem, Problem::Patcher);
     assert!(err.text.contains("didn't finish"), "{}", err.text);
     assert!(files_in(&dir).is_empty(), "{:?}", files_in(&dir));

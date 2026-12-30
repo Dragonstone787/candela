@@ -300,7 +300,7 @@ fn flip(effects: &mut Value, change: &Value) {
 
 /// Asks `GET /api/wavelink` until `f` holds.
 async fn wait_for(app: &TestApp, what: &str, f: impl Fn(&Value) -> bool) -> Value {
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get("/api/wavelink").await;
         if f(&v) {
@@ -313,7 +313,7 @@ async fn wait_for(app: &TestApp, what: &str, f: impl Fn(&Value) -> bool) -> Valu
 
 /// Waits until `f` holds.
 async fn until(what: &str, f: impl Fn() -> bool) {
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + Duration::from_secs(30);
     while !f() {
         assert!(Instant::now() < end, "timed out waiting: {what}");
         tokio::time::sleep(Duration::from_millis(10)).await;

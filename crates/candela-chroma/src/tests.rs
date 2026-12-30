@@ -41,7 +41,7 @@ struct Service(UdpSocket);
 impl Service {
     fn new() -> Self {
         let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        socket.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
         send::set_test_port(socket.local_addr().unwrap().port());
         Service(socket)
     }
@@ -88,7 +88,7 @@ impl Service {
                 }
             }
         }
-        self.0.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        self.0.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     }
 }
 

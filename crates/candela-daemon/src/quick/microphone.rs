@@ -430,7 +430,8 @@ pub(super) mod tests {
         assert!(path.exists(), "kept in the journal");
         fake.plugged("calls", true);
         let start = std::time::Instant::now();
-        while all_muted(&fake) != [false, false] && start.elapsed() < Duration::from_secs(5) {
+        let back = || all_muted(&fake) == [false, false] && !lock(&mic.held).retrying;
+        while !back() && start.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(all_muted(&fake), [false, false], "on again when it is back");
@@ -498,7 +499,7 @@ pub(super) mod tests {
         mic.close().unwrap();
         fake.plugged("calls", true);
         let start = std::time::Instant::now();
-        while lock(&mic.held).retrying && start.elapsed() < Duration::from_secs(5) {
+        while lock(&mic.held).retrying && start.elapsed() < Duration::from_secs(30) {
             std::thread::sleep(Duration::from_millis(5));
         }
         assert!(!lock(&mic.held).retrying);
@@ -621,7 +622,7 @@ pub(super) mod tests {
         let (mic, path) = journaled("end", &fake);
         mic.open().unwrap();
         mic.close().unwrap();
-        mic.put_back_within(Duration::from_secs(5));
+        mic.put_back_within(Duration::from_secs(30));
         assert_eq!((mic.holding(), muted(&mic)), (false, vec![false, false]));
         assert!(!path.exists());
         // Something holds the microphones (a sound device that hangs): no long wait.

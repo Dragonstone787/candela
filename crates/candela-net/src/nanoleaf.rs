@@ -930,7 +930,7 @@ mod tests {
     }
 
     fn wait_until(done: impl Fn() -> bool) {
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while !done() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -1008,7 +1008,7 @@ mod tests {
         let mut dev = device(&fake);
         dev.start().unwrap();
         fake.up.store(false, Ordering::SeqCst);
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         let colors = [Rgb::BLACK, Rgb::WHITE];
         while dev.write_frame(&colors).is_ok() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));

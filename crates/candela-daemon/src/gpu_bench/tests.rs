@@ -34,7 +34,7 @@ impl App {
         let limits = cards::limits(card.vendor);
         let named = program.and_then(installed::program).map(|p| Named { id: p.id.into(), name: p.name.into(), version: None });
         let id = begin(&self.s, card, limits, named, body).ok().unwrap().id;
-        let until = Instant::now() + Duration::from_secs(20);
+        let until = Instant::now() + Duration::from_secs(30);
         while lock(&self.s.gpu_bench.running).is_some() {
             assert!(Instant::now() < until, "it never ended");
             std::thread::sleep(Duration::from_millis(2));

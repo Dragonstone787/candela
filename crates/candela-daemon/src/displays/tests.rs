@@ -131,7 +131,7 @@ fn a_slow_journal_write_holds_nobody_up() {
         }
         let _ = tx.send(other.status());
     });
-    let answered = rx.recv_timeout(Duration::from_secs(2));
+    let answered = rx.recv_timeout(Duration::from_secs(30));
     drop(disk);
     profile.join().unwrap();
     assert!(answered.is_ok(), "the page waited for the disk");

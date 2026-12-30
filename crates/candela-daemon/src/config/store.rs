@@ -827,7 +827,7 @@ mod tests {
         let (store, _rx) = store(path.clone(), Duration::ZERO);
         store.loaded(loaded);
         store.keep_last_good();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while std::fs::read(backup_path(&path)).ok().as_deref() != Some(&text[..]) {
             assert!(
                 Instant::now() < deadline,
@@ -968,7 +968,7 @@ mod tests {
         store.keep_last_good();
         store.save(with_fps(60.0));
         assert!(store.flush());
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !backup_path(&path).exists() {
             assert!(Instant::now() < deadline, "no last good copy: {:?}", dir.files());
             std::thread::sleep(Duration::from_millis(5));
@@ -999,7 +999,7 @@ mod tests {
         assert_eq!(dir.files(), ["config.json"], "no temporary file left");
         // Without a flush, the delay writes it.
         store.save(with_fps(33.0));
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Config::load(&path).unwrap().fps != 33.0 {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(10));
@@ -1098,13 +1098,13 @@ mod tests {
         store.save(with_fps(43.0));
         assert!(!store.flush(), "the write failed");
         let tries = |store: &ConfigStore| lock(&store.shared.state).writes;
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         while tries(&store) < 3 && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(tries(&store) >= 3, "tried again: {}", tries(&store));
         std::fs::remove_file(&blocker).unwrap();
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         while !store.status(0)["save_error"].is_null() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(10));
         }

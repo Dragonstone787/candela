@@ -16,7 +16,7 @@ async fn post(app: &TestApp, uri: &str) -> (StatusCode, Value) {
 }
 
 async fn wait_for(app: &TestApp, uri: &str, ok: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get(uri).await;
         if ok(&v) {

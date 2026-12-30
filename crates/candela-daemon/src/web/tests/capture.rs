@@ -136,7 +136,7 @@ fn keystroke(id: u64) -> Vec<UsbEvent> {
 
 /// Waits until the running capture has taken `transfers` (kept or dropped).
 async fn wait_for(app: &TestApp, transfers: u64) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get("/api/capture/status").await;
         let live = &v["running"]["live"];
@@ -746,7 +746,7 @@ async fn a_capture_whose_source_goes_away_saves_itself() {
     feed.send(fan(1, 30)).unwrap();
     // The capture device stops delivering (unplugged controller, driver gone).
     drop(feed);
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let v = loop {
         let v = app.get("/api/capture/status").await;
         if v["running"].is_null() {
@@ -986,7 +986,7 @@ const SECOND: &str = "lianli_uni_hub_slinf:0cf2:a102:second";
 
 /// Waits until the capture status passes `ok`, and returns it.
 async fn status_until(app: &TestApp, ok: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get("/api/capture/status").await;
         if ok(&v) {

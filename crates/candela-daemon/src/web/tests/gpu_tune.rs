@@ -108,7 +108,7 @@ async fn a_search_holds_the_card_and_a_stop_leaves_it_at_stock() {
     assert_eq!(status, BAD, "{v}");
     assert!(v["error"].as_str().unwrap().contains("automatic tuning runs on this card"), "{v}");
     // It measures stock first.
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = overview(&app).await["live"].clone();
         if l["tune"]["stage"] == "baseline" && l["state"] == "running" {
@@ -122,7 +122,7 @@ async fn a_search_holds_the_card_and_a_stop_leaves_it_at_stock() {
     let (status, v) = app.send("POST", "/api/gpu-tune/stop", json!({})).await;
     assert_eq!(status, OK);
     assert_eq!(v["stopping"], true);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = overview(&app).await["live"].clone();
         if l["state"] == "done" {
@@ -167,7 +167,7 @@ async fn the_page_fixture_matches_the_service() {
     covered(&fixture["found"], &overview(&app).await, "found");
     let (status, v) = app.send("POST", "/api/gpu-tune/start", json!({"card": "demo:gpu0", "goal": "faster"})).await;
     assert_eq!(status, OK, "{v}");
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     loop {
         let l = overview(&app).await;
         if l["live"]["tune"]["stage"] == "baseline" && l["live"]["coverage"].as_array().is_some_and(|c| !c.is_empty()) {

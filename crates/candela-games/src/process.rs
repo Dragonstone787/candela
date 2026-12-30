@@ -985,7 +985,7 @@ mod tests {
             .unwrap();
         let mut reader = Reader::default();
         let mut seen = false;
-        for _ in 0..50 {
+        for _ in 0..1500 {
             let snap = reader.read().expect("the process list");
             if snap.names.contains("palace-win64-shipping") {
                 let found = snap.named(&BTreeSet::from(["palace-win64-shipping".to_string()]));
@@ -1082,7 +1082,7 @@ mod tests {
         let me = std::env::current_exe().unwrap();
         let name = me.file_name().unwrap().to_string_lossy().into_owned();
         // The first answer may come before the first refresh; it updates quickly.
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !w.is_running(&name) {
             assert!(Instant::now() < deadline, "{name} not found in {:?}", w.running());
             std::thread::sleep(Duration::from_millis(20));
@@ -1099,7 +1099,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(50));
         assert!(!handle.is_finished());
         drop(w);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !handle.is_finished() {
             assert!(Instant::now() < deadline, "the watcher thread did not end");
             std::thread::sleep(Duration::from_millis(10));
@@ -1243,7 +1243,7 @@ mod tests {
         let me = std::env::current_exe().unwrap();
         let name = normalize(&me.file_name().unwrap().to_string_lossy());
         let w = ProcessWatcher::spawn(Duration::from_millis(100));
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         let found = loop {
             let found = w.named(&names(&[&name]));
             if !found.is_empty() {
@@ -1279,7 +1279,7 @@ mod tests {
     fn it_is_ready_once_the_list_was_read() {
         let w = ProcessWatcher::spawn(Duration::from_millis(100));
         assert!(!w.ready(), "nothing read yet");
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !w.ready() {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));

@@ -17,7 +17,7 @@ fn program(v: &Value, exe: &str) -> Value {
 
 /// Waits until `ok` holds for `GET /api/audio/apps`.
 async fn wait_for(app: &TestApp, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let v = app.get("/api/audio/apps").await;
         if ok(&v) {
@@ -233,7 +233,7 @@ async fn music_plays_quieter_while_someone_talks() {
 
     // Turned off: nothing is held or kept to put back.
     app.send("PATCH", "/api/audio/chatmix", json!({"quiet_music": {"enabled": false}})).await;
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     while app.get("/api/audio/chatmix").await["quiet_music"]["active"] == json!(true) {
         assert!(Instant::now() < deadline, "still held");
         tokio::time::sleep(Duration::from_millis(50)).await;

@@ -116,7 +116,7 @@ async fn corsair_starts_and_stops_with_its_setting() {
     for _ in 0..2 {
         let (status, v) = app.send("PATCH", "/api/settings", json!({ "games": { "corsair": { "enabled": true } } })).await;
         assert_eq!(status, OK, "{v}");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let on = loop {
             let on = app.get("/api/chroma").await["sources"]["corsair"].clone();
             if on["listening"] == true || on["error"].is_string() {

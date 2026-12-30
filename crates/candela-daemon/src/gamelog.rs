@@ -285,7 +285,7 @@ mod tests {
         log.start(path.clone());
         log.from("War Thunder", "HUD \"A (Tiger) destroyed B\" → wt.kill");
         log.from("effects", "wt.kill → flash #ffd700, 0.6 s on all devices");
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         let text = loop {
             let t = std::fs::read_to_string(&path).unwrap_or_default();
             if t.lines().count() >= 3 || std::time::Instant::now() > deadline {
@@ -305,7 +305,7 @@ mod tests {
         for _ in 0..40 {
             log.line(big.clone());
         }
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
         while !old_path(&path).exists() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }

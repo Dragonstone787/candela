@@ -642,7 +642,7 @@ mod tests {
         );
         sender.send_to(&buf, addr).unwrap();
         sender.send_to(b"garbage", addr).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while hub.datagram_stats().received < 3 && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -667,24 +667,30 @@ mod tests {
             std::thread::spawn(move || receive(socket, &hub, &stop))
         };
         let sender = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        // A few at a time: what doesn't fit the socket's buffer is lost before the receiver sees it.
+        let arrived = |n: u64| {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while hub.datagram_stats().received < n && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
         let started = Instant::now();
-        for i in 0..20 {
+        for i in 0..50 {
             sender.send_to(&vec![0xAB; 4096 + i], addr).unwrap();
             sender.send_to(&[0x55; 12], addr).unwrap();
+            arrived(2 * (i as u64 + 1));
         }
         let mut buf = Vec::new();
         wire::encode(wire::Library::Razer, 77, &wire::Message::Hello { title: "After the flood", exe: "game.exe" }, &mut buf);
         sender.send_to(&buf, addr).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while hub.datagram_stats().received < 41 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        arrived(101);
         let took = started.elapsed();
         stop.store(true, Ordering::Relaxed);
         worker.join().unwrap();
         let stats = hub.datagram_stats();
-        assert_eq!((stats.received, stats.invalid), (41, 40), "{stats:?}");
-        assert!(took < Duration::from_secs(2), "{took:?}");
+        assert_eq!((stats.received, stats.invalid), (101, 100), "{stats:?}");
+        // The receiver's pause after an error (0.2 s) for each oversized one would make 10 s.
+        assert!(took < Duration::from_secs(10), "{took:?}");
         assert!(stats.last_error.is_some());
     }
 

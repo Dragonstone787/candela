@@ -379,16 +379,16 @@ mod tests {
     #[tokio::test]
     async fn a_quiet_connection_from_elsewhere_is_closed_after_a_while() {
         let ms = Duration::from_millis;
-        let (mut client, mut conn) = remote(ms(5000), ms(150)).await;
+        let (mut client, mut conn) = remote(ms(30_000), ms(1500)).await;
         let mut buf = [0u8; 64];
         client.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
         client.write_all(b"Host: x\r\n\r\n").await.unwrap();
         while conn.remote.as_ref().unwrap().head_end < 4 {
             assert!(conn.read(&mut buf).await.unwrap() > 0);
         }
-        // Heartbeats keep it open.
+        // Heartbeats keep it open, for longer than it may be quiet.
         for _ in 0..4 {
-            assert!(tokio::time::timeout(ms(100), conn.read(&mut buf)).await.is_err());
+            assert!(tokio::time::timeout(ms(500), conn.read(&mut buf)).await.is_err());
             conn.write_all(b"beat").await.unwrap();
         }
         assert_eq!(conn.read(&mut buf).await.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
@@ -406,7 +406,7 @@ mod tests {
         }
         let answer = vec![b'x'; 1 << 20];
         let error = loop {
-            match tokio::time::timeout(ms(2000), conn.write(&answer)).await.expect("ends in time") {
+            match tokio::time::timeout(ms(30_000), conn.write(&answer)).await.expect("ends in time") {
                 Ok(_) => {}
                 Err(e) => break e,
             }
@@ -451,7 +451,7 @@ mod tests {
         let _a = TcpStream::connect(addr).await.unwrap();
         let _b = TcpStream::connect(addr).await.unwrap();
         for _ in 0..2 {
-            let (conn, _) = tokio::time::timeout(Duration::from_secs(5), capped.accept()).await.unwrap();
+            let (conn, _) = tokio::time::timeout(Duration::from_secs(30), capped.accept()).await.unwrap();
             assert!(conn.io.nodelay().unwrap(), "an answer's last part doesn't wait");
             assert!(conn.remote.is_none());
         }
@@ -475,7 +475,7 @@ mod tests {
         assert!(!reading.is_finished());
         drop(gate);
         let aborted = std::io::ErrorKind::ConnectionAborted;
-        assert_eq!(tokio::time::timeout(Duration::from_secs(5), reading).await.unwrap().unwrap(), (aborted, aborted));
+        assert_eq!(tokio::time::timeout(Duration::from_secs(30), reading).await.unwrap().unwrap(), (aborted, aborted));
     }
 
     /// Two listeners with the same places: a connection on one leaves none on the
@@ -500,7 +500,7 @@ mod tests {
         assert_eq!(b.read(&mut [0u8; 1]).await.unwrap_or(0), 0, "closed at once");
         drop(held);
         let _c = TcpStream::connect(second_addr).await.unwrap();
-        let (conn, _) = tokio::time::timeout(Duration::from_secs(5), second.accept()).await.unwrap();
+        let (conn, _) = tokio::time::timeout(Duration::from_secs(30), second.accept()).await.unwrap();
         assert!(conn.remote.is_some());
     }
 }

@@ -1983,7 +1983,7 @@ pub(crate) mod tests {
         std::thread::sleep(Duration::from_millis(60));
         assert!(TuneStore::of(&s).read_active(&s.gpu_tune).is_some());
         drop(hold);
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_secs(30);
         while TuneStore::of(&s).read_active(&s.gpu_tune).is_some() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -2153,7 +2153,7 @@ pub(crate) mod tests {
         recover(&s);
         assert!(skip_apply(&s).is_some());
         assert!(lock(&s.gpu_tune.start_note).as_deref().unwrap().contains("core clock offset +60 MHz"));
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_secs(30);
         while TuneStore::of(&s).read_active(&s.gpu_tune).is_some() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -2707,12 +2707,12 @@ pub(crate) mod tests {
         recover(&s);
         assert!(skip_apply(&s).is_some(), "this start is skipped");
         assert!(lock(&s.gpu_tune.start_note).as_deref().unwrap().ends_with("Candela is putting the stock values back and didn't apply saved values at this start."));
-        let until = Instant::now() + Duration::from_secs(10);
+        let until = Instant::now() + Duration::from_secs(30);
         while TuneStore::of(&s).read_active(&s.gpu_tune).is_some() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(TuneStore::of(&s).read_active(&s.gpu_tune).is_none(), "the journal is dropped");
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         let said = || lock(&s.gpu_tune.start_note).clone().unwrap_or_default();
         while !said().contains("isn't listed any more") && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(20));

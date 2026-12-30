@@ -7978,7 +7978,7 @@ impl kingston::Clock for ThreadsClock {
 fn the_ends_a_kit_owes_go_before_any_of_its_hand_backs_at_a_stop() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     let clock = TestClock::new();
-    let threads = Arc::new(ThreadsClock(Arc::clone(&clock), 50));
+    let threads = Arc::new(ThreadsClock(Arc::clone(&clock), 2));
     let kit = kingston::Kit::with_clock(kingston::WAIT, kingston::KIT_GAP, threads);
     let chips: Vec<(u8, SimKingston)> = (1..=3).map(|hid| (hid, kingston_lit_by_another())).collect();
     let (rig, mut devs) = kingston_sticks(&chips, kit.clone());
@@ -8078,7 +8078,7 @@ fn a_given_up_sticks_end_goes_while_it_is_identified_without_a_begin_answered() 
 fn a_hand_back_waits_for_an_end_another_stick_of_the_kit_owes() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     let clock = TestClock::new();
-    let kit = kingston::Kit::with_clock(kingston::WAIT, kingston::KIT_GAP, Arc::new(ThreadsClock(Arc::clone(&clock), 10)));
+    let kit = kingston::Kit::with_clock(kingston::WAIT, kingston::KIT_GAP, Arc::new(ThreadsClock(Arc::clone(&clock), 2)));
     let chips: Vec<(u8, SimKingston)> = (1..=2).map(|hid| (hid, kingston_lit_by_another())).collect();
     let (rig, mut devs) = kingston_sticks(&chips, kit.clone());
     for dev in &mut devs {
@@ -8204,7 +8204,7 @@ fn stop_two(devs: &mut [Box<dyn Device>], go: &std::sync::atomic::AtomicBool) ->
 fn a_kit_sticks_identity_reads_at_a_stop_wait_for_the_other_sticks_hand_back() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
     let clock = TestClock::new();
-    let kit = kingston::Kit::with_clock(kingston::WAIT, kingston::KIT_GAP, Arc::new(ThreadsClock(Arc::clone(&clock), 10)));
+    let kit = kingston::Kit::with_clock(kingston::WAIT, kingston::KIT_GAP, Arc::new(ThreadsClock(Arc::clone(&clock), 2)));
     let chips: Vec<(u8, SimKingston)> = [1, 3].iter().map(|&hid| (hid, kingston_lit_by_another())).collect();
     let (rig, mut devs) = kingston_sticks(&chips, kit.clone());
     for dev in &mut devs {

@@ -607,7 +607,7 @@ mod tests {
         assert_eq!(&ret_in[48..52], &[0, 0, 10, 4]);
         drop(c);
         // Detached once the connection closes.
-        for _ in 0..100 {
+        for _ in 0..3000 {
             if !server.slots[0].attached.load(Ordering::SeqCst) {
                 return;
             }

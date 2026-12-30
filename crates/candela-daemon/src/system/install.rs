@@ -478,7 +478,7 @@ mod tests {
     use super::*;
 
     fn wait_for(jobs: &Jobs, id: &str) -> JobView {
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(30);
         loop {
             let v = jobs.view(id).unwrap();
             if v.state != JobState::Running || Instant::now() > until {
@@ -508,7 +508,7 @@ mod tests {
         tx.send(()).unwrap();
         let v = wait_for(&jobs, "pawnio");
         assert_eq!((v.state, v.message.as_str()), (JobState::Done, "PawnIO is installed."));
-        assert!(done_rx.recv_timeout(Duration::from_secs(5)).unwrap());
+        assert!(done_rx.recv_timeout(Duration::from_secs(30)).unwrap());
         // A failure is kept with its message, and the next try may start.
         jobs.start("pawnio", "PawnIO", |_| Err("no network".into()), |_| {}).unwrap();
         let v = wait_for(&jobs, "pawnio");
@@ -531,12 +531,12 @@ mod tests {
             Ok("Installed.".into())
         }, |_| {})
         .unwrap();
-        from_job.recv_timeout(Duration::from_secs(5)).unwrap();
+        from_job.recv_timeout(Duration::from_secs(30)).unwrap();
         let v = jobs.view("webview2").unwrap();
         assert_eq!((v.step, v.method, v.progress), (Some(Step::Downloading), Some(Method::Direct), Some(0.5)));
         assert_eq!(v.message, "Downloading… 50%");
         to_job.send(()).unwrap();
-        from_job.recv_timeout(Duration::from_secs(5)).unwrap();
+        from_job.recv_timeout(Duration::from_secs(30)).unwrap();
         let v = jobs.view("webview2").unwrap();
         assert_eq!((v.step, v.progress), (Some(Step::Prompt), None), "a new step drops the progress");
         to_job.send(()).unwrap();

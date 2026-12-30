@@ -3098,7 +3098,7 @@ mod serve_tests {
         .await
         .unwrap();
         stop.notify_one();
-        let _ = tokio::time::timeout(Duration::from_secs(5), server).await;
+        let _ = tokio::time::timeout(Duration::from_secs(30), server).await;
         assert!(reply.ends_with("this PC"), "{reply}");
     }
 }

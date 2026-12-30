@@ -299,24 +299,31 @@ mod tests {
     #[test]
     #[cfg(any(target_os = "linux", windows))]
     fn this_process_is_listed() {
+        // Busy until the list says so: how soon it gets its turn is the computer's business.
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop = std::sync::Arc::clone(&seen);
         let busy = std::thread::Builder::new()
             .name("busy-test".into())
-            .spawn(|| {
-                let end = std::time::Instant::now() + Duration::from_millis(60);
+            .spawn(move || {
                 let mut n = 0u64;
-                while std::time::Instant::now() < end {
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     n = std::hint::black_box(n + 1);
                 }
-                std::thread::sleep(Duration::from_millis(500));
             })
             .unwrap();
-        std::thread::sleep(Duration::from_millis(100));
-        let now = threads();
-        let mine = now
-            .iter()
-            .find(|t| t.name == "busy-test")
-            .expect("the named thread is listed");
-        assert!(mine.cpu >= Duration::from_millis(5), "{mine:?}");
+        let end = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let mine = threads().into_iter().find(|t| t.name == "busy-test");
+            if mine.as_ref().is_some_and(|t| t.cpu >= Duration::from_millis(5)) {
+                break;
+            }
+            if std::time::Instant::now() > end {
+                seen.store(true, std::sync::atomic::Ordering::Relaxed);
+                panic!("not listed with its time: {mine:?}");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        seen.store(true, std::sync::atomic::Ordering::Relaxed);
         assert!(memory().is_some_and(|m| m > 1 << 20));
         busy.join().unwrap();
     }

@@ -578,9 +578,9 @@ mod tests {
         gate.minimised(false);
         assert!(rx.recv_timeout(ms(50)).is_err());
         gate.away(false);
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
         gate.now();
-        rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        rx.recv_timeout(Duration::from_secs(30)).unwrap();
         // Closed while it can't be seen, too.
         gate.away(true);
         gate.end();

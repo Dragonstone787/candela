@@ -81,7 +81,9 @@ async fn several_agents_make_one_state() {
     assert_eq!(events(&app), [said("agents.working", "Claude"), said("agents.waiting", "Codex")]);
     let v = app.get("/api/agents").await;
     assert_eq!(v["state"], "waiting");
-    assert_eq!(v["agents"][0], json!({ "name": "Claude", "state": "waiting", "for_s": 0 }));
+    let for_s = v["agents"][0]["for_s"].as_u64().unwrap();
+    assert!(for_s < 60, "{v}");
+    assert_eq!(v["agents"][0], json!({ "name": "Claude", "state": "waiting", "for_s": for_s }));
     assert!(v["command"]["program"].is_string());
     assert!(!v.to_string().contains("session"), "{v}");
     report(&app, "Codex", "7", "off").await;
@@ -103,11 +105,11 @@ async fn a_crashed_session_ends_by_itself() {
     report(&app, "Codex", "1", "working").await;
     report(&app, "Claude", "1", "waiting").await;
     // As if its last news were almost an hour old; the next report sets the timer.
-    app.state.agents.age_for_test("Claude", Duration::from_secs(3600) - Duration::from_millis(300));
+    app.state.agents.age_for_test("Claude", Duration::from_secs(3600 - 3));
     report(&app, "Codex", "1", "working").await;
     assert_eq!(signals(&app)[0], Some(1.0));
     events(&app);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(30);
     while signals(&app)[0] != Some(0.0) {
         assert!(Instant::now() < until, "the timer never came");
         tokio::time::sleep(Duration::from_millis(20)).await;

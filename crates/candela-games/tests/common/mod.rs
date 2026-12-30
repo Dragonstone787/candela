@@ -70,7 +70,7 @@ pub fn poll_until(
     what: &str,
     done: impl Fn(&GameUpdate) -> bool,
 ) -> (GameUpdate, Vec<candela_core::Event>) {
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let deadline = Instant::now() + Duration::from_secs(30);
     let mut events = Vec::new();
     loop {
         let u = src.poll();

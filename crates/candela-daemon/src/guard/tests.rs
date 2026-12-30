@@ -122,7 +122,7 @@ fn a_service_that_stops_beating_is_frozen() {
     // Sixty wake-ups of a millisecond, not sixty seconds.
     assert!(start.elapsed() < Duration::from_secs(10));
     drop(tx);
-    assert!(watcher.closed_within(Duration::from_secs(5)), "the pipe closing is seen afterwards");
+    assert!(watcher.closed_within(Duration::from_secs(30)), "the pipe closing is seen afterwards");
 }
 
 #[test]
@@ -755,12 +755,12 @@ fn what_was_done_is_reported_before_a_devices_time_is_up() {
     let timing = rescue::Timing {
         pause: Duration::from_millis(10),
         try_for: Duration::from_millis(150),
-        per_device: Duration::from_millis(400),
+        per_device: Duration::from_secs(10),
         ..QUICK
     };
     let start = Instant::now();
     assert_eq!(run_timed(&job, &open, timing), [("hub".to_string(), "fan1".to_string())]);
-    assert!(start.elapsed() < Duration::from_millis(400), "it ended by itself");
+    assert!(start.elapsed() < Duration::from_secs(10), "it ended by itself");
     assert_eq!(file.load().unwrap().iter().map(|e| e.channel.as_str()).collect::<Vec<_>>(), ["fan2"]);
     cleanup(&job);
 }

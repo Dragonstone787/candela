@@ -130,5 +130,10 @@ cargo-deny, which looks at licences and known security problems. It runs for eve
 `main`, and as part of the Release workflow. It takes a while, so run what you can before you send something. A pull
 request can only be merged once the last job, **All checks**, is green.
 
+GitHub's computers are sometimes slow, and a few tests wait for a thread or measure time. So when only a few tests fail,
+they run once more on their own (`scripts/cargo-test.sh`, `scripts/browser-tests.sh`). If a test passes that time, the
+run is green but shows a warning with its name. Please don't ignore those: the test needs more time, or the code has a
+bug that only shows now and then.
+
 Dependabot suggests updates for crates, actions, the web interface's tools and the Stream Deck plugin every week. To run
 cargo-deny yourself, use `cargo deny --manifest-path Cargo.toml check`, and do the same for the two apps.

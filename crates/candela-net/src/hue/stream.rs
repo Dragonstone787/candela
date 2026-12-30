@@ -448,7 +448,7 @@ pub(crate) mod tests {
 
         /// The frames so far, waiting up to a second for `n` of them.
         pub(crate) fn wait_frames(&self, n: usize) -> Vec<Vec<u8>> {
-            let deadline = Instant::now() + Duration::from_secs(3);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while self.frames.lock().unwrap().len() < n && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -456,7 +456,7 @@ pub(crate) mod tests {
         }
 
         pub(crate) fn wait_closed(&self) -> bool {
-            let deadline = Instant::now() + Duration::from_secs(3);
+            let deadline = Instant::now() + Duration::from_secs(30);
             while !self.closed.load(Ordering::SeqCst) && Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(5));
             }

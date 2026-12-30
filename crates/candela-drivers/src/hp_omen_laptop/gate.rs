@@ -936,7 +936,7 @@ pub(super) mod tests {
         assert_eq!(g.process.ended().as_deref(), Some(DIDNT_ANSWER));
         // It comes back after all: calls go out again once the user asks.
         drop(held);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while g.process.at().busy {
             assert!(Instant::now() < deadline, "the hung call came back");
             std::thread::sleep(Duration::from_millis(1));
@@ -948,7 +948,7 @@ pub(super) mod tests {
 
     /// Waits until a call is out.
     fn until_out(process: &Process) {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while !process.at().busy {
             assert!(Instant::now() < deadline, "a call went out");
             std::thread::sleep(Duration::from_millis(1));
