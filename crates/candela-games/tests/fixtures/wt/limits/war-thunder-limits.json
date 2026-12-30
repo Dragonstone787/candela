@@ -1,0 +1,4 @@
+{ "game_version": "2.63.0.5", "date": "2026-12-15",
+  "aircraft": {
+    "mig-21_bis": { "name": "MiG-21bis", "ias": 1360, "mach": 2.2, "wing_load": [-265000, 470000], "mass": 6000, "fuel": 3500 },
+    "p-51d-5": { "name": "P-51D-5", "ias": 850, "mach": 0.85 } } }

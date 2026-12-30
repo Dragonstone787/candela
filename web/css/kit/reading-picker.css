@@ -1,0 +1,83 @@
+/* <cd-reading-picker> (kit/reading-picker.js): the devices as equal tiles, a
+   device's readings as rows of one height, the search on top. It fills a parent
+   with a height of its own and scrolls inside; elsewhere it is as high as it needs. */
+
+cd-reading-picker { display: block; min-inline-size: 0; block-size: 100%; container-type: inline-size; }
+.kit-rp { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-auto-rows: auto; gap: var(--sp-12); block-size: 100%; }
+/* The scroll bar's place is kept in the padding of what the picker stands in (12 px or more). */
+.kit-rp-body { min-block-size: 0; margin-inline-end: calc(-1 * var(--sp-12)); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; }
+/* A touch screen's scroll bar lies over the content and takes no place. */
+@media (pointer: coarse) { .kit-rp-body { margin-inline-end: 0; } }
+.kit-rp-foot { color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.kit-rp-empty { margin: 0; padding: var(--sp-16) var(--sp-4); color: var(--text-2); font: var(--type-small); overflow-wrap: anywhere; }
+
+.kit-rp :is(.kit-rp-tile, .kit-rp-row) {
+  display: grid; align-items: center; gap: var(--sp-8);
+  inline-size: 100%; min-inline-size: 0; margin: 0;
+  border: 0; border-radius: var(--r-6);
+  background: none; color: var(--text); font: var(--type-small); text-align: start; cursor: pointer;
+}
+.kit-rp :is(.kit-rp-tile, .kit-rp-row):focus-visible,
+.kit-rp-group > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.kit-rp-text { display: grid; min-inline-size: 0; }
+.kit-rp-name, .kit-rp-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-rp-line { color: var(--text-2); font: var(--type-caption); }
+/* The number always shows whole: its name gives way. */
+.kit-rp-main { display: flex; gap: var(--sp-6); }
+.kit-rp-what { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.kit-rp-num { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.kit-rp-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); }
+.kit-rp .kit-rp-tile {
+  grid-template-columns: 44px minmax(0, 1fr) auto; block-size: 60px; padding: 0 var(--sp-8);
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line);
+}
+.kit-rp .kit-rp-tile:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.kit-rp .kit-rp-tile[data-on] { box-shadow: inset 0 0 0 1px var(--accent-line); }
+.kit-rp-tile .kit-rp-name { font-weight: 600; }
+.kit-rp-art { display: block; inline-size: 44px; block-size: 34px; }
+.kit-rp-n { display: inline-grid; place-items: center; min-inline-size: 16px; color: var(--accent-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kit-rp-n .i, .kit-rp-mark .i { inline-size: var(--icon-xs); block-size: var(--icon-xs); }
+
+.kit-rp-top { display: flex; align-items: center; gap: var(--sp-10); min-inline-size: 0; padding-block-end: var(--sp-8); }
+.kit-rp-top .kit-rp-name { font: var(--type-label); }
+.kit-rp-back { flex: none; }
+
+.kit-rp .kit-rp-row { grid-template-columns: 16px minmax(0, 1fr) auto; min-block-size: 32px; padding: 0 var(--sp-8); }
+.kit-rp-rows[data-where] .kit-rp-row { min-block-size: 44px; }
+.kit-rp .kit-rp-row:hover { background: var(--hover); }
+.kit-rp .kit-rp-row[data-on] { background: var(--accent-soft); }
+.kit-rp .kit-rp-row[disabled] { background: none; color: var(--text-3); cursor: default; }
+.kit-rp-mark { display: grid; place-items: center; block-size: 16px; color: var(--accent-text); }
+.kit-rp-row[role="checkbox"] .kit-rp-mark { border-radius: var(--r-4); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.kit-rp-row[role="checkbox"][data-on] .kit-rp-mark { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+
+.kit-rp-group > summary {
+  display: flex; align-items: center; gap: var(--sp-8); min-block-size: 32px; padding: 0 var(--sp-8);
+  border-radius: var(--r-6); color: var(--text-2); font: var(--type-small); font-weight: 600; cursor: pointer; list-style: none;
+}
+.kit-rp-group > summary::-webkit-details-marker { display: none; }
+.kit-rp-group > summary:hover { background: var(--hover); }
+.kit-rp-group > summary .i { inline-size: 16px; block-size: var(--icon-xs); }
+.kit-rp-group[open] > summary .i { transform: rotate(90deg); }
+.kit-rp-count { margin-inline-start: auto; color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.kit-rp-recent { padding-block-end: var(--sp-12); }
+.kit-rp-recent h3 { margin: 0 0 var(--sp-2); padding-inline: var(--sp-8); color: var(--text-2); font: var(--type-small); font-weight: 600; }
+.kit-rp-recent .kit-rp-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-8); }
+
+@container (max-width: 600px) {
+  .kit-rp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container (max-width: 440px) {
+  .kit-rp-tiles, .kit-rp-recent .kit-rp-rows { grid-template-columns: minmax(0, 1fr); }
+  .kit-rp-recent .kit-rp-row:nth-child(n + 4) { display: none; }
+}
+@media (pointer: coarse) {
+  .kit-rp .kit-rp-row, .kit-rp-group > summary { min-block-size: 44px; }
+}
+@media (forced-colors: active) {
+  .kit-rp .kit-rp-tile { border: 1px solid; }
+  .kit-rp :is(.kit-rp-tile, .kit-rp-row)[data-on] { outline: 2px solid; outline-offset: -2px; }
+  .kit-rp-row[role="checkbox"] .kit-rp-mark { border: 1px solid; }
+}

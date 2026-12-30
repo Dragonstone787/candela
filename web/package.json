@@ -1,0 +1,31 @@
+{
+  "name": "candela-web",
+  "private": true,
+  "type": "module",
+  "description": "Development tools for Candela's control website. The website has no build step; the two libraries it uses (Lit and Preact Signals) are vendored in vendor/, and their packages here only give the type checker their types.",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p jsconfig.json",
+    "test": "node --test \"test/*.test.js\"",
+    "test:browser": "node --test --test-concurrency=1 \"test/browser/*.test.js\"",
+    "bench:sensors": "node test/browser/bench-sensors.js",
+    "bench:graphs": "node test/browser/bench-graphs.js",
+    "bench:appearance": "node test/browser/bench-appearance.js",
+    "bench:start": "node test/browser/bench-start.js",
+    "bench:service": "node test/browser/bench-service.js",
+    "bench:pages": "node test/browser/bench-pages.js",
+    "bench:game-keys": "node test/browser/bench-game-keys.js",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@preact/signals-core": "1.15.0",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "lit": "3.3.3",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

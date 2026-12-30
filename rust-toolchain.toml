@@ -1,0 +1,12 @@
+# The Rust toolchain Candela is built, tested and released with: rustup installs it
+# (with these parts) the first time cargo runs in this folder. CI and the release
+# workflow use it too. The oldest version the code builds with is `rust-version` in
+# Cargo.toml (1.95); this pin only makes every build use the same compiler.
+#
+# The Windows targets are what releases are built for (scripts/build-windows.sh):
+# x86_64 for the programs, i686 for the game libraries of 32-bit games.
+[toolchain]
+channel = "1.97.1"
+components = ["clippy", "rustfmt"]
+targets = ["x86_64-pc-windows-gnu", "i686-pc-windows-gnu"]
+profile = "minimal"

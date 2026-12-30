@@ -1,0 +1,18 @@
+{
+  "name": "On your picture",
+  "background": { "type": "linear_gradient", "angle": 150,
+    "stops": [ { "pos": 0, "color": "#1f4e79" }, { "pos": 0.55, "color": "#5b3f8c" },
+               { "pos": 1, "color": "#c0567a" } ] },
+  "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Clock" } ],
+  "elements": [
+    { "type": "rect", "rect": [0, 0.42, 1, 0.58],
+      "stops": [ { "pos": 0, "color": "#00000000" }, { "pos": 0.45, "color": "#0000009a" },
+                 { "pos": 1, "color": "#000000c8" } ] },
+    { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.335, 0.6], "size": 0.05, "color": "text/75" },
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.335, 0.7], "size": 0.15, "unit": "°" },
+    { "type": "rect", "rect": [0.497, 0.57, 0.006, 0.17], "fill": "text/22" },
+    { "type": "text", "group": "CPU", "text": "GPU", "pos": [0.665, 0.6], "size": 0.05, "color": "text/75" },
+    { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.665, 0.7], "size": 0.15, "unit": "°" },
+    { "type": "text", "group": "Clock", "text": "{time}", "pos": [0.5, 0.845], "size": 0.055, "color": "text/78" }
+  ]
+}

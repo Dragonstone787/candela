@@ -1,0 +1,368 @@
+/* The Performance page (js/pages/gpu.js): with several cards a chooser in the
+   page's head; the card in two columns where it is 820 px or wider: on the
+   left, sticky, what it does now (gpu-overview.js: its name, On the card, the
+   main readings with their last minutes, the other readings, the thermal map);
+   on the right the notices that need an answer, the tabs (Tune automatically,
+   Set by hand, Presets, Start and diagnostics) and the tab on show. Narrower,
+   the left side is a strip on top that stays in view, opened in place for the
+   map and every reading. The parts still built with h() (the presets, the PCIe
+   link's health, Power Detector+, the card maker's modes) keep their look from
+   style.css; here they are placed. */
+
+.gpu-solo { display: grid; gap: var(--sp-24); align-content: start; min-width: 0; }
+.gpu-missing { margin: 0; }
+
+/* The chooser of cards in the page's head: the card on show, its state, a caret. */
+.gpu-chooser-btn {
+  display: inline-flex; align-items: center; gap: var(--sp-8); min-inline-size: 0; max-inline-size: min(460px, 60vw); min-block-size: 36px;
+  padding: 0 var(--sp-10, 10px) 0 var(--sp-12); border: 1px solid var(--line-strong); border-radius: var(--r-8, 8px);
+  background: var(--surface-1); color: var(--text); font: var(--type-body); cursor: pointer;
+}
+.gpu-chooser-btn:hover, .gpu-chooser-btn[aria-expanded="true"] { background: var(--hover); }
+.gpu-chooser-btn:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.gpu-chooser-icon { flex: none; inline-size: 18px; block-size: 18px; color: var(--text-2); }
+.gpu-chooser-name { flex: none; font-weight: 600; white-space: nowrap; }
+/* Where the card sits, with two or more cards: quieter than its name. */
+.gpu-chooser-place, .gpu-name-place { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.gpu-chooser-state { min-inline-size: 0; overflow: hidden; color: var(--text-2); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.gpu-chooser-btn[data-state="attention"] .gpu-chooser-state, .gpu-chooser-btn[data-state="trial"] .gpu-chooser-state { color: var(--warn); }
+.gpu-chooser-caret { flex: none; inline-size: 14px; block-size: 14px; color: var(--text-3); }
+/* The menu's entries: the state and the live values in tabular figures. */
+.kit-menu-panel:has(.kit-menu-item[href^="#/performance/"]) .kit-menu-detail { font-variant-numeric: tabular-nums; }
+
+.gpu-card { display: grid; gap: var(--sp-16); align-content: start; min-width: 0; container: gpu-card / inline-size; }
+.gpu-two { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); align-items: start; min-width: 0; }
+.gpu-work { display: grid; gap: var(--sp-16); align-content: start; min-width: 0; }
+
+/* ─── The live side ─── */
+.gpu-side {
+  --gpu-side-top: calc(var(--shell-top-h, 0px) + var(--shell-safety-h, 0px));
+  display: grid; gap: var(--sp-20); align-content: start; min-width: 0;
+}
+.gpu-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8) var(--sp-16); min-width: 0; }
+.gpu-id { display: grid; gap: var(--sp-6); min-width: 0; }
+.gpu-name { margin: 0; font: var(--type-subtitle); font-weight: 700; overflow-wrap: anywhere; }
+.gpu-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0; color: var(--text-2); font: var(--type-caption); }
+.gpu-meta > span + span::before { content: "·"; margin-inline-end: var(--sp-8); color: var(--text-3); }
+.gpu-strip-now, .gpu-strip-toggle { display: none; }
+
+/* On the card: a line ruled at its start in the colour of the card's state. */
+.gpu-oncard {
+  display: grid; gap: var(--sp-8); min-width: 0;
+  padding: var(--sp-2) 0 var(--sp-2) var(--sp-12); border-inline-start: 3px solid var(--line-strong);
+}
+.gpu-oncard[data-state="tuned"] { border-inline-start-color: var(--ok); }
+.gpu-oncard[data-state="trial"], .gpu-oncard[data-state="other"] { border-inline-start-color: var(--warn); }
+.gpu-oncard[data-state="attention"] { border-inline-start-color: var(--bad); }
+.gpu-oncard-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-8); }
+.gpu-oncard-head h3 { margin: 0; font: var(--type-label); color: var(--text-2); }
+.gpu-oncard-head .gpu-stock { margin-inline-start: auto; }
+.gpu-oncard p { margin: 0; }
+.gpu-oncard-source { color: var(--text-2); font: var(--type-small); }
+.gpu-oncard-values, .gpu-oncard-pending ul { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.gpu-oncard-values { grid-template-columns: minmax(0, 1fr) auto auto; }
+.gpu-oncard-values li, .gpu-oncard-pending li {
+  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; gap: var(--sp-8);
+}
+.gpu-oncard-pending li { grid-template-columns: minmax(0, 1fr) auto 2.5rem; }
+.gpu-oncard-values span, .gpu-oncard-pending span { color: var(--text-2); }
+:is(.gpu-oncard-values, .gpu-oncard-pending) :is(strong, small) { font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+:is(.gpu-oncard-values, .gpu-oncard-pending) small { color: var(--text-3); font: var(--type-small); }
+.gpu-oncard-pending { display: grid; gap: var(--sp-4); margin-top: var(--sp-4); padding-top: var(--sp-8); border-top: 1px dashed var(--warn-line); }
+.gpu-oncard-pending > p { font: var(--type-small); color: var(--text-2); }
+.gpu-oncard-pending > p strong { color: var(--warn); font-weight: 600; }
+.gpu-oncard-pending li strong, .gpu-oncard-pending li small { color: var(--warn); }
+
+.gpu-side-more { display: grid; gap: var(--sp-20); min-width: 0; }
+
+/* A main reading: its label over its value, its last minutes as a line beside
+   the value, and at the end of the label's line its range (a temperature's
+   highest). Fixed places, so nothing moves as the numbers change. */
+.gpu-trends, .gpu-heats { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
+.gpu-trends-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); padding-bottom: var(--sp-6); }
+.gpu-trends-head h3 { margin: 0; font: var(--type-label); color: var(--text-2); }
+.gpu-trends-head span { color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.gpu-trow {
+  display: grid; grid-template-columns: 8rem minmax(0, 1fr); align-items: center; gap: 0 var(--sp-12);
+  padding-block: var(--sp-8); border-top: 1px solid var(--line);
+}
+.gpu-trow-label { grid-area: 1 / 1 / 2 / 3; min-width: 0; padding-inline-end: 6.5rem; overflow: hidden; color: var(--text-2); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.gpu-trow-label small { color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.gpu-trow-range { grid-area: 1 / 2; justify-self: end; color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gpu-trow-value { grid-area: 2 / 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gpu-trow-value b { font: var(--type-title); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gpu-trow-value small { color: var(--text-2); font: var(--type-small); }
+.gpu-trow cd-sparkline { grid-area: 2 / 2; block-size: 26px; }
+
+/* The other readings, small, two to a row. */
+.gpu-others {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8) var(--sp-16);
+  margin: 0; padding-top: var(--sp-8); border-top: 1px solid var(--line);
+}
+.gpu-others > div { display: grid; gap: 0; min-width: 0; }
+.gpu-others dt { color: var(--text-2); font: var(--type-small); }
+.gpu-others dd { margin: 0; overflow: hidden; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.gpu-others dd small { color: var(--text-3); font: var(--type-small); }
+
+/* The temperatures: the thermal map (the side's one surface), the GPU's own,
+   the board's sensors as bars. A dot carries a temperature's colour on the
+   map's scale (lib/heat.js); on a bar the tick is its highest. */
+.gpu-heat {
+  min-width: 0; margin-bottom: var(--sp-8); padding: var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface-1);
+  --gmap-top: calc(var(--shell-top-h, 0px) + var(--shell-safety-h, 0px) + 8px);
+}
+.gpu-heat cd-gpu-map { max-inline-size: none; }
+.gpu-heat + .gpu-trow { border-top: 0; }
+.gpu-heat-dot { display: inline-block; flex: none; inline-size: 9px; block-size: 9px; margin-inline-end: var(--sp-6); border-radius: var(--r-round); background: var(--heat, var(--track)); }
+.gpu-heats .gpu-trow cd-sparkline { --hue: var(--text-3); }
+.gpu-heat-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--sp-12); margin: 0; padding-block: var(--sp-8); border-top: 1px solid var(--line); font: var(--type-small); }
+.gpu-heat-note > span { color: var(--text-2); }
+.gpu-boardlist { display: grid; gap: var(--sp-2); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.gpu-boardlist-head { display: flex; justify-content: space-between; margin: 0; color: var(--text-3); font: var(--type-small); }
+.gpu-boardlist-head > span:first-child { color: var(--text-2); }
+.gpu-boardlist ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.gpu-boardlist li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 3rem 2rem; align-items: center; gap: 0 var(--sp-8); min-block-size: 26px; font: var(--type-small); font-variant-numeric: tabular-nums; }
+.gpu-boardlist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gpu-boardlist b { font-weight: 600; text-align: end; white-space: nowrap; }
+.gpu-boardlist-top { color: var(--text-3); text-align: end; }
+.gpu-heat-bar { position: relative; block-size: 6px; border-radius: var(--r-4); background: var(--track); }
+.gpu-heat-bar > i { position: absolute; inset: 0 auto 0 0; inline-size: calc(var(--v) * 100%); border-radius: inherit; background: var(--heat); }
+.gpu-heat-bar > s { position: absolute; inset-block: -2px; inset-inline-start: calc(var(--top) * 100%); inline-size: 1px; background: var(--text-2); }
+@media (forced-colors: active) {
+  .gpu-heat-dot, .gpu-heat-bar { border: 1px solid; }
+  .gpu-heat-bar > i { background: currentColor; }
+}
+
+/* The current on each pin of the power plug. */
+.gpu-plug { min-width: 0; padding-top: var(--sp-12); border-top: 1px solid var(--line); }
+.gpu-plug cd-pins { block-size: 148px; }
+
+/* Two columns: the live side sticky, below the page's top, or, taller than the
+   window, with its end at the window's (`--gpu-side-h`: its height, from
+   gpu.js), so it never scrolls on its own; the right column no wider than reads
+   well. */
+@container gpu-card (width >= 820px) {
+  .gpu-two { grid-template-columns: clamp(300px, 34%, 460px) minmax(0, 1160px); gap: var(--sp-32); }
+  .gpu-side {
+    position: sticky; top: min(var(--gpu-side-top) + var(--sp-16), 100dvh - var(--gpu-side-h, 0px) - var(--sp-16)); align-self: start;
+  }
+}
+
+/* Narrow: the live side is a strip on top that stays in view: the name, the
+   three main readings with small lines, On the card and GPU to stock;
+   "Readings" opens the rest in place (the strip then scrolls with the page). */
+@container gpu-card (width < 820px) {
+  .gpu-side {
+    position: sticky; top: var(--gpu-side-top); z-index: 6; gap: var(--sp-8);
+    padding-block: var(--sp-8); background: var(--bg); border-bottom: 1px solid var(--line);
+  }
+  .gpu-side[data-open] { position: static; gap: var(--sp-16); }
+  .gpu-side[data-open] .gpu-side-more { grid-template-columns: minmax(0, 1fr) minmax(0, 360px); align-items: start; column-gap: var(--sp-32); }
+  .gpu-side[data-open] .gpu-heats { grid-column: 2; grid-row: 1 / span 2; }
+  .gpu-head { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .gpu-meta { display: none; }
+  .gpu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+  .gpu-strip-now { display: flex; gap: var(--sp-20); margin: 0; }
+  .gpu-strip-now > div { display: grid; grid-template-columns: 4.75rem 48px; column-gap: var(--sp-8); align-items: end; }
+  .gpu-strip-now dt { grid-column: 1 / -1; color: var(--text-2); font: var(--type-small); }
+  .gpu-strip-now dd { grid-column: 1; grid-row: 2; margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gpu-strip-now small { color: var(--text-2); font: var(--type-small); font-weight: 400; }
+  .gpu-strip-now cd-sparkline { grid-column: 2; grid-row: 2; block-size: 18px; align-self: center; }
+  .gpu-strip-toggle { display: inline-flex; }
+  .gpu-side:not([data-open]) .gpu-side-more, .gpu-side:not([data-open]) .gpu-oncard-pending { display: none; }
+  .gpu-side:not([data-open]) .gpu-oncard-values { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); }
+  .gpu-side:not([data-open]) .gpu-oncard-values li { display: flex; gap: var(--sp-6); }
+  .gpu-oncard-pending { max-inline-size: 560px; }
+}
+/* A phone: two numbers, the map under the readings, and the strip scrolls
+   with the page, so what Apply would change shows in it too. */
+@container gpu-card (width < 600px) {
+  .gpu-side { position: static; }
+  .gpu-side:not([data-open]) .gpu-oncard-pending { display: grid; }
+  .gpu-strip-now { gap: var(--sp-12); }
+  .gpu-strip-now > div:nth-child(3) { display: none; }
+  .gpu-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .gpu-strip-now { grid-column: 1 / -1; grid-row: 2; }
+  .gpu-side[data-open] .gpu-side-more { grid-template-columns: minmax(0, 1fr); }
+  .gpu-side[data-open] .gpu-heats { grid-column: auto; grid-row: auto; }
+}
+
+.gpu-alerts { display: grid; gap: var(--sp-8); }
+.gpu-note-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-8); }
+.gpu-results { display: grid; gap: var(--sp-2); margin: var(--sp-4) 0 0; padding-inline-start: var(--sp-20); }
+
+/* The tabs, and what a tab's name carries: changes not applied, a search running. */
+.gpu-tab-count {
+  display: inline-grid; place-items: center; min-inline-size: 18px; block-size: 18px; margin-inline-start: var(--sp-4); padding-inline: var(--sp-4);
+  border-radius: var(--r-round); background: var(--warn-soft); color: var(--warn); font: var(--type-small); font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.gpu-dot { display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-start: var(--sp-4); border-radius: var(--r-round); background: var(--warn); vertical-align: 1px; }
+.gpu-dot[data-state="attention"] { background: var(--bad); }
+@media (forced-colors: active) { .gpu-dot, .gpu-tab-count { border: 1px solid; } }
+
+.gpu-panel { min-width: 0; }
+.gpu-tab { display: grid; gap: var(--sp-32); align-content: start; min-width: 0; }
+.gpu-tab > * { min-width: 0; }
+
+/* A block of a tab: a level-3 heading, a line under it, its content. */
+.gpu-block { display: grid; gap: var(--sp-12); align-content: start; min-width: 0; padding-top: var(--sp-16); border-top: 1px solid var(--line); }
+.gpu-block-head { display: grid; gap: var(--sp-4); }
+.gpu-block-head h3 { margin: 0; font: var(--type-subtitle); font-weight: 600; }
+.gpu-block-sub { margin: 0; max-inline-size: var(--measure, 68ch); color: var(--text-2); }
+.gpu-block-head-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-8) var(--sp-16); }
+.gpu-block-head-row > div { display: grid; gap: var(--sp-4); }
+
+/* Facts in two columns: a word, then what it says. */
+.gpu-facts { display: grid; gap: var(--sp-8); margin: 0; }
+.gpu-facts > div { display: grid; grid-template-columns: minmax(0, 11rem) minmax(0, 1fr); gap: var(--sp-4) var(--sp-16); }
+.gpu-facts dt { color: var(--text-2); }
+.gpu-facts dd { margin: 0; max-inline-size: var(--measure, 68ch); }
+.gpu-facts ul { display: grid; gap: var(--sp-4); margin: 0; padding-inline-start: var(--sp-16); }
+@container gpu-card (width < 560px) { .gpu-facts > div { grid-template-columns: minmax(0, 1fr); } }
+
+/* The details on demand. */
+.gpu-more-text > summary { inline-size: max-content; max-inline-size: 100%; color: var(--accent-text); cursor: pointer; }
+.gpu-more-text > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-4, 4px); }
+.gpu-more-text[open] > summary { margin-bottom: var(--sp-12); }
+
+/* Set by hand: Revert, Reset and Apply stay in view while the settings
+   scroll: at the top beside the live side, at the bottom of the window under
+   the narrow strip. */
+.gpu-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-16);
+  padding-block: var(--sp-8); border-bottom: 1px solid var(--line); background: var(--bg);
+}
+.gpu-bar[data-pending] { border-bottom-color: var(--warn-line); }
+@container gpu-card (width >= 820px) {
+  .gpu-bar { position: sticky; top: calc(var(--shell-top-h, 0px) + var(--shell-safety-h, 0px)); z-index: 5; }
+}
+@container gpu-card (width < 820px) {
+  .gpu-bar { position: sticky; bottom: 0; z-index: 5; order: 99; border-top: 1px solid var(--line); border-bottom: 0; }
+  .gpu-bar[data-pending] { border-top-color: var(--warn-line); }
+}
+/* On a phone the shell's tab bar is fixed at the bottom (style.css): the bar sits on it. */
+@media (max-width: 599px) {
+  .gpu-bar { bottom: calc(60px + env(safe-area-inset-bottom)); }
+}
+.gpu-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-8); margin-inline-start: auto; }
+.gpu-pending { font: var(--type-label); font-variant-numeric: tabular-nums; }
+.gpu-pending:not(:empty)::before {
+  content: ""; display: inline-block; inline-size: 8px; block-size: 8px; margin-inline-end: var(--sp-6);
+  border-radius: var(--r-round); background: var(--warn); vertical-align: 1px;
+}
+.gpu-manual > .gpu-warn { display: flex; gap: var(--sp-8); align-items: flex-start; margin: calc(var(--sp-8) - var(--sp-32)) 0 0; max-inline-size: var(--measure, 68ch); }
+.gpu-manual > .gpu-warn .i { flex: none; margin-top: 2px; color: var(--warn); }
+@container gpu-card (width < 820px) { .gpu-manual > .gpu-warn { margin-top: 0; } }
+
+/* The settings: a panel per group, columns as the card widens. */
+.gpu-groups > .gpu-group, .gpu-second > * {
+  display: grid; gap: var(--sp-16); align-content: start; min-width: 0;
+  margin: 0; padding: var(--sp-12) 0 0; border: 0; border-top: 1px solid var(--line);
+}
+.gpu-groups > .gpu-group[data-off], .gpu-second > [data-off] { gap: var(--sp-4); }
+:is(.gpu-groups, .gpu-second) > [data-off] p { margin: 0; }
+.gpu-second > [data-off] h3 { color: var(--text-3); }
+.gpu-group-head { margin: 0; }
+
+.gpu-set { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-8); align-items: start; min-width: 0; }
+.gpu-set > :is(cd-slider, cd-switch) { grid-column: 1; grid-row: 1; min-width: 0; }
+.gpu-set > .gpu-default { grid-column: 2; grid-row: 1; }
+.gpu-set > .gpu-why, .gpu-set-off > * { grid-column: 1 / -1; margin: 0; }
+.gpu-set cd-slider .num { inline-size: 84px; }
+/* "No limit" in words needs the room of the arrows ("Ninguno"). */
+.gpu-set cd-slider .num:placeholder-shown::-webkit-inner-spin-button { display: none; }
+.gpu-set .kit-status { font-variant-numeric: tabular-nums; }
+.gpu-set[data-changed] .kit-status { color: var(--warn); }
+.gpu-set-off .kit-label { color: var(--text-3); }
+
+.gpu-notes { display: grid; gap: var(--sp-6); margin-top: calc(var(--sp-12) - var(--sp-32)); }
+.gpu-notes > p { margin: 0; }
+.gpu-fps cd-help, .gpu-tip cd-help { vertical-align: middle; }
+
+/* The quieter parts: the card maker's modes (Presets), more readings, the PCIe
+   link's health and Power Detector+ (Start and diagnostics). */
+div.gpu-second { display: grid; gap: var(--sp-24); }
+.gpu-second > * { gap: var(--sp-8); }
+.gpu-second .gpu-live-more, .gpu-second .gpu-pcie-list { padding: 0; border: 0; gap: var(--sp-8) var(--sp-24); }
+.gpu-second .gpu-board { display: grid; gap: var(--sp-4); padding: 0; }
+.gpu-second .gpu-pd-head { align-items: center; }
+.gpu-second .gpu-modes { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.gpu-second > [hidden] { display: none; }
+
+/* Presets: each preset on a line of its own with its values and the profiles
+   that apply it; Save as preset and the import below; the running profile's
+   preset after them. */
+.gpu-presets-tab > .gpu-presets { gap: var(--sp-16); padding: 0; border: 0; }
+.gpu-presets-about { margin: 0; max-inline-size: var(--measure, 68ch); }
+.gpu-presets-tab .gpu-preset-list { display: grid; gap: 0; }
+.gpu-preset-row {
+  display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); align-items: center; gap: var(--sp-4) var(--sp-16);
+  padding-block: var(--sp-8); border-top: 1px solid var(--line);
+}
+.gpu-preset-row:last-child { border-bottom: 1px solid var(--line); }
+.gpu-preset-row > .gpu-preset { justify-self: start; }
+.gpu-preset-values { min-width: 0; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.gpu-preset-users { grid-column: 2; margin: 0; }
+.gpu-presets-tab .gpu-presets-row { gap: var(--sp-8) var(--sp-16); }
+.gpu-presets-tab .gpu-presets-row > .help { flex: 1 1 260px; margin: 0; }
+.gpu-presets-tab > .gpu-presets > p { margin: 0; }
+@container gpu-card (width < 600px) {
+  .gpu-preset-row { grid-template-columns: minmax(0, 1fr); }
+  .gpu-preset-users { grid-column: 1; }
+}
+
+.gpu-start { max-inline-size: 880px; }
+.gpu-start > p { margin: 0; }
+
+/* Tuning: the three goals side by side where they fit, the search's options
+   above them, the run going on above everything. */
+.gpu-goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--sp-16); }
+.gpu-goals > cd-card { min-width: 0; }
+.gpu-goals > cd-card[data-on] { border-color: var(--ok-line); box-shadow: inset 0 3px 0 var(--ok); }
+.gpu-goal-result { margin: 0; font-variant-numeric: tabular-nums; }
+.gpu-goal-result > cd-badge { margin-inline-end: var(--sp-4); }
+/* A figure stays in one piece; a sentence (why a search stopped) takes its own lines. */
+.gpu-goal-figures > span { display: inline-block; }
+/* The goals in a row are as tall as the tallest, their buttons at the bottom. */
+.gpu-goals > cd-card { grid-template-rows: auto 1fr; }
+.gpu-goals > cd-card > cd-stack { display: flex; flex-direction: column; }
+.gpu-block-title, .gpu-block-head-row > .gpu-block-title { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.gpu-safe { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-2); }
+.gpu-facts-tip > div { grid-template-columns: minmax(0, 1fr); }
+.gpu-goal-actions { margin-top: auto; padding-top: var(--sp-4); }
+/* The values tried, from a service without readings of the run: a value's whole name. */
+.gpu-tried .kit-item-heading { white-space: normal; }
+.gpu-tune-options { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-16) var(--sp-32); }
+.gpu-tune-options > cd-segmented { max-inline-size: 100%; }
+.gpu-tune-game { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-8) var(--sp-16); }
+.gpu-goals-block { border-top: 0; padding-top: 0; }
+
+/* The benchmark (gpu-bench.js): what can be started, the run going on, and the
+   results with each value's difference from the reference under it. */
+.gpu-bench-start { border-top: 0; padding-top: 0; }
+.gpu-bench-values { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-12) var(--sp-16); margin: 0; }
+.gpu-bench-values dt { color: var(--text-2); font: var(--type-caption); }
+.gpu-bench-values dd { margin: 0; font: var(--type-title); font-variant-numeric: tabular-nums; }
+.gpu-bench-values dd > span { color: var(--text-2); font: var(--type-body); }
+.gpu-bench-values[data-one] { display: block; }
+.gpu-bench-values[data-one] > div { display: flex; align-items: baseline; gap: var(--sp-8); }
+@container gpu-card (width < 480px) { .gpu-bench-values { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gpu-block-head-row > .gpu-bench-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-8) var(--sp-16); }
+.gpu-bench-table .kit-table :is(th, td) { padding-inline: var(--sp-8); }
+.gpu-bench-name { display: grid; gap: var(--sp-2); inline-size: max-content; max-inline-size: 190px; white-space: normal; }
+.gpu-bench-title { font-weight: 600; }
+.gpu-bench-detail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); }
+.gpu-bench-detail, .gpu-bench-d, .gpu-bench-date { color: var(--text-2); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.gpu-bench-v, .gpu-bench-d, .gpu-bench-date { display: block; }
+.gpu-bench-d[data-is="better"] { color: var(--ok); }
+.gpu-bench-d[data-is="same"], .gpu-bench-no { color: var(--text-3); }
+/* A result's menu stays in view while its values scroll sideways. */
+.gpu-bench-table .kit-table tr > :last-child { position: sticky; right: 0; padding-inline: var(--sp-4); }
+@container gpu-card (width < 480px) {
+  .gpu-bench-name { max-inline-size: 128px; }
+  .gpu-bench-table .kit-table tr > :last-child { border-left: 1px solid var(--line); }
+}
+.gpu-bench-details { display: grid; gap: var(--sp-12); }
+.gpu-bench-details > p { margin: 0; }
+.gpu-bench-details .kit-table :is(th, tbody th) { white-space: normal; }
+@media (width < 560px) { .gpu-bench-details .kit-table :is(thead, tbody) :is(th, td) { padding-inline: var(--sp-4); } }

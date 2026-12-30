@@ -1,0 +1,32 @@
+{
+  "name": "Three readings",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.5], "radius": 0.6,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/50" } ] },
+  "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Cooling" } ],
+  "elements": [
+    { "type": "ring", "group": "CPU", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.5, 0.5],
+      "radius": 0.44, "thickness": 0.04, "start_angle": -113, "sweep": 106, "track": "text/7",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.55, "color": "secondary" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "ring", "group": "GPU", "value": "gpu.temp", "min": 25, "max": 90, "center": [0.5, 0.5],
+      "radius": 0.44, "thickness": 0.04, "start_angle": 7, "sweep": 106, "track": "text/7",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "good" }, { "pos": 0.6, "color": "warn" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "ring", "group": "Cooling", "value": "aio.coolant_temp", "min": 20, "max": 50, "center": [0.5, 0.5],
+      "radius": 0.44, "thickness": 0.04, "start_angle": 127, "sweep": 106, "track": "text/7",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.5, "color": "accent" },
+                  { "pos": 1, "color": "warn" } ] },
+    { "type": "text", "text": "CPU", "pos": [0.335, 0.285], "size": 0.055, "color": "accent" },
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.335, 0.385], "size": 0.14, "unit": "°" },
+    { "type": "text", "group": "CPU", "text": "{cpu.load}%", "pos": [0.335, 0.475], "size": 0.05, "color": "label" },
+    { "type": "text", "text": "GPU", "pos": [0.665, 0.285], "size": 0.055, "color": "good" },
+    { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.665, 0.385], "size": 0.14, "unit": "°" },
+    { "type": "text", "group": "GPU", "text": "{gpu.load}%", "pos": [0.665, 0.475], "size": 0.05, "color": "label" },
+    { "type": "text", "group": "CPU", "text": "COOLANT", "pos": [0.5, 0.6], "size": 0.055, "color": "label" },
+    { "type": "value", "group": "Cooling", "value": "aio.coolant_temp", "pos": [0.5, 0.7], "size": 0.14, "decimals": 1,
+      "unit": "°" }
+  ]
+}

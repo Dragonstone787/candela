@@ -1,0 +1,154 @@
+/* Monitor (js/pages/sensors.js, sensors-overview.js; ui-plan 8.6): the
+   overview's panels and pinned tiles on top, each with its key figures large and
+   a graph; all readings below, a folded card per part of the PC with its
+   headline values; the sources at the foot. Calm: no colour but the graph's
+   line, the lead figure's swatch and a state that needs a look. */
+
+/* The header: the time span, the panels chooser and the alerts' state in a row. */
+.mon-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-8); }
+/* A phone shows all six spans without scrolling. */
+@media (max-width: 480px) { .mon-head cd-segmented .seg label > span { justify-content: center; min-inline-size: 44px; padding-inline: 6px; } }
+/* The "?" takes a finger beyond its circle: not over its neighbours. */
+@media (pointer: coarse) { .mon-head cd-help { margin-inline: 5px; } }
+.mon-alerts-item[data-tone="bad"] cd-button { --kit-btn-fg: var(--bad); color: var(--bad); }
+.mon-alerts-item[data-tone="warn"] cd-button { color: var(--warn); }
+.mon-alerts-item:not([data-tone]) .i { color: var(--text-3); }
+
+/* The overview: columns of a panel's width; a wide window gets more of them, not wider ones. */
+cd-mon-overview { display: block; min-width: 0; }
+/* The cards of a row are as high as its highest: a graph beside one with more readings grows. */
+cd-grid.mon-overview { --grid-min: 300px; align-items: stretch; }
+@media (min-width: 2200px) { cd-grid.mon-overview { --grid-min: 360px; } }
+.mon-panel { gap: var(--sp-12); padding: var(--sp-12) var(--sp-16) var(--sp-8); }
+.mon-panel > .kit-card-head { flex-wrap: nowrap; min-height: 28px; }
+.mon-panel .kit-card-title, .mon-panel .kit-card-head .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-panel .kit-card-title { flex: none; }
+.mon-panel .kit-card-head .hint { flex: 1 1 0; }
+.mon-panel.mon-pin .kit-card-title { flex: 0 1 auto; }
+.mon-panel .kit-card-actions { flex: none; opacity: 0; transition: opacity var(--dur-2) var(--ease); }
+.mon-panel:is(:hover, :focus-within) .kit-card-actions { opacity: 1; }
+@media (hover: none) { .mon-panel .kit-card-actions { opacity: 1; } }
+
+.mon-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-12); }
+.mon-fig { display: grid; gap: 2px; min-width: 0; }
+.mon-fig-k { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; overflow: hidden; color: var(--text-3); font: var(--type-caption); white-space: nowrap; text-overflow: ellipsis; }
+.mon-fig-k > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mon-fig[data-lead] .mon-fig-k::before { content: ''; flex: none; width: 10px; height: 3px; border-radius: 2px; background: var(--series-1); }
+.mon-fig-v { display: flex; align-items: baseline; gap: var(--sp-4); min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mon-fig-v b { font: 600 24px/32px var(--font-display); letter-spacing: -0.01em; }
+.mon-fig-v .unit { color: var(--text-2); font: var(--type-small); }
+/* A power's margin to the next source ("±3"): quiet, amber when too far. */
+.mon-fig-x { color: var(--text-3); font: var(--type-caption); }
+.mon-fig[data-tone="warn"] .mon-fig-x { color: var(--warn); font-weight: 600; }
+/* The graph with its numbers under it; beside a card with more readings it takes the row's height. */
+.mon-panel { display: flex; flex-direction: column; }
+.mon-panel cd-graph[rows] { gap: var(--sp-4); flex: 1 0 auto; block-size: auto; }
+.mon-panel cd-graph > .kit-graph-plot { flex: 1 0 136px; }
+/* The cursor's tip may reach over the next card. */
+.mon-panel:is(:hover, :focus-within) { z-index: 1; }
+.mon-add > .kit-pop { max-width: min(600px, calc(100vw - 16px)); }
+.mon-add-box { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-10); inline-size: min(560px, calc(100vw - 48px)); block-size: min(440px, calc(var(--pop-max-h, 100vh) - 2 * var(--sp-12))); }
+.mon-add-box h2 { margin: 0; font: var(--type-label); }
+.mon-add-box small { color: var(--text-3); font: var(--type-caption); }
+/* The graphics cards as one panel: each card's figures on a line of its own. */
+/* They take the room the figures and the graph take in every other panel (46 + 12 + 156 px; a test holds them equal), so all panels are one size; many cards scroll. */
+.mon-body { display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--sp-12); min-block-size: 214px; min-width: 0; }
+.mon-body > .mon-cards { flex: 0 0 auto; max-block-size: 92px; overflow-y: auto; }
+.mon-body > cd-graph[rows] > .kit-graph-plot { flex-basis: 90px; }
+.mon-cards { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; font: var(--type-small); font-variant-numeric: tabular-nums; }
+.mon-cards li { display: flex; align-items: baseline; gap: var(--sp-12); min-width: 0; }
+.mon-cards-n { display: flex; flex: 1 1 auto; min-width: 0; color: var(--text-2); white-space: nowrap; }
+.mon-cards-v { flex: none; min-width: 7ch; text-align: right; white-space: nowrap; }
+.mon-cards-v small { margin-left: 2px; color: var(--text-3); font: var(--type-caption); }
+.mon-cards-v[data-tone="warn"] small:last-child { color: var(--warn); }
+/* What happened, as wide as the page (its texts are long), at most as high as the others' figures and graph; what doesn't fit scrolls. */
+.mon-panel[data-panel="events"] { grid-column: 1 / -1; }
+.mon-panel > cd-mon-events { display: block; max-block-size: 214px; min-width: 0; margin-inline: calc(-1 * var(--sp-8)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+cd-mon-events > h3 { margin: 0 0 var(--sp-6); font: var(--type-label); }
+.mon-ev { display: grid; margin: 0; padding: 0; list-style: none; font: var(--type-small); }
+.mon-ev > li + li { border-block-start: 1px solid var(--line); }
+.mon-ev button {
+  display: grid; grid-template-columns: var(--icon-sm) auto minmax(0, auto) auto; justify-content: start; align-items: baseline; column-gap: var(--sp-8); inline-size: 100%;
+  margin: 0; padding: var(--sp-6) var(--sp-8); border: 0; border-radius: var(--r-6); background: none; color: var(--text-2); font: inherit; text-align: start; cursor: pointer;
+}
+.mon-ev button:hover { color: var(--text); }
+.mon-ev time, .mon-ev-n, .mon-ev-none { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.mon-ev .i { align-self: center; inline-size: var(--icon-sm); block-size: var(--icon-sm); color: var(--warn); }
+.mon-ev [data-tone="bad"] .i { color: var(--bad); }
+.mon-ev-dot { align-self: center; justify-self: center; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--text-3); }
+.mon-ev-text { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.mon-ev [aria-expanded="true"] .mon-ev-text { display: block; }
+.mon-ev-none { margin: 0; padding-inline: var(--sp-8); font: var(--type-small); }
+@media (pointer: coarse) { .mon-ev button { min-block-size: 44px; align-content: center; } }
+/* A source that waits for "Belongs to" (a WireView with two cards): its choice in the card's head. */
+.mon-pick { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.mon-pin-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0; color: var(--text-3); font: var(--type-small); }
+
+/* All readings: a heading row with the filter and the kinds' chips, then folded cards. */
+.mon-all-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); margin-top: var(--sp-16); }
+.mon-all-head h2 { margin: 0; font: var(--type-subtitle); }
+.mon-all-tools { flex: 1 1 420px; flex-wrap: wrap; justify-content: flex-end; }
+.mon-all-tools cd-field { flex: 0 1 240px; min-width: 160px; }
+.mon-kinds { display: flex; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; margin-top: calc(var(--sp-8) - var(--card-gap)); }
+.mon-kind {
+  height: var(--ctl-h-sm); padding: 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-round);
+  background: transparent; color: var(--text-2); font: var(--type-small); white-space: nowrap; cursor: pointer;
+}
+.mon-kind:hover { border-color: var(--line-hover); color: var(--text); }
+.mon-kind:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.mon-kind[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
+
+.mon-all > .mon-hw[data-wide] { grid-column: 1 / -1; }
+.mon-hw > .kit-card-head, .mon-calc > .kit-card-head { flex-wrap: nowrap; }
+.mon-hw .kit-card-title, .mon-calc .kit-card-title { flex: 1 1 auto; min-width: 0; }
+.mon-hw .kit-card-toggle, .mon-calc .kit-card-toggle { display: flex; width: 100%; min-width: 0; }
+.mon-hw .kit-card-toggle > span:not(.hint), .mon-calc .kit-card-toggle > span:not(.hint) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon-hw .kit-card-toggle .hint, .mon-calc .kit-card-toggle .hint { display: flex; align-items: baseline; gap: var(--sp-16); flex: none; margin-left: auto; }
+.mon-hw .kit-card-actions, .mon-calc .kit-card-actions { flex: none; flex-wrap: nowrap; }
+.mon-hvs { display: flex; gap: var(--sp-16); color: var(--text-2); font: var(--type-body); font-variant-numeric: tabular-nums; }
+.mon-hv { min-width: 9ch; text-align: right; white-space: nowrap; }
+.mon-hv small { margin-left: 3px; color: var(--text-3); font: var(--type-caption); }
+.mon-hv[data-tone="warn"] small:last-child { color: var(--warn); }
+.mon-hn { min-width: 11ch; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.mon-calc-body { display: grid; gap: var(--sp-12); padding: 0 0 var(--sp-8); }
+.mon-calc-body > cd-note, .mon-calc-body > cd-empty { margin: var(--sp-12) var(--sp-16) 0; }
+
+/* A graphics card's power from each source: one quiet line of facts, the
+   first source's value the one the others are measured against. */
+.mon-power { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-16); padding: var(--sp-10) var(--sp-16); border-bottom: 1px solid var(--line); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.mon-power-k { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-2); font-weight: 600; }
+.mon-power-s { display: inline-flex; align-items: baseline; gap: var(--sp-4); white-space: nowrap; }
+.mon-power-src { color: var(--text-2); }
+.mon-power-s .unit, .mon-power-m, .mon-power-d { color: var(--text-3); font: var(--type-caption); }
+.mon-power-s[data-tone="warn"] .mon-power-d { color: var(--warn); font-weight: 600; }
+.mon-power-warn { flex-basis: 100%; color: var(--warn); font: var(--type-caption); }
+
+/* The tables: tighter columns so names keep their room; the last minute fills
+   its column and stands a little taller, its scale never under a unit's usual
+   wobble (value-table.js, TREND_FLOOR). */
+cd-sensor-readings .kit-vt :is(thead th, tbody td) { padding-inline: var(--sp-8); }
+cd-sensor-readings .kit-vt .kit-vt-trend { width: 24%; min-width: 72px; }
+cd-sensor-readings .kit-vt .spark { display: block; width: 100%; height: 24px; }
+cd-sensor-readings .kit-vt .spark .area { fill-opacity: 0.06; }
+cd-sensor-readings .kit-vt tbody td.kit-vt-trend { padding-block: var(--sp-4); }
+
+/* The foot: the count and the sources, plain facts. */
+.mon-foot { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-24); margin: var(--sp-8) 0 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.mon-foot .none { opacity: 0.7; }
+.mon-foot .bad { color: var(--bad); }
+/* The alerts' sheet: the rules, then the log. */
+.mon-sheet-body { display: grid; gap: var(--card-gap); align-content: start; }
+/* A narrow panel (five or six columns): smaller figures, so three always fit. */
+@container (max-width: 360px) {
+  .mon-figs { gap: var(--sp-8); }
+  .mon-fig-v { gap: 3px; }
+  .mon-fig-v b { font: 600 20px/28px var(--font-display); }
+  .mon-fig-v .unit { font: var(--type-caption); }
+}
+/* A narrow card (a phone): its name first, one headline value, no count. */
+@container (max-width: 520px) {
+  .mon-hw .mon-hv:nth-child(n + 2), .mon-hw .mon-hn, .mon-calc .mon-hn { display: none; }
+  .mon-hw .mon-hv { min-width: 0; }
+  .mon-hw .kit-card-toggle .hint, .mon-calc .kit-card-toggle .hint { gap: var(--sp-8); }
+}

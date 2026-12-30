@@ -1,0 +1,86 @@
+/* <cd-theme-card>: a theme in a gallery (web/js/kit/theme-card.js). The
+   miniature takes the theme's roles on itself, so everything in it is drawn in
+   that theme's colours; the card around it, the ring of the one picked, the
+   focus and the name are the page's. Its frame is the page's line too: a custom
+   property is computed where it is set, here on the card, before the miniature
+   sets the theme's own. */
+
+cd-theme-card { display: block; min-width: 0; }
+
+.kit-theme-card {
+  --kit-theme-frame: var(--line-strong);
+  position: relative;
+  display: grid; gap: var(--sp-8);
+  padding: var(--sp-6) var(--sp-6) var(--sp-8);
+  border: 1px solid var(--line); border-radius: var(--r-8);
+  background: var(--surface-1);
+  cursor: pointer;
+}
+.kit-theme-card:hover:not(:has(.kit-theme-input:disabled), .kit-theme-preview) { border-color: var(--line-hover); }
+.kit-theme-preview { cursor: default; }
+.kit-theme-card:has(.kit-theme-input:checked) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.kit-theme-card:has(.kit-theme-input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* One that can't be picked fades as the kit's other controls do; the one picked stays, to show what was chosen. */
+.kit-theme-card:has(.kit-theme-input:disabled) { cursor: not-allowed; }
+.kit-theme-card:has(.kit-theme-input:disabled:not(:checked)) > :is(.kit-theme-mini, .kit-theme-pair, .kit-theme-text) { opacity: 0.5; }
+/* The radio button (or check box) stays in the page for the keyboard and screen readers; the card shows its state. */
+.kit-theme-input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+
+/* The one picked: a tick on the accent, so the choice doesn't rest on colour alone. */
+.kit-theme-card:has(.kit-theme-input:checked)::after {
+  content: ""; position: absolute; top: var(--sp-12); right: var(--sp-12);
+  width: 20px; height: 20px; border-radius: var(--r-round);
+  background: var(--accent); box-shadow: 0 0 0 2px var(--surface-1);
+}
+/* A check box shows its box before it is ticked too, so several can be seen to be pickable. */
+.kit-theme-card:has(.kit-theme-input[type="checkbox"])::after {
+  content: ""; position: absolute; top: var(--sp-12); right: var(--sp-12);
+  width: 20px; height: 20px; border-radius: var(--r-4);
+  border: 1px solid var(--line-strong); background: var(--surface-1); box-shadow: 0 0 0 2px var(--surface-1);
+}
+.kit-theme-card:has(.kit-theme-input[type="checkbox"]:checked)::after { border-color: var(--accent); background: var(--accent); }
+.kit-theme-card:has(.kit-theme-input:checked)::before {
+  content: ""; position: absolute; z-index: 1; top: calc(var(--sp-12) + 4px); right: calc(var(--sp-12) + 7px);
+  width: 6px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+
+/* The miniature: the navigation, a heading, four cards in the series colours and a button. */
+.kit-theme-mini {
+  display: grid; grid-template-columns: 19% minmax(0, 1fr);
+  aspect-ratio: 16 / 10; min-width: 0; overflow: hidden;
+  border: 1px solid var(--kit-theme-frame); border-radius: var(--r-4);
+  background: var(--canvas);
+}
+.kit-theme-empty > * { visibility: hidden; }
+/* A light and dark pair: both miniatures in one frame, the dark one only below the cut from corner to corner. */
+.kit-theme-pair { display: grid; min-width: 0; }
+.kit-theme-pair > .kit-theme-mini { grid-area: 1 / 1; }
+.kit-theme-pair > .kit-theme-mini + .kit-theme-mini { clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.kit-theme-nav {
+  display: grid; align-content: start; gap: 9px;
+  padding: 14px 18%; background: var(--nav); border-right: 1px solid var(--line);
+}
+.kit-theme-nav > i { display: block; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.kit-theme-nav > i.on { background: var(--accent); }
+.kit-theme-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 8px; min-width: 0; padding: 10px; }
+.kit-theme-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.kit-theme-head > b { width: 44%; height: 6px; border-radius: 2px; background: var(--text); }
+.kit-theme-head > i { width: 20%; height: 4px; border-radius: 2px; background: var(--text-3); }
+.kit-theme-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 0; }
+.kit-theme-tile {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 4px;
+  min-width: 0; min-height: 0; padding: 6px;
+  border: 1px solid var(--line); border-radius: 3px; background: var(--surface-1);
+}
+.kit-theme-tile > b { width: 72%; height: 5px; border-radius: 2px; }
+.kit-theme-tile > b.s1 { background: var(--series-1); }
+.kit-theme-tile > b.s2 { background: var(--series-2); }
+.kit-theme-tile > b.s3 { background: var(--series-3); }
+.kit-theme-tile > b.s4 { background: var(--series-4); }
+.kit-theme-tile > i { width: 46%; height: 3px; border-radius: 2px; background: var(--text-2); }
+.kit-theme-button { justify-self: end; width: 32%; height: 9px; border-radius: var(--r-round); background: var(--accent); }
+
+.kit-theme-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-6); min-width: 0; padding: 0 var(--sp-2); }
+.kit-theme-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label); }
+.kit-theme-tag { color: var(--text-3); font: var(--type-caption); white-space: nowrap; }
+.kit-theme-note { flex-basis: 100%; color: var(--accent-text); font: var(--type-caption); }

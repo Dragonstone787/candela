@@ -1,0 +1,306 @@
+/* On-screen display (pages/osd.js): one frame that fills the window under the
+   page's head, no page scroll. Three columns: the rail (layers, a group as a
+   bracket holding its layers), the preview (most of the room), the inspector
+   (its sections scroll on their own under jump links). "Display settings" is a
+   side sheet; while it is open the frame leaves its width free (--osd-sheet-w,
+   measured by the page) and the inspector steps aside, so the preview stays in
+   view. 900–1279 px: the rail sits over the inspector on the right. Below
+   900 px: the columns stack and the page scrolls.
+
+   The stage's scenes, the preset swatches and the map keep their colours in
+   style.css (they are pictures of a game, not the app's roles). */
+
+:root:has(.osds-page) cd-app main { padding-bottom: var(--sp-12); }
+.osds-page { min-width: 0; }
+.osds-page .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ─── The head ─── */
+
+.osds-save { display: inline-block; min-width: 9ch; text-align: end; white-space: nowrap; }
+.osds-save:empty { min-width: 0; }
+.osds-only { white-space: nowrap; color: var(--text-2); }
+.osds-only[hidden] { display: none; }
+.osds-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-6); height: var(--ctl-h-sm); padding: 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: transparent; color: var(--text-2);
+  font: var(--type-small); white-space: nowrap; cursor: pointer;
+}
+.osds-chip[hidden] { display: none; }
+.osds-chip:hover { background: var(--hover); color: var(--text); }
+.osds-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.osds-chip .dot { width: 7px; height: 7px; border-radius: var(--r-round); background: var(--text-3); }
+.osds-chip.ok .dot { background: var(--ok); }
+.osds-chip.warn .dot { background: var(--warn); }
+.osds-chip.bad .dot { background: var(--bad); }
+.osds-fps-name { color: var(--text-3); font-weight: 600; }
+/* Three figures' room, so the head doesn't move as the rate changes. */
+.osds-fps-value { min-width: 3ch; text-align: end; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.osds-master { display: inline-flex; align-items: center; gap: var(--sp-8); padding-inline-start: var(--sp-4); }
+/* As wide as its words, up to a hint's length; longer ones (an error) end in "…" with the whole in the tooltip. */
+.osds-state { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-6); min-width: 12ch; max-width: 34ch; white-space: nowrap; font: var(--type-small); color: var(--text-2); }
+.osds-state-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ─── The frame ─── */
+
+.osds {
+  --osd-rail: 232px; --osd-insp: 360px; --osd-bar: 44px;
+  display: grid; grid-template-columns: var(--osd-rail) minmax(0, 1fr) var(--osd-insp); min-width: 0;
+  height: max(520px, calc(100dvh - var(--osd-top, 200px) - var(--sp-12)));
+  border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); overflow: hidden;
+}
+.osds > * { min-width: 0; min-height: 0; grid-template-columns: minmax(0, 1fr); }
+.osds-loading { padding: var(--sp-16); }
+@media (min-width: 1680px) { .osds { --osd-rail: 224px; --osd-insp: 400px; } }
+@media (min-width: 2200px) { .osds { --osd-rail: 248px; --osd-insp: 460px; } }
+@media (min-width: 3000px) { .osds { --osd-rail: 280px; --osd-insp: 520px; } }
+
+/* The settings sheet open: the inspector steps aside for it. */
+.osds.sheet-open { grid-template-columns: var(--osd-rail) minmax(0, 1fr) var(--osd-sheet-w, 0px); }
+.osds.sheet-open > .osds-insp { visibility: hidden; }
+
+/* ─── The rail ─── */
+
+.osds-rail { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; border-inline-end: 1px solid var(--line); }
+.osds-rail-head, .osds-insp-head {
+  display: flex; align-items: center; gap: var(--sp-6); height: var(--osd-bar); padding: 0 var(--sp-8) 0 var(--sp-12);
+  border-bottom: 1px solid var(--line);
+}
+.osds-rail-head h2, .osds-insp-head h2 { margin: 0; font: var(--type-label); }
+.osds-undo { display: inline-flex; margin-inline-start: auto; }
+.osds-list { display: grid; align-content: start; gap: 1px; padding: var(--sp-6); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain; }
+.osds-rail-foot { padding: var(--sp-6); border-top: 1px solid var(--line); }
+.osds-rail-foot .osds-add { width: 100%; justify-content: center; border: 1px dashed var(--line-strong); }
+
+/* One line per row, every row as high as the others. */
+.osdp-layer-row.osds-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-6);
+  height: 36px; min-height: 0; padding: 0 var(--sp-4) 0 var(--sp-6); border-radius: var(--r-6);
+}
+.osds-row .osdp-kind { width: 24px; height: 24px; background: transparent; }
+.osds-row .osdp-kind .i { width: 16px; height: 16px; }
+.osds-row .osdp-layer-pick { display: block; height: 100%; padding: 0; overflow: hidden; }
+.osds-row .osdp-layer-name { display: block; line-height: 36px; font-weight: 500; }
+.osds-row.selected .osdp-layer-name { font-weight: 600; }
+.osds-row.off .osdp-layer-name { color: var(--text-3); }
+.osds-mark { display: inline-grid; place-items: center; width: 16px; color: var(--text-3); }
+.osds-mark .i { width: 14px; height: 14px; }
+.osds-mark:empty { display: none; }
+
+/* A group: a bracket holding its layers. */
+.osds-group { margin: var(--sp-2) 0; padding-bottom: var(--sp-4); border: 1px solid transparent; border-radius: var(--r-6); background: var(--surface-2); }
+.osds-group.holds { border-color: var(--accent-line); }
+.osds-group > .osds-row.group .osdp-kind { background: transparent; color: var(--accent-text); }
+.osds-group-body { display: grid; gap: 1px; margin-inline-start: 14px; padding-inline-start: var(--sp-4); border-inline-start: 2px solid var(--line-strong); }
+.osds-group.holds > .osds-group-body { border-inline-start-color: var(--accent-line); }
+.osds-group-body .osdp-layer-row.nested { margin: 0; padding-inline-start: var(--sp-4); border: 0; }
+/* A sub-group: a bracket inside its main group's, no box of its own. */
+.osds-group.sub { margin: 0; padding-bottom: var(--sp-2); border: 0; border-radius: 0; background: transparent; }
+.osds-group.sub > .osds-group-body { margin-inline-start: 16px; }
+.osds-group-empty { display: flex; align-items: center; height: 36px; padding: 0 var(--sp-8); color: var(--text-3); font: var(--type-small); }
+
+/* ─── The preview ─── */
+
+.osds-centre { display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); }
+.osds-bar {
+  display: flex; align-items: center; gap: var(--sp-8); height: var(--osd-bar); padding: 0 var(--sp-8) 0 var(--sp-10);
+  border-bottom: 1px solid var(--line); background: var(--surface-1); flex-wrap: nowrap; overflow: hidden;
+}
+.osds-bar .osdp-as { flex: 0 1 auto; width: clamp(150px, 16vw, 240px); min-width: 120px; max-width: none; }
+.osds-bar .osdp-zoom { flex: none; }
+.osds-bar > .icon-btn[aria-pressed="true"] { color: var(--accent-text); }
+.osds-screen-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.osds-spacer { flex: 1 1 0; min-width: 0; }
+.osds .osdp-stage { width: 100%; height: 100%; min-height: 0; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; }
+.osds .osdp-zoom .btn { min-width: 0; }
+
+/* ─── The inspector ─── */
+
+.osds-insp { display: grid; grid-template-rows: auto auto minmax(0, 1fr); gap: 0; border-inline-start: 1px solid var(--line); }
+.osds-insp-head { gap: var(--sp-8); }
+.osds-insp-head .osdp-kind { flex: none; width: 26px; height: 26px; background: var(--accent-soft); color: var(--accent-text); }
+.osds-insp-head .osdp-kind .i { width: 16px; height: 16px; }
+.osds-insp-head input.osds-name {
+  flex: 1 1 auto; min-width: 0; width: auto; height: var(--ctl-h-sm); padding: 0 var(--sp-6);
+  border-color: transparent; background: transparent; font: var(--type-label);
+}
+.osds-insp-head input.osds-name:hover { border-color: var(--line); }
+.osds-insp-head input.osds-name:focus { border-color: var(--accent); background: var(--surface-2); }
+.osds-insp-head .chip-sm { flex: none; }
+/* The jump links wrap to a second line rather than scroll sideways. */
+.osds-insp-nav { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-4) var(--sp-8); border-bottom: 1px solid var(--line); }
+.osds-insp-nav:empty { display: none; }
+.osds-insp-nav button {
+  flex: none; height: 26px; padding: 0 var(--sp-8); border: 0; border-radius: var(--r-4); background: transparent;
+  color: var(--text-2); font: var(--type-small); cursor: pointer; white-space: nowrap;
+}
+.osds-insp-nav button:hover { background: var(--hover); color: var(--text); }
+.osds-insp-nav button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.osds-insp-body { overflow: auto; padding: 0 var(--sp-12) var(--sp-24); scrollbar-width: thin; overscroll-behavior: contain; }
+.osds-insp .osdp-sec { gap: var(--sp-8); padding: var(--sp-12) 0 var(--sp-16); }
+.osds-insp .osdp-sec:first-child { border-top: 0; }
+.osds-insp .osdp-sec-head { flex-wrap: nowrap; gap: var(--sp-6); }
+.osds-insp .osdp-sec-head h3 { margin: 0; font: var(--type-label); color: var(--text-2); }
+.osdp-sec-tools { display: inline-flex; gap: var(--sp-4); margin-inline-start: auto; }
+.osds-insp .form { grid-template-columns: 88px minmax(0, 1fr); gap: var(--sp-8) var(--sp-10); }
+.osds-insp .form > .lab { padding-top: var(--sp-6); font: var(--type-small); line-height: 20px; overflow-wrap: anywhere; }
+.osds-insp .form > .lab cd-help { vertical-align: middle; }
+/* A kit form among them (the sound's) has the same columns and labels. */
+.osds-insp cd-form { grid-template-columns: 88px minmax(0, 1fr); gap: var(--sp-8) var(--sp-10); }
+.osds-insp cd-form > [layout="row"] > .lab { font: var(--type-small); line-height: 20px; overflow-wrap: anywhere; }
+.osds-insp select { max-width: 100%; }
+.osds-wide, .osds-putin { width: 100%; }
+.osds-grouprow { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-4); width: 100%; }
+.osds-grouprow select { flex: 1 1 auto; min-width: 0; }
+.osds-unit { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-4); }
+.osds-insp .osdp-offset { display: flex; flex-wrap: nowrap; gap: var(--sp-8); }
+.osds-insp .osdp-offset label.inline { flex-wrap: nowrap; gap: var(--sp-4); }
+.osds-insp .osdp-offset input { width: 64px; }
+.osds-games { width: 100%; }
+.osds-link { margin: 0; font: var(--type-small); }
+.osds button.link { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration-line: underline; text-underline-offset: 2px; cursor: pointer; }
+.osds button.link.osdp-member-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; text-decoration-line: none; }
+.osds button.link.osdp-member-name:hover { text-decoration-line: underline; }
+.osds .osdp-member { height: 36px; min-height: 0; }
+
+/* Segmented choices that share the width equally, each on one line. */
+.seg.osds-fill { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; width: 100%; }
+.seg.osds-fill label > span { padding: 0 var(--sp-6); }
+.seg.osds-fill .seg-text { overflow: hidden; text-overflow: ellipsis; }
+cd-segmented.osds-fill { width: 100%; }
+
+/* Background presets: a grid of equal buttons. */
+.osds-insp .osdp-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--sp-4); width: 100%; }
+.osds-insp .osdp-presets .btn { justify-content: flex-start; min-width: 0; padding: 0 var(--sp-8); overflow: hidden; white-space: nowrap; }
+
+/* Items: one line each, every closed row as high as the others. */
+.osds-insp .osdp-items .osd-metric.osdp-item { min-height: 36px; padding: 0 var(--sp-2) 0 0; gap: 0 var(--sp-6); }
+.osds-insp .osdp-items .osd-metric.osdp-item:not(.open) { height: 36px; }
+.osds-insp .osd-m-text { min-width: 0; }
+.osds-insp .osd-m-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.osds-insp .osd-grip { width: 22px; }
+.osds-insp .osdp-item-tools .icon-btn { width: 28px; height: 28px; }
+.osds-insp .osdp-item-chips { align-items: center; gap: var(--sp-6); }
+.osds-tag {
+  display: inline-block; min-width: 34px; padding: 0 var(--sp-4); border-radius: var(--r-4); background: var(--surface-3);
+  color: var(--text-3); font: var(--type-caption); line-height: 18px; font-weight: 600; text-align: center; white-space: nowrap;
+}
+.osds-imark { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--accent-text); font: var(--type-caption); font-weight: 600; }
+.osds-imark .i { width: 13px; height: 13px; }
+.osds-insp .osd-add-signal { display: flex; flex-wrap: nowrap; gap: var(--sp-4); }
+.osds-insp .osd-add-signal .sig-field { flex: 1 1 auto; max-width: none; }
+.osds-insp .osdp-editor { padding: var(--sp-10); }
+.osds-grow { flex: 1 1 140px; }
+.osds-grow input[type="text"] { width: 100%; }
+.osds-short { width: 72px; }
+/* A rule in two lines: when, then what changes. */
+.osds-insp .osdp-rule { display: grid; gap: var(--sp-6); padding: var(--sp-8); }
+.osdp-rule-if { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-6); min-width: 0; }
+.osdp-rule-if .osdp-rule-when { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.osdp-rule-if input.osdp-rule-n { width: 72px; }
+.osds-insp .osdp-rule-then { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-6) var(--sp-10); margin: 0; }
+.osds-insp .osdp-rule-then.one { grid-template-columns: minmax(0, 1fr); }
+
+/* Nothing selected: what can be added. */
+.osds-addlist { display: grid; align-content: start; gap: var(--sp-4); padding: var(--sp-10); }
+.osds-addrow {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-10); width: 100%; height: 44px; padding: 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: transparent; color: var(--text); font: var(--type-body); text-align: start; cursor: pointer;
+}
+.osds-addrow:hover { background: var(--hover); border-color: var(--line-strong); }
+.osds-addrow:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.osds-addrow:disabled { opacity: 0.5; cursor: not-allowed; }
+.osds-addrow .osdp-kind { width: 28px; height: 28px; }
+.osds-addrow > .i { width: 16px; height: 16px; color: var(--text-3); }
+.osds-addrow-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ─── Display settings: the sheet ─── */
+
+cd-sheet.osds-sheet:not([size="full"]) > dialog.kit-sheet { width: min(440px, 100vw); }
+/* Under the page's head, so the display's switch and "Show on screen" stay in reach. */
+@media (min-width: 900px) {
+  cd-sheet.osds-sheet > dialog.kit-sheet { top: var(--osd-top, 0px); height: auto; bottom: 0; border-top: 1px solid var(--line); }
+}
+@media (min-width: 2200px) { cd-sheet.osds-sheet:not([size="full"]) > dialog.kit-sheet { width: min(500px, 100vw); } }
+.osds-settings { display: grid; }
+.osds-set { display: grid; gap: var(--sp-8); padding: var(--sp-12) 0 var(--sp-16); border-top: 1px solid var(--line); scroll-margin-top: var(--sp-8); }
+.osds-set:first-child { padding-top: 0; border-top: 0; }
+.osds-set-shown .osds-set-head h3 { color: var(--accent-text); }
+.osds-set-head { display: flex; align-items: center; gap: var(--sp-6); }
+.osds-set-head h3 { margin: 0; font: var(--type-label); color: var(--text-2); }
+.osds-style-row { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--sp-8); }
+.osds-progs { display: grid; justify-items: start; gap: var(--sp-6); }
+.osds-front { display: grid; gap: var(--sp-6); }
+.osds-front-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.osds-front-acts { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.osds-source { display: grid; justify-items: start; gap: var(--sp-6); }
+.osds-source .state, .osds-fps-now { white-space: normal; align-items: baseline; }
+.osds-source-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.osds-rtss { font: var(--type-small); }
+
+/* ─── Narrower windows ─── */
+
+/* 900–1279 px: the preview on the left; the rail over the inspector on the right. */
+@media (max-width: 1279px) and (min-width: 900px) {
+  .osds { grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto minmax(0, 1fr); }
+  .osds-centre { grid-column: 1; grid-row: 1 / span 2; border-inline-end: 1px solid var(--line); }
+  .osds-rail { grid-column: 2; grid-row: 1; max-height: 240px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .osds-rail-head { height: 36px; }
+  .osds-insp { grid-column: 2; grid-row: 2; border-inline-start: 0; }
+  .osds-bar .osdp-zoom .btn:last-child, .osds-bar > cd-help, .osds-screen-name { display: none; }
+  .osds-bar .osdp-as { width: auto; flex: 1 1 140px; }
+  .osds.sheet-open { grid-template-columns: minmax(0, 1fr) var(--osd-sheet-w, 0px); }
+  .osds.sheet-open > .osds-rail { visibility: hidden; }
+}
+@media (max-width: 1599px) { .osds-screen-name { display: none; } }
+/* 1280–1599 px: three columns with little room between them. The zoom takes a line of its own where it doesn't fit beside the rest. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .osds-bar { flex-wrap: wrap; gap: 0 var(--sp-8); height: auto; min-height: var(--osd-bar); padding-block: 5px; }
+  .osds-bar .osdp-as { flex: 1 1 120px; width: auto; }
+  .osds-spacer { display: none; }
+  .osds-bar .osdp-zoom { order: 1; }
+}
+/* Narrower: the head's buttons show only their icons, so the head stays one line; the state keeps its words. */
+@media (max-width: 1279px) {
+  .osds-settings-btn > span, .osds-show-btn > span { display: none; }
+}
+
+/* Below 900 px: the rail, the preview, the inspector, one under the other; the page scrolls. */
+@media (max-width: 899px) {
+  :root:has(.osds-page) cd-app main { padding-bottom: 48px; }
+  .osds { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; height: auto; overflow: visible; }
+  .osds-rail { max-height: 240px; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .osds-centre { height: clamp(260px, 62vw, 460px); border-bottom: 1px solid var(--line); }
+  .osds-insp { border-inline-start: 0; grid-template-rows: auto auto auto; }
+  .osds-insp-body { overflow: visible; }
+  .osds.sheet-open { grid-template-columns: minmax(0, 1fr); margin-inline-end: var(--osd-sheet-w, 0px); }
+  .osds.sheet-open > .osds-insp { visibility: visible; }
+  .osds-bar { flex-wrap: wrap; height: auto; min-height: var(--osd-bar); padding-block: var(--sp-4); }
+  .osds-bar .osdp-as { flex: 1 1 140px; width: auto; }
+  .osds-bar > cd-help, .osds-spacer { display: none; }
+}
+@media (max-width: 599px) {
+  /* Over the phone's tab bar. */
+  :root:has(.osds-page) cd-app main { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .osds.sheet-open { margin-inline-end: 0; }
+  /* The state and its switch: a line of their own, the state at its start. */
+  .osds-master { flex: 1 1 100%; order: 1; padding-inline-start: 0; }
+  .osds-state { flex: 1 1 auto; justify-content: flex-start; max-width: none; }
+}
+
+/* On a touch screen every target is 44 px. */
+@media (pointer: coarse) {
+  .osdp-layer-row.osds-row, .osds-group-empty, .osds .osdp-member { height: 44px; }
+  .osds-row .osdp-layer-name { line-height: 44px; }
+  .osds-insp .osdp-items .osd-metric.osdp-item:not(.open) { height: 44px; }
+  .osds-insp .osdp-item-tools .icon-btn, .osds-insp .osd-grip { width: 44px; height: 44px; }
+  .osds-insp-nav button, .osds-chip, .osds-rail-foot .osds-add { height: 44px; }
+  .osds-bar { height: auto; min-height: 52px; }
+  .osds-bar .osdp-as { height: 44px; }
+  .osds .osdp-zoom .btn { min-width: 44px; padding-inline: var(--sp-6); }
+  .osds-insp-head .icon-btn { flex: none; }
+  .osds-bar .osdp-zoom-level { display: none; }
+}
+
+@media (forced-colors: active) {
+  .osds-chip .dot { forced-color-adjust: none; }
+}

@@ -1,0 +1,29 @@
+/* <cd-sensor-card>: a <cd-card> with a table of a device's readings, on the
+   value table's look (kit.css, .kit-vt): these rules add the reading's icon in
+   its kind's hue, the name as a button, and the states (high, stopped, stale). */
+
+cd-sensor-card { display: block; min-width: 0; }
+.kit-sensor-table tbody th[scope="row"] { padding-left: var(--sp-8); }
+.kit-sensor-open {
+  display: flex; align-items: center; gap: var(--sp-8); width: 100%; min-width: 0; min-height: 24px;
+  padding: 0 var(--sp-4); border: 0; border-radius: var(--r-4);
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.kit-sensor-open:hover .kit-sensor-label { text-decoration-line: underline; }
+.kit-sensor-icon { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--hue, var(--text-3)); }
+.kit-sensor-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-sensor-flag { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
+.kit-sensor-badge { flex: none; padding: 0 var(--sp-6); border-radius: var(--r-round); background: var(--bad-soft); color: var(--bad); font: var(--type-caption); font-weight: 600; }
+.kit-sensor-table .spark { color: var(--hue, var(--accent)); }
+.kit-sensor-table .spark path:not(.area) { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+.kit-sensor-tr[data-tone="warn"] :is(td.val, .kit-sensor-flag) { color: var(--warn); }
+.kit-sensor-tr[data-tone="bad"] :is(td.val, .kit-sensor-flag) { color: var(--bad); }
+.kit-sensor-tr[data-tone] .spark { color: currentColor; }
+.kit-sensor-tr[data-tone="warn"] .spark { color: var(--warn); }
+.kit-sensor-tr[data-tone="bad"] .spark { color: var(--bad); }
+.kit-sensor-tr[data-stale] :is(td, .kit-sensor-label) { color: var(--text-3); }
+
+@media (forced-colors: active) {
+  .kit-sensor-badge { border: 1px solid; }
+}

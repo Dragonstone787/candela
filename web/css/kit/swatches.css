@@ -1,0 +1,110 @@
+/* <cd-swatches> (kit/swatches.js): a palette to pick from or to edit. Each
+   swatch's colour comes from script as --swatch (the CSSOM). */
+
+cd-swatches { display: grid; gap: var(--sp-6); min-width: 0; }
+
+.kit-sw {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: var(--r-4);
+  background: var(--swatch, transparent); color: var(--text-2);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  cursor: pointer;
+  forced-color-adjust: none;
+}
+/* The target reaches past the swatch's edge to 32 px (WCAG 2.5.8 asks for 24). */
+.kit-sw::before { content: ""; position: absolute; inset: -4px; }
+.kit-sw:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--text-3); }
+.kit-sw:disabled { opacity: 0.45; cursor: not-allowed; }
+.kit-sw[aria-checked="true"] { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.kit-sw[aria-checked="true"]:focus-visible { outline-offset: 4px; }
+.kit-sw-add { background: transparent; border: 1px dashed var(--line-strong); box-shadow: none; }
+/* Its inset counts from the padding box, inside the dashed border. */
+.kit-sw-add::before { inset: -5px; }
+.kit-sw-add > .i { width: 16px; height: 16px; }
+.kit-sw-add:hover { color: var(--text); background: var(--hover); }
+
+.kit-sw-pick { display: grid; gap: var(--sp-6); min-width: 0; }
+.kit-sw-row { display: flex; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; }
+.kit-sw-group { display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center; gap: var(--sp-8); }
+.kit-sw-group-name { color: var(--text-3); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.kit-sw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; padding: var(--sp-4) 0; }
+cd-swatches[readonly] .kit-sw { cursor: default; }
+.kit-sw-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-8); }
+
+/* Touch: 36 px swatches reaching to 44 px, 44 px apart from centre to centre
+   both ways (plan 5.4). */
+@media (pointer: coarse) {
+  .kit-sw { width: 36px; height: 36px; }
+  .kit-sw-pick { gap: var(--sp-8); }
+}
+
+@media (forced-colors: active) {
+  .kit-sw { border: 1px solid; }
+  .kit-sw[aria-checked="true"] { outline: 3px solid; }
+}
+
+/* <cd-reaction-swatch> (kit/reaction-swatch.js): a reaction's look in a small LED
+   plate. The LED colour comes from script as --rx-c, the time of one round as
+   --rx-d and the rounds as --rx-n (the CSSOM). Still unless played; with reduced
+   motion it never moves. */
+
+cd-reaction-swatch { display: inline-block; flex: none; line-height: 0; }
+
+.rx-plate {
+  position: relative; display: block; overflow: hidden;
+  width: 44px; height: 28px;
+  border-radius: var(--r-4);
+  background: var(--led-backdrop);
+  box-shadow: inset 0 0 0 1px var(--led-rim);
+  forced-color-adjust: none;
+}
+.rx-light { position: absolute; display: block; background: var(--rx-c, var(--led-off)); }
+
+/* Nothing happens: an unlit plate with one dark LED. */
+.rx-plate[data-kind="none"]::after {
+  content: ""; position: absolute; left: calc(50% - 3px); top: calc(50% - 3px);
+  width: 6px; height: 6px; border-radius: var(--r-round); background: var(--led-off);
+}
+cd-reaction-swatch[off] .rx-light { opacity: 0.3; }
+
+/* Still pictures of each kind. */
+.rx-plate[data-kind="flash"] .rx-light,
+.rx-plate[data-kind="solid"] .rx-light { inset: 3px; border-radius: 2px; }
+.rx-plate[data-kind="ripple"] .rx-light {
+  left: calc(50% - 10px); top: calc(50% - 10px); width: 20px; height: 20px;
+  border-radius: var(--r-round); background: transparent; border: 3px solid var(--rx-c, var(--led-off));
+}
+.rx-plate[data-kind="pulse"] .rx-light { left: calc(50% - 7px); top: calc(50% - 7px); width: 14px; height: 14px; border-radius: var(--r-round); }
+.rx-plate[data-kind="strobe"] .rx-light {
+  left: 9px; top: 5px; width: 6px; height: 18px; border-radius: 1px;
+  box-shadow: 10px 0 0 var(--rx-c, var(--led-off)), 20px 0 0 var(--rx-c, var(--led-off));
+}
+.rx-plate[data-kind="sweep"] .rx-light { left: calc(50% - 6px); top: 0; width: 12px; height: 100%; }
+cd-reaction-swatch[data-dir="down"] .rx-plate[data-kind="sweep"] .rx-light,
+cd-reaction-swatch[data-dir="up"] .rx-plate[data-kind="sweep"] .rx-light { left: 0; top: calc(50% - 5px); width: 100%; height: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rx-plate.play .rx-light { animation-duration: var(--rx-d, 600ms); animation-iteration-count: var(--rx-n, 1); animation-fill-mode: both; }
+  .rx-plate.play[data-kind="flash"] .rx-light { animation-name: rx-flash; animation-timing-function: ease-out; }
+  .rx-plate.play[data-kind="ripple"] .rx-light { animation-name: rx-ripple; animation-timing-function: ease-out; }
+  .rx-plate.play[data-kind="pulse"] .rx-light { animation-name: rx-pulse; animation-timing-function: ease-in-out; }
+  .rx-plate.play[data-kind="strobe"] .rx-light { animation-name: rx-strobe; animation-timing-function: steps(1, end); }
+  .rx-plate.play[data-kind="sweep"] .rx-light { animation-name: rx-sweep; animation-timing-function: linear; }
+  .rx-plate.play[data-kind="solid"] .rx-light { animation-name: rx-solid; animation-timing-function: linear; }
+  cd-reaction-swatch[data-dir="back"] .rx-plate.play[data-kind="sweep"] .rx-light { animation-name: rx-sweep-back; }
+  cd-reaction-swatch[data-dir="down"] .rx-plate.play[data-kind="sweep"] .rx-light { animation-name: rx-sweep-down; }
+  cd-reaction-swatch[data-dir="up"] .rx-plate.play[data-kind="sweep"] .rx-light { animation-name: rx-sweep-up; }
+}
+
+@keyframes rx-flash { 0% { opacity: 0; } 8% { opacity: 1; } 100% { opacity: 0.08; } }
+@keyframes rx-ripple { 0% { opacity: 1; transform: scale(0.2); } 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes rx-pulse { 0%, 100% { opacity: 0.1; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.25); } }
+@keyframes rx-strobe { 0% { opacity: 1; } 50% { opacity: 0; } }
+/* A steady colour: in, on without flashing, out. */
+@keyframes rx-solid { 0% { opacity: 0; } 12%, 88% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes rx-sweep { 0% { transform: translateX(-34px); } 100% { transform: translateX(34px); } }
+@keyframes rx-sweep-back { 0% { transform: translateX(34px); } 100% { transform: translateX(-34px); } }
+@keyframes rx-sweep-down { 0% { transform: translateY(-24px); } 100% { transform: translateY(24px); } }
+@keyframes rx-sweep-up { 0% { transform: translateY(24px); } 100% { transform: translateY(-24px); } }

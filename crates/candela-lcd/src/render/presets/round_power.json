@@ -1,0 +1,19 @@
+{
+  "name": "Power gauge",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.5], "radius": 0.55,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/34" } ] },
+  "elements": [
+    { "type": "ring", "value": "gpu.power", "min": 0, "max": 600, "center": [0.5, 0.5],
+      "radius": 0.41, "thickness": 0.075, "start_angle": -140, "sweep": 280,
+      "track": "text/7", "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.45, "color": "good" },
+                  { "pos": 0.75, "color": "warn" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "value": "gpu.power", "pos": [0.5, 0.45], "size": 0.25, "unit": "W",
+      "label": "GPU POWER", "label_color": "label" },
+    { "type": "sparkline", "value": "gpu.power", "rect": [0.27, 0.6, 0.46, 0.13], "min": 0,
+      "samples": 60, "interval_ms": 1000, "color": "accent", "fill": "accent/25",
+      "line_width": 0.007 },
+    { "type": "text", "text": "{gpu.temp}°C", "pos": [0.5, 0.845], "size": 0.055,
+      "color": "label" }
+  ]
+}

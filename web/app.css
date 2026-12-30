@@ -1,0 +1,95 @@
+/* The website's style sheet: the order of Candela's cascade layers, and the sheet
+   that goes in each (docs/develop/website-kit.md, "Layers"; docs/design/ui-plan.md, 6.11).
+
+   For normal rules a later layer wins over an earlier one, whatever the
+   selectors; for !important rules the earlier one wins. So:
+   - safety: the safety banner and what keeps the page visible. Its !important
+     rules win over everything, a theme's own CSS included.
+   - legacy: style.css, the sheet of the pages not yet on the kit, until the last
+     of them moves. Every newer layer wins over it.
+   - base, kit, shell, pages: the colour roles and sizes (css/tokens.css), the
+     reset and type, the components, the frame around the pages, and the pages'
+     own layout.
+   - theme: a theme's own CSS, which may restyle everything but the safety layer.
+
+   Every sheet of Candela's sits in a layer, because a rule outside the layers
+   would win over all of them, a theme's included. The sheets are imported here,
+   not linked from index.html: only @import puts a whole sheet in a layer. Their
+   addresses are relative, so they come from the same build as this sheet (the
+   service's versioned addresses, docs/develop/api/README.md, "Website files"). */
+
+@layer safety, legacy, base, kit, shell, pages, theme;
+
+@import url("css/safety.css") layer(safety);
+@import url("style.css") layer(legacy);
+@import url("css/tokens.css") layer(base);
+@import url("kit.css") layer(kit);
+@import url("css/kit/banner.css") layer(kit);
+@import url("css/kit/button.css") layer(kit);
+@import url("css/kit/clock-chart.css") layer(kit);
+@import url("css/kit/colour.css") layer(kit);
+@import url("css/kit/contrast-report.css") layer(kit);
+@import url("css/kit/device-art.css") layer(kit);
+@import url("css/kit/eq.css") layer(kit);
+@import url("css/kit/fans.css") layer(kit);
+@import url("css/kit/file-drop.css") layer(kit);
+@import url("css/kit/gauge.css") layer(kit);
+@import url("css/kit/gpu-map.css") layer(kit);
+@import url("css/kit/graph.css") layer(kit);
+@import url("css/kit/harvest.css") layer(kit);
+@import url("css/kit/hotkey.css") layer(kit);
+@import url("css/kit/input.css") layer(kit);
+@import url("css/kit/keyboard.css") layer(kit);
+@import url("css/kit/keymap.css") layer(kit);
+@import url("css/kit/run-charts.css") layer(kit);
+@import url("css/kit/mousemap.css") layer(kit);
+@import url("css/kit/secret.css") layer(kit);
+@import url("css/kit/reading-picker.css") layer(kit);
+@import url("css/kit/legend.css") layer(kit);
+@import url("css/kit/menu.css") layer(kit);
+@import url("css/kit/meter.css") layer(kit);
+@import url("css/kit/number.css") layer(kit);
+@import url("css/kit/part-row.css") layer(kit);
+@import url("css/kit/pins.css") layer(kit);
+@import url("css/kit/popover.css") layer(kit);
+@import url("css/kit/progress.css") layer(kit);
+@import url("css/kit/qr.css") layer(kit);
+@import url("css/kit/segmented.css") layer(kit);
+@import url("css/kit/sensor-card.css") layer(kit);
+@import url("css/kit/sensor-finder.css") layer(kit);
+@import url("css/kit/sensor-row.css") layer(kit);
+@import url("css/kit/setting-row.css") layer(kit);
+@import url("css/kit/shape-area.css") layer(kit);
+@import url("css/kit/sheet.css") layer(kit);
+@import url("css/kit/sparkline.css") layer(kit);
+@import url("css/kit/split.css") layer(kit);
+@import url("css/kit/stat.css") layer(kit);
+@import url("css/kit/status-chips.css") layer(kit);
+@import url("css/kit/steps.css") layer(kit);
+@import url("css/kit/swatches.css") layer(kit);
+@import url("css/kit/table.css") layer(kit);
+@import url("css/kit/tabs.css") layer(kit);
+@import url("css/kit/theme-card.css") layer(kit);
+@import url("css/kit/tile.css") layer(kit);
+@import url("css/kit/timeline.css") layer(kit);
+@import url("css/kit/tooltip.css") layer(kit);
+@import url("css/shell.css") layer(shell);
+@import url("css/shell/legacy.css") layer(shell);
+@import url("css/shell/palette.css") layer(shell);
+@import url("css/pages/appearance.css") layer(pages);
+@import url("css/pages/audio.css") layer(pages);
+@import url("css/pages/devices.css") layer(pages);
+@import url("css/pages/game-sessions.css") layer(pages);
+@import url("css/pages/games.css") layer(pages);
+@import url("css/pages/gpu.css") layer(pages);
+@import url("css/pages/home.css") layer(pages);
+@import url("css/pages/keyboard.css") layer(pages);
+@import url("css/pages/keyboard-games.css") layer(pages);
+@import url("css/pages/kit-data.css") layer(pages);
+@import url("css/pages/led-ports.css") layer(pages);
+@import url("css/pages/lighting.css") layer(pages);
+@import url("css/pages/modules.css") layer(pages);
+@import url("css/pages/monitor.css") layer(pages);
+@import url("css/pages/osd.css") layer(pages);
+@import url("css/pages/profiles.css") layer(pages);
+@import url("css/pages/settings.css") layer(pages);

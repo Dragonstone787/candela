@@ -1,0 +1,50 @@
+[package]
+name = "candela-apo"
+description = "Candela's audio plugin for microphones and outputs on Windows: an audio processing object in Windows' audio engine that runs Candela's audio effects (candela-micfx) on the microphones and outputs the user picks, so every app records, or plays, the processed sound"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A DLL (`candela_apo.dll`) that Windows' audio engine loads (see
+# docs/protocols/windows-capture-apo.md and windows-render-apo.md). Elsewhere
+# it builds to a library with nothing in it, so the workspace builds and tests
+# everywhere; its timing (`pipe.rs`) and ids (`ids.rs`) are plain Rust, tested
+# everywhere.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The status it reports (`ids.rs`, which the service includes too).
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# The effects, with both noise removers.
+candela-micfx = { workspace = true, features = ["engine", "rnnoise", "deepfilter"] }
+# The COM object and what it reads and writes: the audio processing object's
+# interfaces and structures (Media_Audio_Apo), the endpoint's property store
+# (PropertiesSystem, StructuredStorage, Variant), the class factory and the task
+# allocator (Com), the settings and status keys (Registry), the threads and their
+# events and timer (Threading, Security for the events' attributes).
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Apo",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+# The COM `implement` macro names this crate: the `windows` crate's own core.
+windows-core = "0.101"
+
+[dev-dependencies]
+# The chain without its noise removers, to run the timing with the real effects.
+candela-micfx = { workspace = true, features = ["engine"] }

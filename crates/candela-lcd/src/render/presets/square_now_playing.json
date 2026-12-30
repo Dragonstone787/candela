@@ -1,0 +1,33 @@
+{
+  "name": "Now playing",
+  "smoothing_ms": 100,
+  "background": { "type": "linear_gradient", "angle": 160,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/49" } ] },
+  "elements": [
+    { "type": "rect", "rect": [0.21, 0.06, 0.58, 0.58], "fill": "text/5", "corner": 0.025 },
+    { "type": "circle", "center": [0.5, 0.35], "radius": 0.12, "stroke": "text/11",
+      "stroke_width": 0.01 },
+    { "type": "circle", "center": [0.5, 0.35], "radius": 0.025, "fill": "text/11" },
+    { "type": "image", "image": "media.art", "rect": [0.21, 0.06, 0.58, 0.58], "fit": "cover" },
+    { "type": "text", "text": "{media.title}", "fallback": "Nothing playing", "pos": [0.5, 0.72],
+      "size": 0.07, "max_width": 0.88 },
+    { "type": "text", "text": "{media.artist}", "fallback": "", "pos": [0.5, 0.8], "size": 0.055,
+      "max_width": 0.84, "color": "text" },
+    { "type": "bar", "value": "audio.band.0", "min": 0, "max": 1, "rect": [0.08, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.1", "min": 0, "max": 1, "rect": [0.1325, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.2", "min": 0, "max": 1, "rect": [0.185, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.3", "min": 0, "max": 1, "rect": [0.2375, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.4", "min": 0, "max": 1, "rect": [0.29, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.5", "min": 0, "max": 1, "rect": [0.3425, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.6", "min": 0, "max": 1, "rect": [0.395, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.7", "min": 0, "max": 1, "rect": [0.4475, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.8", "min": 0, "max": 1, "rect": [0.5, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.9", "min": 0, "max": 1, "rect": [0.5525, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.10", "min": 0, "max": 1, "rect": [0.605, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.11", "min": 0, "max": 1, "rect": [0.6575, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.12", "min": 0, "max": 1, "rect": [0.71, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.13", "min": 0, "max": 1, "rect": [0.7625, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.14", "min": 0, "max": 1, "rect": [0.815, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "bar", "value": "audio.band.15", "min": 0, "max": 1, "rect": [0.8675, 0.86, 0.036, 0.1], "vertical": true, "track": "text/3", "gradient": true, "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] }
+  ]
+}

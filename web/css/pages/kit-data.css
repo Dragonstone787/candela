@@ -1,0 +1,46 @@
+/* The kit page's composed example (#/kit): its components together as the
+   dashboard places them (docs/design/ui-plan.md, 4.2): two columns for each
+   360 px track, rows of 84 px, 16 px apart, and each card giving its component
+   a definite height to fill. A page's own layout, so it sits in the pages layer. */
+
+/* The size the grid's columns follow. */
+.kit-composed {
+  container-type: inline-size;
+}
+
+.kit-dash {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 84px;
+  grid-auto-flow: row dense;
+  gap: 16px;
+}
+
+@container (min-width: 736px) { .kit-dash { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container (min-width: 1112px) { .kit-dash { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@container (min-width: 1488px) { .kit-dash { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+@container (min-width: 1864px) { .kit-dash { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
+@container (min-width: 2240px) { .kit-dash { grid-template-columns: repeat(12, minmax(0, 1fr)); } }
+@container (min-width: 2616px) { .kit-dash { grid-template-columns: repeat(14, minmax(0, 1fr)); } }
+@container (min-width: 2992px) { .kit-dash { grid-template-columns: repeat(16, minmax(0, 1fr)); } }
+@container (min-width: 3368px) { .kit-dash { grid-template-columns: repeat(18, minmax(0, 1fr)); } }
+@container (min-width: 3744px) { .kit-dash { grid-template-columns: repeat(20, minmax(0, 1fr)); } }
+@container (min-width: 4120px) { .kit-dash { grid-template-columns: repeat(22, minmax(0, 1fr)); } }
+@container (min-width: 4496px) { .kit-dash { grid-template-columns: repeat(24, minmax(0, 1fr)); } }
+@container (min-width: 4872px) { .kit-dash { grid-template-columns: repeat(26, minmax(0, 1fr)); } }
+
+.kit-dash > cd-card {
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  padding: 14px;
+}
+
+.kit-dash > [data-w="2"] { grid-column: span 2; }
+.kit-dash > :is([data-w="4"], [data-w="full"]) { grid-column: 1 / -1; }
+.kit-dash > [data-h="2"] { grid-row: span 2; }
+.kit-dash > [data-h="3"] { grid-row: span 3; }
+
+/* Four columns wide where there are at least four. */
+@container (min-width: 736px) {
+  .kit-dash > [data-w="4"] { grid-column: span 4; }
+}

@@ -1,0 +1,254 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "GitHub Dark",
+  "type": "dark",
+  "family": "GitHub",
+  "pair": "github-light",
+  "source": {
+    "publisher": "GitHub",
+    "extension": "github-vscode-theme",
+    "version": "6.6.1",
+    "url": "https://open-vsx.org/extension/GitHub/github-vscode-theme",
+    "sha256": "0f6efa42ec7e097f9d430ac59290016cfaf61b8916840861ecb137570d016faf",
+    "file": "themes/dark-default.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2020 Primer",
+  "colors": {
+    "focusBorder": "#1f6febff",
+    "foreground": "#f0f6fcff",
+    "descriptionForeground": "#9198a1ff",
+    "errorForeground": "#f85149ff",
+    "textLink.foreground": "#4493f8ff",
+    "textLink.activeForeground": "#4493f8ff",
+    "button.background": "#238636ff",
+    "button.foreground": "#ffffffff",
+    "dropdown.background": "#010409ff",
+    "dropdown.border": "#3d444dff",
+    "input.background": "#0d1117ff",
+    "input.border": "#3d444dff",
+    "input.placeholderForeground": "#9198a1ff",
+    "progressBar.background": "#1f6febff",
+    "titleBar.activeBackground": "#0d1117ff",
+    "activityBar.background": "#0d1117ff",
+    "activityBarBadge.foreground": "#ffffffff",
+    "activityBarBadge.background": "#1f6febff",
+    "sideBar.background": "#010409ff",
+    "sideBar.border": "#3d444dff",
+    "list.activeSelectionForeground": "#f0f6fcff",
+    "list.hoverBackground": "#656c7633",
+    "list.inactiveSelectionBackground": "#656c7640",
+    "list.activeSelectionBackground": "#656c7640",
+    "list.highlightForeground": "#4493f8ff",
+    "quickInput.background": "#010409ff",
+    "statusBar.background": "#0d1117ff",
+    "editorGroupHeader.tabsBackground": "#010409ff",
+    "editorGroup.border": "#3d444dff",
+    "tab.inactiveBackground": "#010409ff",
+    "tab.activeBackground": "#0d1117ff",
+    "editor.foreground": "#f0f6fcff",
+    "editor.background": "#0d1117ff",
+    "editorWidget.background": "#010409ff",
+    "panel.background": "#010409ff",
+    "panel.border": "#3d444dff",
+    "terminal.ansiRed": "#ff7b72ff",
+    "terminal.ansiGreen": "#3fb950ff",
+    "terminal.ansiYellow": "#d29922ff",
+    "terminal.ansiBlue": "#58a6ffff",
+    "terminal.ansiMagenta": "#be8fffff",
+    "terminal.ansiCyan": "#39c5cfff",
+    "gitDecoration.addedResourceForeground": "#3fb950ff"
+  },
+  "palette": [
+    {
+      "hex": "#1f6feb",
+      "count": 6,
+      "syntax": false
+    },
+    {
+      "hex": "#f0f6fc",
+      "count": 31,
+      "syntax": false
+    },
+    {
+      "hex": "#9198a1",
+      "count": 24,
+      "syntax": false
+    },
+    {
+      "hex": "#f85149",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#4493f8",
+      "count": 5,
+      "syntax": false
+    },
+    {
+      "hex": "#010409",
+      "count": 15,
+      "syntax": false
+    },
+    {
+      "hex": "#3d444d",
+      "count": 18,
+      "syntax": false
+    },
+    {
+      "hex": "#238636",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#ffffff",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#29903b",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#2a313c",
+      "count": 3,
+      "syntax": false
+    },
+    {
+      "hex": "#151b23",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#0d1117",
+      "count": 11,
+      "syntax": false
+    },
+    {
+      "hex": "#f78166",
+      "count": 3,
+      "syntax": false
+    },
+    {
+      "hex": "#d29922",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#da3633",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#2f3742",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#9e6a03",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#ffa198",
+      "count": 12,
+      "syntax": true
+    },
+    {
+      "hex": "#e3b341",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#be8fff",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#79c0ff",
+      "count": 21,
+      "syntax": false
+    },
+    {
+      "hex": "#a5d6ff",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#56d364",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#f0883e",
+      "count": 10,
+      "syntax": false
+    },
+    {
+      "hex": "#58a6ff",
+      "count": 8,
+      "syntax": false
+    },
+    {
+      "hex": "#d2a8ff",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#656c76",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#ff7b72",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#3fb950",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#d1d7e0",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#39c5cf",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#56d4dd",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#ff9bce",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#db6d28",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#212830",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#ffa657",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#7ee787",
+      "count": 5,
+      "syntax": true
+    }
+  ]
+}

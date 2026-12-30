@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="Custom" MajorVersion="4" MinorVersion="2">
+	<KeyboardLayout>en-US</KeyboardLayout>
+	<MouseXMode Value="Bindings_MouseRoll" />
+	<MouseGUI Value="0" />
+	<YawAxisRaw>
+		<Binding Device="231D0129" Key="Joy_XAxis" />
+		<Inverted Value="0" />
+		<Deadzone Value="0.00000000" />
+	</YawAxisRaw>
+	<YawLeftButton>
+		<Primary Device="Keyboard" Key="Key_A" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</YawLeftButton>
+	<LandingGearToggle>
+		<Primary Device="Keyboard" Key="Key_G" />
+		<Secondary Device="231D0129" Key="Joy_12" />
+	</LandingGearToggle>
+	<PhotoCameraToggle>
+		<Primary Device="Keyboard" Key="Key_K">
+			<Modifier Device="Keyboard" Key="Key_LeftControl" />
+		</Primary>
+		<Secondary Device="Mouse" Key="Mouse_4" />
+	</PhotoCameraToggle>
+	<ToggleCargoScoop>
+		<Primary Device="Keyboard" Key="Key_J">
+			<Hold Value="1" />
+		</Primary>
+		<Secondary Device="{NoDevice}" Key="" />
+		<ToggleOn Value="1" />
+	</ToggleCargoScoop>
+	<OrbitLinesToggle>
+		<Primary Device="Keyboard" Key="Key_Equals" />
+		<Secondary Device="Keyboard" Key="Key_Grave" />
+	</OrbitLinesToggle>
+	<FireChaffLauncher>
+		<Primary Device="{NoDevice}" Key="" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</FireChaffLauncher>
+	<HumanoidThrowGrenadeButton>
+		<Primary Device="Keyboard" Key="Key_E">
+			<Modifier Device="Keyboard" Key="Key_Q" />
+		</Primary>
+		<Secondary Device="GamePad" Key="GamePad_LBumper">
+			<Modifier Device="GamePad" Key="GamePad_FaceDown" />
+		</Secondary>
+	</HumanoidThrowGrenadeButton>
+	<HeadlightsBuggyButton>
+		<Primary Device="Keyboard" Key="Key_Frobnicate" />
+		<Secondary Device="Keyboard" key="key_numpad_7" />
+	</HeadlightsBuggyButton>
+	<SteerLeftButton_Buggy>
+		<Primary Device="Mouse" Key="Neg_Mouse_ZAxis" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</SteerLeftButton_Buggy>
+	<YawLeftButton>
+		<Primary Device="Keyboard" Key="Key_Z" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</YawLeftButton>
+	<ThrottleRange Value="" />
+</Root>

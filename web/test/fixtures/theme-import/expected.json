@@ -1,0 +1,232 @@
+{
+  "ember.json": {
+    "notes": [],
+    "skipped": [],
+    "themes": [
+      {
+        "colors": {
+          "button.background": "#ff7a1aff",
+          "button.foreground": "#1c1815ff",
+          "editor.background": "#1c1815ff",
+          "editor.foreground": "#ece3daff",
+          "focusBorder": "#ff7a1aff",
+          "sideBar.background": "#161310ff"
+        },
+        "css": false,
+        "index": 0,
+        "name": "Ember",
+        "origin": "user",
+        "palette": [
+          {
+            "count": 2,
+            "hex": "#1c1815",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#ece3da",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#161310",
+            "syntax": false
+          },
+          {
+            "count": 2,
+            "hex": "#ff7a1a",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#ffb36b",
+            "syntax": true
+          },
+          {
+            "count": 1,
+            "hex": "#9fd38a",
+            "syntax": true
+          }
+        ],
+        "source": {
+          "file": "ember.json",
+          "sha256": "1900b95989f568e65bd310e4e9cadc708d3907f1e6530b986e2475271bb8e464"
+        },
+        "type": "dark"
+      }
+    ]
+  },
+  "twins.vsix": {
+    "notes": [],
+    "skipped": [
+      {
+        "file": "Twins Broken",
+        "why": "it has no editor background colour (\"editor.background\"), so there is nothing to build a theme from"
+      }
+    ],
+    "themes": [
+      {
+        "colors": {
+          "button.background": "#0d7a6aff",
+          "button.foreground": "#ffffffff",
+          "editor.background": "#f6f4efff",
+          "editor.foreground": "#23211cff",
+          "focusBorder": "#0d7a6aff",
+          "sideBar.background": "#eceae4ff"
+        },
+        "copyright": "Copyright (c) 2026 Candela's tests",
+        "css": false,
+        "family": "Twins",
+        "index": 0,
+        "licence": "MIT",
+        "name": "Twins Light",
+        "origin": "user",
+        "pair": 1,
+        "palette": [
+          {
+            "count": 1,
+            "hex": "#f6f4ef",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#23211c",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#eceae4",
+            "syntax": false
+          },
+          {
+            "count": 2,
+            "hex": "#0d7a6a",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#ffffff",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#8a3ffc",
+            "syntax": true
+          }
+        ],
+        "source": {
+          "extension": "twins-theme",
+          "file": "themes/twins-light.json",
+          "publisher": "candela-tests",
+          "sha256": "57a5ba3a2633da0028a2d2a758b0689cf22d450786bfb7d6f271de8d88d07cce",
+          "version": "1.0.0"
+        },
+        "type": "light"
+      },
+      {
+        "colors": {
+          "button.background": "#4fc1b0ff",
+          "button.foreground": "#14181bff",
+          "editor.background": "#14181bff",
+          "editor.foreground": "#e3e7eaff",
+          "focusBorder": "#4fc1b0ff",
+          "sideBar.background": "#101315ff"
+        },
+        "copyright": "Copyright (c) 2026 Candela's tests",
+        "css": false,
+        "family": "Twins",
+        "index": 1,
+        "licence": "MIT",
+        "name": "Twins Dark",
+        "origin": "user",
+        "pair": 0,
+        "palette": [
+          {
+            "count": 2,
+            "hex": "#14181b",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#e3e7ea",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#101315",
+            "syntax": false
+          },
+          {
+            "count": 2,
+            "hex": "#4fc1b0",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#c4a7ff",
+            "syntax": true
+          }
+        ],
+        "source": {
+          "extension": "twins-theme",
+          "file": "themes/twins-dark.json",
+          "publisher": "candela-tests",
+          "sha256": "57a5ba3a2633da0028a2d2a758b0689cf22d450786bfb7d6f271de8d88d07cce",
+          "version": "1.0.0"
+        },
+        "type": "dark"
+      },
+      {
+        "colors": {
+          "button.background": "#c78bffff",
+          "button.foreground": "#221c2bff",
+          "editor.background": "#221c2bff",
+          "editor.foreground": "#ebe4f2ff",
+          "focusBorder": "#c78bffff",
+          "sideBar.background": "#1b1622ff"
+        },
+        "copyright": "Copyright (c) 2026 Candela's tests",
+        "css": false,
+        "index": 2,
+        "licence": "MIT",
+        "name": "Twins Dusk",
+        "origin": "user",
+        "palette": [
+          {
+            "count": 2,
+            "hex": "#221c2b",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#ebe4f2",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#1b1622",
+            "syntax": false
+          },
+          {
+            "count": 2,
+            "hex": "#c78bff",
+            "syntax": false
+          },
+          {
+            "count": 1,
+            "hex": "#ffb3d9",
+            "syntax": true
+          }
+        ],
+        "source": {
+          "extension": "twins-theme",
+          "file": "themes/twins-dusk.json",
+          "publisher": "candela-tests",
+          "sha256": "57a5ba3a2633da0028a2d2a758b0689cf22d450786bfb7d6f271de8d88d07cce",
+          "version": "1.0.0"
+        },
+        "type": "dark"
+      }
+    ]
+  }
+}

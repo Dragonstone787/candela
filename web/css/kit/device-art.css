@@ -1,0 +1,119 @@
+/* <cd-device-art>: a device drawn as itself, its LEDs on a canvas above. The
+   drawing's parts take the illustration roles; the LEDs take --led-off and
+   --led-rim through the custom properties below (read by the canvas, and drawn
+   again when the theme changes). */
+
+cd-device-art {
+  --kit-art-pad: 8px;
+  --kit-art-rim: var(--led-rim);
+  --kit-art-off: var(--led-off);
+  display: block;
+  position: relative;
+  min-inline-size: 0;
+  inline-size: 100%;
+  /* Its height comes from the drawing's proportions, unless the page gives it one. */
+  aspect-ratio: var(--kit-art-aspect, 4 / 3);
+  min-block-size: 48px;
+  max-block-size: 480px;
+}
+
+cd-device-art[fill] {
+  aspect-ratio: auto;
+  block-size: 100%;
+  min-block-size: 0;
+  max-block-size: none;
+}
+
+cd-device-art .kit-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--r-4);
+}
+
+cd-device-art .kit-art-svg {
+  position: absolute;
+  inset: var(--kit-art-pad);
+  inline-size: calc(100% - 2 * var(--kit-art-pad));
+  block-size: calc(100% - 2 * var(--kit-art-pad));
+  display: block;
+  overflow: visible;
+}
+
+cd-device-art .kit-art-leds {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+cd-device-art .kit-art-svg path {
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  fill-rule: evenodd;
+}
+
+cd-device-art .p-body { fill: var(--ill-body); stroke: var(--ill-stroke); stroke-width: 1.25; }
+cd-device-art .p-detail { fill: none; stroke: var(--ill-detail); stroke-width: 1; }
+cd-device-art .p-outline { fill: none; stroke: var(--ill-stroke); stroke-width: 1.25; }
+cd-device-art .p-diffuser { fill: var(--ill-diffuser); stroke: var(--ill-detail); stroke-width: 1; }
+cd-device-art .p-recess { fill: var(--ill-recess); stroke: var(--ill-detail); stroke-width: 1; }
+cd-device-art .p-trim { fill: var(--ill-trim); stroke: var(--ill-detail); stroke-width: 1; }
+cd-device-art .p-screen { fill: var(--ill-screen); stroke: var(--ill-stroke); stroke-width: 1; }
+cd-device-art .p-led { fill: var(--led-off); }
+
+/* Less detail when the drawing is small. */
+cd-device-art .kit-art-svg[data-lod="1"] :is(.lod2, .lod3),
+cd-device-art .kit-art-svg[data-lod="2"] .lod3 {
+  display: none;
+}
+
+/* Off: the drawing as it is, its LEDs dark (the canvas draws them so). */
+
+/* Identify: a ring in the accent around the device, as long as it blinks. */
+cd-device-art[state="identify"] .kit-art {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Disconnected: greyed out, no LEDs, and a badge that says so. */
+cd-device-art[state="disconnected"] .kit-art-svg {
+  opacity: 0.45;
+}
+
+cd-device-art .kit-art-badge,
+cd-device-art .kit-art-note {
+  position: absolute;
+  inset-inline-start: 8px;
+  inset-block-end: 8px;
+  max-inline-size: calc(100% - 16px);
+  padding: 0 6px;
+  block-size: 20px;
+  overflow: hidden;
+  border-radius: var(--r-4);
+  background: var(--surface-1);
+  box-shadow: 0 0 0 1px var(--line);
+  color: var(--text-2);
+  font: var(--type-caption);
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+cd-device-art .kit-art-badge {
+  inset-block-end: auto;
+  inset-block-start: 8px;
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  cd-device-art[state="identify"] .kit-art {
+    outline: 2px solid;
+    outline-offset: -2px;
+  }
+  cd-device-art .kit-art-badge,
+  cd-device-art .kit-art-note {
+    border: 1px solid;
+  }
+}

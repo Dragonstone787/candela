@@ -1,0 +1,25 @@
+{
+  "name": "candela-streamdeck",
+  "private": true,
+  "type": "module",
+  "description": "Candela for Stream Deck: keys and dials for lighting, brightness, profiles and cooling profiles, and keys that show a sensor's value. These are the tools that build and test it; Stream Deck runs the bundle in com.candela.sdPlugin/bin.",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "rollup -c",
+    "test": "node --test \"test/*.test.js\"",
+    "check": "npm run build && npm test",
+    "pack": "npm run build && node scripts/pack.js"
+  },
+  "dependencies": {
+    "@elgato/streamdeck": "2.1.2"
+  },
+  "devDependencies": {
+    "@rollup/plugin-commonjs": "29.1.1",
+    "@rollup/plugin-node-resolve": "16.1.0",
+    "rollup": "4.70.2",
+    "ws": "8.23.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

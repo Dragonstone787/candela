@@ -1,0 +1,103 @@
+/* <cd-keymap> (kit/keymap.js): the user's whole keyboard. Each key is placed by its
+   corner and size in keys (--x, --y, --w, --h); a key's width (--u) follows the room
+   there is, between 34 px, below which the drawing scrolls sideways, and 56 px. One that
+   only shows (`shows`: nothing to hit) goes down to 22 px, so a whole keyboard stays in
+   view in a narrow column. */
+
+cd-keymap { display: block; min-width: 0; container: keymap / inline-size; }
+.kit-keymap-scroll { overflow-x: auto; }
+.kit-keymap {
+  --u: clamp(34px, calc((100cqi - 1px) / var(--cols)), 56px);
+  position: relative; width: calc(var(--u) * var(--cols)); height: calc(var(--u) * var(--rows));
+}
+
+cd-keymap[shows] .kit-keymap { --u: clamp(22px, calc((100cqi - 1px) / var(--cols)), 56px); }
+
+.kit-keymap-key {
+  position: absolute; left: calc(var(--u) * var(--x) + 1px); top: calc(var(--u) * var(--y) + 1px);
+  display: grid; align-content: start; justify-items: start; gap: 0;
+  width: calc(var(--u) * var(--w) - 3px); height: calc(var(--u) * var(--h) - 3px); padding: 2px 4px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-4);
+  background: var(--surface-2); color: var(--text);
+  font: var(--type-caption); line-height: 1.35; text-align: left; rotate: var(--turn);
+}
+button.kit-keymap-key { cursor: pointer; }
+button.kit-keymap-key:hover:not(:disabled) { border-color: var(--line-hover); }
+.kit-keymap-key:focus-visible { z-index: 1; outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.kit-keymap-key:disabled { cursor: default; }
+.kit-keymap-key.other { background: none; color: var(--text-3); }
+.kit-keymap-key.round { place-content: center; border-radius: 50%; }
+
+/* The upper half of a high Enter, which reaches further left. */
+.kit-keymap-key.step::before {
+  content: ""; position: absolute; top: -1px; right: calc(100% - 1px);
+  width: calc(var(--u) * var(--step) + 1px); height: calc(var(--u) - 3px);
+  border: inherit; border-right: 0; border-radius: var(--r-4) 0 0 var(--r-4); background: inherit;
+}
+
+/* A long name ("PgUp") gets smaller to fit its key, as on a real one (--len: the letters
+   of its longest line). */
+.kit-keymap-label {
+  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: clamp(8px, calc((var(--u) * var(--w) - 13px) / (var(--len) * 0.8)), 12px);
+}
+.kit-keymap-label.lines { white-space: normal; }
+.kit-keymap-key > .i { width: 14px; height: 14px; margin-top: 1px; }
+.kit-keymap-key.round > .i { margin: 0; }
+/* What the key does: under what stands on it. */
+.kit-keymap-mark { position: absolute; right: 4px; bottom: 3px; display: grid; place-items: center; min-width: 14px; font: var(--type-caption); font-weight: 600; line-height: 1; }
+.kit-keymap-mark > .i { width: clamp(11px, calc(var(--u) * 0.32), 16px); height: clamp(11px, calc(var(--u) * 0.32), 16px); }
+/* A knob is round: the mark stands under its name, where the edge doesn't cut it. */
+.kit-keymap-key.round > .kit-keymap-mark { right: 0; left: 0; bottom: 14%; }
+.kit-keymap-key.round:has(> .kit-keymap-mark) > :is(.kit-keymap-label, .i) { translate: 0 -50%; }
+/* Its name in words, on the lines the key has room for (kit/keymap.js fits them); what
+   stands on the key a little closer above it. */
+.kit-keymap-word {
+  position: absolute; left: 3px; right: 3px; bottom: 1px; overflow: hidden; white-space: pre;
+  color: var(--text-2); font-size: clamp(8px, calc(var(--u) * 0.18), 10px); line-height: 1.1;
+}
+.kit-keymap-key:has(> .kit-keymap-word) > .kit-keymap-label { line-height: 1.1; }
+/* It also has one of Candela's hotkeys: a small corner, which shows without colour too. */
+.kit-keymap-corner {
+  position: absolute; top: 0; right: 0; width: 0; height: 0;
+  border-top: 8px solid var(--text-2); border-left: 8px solid transparent; border-top-right-radius: var(--r-4);
+}
+
+.kit-keymap-key[data-tone="faint"] { color: var(--text-3); }
+/* A key with something of its own to do: a wider line, so it shows without colour too. */
+.kit-keymap-key:is([data-tone="marked"], [data-tone="changed"]) { border: 2px solid var(--accent); padding: 1px 3px; background: var(--accent-soft); }
+.kit-keymap-key[data-tone="warn"] { border: 2px solid var(--warn); padding: 1px 3px; }
+.kit-keymap-key:is([data-tone="marked"], [data-tone="changed"], [data-tone="warn"]).step::before { top: -2px; right: calc(100% - 2px); }
+/* A marked key in a colour of the theme's set (a game's group of actions): its line, and
+   a light wash of it under what stands on the key. */
+.kit-keymap-key[data-color="1"] { --kit-key-colour: var(--series-1); }
+.kit-keymap-key[data-color="2"] { --kit-key-colour: var(--series-2); }
+.kit-keymap-key[data-color="3"] { --kit-key-colour: var(--series-3); }
+.kit-keymap-key[data-color="4"] { --kit-key-colour: var(--series-4); }
+.kit-keymap-key[data-color="5"] { --kit-key-colour: var(--series-5); }
+.kit-keymap-key[data-color="6"] { --kit-key-colour: var(--series-6); }
+.kit-keymap-key[data-color="7"] { --kit-key-colour: var(--series-7); }
+.kit-keymap-key[data-color="8"] { --kit-key-colour: var(--series-8); }
+.kit-keymap-key[data-tone="marked"][data-color] { border-color: var(--kit-key-colour); background: var(--surface-2); }
+.kit-keymap-key[data-tone="marked"][data-color]::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--kit-key-colour); opacity: 0.16; pointer-events: none;
+}
+.kit-keymap-key:is([aria-pressed="true"], [aria-pressed="true"][data-color]) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.kit-keymap-key[aria-pressed="true"] :is(.kit-keymap-word, .kit-keymap-corner) { color: inherit; border-top-color: currentcolor; }
+.kit-keymap-key[aria-pressed="true"][data-color]::after { content: none; }
+/* Held on the device itself now. */
+.kit-keymap-key[data-down] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+/* A key test's: down now is filled; pressed before is outlined, with a tick, so the two
+   differ by more than colour. */
+.kit-keymap-key[data-tone="down"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.kit-keymap-key[data-tone="was"] { border: 2px solid var(--accent); padding: 1px 3px; }
+.kit-keymap-key[data-tone="was"].step::before { top: -2px; right: calc(100% - 2px); }
+/* A key under 26 px has no room for the tick beside its letter: the outline says it there. */
+.kit-keymap-key[data-tone="was"] > .kit-keymap-mark { max-height: clamp(0px, calc((var(--u) - 26px) * 99), 16px); overflow: hidden; }
+
+@media (pointer: coarse) {
+  .kit-keymap { --u: clamp(47px, calc((100cqi - 1px) / var(--cols)), 60px); }
+}
+@media (forced-colors: active) {
+  .kit-keymap-key:is([aria-pressed="true"], [data-down], [data-tone="down"]) { forced-color-adjust: none; }
+}

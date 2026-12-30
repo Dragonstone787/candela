@@ -1,0 +1,219 @@
+candela-lcd includes material from the following projects.
+
+-------------------------------------------------------------------------------
+lian-li-linux (https://github.com/sgtaziz/lian-li-linux)
+Commit 09b7ffecc85fd3dbdb34c8f194ab61884c701358 (09b7ffecc8) for every file below.
+
+Adapted in:
+  src/drivers/lianli_crypto.rs   (from crates/lianli-devices/src/crypto.rs: both
+                                  header forms and the commands' parameters)
+  src/drivers/lianli_hid_lcd.rs  (from crates/lianli-devices/src/hydroshift_lcd/)
+  src/drivers/lianli_aio.rs      (from crates/lianli-devices/src/hydroshift_lcd/
+                                  controller.rs, initialization.rs and rgb.rs: the
+                                  start-up sequence, the handle shared by screen and
+                                  lighting, holding lighting commands back until the
+                                  start-up is done)
+  src/drivers/lianli_aio_lighting.rs
+                                 (from crates/lianli-devices/src/hydroshift_lcd/rgb.rs
+                                  and crates/lianli-shared/src/rgb.rs: the pump and fan
+                                  lighting commands, mode, speed, brightness and
+                                  direction bytes, effect lists, pump scopes)
+  src/drivers/lianli_usb_lcd.rs  (from crates/lianli-devices/src/winusb/lcd/
+                                  core.rs, base.rs, slv3.rs, h2_lcd.rs, hs2_oled.rs
+                                  and mod.rs, crates/lianli-devices/src/slv3_lcd.rs,
+                                  crates/lianli-shared/src/screen.rs and the names
+                                  and ids of crates/lianli-shared/src/device_id.rs:
+                                  each model's start-up, frames and timeouts)
+  src/drivers/lianli_usb_link.rs (from crates/lianli-devices/src/winusb/lcd/core.rs:
+                                  the handle the screen and the HydroShift II's
+                                  control share, the buffer level, and the rule that
+                                  holds the pump and fan command while the screen
+                                  streams)
+  src/drivers/lianli_h2_aio.rs   (from crates/lianli-devices/src/winusb/h2_aio.rs:
+                                  the HydroShift II's wake-up, readings, pump and fan
+                                  command with the pump's speed tables and floor and
+                                  its pacing; from crates/lianli-devices/src/winusb/
+                                  lcd/core.rs the readings' interval while the screen
+                                  streams)
+  src/drivers/lianli_screen_lighting.rs
+                                 (from crates/lianli-devices/src/winusb/led.rs, with
+                                  the id and LED count from registry.rs and
+                                  crates/lianli-shared/src/device_id.rs: the
+                                  Universal Screen's LED ring)
+  src/drivers/lianli_tl_lcd.rs   (from crates/lianli-devices/src/tl_lcd.rs and
+                                  crates/lianli-shared/src/screen.rs: the UNI FAN TL
+                                  LCD's reports, start-up, settings and frames)
+  src/encode.rs, JpegEncoder     (quality ladder from crates/lianli-media/src/common.rs)
+
+MIT License
+
+Copyright (c) 2026 sgtaziz
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+LianLi_HydroShift_LCD_RGB, a SignalRGB plugin
+(https://github.com/Toufik1247/LianLi_HydroShift_LCD_RGB)
+
+Adapted in:
+  src/drivers/lianli_aio_lighting.rs
+                                 (the live fan frames: B-command 14 with the fan
+                                  selector and per-LED colours, the static fan command
+                                  that sets the channel up, the 2.5 s keepalive and the
+                                  24 h set-up interval; the fan rings' LED order)
+  src/drivers/lianli_aio.rs      (sending those frames)
+
+MIT License
+
+Copyright (c) 2026 HydroShift Plugin Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+linux-thermalright-lcd-control (https://github.com/rejeb/linux-thermalright-lcd-control),
+commit e249ed9f33b17be91e784eb6bf756614dd487eab
+
+Adapted in (rewritten in Rust, so every file below is changed from the original):
+  src/drivers/thermalright_hid_lcd.rs
+                                 (from src/thermalright_lcd_control/device_controller/
+                                  display/hid_devices.py, display_device.py,
+                                  image_encoder.py and frame_manager.py, and
+                                  doc/HOWTO.md: the 0418:5304 screen's size, frame
+                                  header, pixel order and timing, and the 512-byte
+                                  chunks of the 0416:5302 too)
+  src/drivers/thermalright_digital/protocol.rs
+                                 (from .../device_controller/led/protocol.py,
+                                  handshake.py and detect.py: the digital display's
+                                  header, chunking and colour scale, where the
+                                  handshake answer keeps the model, and that it may
+                                  answer only once after power-up)
+
+Copyright © 2025 Rejeb Ben Rejeb
+
+Licensed under the Apache License, Version 2.0
+(http://www.apache.org/licenses/LICENSE-2.0); its full text is in
+THIRD-PARTY-LICENSES.txt, which comes with every package. The project has no
+NOTICE file.
+
+-------------------------------------------------------------------------------
+trcc-linux (https://github.com/farhanlhsn/trcc-linux),
+commit 453d00e7923c609dc9804c8581af0cd713125023
+
+Adapted in:
+  src/drivers/thermalright_digital/protocol.rs
+                                 (from trcc_linux/protocol.py, device.py and
+                                  layout.py: the digital display's commands,
+                                  handshake answer, model names, report chunking,
+                                  brightness and colour scale)
+  src/drivers/thermalright_digital/layouts.rs
+                                 (from trcc_linux/layout.py: the 30-LED map)
+  src/drivers/thermalright_digital/tests.rs
+                                 (test vectors from tests/test_protocol.py and
+                                  tests/test_layout.py)
+  src/segment.rs                 (from trcc_linux/layout.py and effects.py: the
+                                  segment patterns, whole numbers with dark leading
+                                  zeros, the colour levels)
+
+MIT License
+
+Copyright (c) 2026 Muhammad Farhan Al Hasan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+pa120-lite (https://github.com/jinting1996/pa120-lite),
+commit 73c0674a4b65b4b28201cb66d1d754dcc21f08c7
+
+Adapted in:
+  src/drivers/thermalright_digital/layouts.rs
+                                 (from src/main.rs: the 84-LED map of the Peerless
+                                  Assassin 120 Digital, its wire order and how
+                                  values light it)
+  src/segment.rs                 (from src/main.rs: the segment bits and the colour
+                                  levels)
+
+MIT License
+
+Copyright (c) 2026 pa120-lite contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-------------------------------------------------------------------------------
+Barlow (https://github.com/jpt/barlow)
+
+assets/Barlow-SemiBold.ttf is embedded unmodified into the binary.
+Copyright 2017 The Barlow Project Authors.
+Licensed under the SIL Open Font License, Version 1.1: see assets/Barlow-OFL.txt.
+
+-------------------------------------------------------------------------------
+ASUS ROG motherboard LCD protocol
+
+src/drivers/asus_rog_lcd.rs is an independent implementation. The protocol was
+learned from the documentation and behaviour of the community X870E-LCD-Tool
+(FireRat666, GPL-3.0); no code or comments were copied from it. Storing and
+erasing pictures was built from a written description of the messages alone,
+without reading the tool's code.

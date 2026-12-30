@@ -1,0 +1,20 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.tl_v3_wireless",
+  "name": "UNI FAN TL FLEX",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Top left corner", "shape": "line", "count": 4, "from": [8.4, 32.4], "to": [32.4, 8.4], "led_mm": 3.5},
+    {"name": "Top edge", "shape": "line", "count": 6, "from": [41.6, 8.4], "to": [87.6, 8.4], "led_mm": 3.5},
+    {"name": "Top right corner", "shape": "line", "count": 3, "from": [95.6, 16.4], "to": [111.6, 32.4], "led_mm": 3.5},
+    {"name": "Bottom left corner", "shape": "line", "count": 4, "from": [8.4, 87.6], "to": [32.4, 111.6], "led_mm": 3.5},
+    {"name": "Bottom edge", "shape": "line", "count": 6, "from": [41.6, 111.6], "to": [87.6, 111.6], "led_mm": 3.5},
+    {"name": "Bottom right corner", "shape": "line", "count": 3, "from": [95.6, 103.6], "to": [111.6, 87.6], "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:51", "lianli_wireless:52", "lianli_wireless:53", "lianli_wireless:54", "lianli_wireless:55", "lianli_wireless:56", "lianli_wireless:57", "lianli_wireless:58"],
+  "description": "Lian Li's UNI FAN TL FLEX on the L-Wireless controller (fan types 53, 54, 57 and 58; the TL LCD FLEX is 51, 52, 55 and 56). 26 LEDs: a light bar along the top and one along the bottom, 13 LEDs each from left to right, bent down at both corners. Guesses: the positions and the size, drawn as the 120 mm fan.",
+  "author": "Candela",
+  "version": 2
+}

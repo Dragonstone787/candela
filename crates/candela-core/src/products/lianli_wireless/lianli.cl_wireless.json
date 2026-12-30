@@ -1,0 +1,17 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.cl_wireless",
+  "name": "UNI FAN CL Wireless",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Hub ring", "shape": "ring", "count": 8, "center": [60, 60], "radius": 21.6, "led_mm": 3.5},
+    {"name": "Outer ring top", "shape": "arc", "count": 8, "center": [60, 60], "radius": 51.6, "start_deg": 78.75, "end_deg": -78.75, "led_mm": 3.5},
+    {"name": "Outer ring bottom", "shape": "arc", "count": 8, "center": [60, 60], "radius": 51.6, "start_deg": 101.25, "end_deg": 258.75, "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:40", "lianli_wireless:41", "lianli_wireless:42"],
+  "description": "Lian Li's UNI FAN CL Wireless on the L-Wireless controller (fan types 41 and 42, and 40, the RL120, which lian-li-linux treats the same). 24 LEDs: a hub ring of 8, clockwise from 12 o'clock, then 16 around the outside: the top half from right to left, then the bottom half from right to left. The fan types, the LED count and the order come from lian-li-linux (github.com/sgtaziz/lian-li-linux, MIT). Guesses: the positions (evenly spaced) and the size, drawn as a 120 mm square.",
+  "author": "Candela",
+  "version": 1
+}

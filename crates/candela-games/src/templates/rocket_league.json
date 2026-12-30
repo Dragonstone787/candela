@@ -1,0 +1,122 @@
+{
+  "id": "rocket_league",
+  "name": "Rocket League",
+  "type": "tcp_json",
+  "description": "Rocket League through its Stats API, the match data Psyonix offers on this PC for overlays and lighting. Turn it on once: close the game, open TAStatsAPI.ini in the game's TAGame\\Config folder (in the install folder, such as steamapps\\common\\rocketleague\\TAGame\\Config; if there is no TAStatsAPI.ini, use DefaultStatsAPI.ini there; if nothing arrives later, make the same change in Documents\\My Games\\Rocket League\\TAGame\\Config), set PacketSendRate to the updates a second (1 to 120; 30 is plenty) and leave Port at 49123, as below, then start the game. It sends data during matches only, and a game update may set PacketSendRate back to 0. Goals by team colour always work; your team's score and goals for and against need the game to name the car the camera follows (your own while you play). Boost is only sent while you spectate.\n\n[TAGame.MatchStatsExporter_TA]\nPacketSendRate=30\nPort=49123",
+  "enabled": true,
+  "process": "RocketLeague.exe",
+  "steam_app": 252950,
+  "connect": "127.0.0.1:49123",
+  "stale_ms": 3000,
+  "decode": ["/Data"],
+  "select": [
+    {"as": "blue", "from": "/Data/Game/Teams", "where": {"path": "/TeamNum", "equals": 0}},
+    {"as": "orange", "from": "/Data/Game/Teams", "where": {"path": "/TeamNum", "equals": 1}},
+    {"as": "my_team", "from": "/Data/Game/Teams", "where": {"path": "/TeamNum", "equals_path": "/Data/Game/Target/TeamNum"}},
+    {"as": "their_team", "from": "/Data/Game/Teams", "where": {"path": "/TeamNum", "equals_path": "/Data/Game/Target/TeamNum", "not": true}},
+    {"as": "me", "from": "/Data/Players", "where": {"path": "/Shortcut", "equals_path": "/Data/Game/Target/Shortcut"}}
+  ],
+  "signals": [
+    {"name": "time_left", "path": "/Data/Game/TimeSeconds", "description": "Time left in the match", "unit": "s", "range": [0, 300]},
+    {"name": "overtime", "path": "/Data/Game/bOvertime", "description": "1 in overtime", "range": [0, 1]},
+    {"name": "replay", "path": "/Data/Game/bReplay", "description": "1 while a goal replay shows", "range": [0, 1]},
+    {"name": "blue_score", "path": "/blue/Score", "description": "Blue team's goals", "range": [0, 10]},
+    {"name": "orange_score", "path": "/orange/Score", "description": "Orange team's goals", "range": [0, 10]},
+    {
+      "name": "my_team",
+      "path": "/Data/Game/Target/TeamNum",
+      "description": "Your team: 0 blue, 1 orange (the car the camera follows)",
+      "range": [0, 1],
+      "when": {"path": "/Data/Game/bHasTarget"}
+    },
+    {"name": "my_score", "path": "/my_team/Score", "description": "Your team's goals", "range": [0, 10], "when": {"path": "/Data/Game/bHasTarget"}},
+    {
+      "name": "their_score",
+      "path": "/their_team/Score",
+      "description": "The other team's goals",
+      "range": [0, 10],
+      "when": {"path": "/Data/Game/bHasTarget"}
+    },
+    {"name": "goals", "path": "/me/Goals", "description": "Your goals", "range": [0, 10]},
+    {"name": "saves", "path": "/me/Saves", "description": "Your saves", "range": [0, 10]},
+    {"name": "shots", "path": "/me/Shots", "description": "Your shots", "range": [0, 20]},
+    {"name": "demos", "path": "/me/Demos", "description": "Cars you demolished", "range": [0, 10]},
+    {"name": "score", "path": "/me/Score", "description": "Your match score", "range": [0, 1000]},
+    {"name": "boost", "path": "/me/Boost", "description": "Boost of the car you follow, while you spectate", "range": [0, 100]}
+  ],
+  "events": [
+    {"name": "goal", "path": "/Event", "on": "match", "pattern": "^GoalScored$", "description": "A goal, by either team"},
+    {
+      "name": "blue_goal",
+      "path": "/Event",
+      "on": "match",
+      "pattern": "^GoalScored$",
+      "when": {"path": "/Data/Scorer/TeamNum", "equals": 0},
+      "description": "Blue scored"
+    },
+    {
+      "name": "orange_goal",
+      "path": "/Event",
+      "on": "match",
+      "pattern": "^GoalScored$",
+      "when": {"path": "/Data/Scorer/TeamNum", "equals": 1},
+      "description": "Orange scored"
+    },
+    {
+      "name": "goal_for",
+      "path": "/my_team/Score",
+      "on": "increase",
+      "when": {"path": "/Data/Game/bHasTarget"},
+      "key": "/Data/Game/Target/TeamNum",
+      "description": "Your team scored"
+    },
+    {
+      "name": "goal_against",
+      "path": "/their_team/Score",
+      "on": "increase",
+      "when": {"path": "/Data/Game/bHasTarget"},
+      "key": "/Data/Game/Target/TeamNum",
+      "description": "The other team scored"
+    },
+    {"name": "kickoff", "path": "/Event", "on": "match", "pattern": "^CountdownBegin$", "description": "The countdown before a kickoff began"},
+    {"name": "match_start", "path": "/Event", "on": "match", "pattern": "^MatchInitialized$", "description": "A match began"},
+    {"name": "match_end", "path": "/Event", "on": "match", "pattern": "^MatchEnded$", "description": "The match ended"},
+    {
+      "name": "blue_won",
+      "path": "/Event",
+      "on": "match",
+      "pattern": "^MatchEnded$",
+      "when": {"path": "/Data/WinnerTeamNum", "equals": 0},
+      "description": "The match ended with Blue winning"
+    },
+    {
+      "name": "orange_won",
+      "path": "/Event",
+      "on": "match",
+      "pattern": "^MatchEnded$",
+      "when": {"path": "/Data/WinnerTeamNum", "equals": 1},
+      "description": "The match ended with Orange winning"
+    },
+    {"name": "overtime", "path": "/Data/Game/bOvertime", "on": "above", "threshold": 0.5, "description": "Overtime began"},
+    {"name": "crossbar", "path": "/Event", "on": "match", "pattern": "^CrossbarHit$", "description": "The ball hit the crossbar"},
+    {
+      "name": "demolition",
+      "path": "/Data/EventName",
+      "on": "match",
+      "pattern": "(?i)^demo",
+      "when": {"path": "/Event", "equals": "StatfeedEvent"},
+      "description": "A car was demolished"
+    },
+    {
+      "name": "save",
+      "path": "/Data/EventName",
+      "on": "match",
+      "pattern": "(?i)save",
+      "when": {"path": "/Event", "equals": "StatfeedEvent"},
+      "description": "A save (or an epic save)"
+    },
+    {"name": "ball_hit", "path": "/Event", "on": "match", "pattern": "^BallHit$", "cooldown_ms": 250, "description": "Someone hit the ball"},
+    {"name": "replay_start", "path": "/Event", "on": "match", "pattern": "^GoalReplayStart$", "description": "A goal replay began"},
+    {"name": "replay_end", "path": "/Event", "on": "match", "pattern": "^GoalReplayEnd$", "description": "A goal replay ended"}
+  ]
+}

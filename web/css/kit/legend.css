@@ -1,0 +1,71 @@
+/* <cd-legend>: the readings of a graph by colour, as buttons that hide and
+   show them. The series colours are the theme's roles series-1 … series-8
+   (plan, 6.1 and 6.4; css/tokens.css). Graphs, legends and timelines read
+   them from here. */
+
+:is(cd-graph, cd-legend, cd-timeline) {
+  --kit-series-1: var(--series-1);
+  --kit-series-2: var(--series-2);
+  --kit-series-3: var(--series-3);
+  --kit-series-4: var(--series-4);
+  --kit-series-5: var(--series-5);
+  --kit-series-6: var(--series-6);
+  --kit-series-7: var(--series-7);
+  --kit-series-8: var(--series-8);
+}
+
+cd-legend { display: block; min-width: 0; }
+.kit-legend-list { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-16); min-width: 0; margin: 0; padding: 0; list-style: none; color: var(--text-2); font: var(--type-caption); }
+/* Where the stats don't fit beside the name they go under it, and wrap between their parts. */
+.kit-legend-item { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-6); min-width: 0; max-width: 100%; min-height: 24px; }
+.kit-legend-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-legend-toggle {
+  display: inline-flex; align-items: center; gap: var(--sp-6); min-width: 0; min-height: 24px;
+  margin: 0 calc(-1 * var(--sp-4)); padding: 0 var(--sp-4);
+  border: 0; border-radius: var(--r-4); background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.kit-legend-toggle:hover { background: var(--hover); color: var(--text); }
+.kit-legend-toggle[aria-pressed="false"] { color: var(--text-3); }
+.kit-legend-toggle[aria-pressed="false"] .kit-legend-name { text-decoration-line: line-through; }
+.kit-legend-stats { min-width: 0; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.kit-legend-stat { white-space: nowrap; }
+
+/* The table: a reading a row, its numbers under each other. The name takes what they leave, on two lines at most. */
+.kit-legend-line { margin: 0; min-block-size: 16px; font: var(--type-caption); }
+.kit-legend-table { inline-size: 100%; border-collapse: collapse; color: var(--text-2); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.kit-legend-table :is(th, td) { padding: 0; font-weight: 400; text-align: end; vertical-align: middle; white-space: nowrap; }
+.kit-legend-table :is(thead th, td:not(.kit-legend-end)) { padding-inline-start: var(--sp-8); }
+.kit-legend-table thead th { color: var(--text-3); }
+.kit-legend-table tbody th { inline-size: 100%; max-inline-size: 0; text-align: start; }
+.kit-legend-table .kit-legend-toggle { max-inline-size: calc(100% + var(--sp-4)); text-align: start; }
+.kit-legend-table .kit-legend-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+.kit-legend-table .kit-legend-unit { padding-inline-start: var(--sp-4); color: var(--text-3); text-align: start; }
+.kit-legend-end { inline-size: 24px; }
+.kit-legend-table .kit-legend-remove { display: inline-grid; inline-size: 24px; block-size: 24px; color: var(--text-3); }
+
+/* The swatch: a short bar of the reading's colour; hollow while it is hidden. */
+.kit-legend-swatch { flex: none; display: inline-block; width: 12px; height: 4px; border-radius: 2px; background: var(--kit-swatch, var(--kit-series-1)); }
+.kit-legend-swatch[data-color="0"] { --kit-swatch: var(--accent); }
+.kit-legend-swatch[data-color="2"] { --kit-swatch: var(--kit-series-2); }
+.kit-legend-swatch[data-color="3"] { --kit-swatch: var(--kit-series-3); }
+.kit-legend-swatch[data-color="4"] { --kit-swatch: var(--kit-series-4); }
+.kit-legend-swatch[data-color="5"] { --kit-swatch: var(--kit-series-5); }
+.kit-legend-swatch[data-color="6"] { --kit-swatch: var(--kit-series-6); }
+.kit-legend-swatch[data-color="7"] { --kit-swatch: var(--kit-series-7); }
+.kit-legend-swatch[data-color="8"] { --kit-swatch: var(--kit-series-8); }
+.kit-legend-toggle[aria-pressed="false"] .kit-legend-swatch { background: transparent; box-shadow: inset 0 0 0 1px var(--kit-swatch, var(--kit-series-1)); }
+
+/* A line style (DASHES in legend.js), so colour isn't all that tells two readings apart. */
+.kit-legend-swatch[data-dash] { width: 18px; border-radius: 0; background: none; stroke: var(--kit-swatch, var(--kit-series-1)); stroke-width: 3px; }
+.kit-legend-toggle[aria-pressed="false"] .kit-legend-swatch[data-dash] { box-shadow: none; stroke-width: 1px; }
+
+@media (forced-colors: active) {
+  .kit-legend-swatch { forced-color-adjust: none; }
+  .kit-legend-toggle[aria-pressed="true"] { text-decoration-line: underline; }
+}
+
+@media (pointer: coarse) {
+  .kit-legend-table .kit-legend-toggle { min-block-size: 44px; }
+  .kit-legend-end { inline-size: 44px; }
+  .kit-legend-table .kit-legend-remove { inline-size: 44px; block-size: 44px; }
+}

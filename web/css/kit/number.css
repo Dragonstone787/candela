@@ -1,0 +1,27 @@
+/* <cd-number> (kit/number.js): a number with its unit, and − and + beside it.
+   The box is a `.kit-box` (input.css). */
+
+cd-number { display: grid; gap: var(--sp-4); align-content: start; justify-items: start; min-width: 0; }
+
+.kit-number { gap: var(--sp-4); }
+.kit-number.w-s { width: 152px; }
+.kit-number.w-m { width: 200px; }
+.kit-number.w-l { width: 360px; }
+/* The number as wide as it is, so the unit follows it; − and + at the end. */
+.kit-number > input { flex: 0 1 auto; width: auto; min-width: 2ch; field-sizing: content; font-variant-numeric: tabular-nums; }
+.kit-number-unit { min-width: 0; overflow: hidden; color: var(--text-2); white-space: nowrap; text-overflow: ellipsis; }
+.kit-number-less { margin-left: auto; }
+.kit-number-step { font: var(--type-subtitle); font-weight: 400; }
+.kit-number-step:disabled { color: var(--text-3); opacity: 0.6; }
+.kit-number-step:disabled:hover { background: transparent; }
+
+/* Out of range, or text that is no number: said under it. */
+.kit-box.kit-number[data-warn] { border-color: var(--warn); }
+.kit-number-told:empty { display: contents; }
+.kit-number-note { margin: 0; color: var(--warn); font: var(--type-caption); }
+
+@media (pointer: coarse) {
+  .kit-number { gap: 0; }
+  .kit-number.w-s { width: 192px; }
+  .kit-number-unit { margin-left: var(--sp-4); }
+}

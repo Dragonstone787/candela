@@ -1,0 +1,217 @@
+/* Home (js/pages/home.js): the dashboard (docs/design/ui-plan.md, 4.2). The
+   sections sit on a grid of tracks (`--tracks`, from the dashboard's width);
+   each section's cards on a grid of two columns per track, each drawn as six
+   (`--cols`, so free columns are shared evenly) and on rows of a pixel, of
+   which it takes its own height and the space under it. A tile is `--h` rows of
+   `--cell` high (the density's `--cell-h`), a list or a control (no `--h`) as
+   high as what it shows, and neither changes with what is beside it. The page
+   sets those numbers; this sheet places by them. Every colour is a role. */
+
+cd-home-page {
+  .home-chips { margin-block-end: var(--sp-20); }
+
+  .home-note { margin: 0 0 var(--sp-16); color: var(--warn); font: var(--type-small); }
+
+  .home-dash {
+    position: relative; display: grid; grid-template-columns: repeat(var(--tracks, 1), minmax(0, 1fr));
+    gap: var(--sp-24) var(--card-gap); align-items: start; min-width: 0;
+    --cell: var(--cell-h);
+  }
+  /* Only its width is of use (home.js, #measure). */
+  .home-width { position: absolute; inset-inline: 0; height: 0; pointer-events: none; }
+  .home-dash[data-editing] { --cell: calc(var(--cell-h) + 32px); }
+
+  .home-sec { display: grid; gap: var(--sp-8); min-width: 0; }
+  .home-sec-head { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; padding-inline: var(--sp-2); }
+  .home-sec-head > h2 { margin: 0; flex: none; font: var(--type-subtitle); }
+  .home-sec-sub { min-width: 0; overflow: hidden; color: var(--text-2); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+
+  .home-grid {
+    display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    grid-auto-rows: 1px; gap: 0 var(--card-gap); align-items: start;
+  }
+  /* The space under the last cards. */
+  .home-grid:has(> .home-card) { margin-block-end: calc(-1 * var(--card-gap)); }
+
+  /* A card: a frame the component in it fills; a tile its rows high. */
+  .home-card {
+    display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0;
+    min-height: calc(var(--h, 0) * var(--cell) + (var(--h, 1) - 1) * var(--card-gap));
+    padding: var(--sp-12) var(--sp-16); overflow: hidden;
+    background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-8);
+    container-type: inline-size;
+  }
+  .home-card[data-type="device"] { padding: var(--sp-8) var(--sp-12) var(--sp-10); }
+
+  /* Cards that are not one component: a head, the content, controls at the foot. */
+  .home-box { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; min-height: 0; }
+  .home-box-end { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); margin-block-start: auto; min-width: 0; }
+  .home-box-end > cd-segmented { max-width: 100%; }
+  .home-link { color: var(--text-2); text-decoration: none; }
+  .home-link:hover { color: var(--text); text-decoration-line: underline; }
+  .home-faint { color: var(--text-3); font: var(--type-caption); }
+  .home-empty { margin: var(--sp-8) 0 0; }
+
+  /* Alerts with nothing on: one line, the last thing that happened muted. */
+  .home-alerts-line {
+    display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: var(--ctl-h-sm);
+  }
+  .home-alerts-line > b { flex: none; font: var(--type-label); }
+  .home-alerts-last { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--text-2); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+  .home-alerts-line > time { flex: none; color: var(--text-3); font: var(--type-caption); white-space: nowrap; }
+  .home-alerts-all { flex: none; margin-inline-start: auto; padding-inline-start: var(--sp-8); font: var(--type-caption); }
+
+  /* Alerts: what is on and what happened, newest first. */
+  .home-alerts { display: grid; gap: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
+  .home-alerts > li {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-8); align-items: baseline;
+    padding-block: var(--sp-6); border-block-end: 1px solid var(--line);
+  }
+  .home-alerts > li:last-child { border-block-end: 0; }
+  .home-alerts b { min-width: 0; overflow: hidden; font: var(--type-label); text-overflow: ellipsis; white-space: nowrap; }
+  .home-alerts time { color: var(--text-3); font: var(--type-caption); white-space: nowrap; }
+  .home-alerts small {
+    display: -webkit-box; grid-column: 2 / -1; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    color: var(--text-2); font: var(--type-caption);
+  }
+  .home-alert-icon { align-self: center; width: var(--icon-sm); height: var(--icon-sm); color: var(--ok); }
+  .home-alerts > li[data-tone="warn"] .home-alert-icon { color: var(--warn); }
+  .home-alerts > li[data-tone="bad"] .home-alert-icon { color: var(--bad); }
+
+  /* The graphics card's presets, the one in use marked. */
+  .home-presets { display: flex; flex-wrap: wrap; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+  .home-presets > li { padding: var(--sp-2) var(--sp-10); border-radius: var(--r-6); color: var(--text-2); font: var(--type-small); }
+  .home-presets > li[data-on] { background: var(--surface-3); color: var(--text); font-weight: 600; }
+
+  /* The effect: its name, its layers, its colours now. */
+  .home-effect { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+  .home-effect > b { min-width: 0; overflow: hidden; font: var(--type-title); text-overflow: ellipsis; white-space: nowrap; }
+  .home-badge { flex: none; padding: 0 var(--sp-6); border-radius: var(--r-4); background: var(--surface-3); color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+  cd-home-strip, .home-strip-wait { display: block; height: 12px; border-radius: var(--r-round); overflow: hidden; background: var(--surface-3); }
+  .home-strip { display: block; width: 100%; height: 100%; }
+
+  /* The fans: a column per device where the card is wide enough. */
+  .home-card[data-type="fans"] .kit-fans:has(> .kit-fan-group) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: var(--sp-12) var(--sp-32); align-items: start;
+  }
+  .home-card[data-type="fans"] .kit-fan-group + .kit-fan-group { margin-top: 0; }
+
+  /* A device: its drawing over most of the card, its name and switch below. */
+  .home-device { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: var(--sp-6); min-width: 0; min-height: 0; }
+  .home-wait { align-content: end; color: var(--text-2); }
+  .home-art { min-height: 0; border-radius: var(--r-6); background: var(--surface-2); }
+  .home-dev-foot { display: flex; align-items: center; gap: var(--sp-12); min-width: 0; }
+  .home-dev-name { display: grid; flex: 1 1 auto; min-width: 0; color: inherit; text-decoration: none; border-radius: var(--r-4); }
+  .home-dev-name:hover b { text-decoration-line: underline; }
+  .home-dev-name > :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .home-dev-name > b { font: var(--type-label); }
+  .home-dev-name > small { color: var(--text-2); font: var(--type-caption); }
+}
+
+/* The dashboards' tabs and "+ New", in the page's head (the shell's header). */
+.home-tabs { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.home-tabs > cd-tabs { min-width: 0; }
+.home-tabs > .home-new { flex: none; }
+
+/* Edit mode (js/pages/home/editor.js, plan 4.3). */
+cd-home-page {
+  .home-empty-board { margin: 0 0 var(--sp-16); color: var(--text-2); font: var(--type-body); }
+
+  .home-editbar {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16);
+    margin-block-end: var(--sp-20); padding: var(--sp-10) var(--sp-16);
+    background: var(--surface-2); border: 1px solid var(--accent-line); border-radius: var(--r-8);
+    box-shadow: var(--shadow-pop);
+  }
+  .home-edit-name { flex: 0 1 260px; min-width: 160px; }
+  .home-edit-help { flex: none; }
+  .home-edit-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); margin-inline-start: auto; }
+  .home-edit-gap { width: var(--sp-8); }
+
+  .home-sec-edit { align-items: center; padding-inline: 0; }
+  .home-sec-edit > .home-sec-title { flex: 1 1 auto; min-width: 0; }
+
+  .home-dash[data-editing] .home-card {
+    position: relative; grid-template-rows: auto minmax(0, 1fr); gap: var(--sp-4);
+    padding-block-start: var(--sp-6); border-style: dashed; border-color: var(--line-strong);
+    user-select: none;
+  }
+  .home-dash[data-editing] .home-card:hover { border-color: var(--accent-line); }
+  .home-dash[data-editing] .home-card:focus-within { border-color: var(--accent); border-style: solid; }
+  .home-card-body { display: grid; grid-template-rows: minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; opacity: .85; }
+  .home-card[data-missing] { background: var(--surface-2); }
+
+  /* A card's tools: its handle and name, then move, size and remove. */
+  .home-tools { order: -1; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; margin-inline: calc(-1 * var(--sp-8)); }
+  .home-tools-gap { flex: 1 1 auto; }
+  .home-tools cd-button { flex: none; }
+  .home-grip {
+    flex: none; display: grid; place-items: center; width: var(--ctl-h-sm); height: var(--ctl-h-sm); padding: 0;
+    border: 0; border-radius: var(--r-6); background: transparent; color: var(--text-2); cursor: grab; touch-action: none;
+  }
+  .home-grip:hover { background: var(--hover); color: var(--text); }
+  .home-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .home-grip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); cursor: grabbing; }
+  .home-card:has(.home-grip[aria-pressed="true"]) { border-color: var(--accent); border-style: solid; box-shadow: var(--shadow-drag); }
+
+  /* Dragging: the card follows the pointer; a bar marks where it goes. */
+  .home-card[data-dragging] { z-index: 5; pointer-events: none; opacity: .9; box-shadow: var(--shadow-drag); cursor: grabbing; }
+  .home-card[data-drop]::after { content: ""; position: absolute; inset-block: var(--sp-4); width: 4px; border-radius: var(--r-round); background: var(--accent); }
+  .home-card[data-drop="before"]::after { inset-inline-start: -10px; }
+  .home-card[data-drop="after"]::after { inset-inline-end: -10px; }
+  .home-dash[style*="--tracks: 1;"] .home-card[data-drop]::after { inset-inline: var(--sp-4); inset-block: auto; width: auto; height: 4px; }
+  .home-dash[style*="--tracks: 1;"] .home-card[data-drop="before"]::after { top: -10px; }
+  .home-dash[style*="--tracks: 1;"] .home-card[data-drop="after"]::after { bottom: -10px; }
+
+  /* "Add a card", at the end of each section. */
+  .home-add-slot {
+    display: flex; align-items: center; justify-content: center; gap: var(--sp-8);
+    min-height: 44px; margin-block-start: calc(var(--card-gap) - var(--sp-8)); padding: var(--sp-8) var(--sp-12);
+    border: 1px dashed var(--line-strong); border-radius: var(--r-8); background: transparent; color: var(--text-2);
+    font: var(--type-label); cursor: pointer;
+  }
+  .home-add-slot:hover { border-color: var(--accent-line); color: var(--text); background: var(--hover); }
+  .home-add-slot:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .home-add-slot[data-drop] { border-color: var(--accent); border-style: solid; color: var(--accent-text); }
+  .home-add-slot > svg { width: var(--icon-sm); height: var(--icon-sm); }
+
+  /* A card without data, in edit mode. */
+  .home-nodata { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; color: var(--text-2); }
+  .home-nodata > b { overflow: hidden; color: var(--text); font: var(--type-label); text-overflow: ellipsis; white-space: nowrap; }
+  .home-nodata > span { display: inline-block; align-self: start; padding: 0 var(--sp-6); border-radius: var(--r-4); background: var(--surface-3); font: var(--type-caption); font-weight: 600; }
+
+  /* The card catalogue. */
+  .home-picker { display: grid; gap: var(--sp-8); }
+  .home-picker > h3 { margin: var(--sp-8) 0 0; font: var(--type-label); color: var(--text-2); }
+  .home-picker > ul { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+  .home-picker > p { margin: 0; }
+  .home-pick {
+    display: grid; width: 100%; gap: var(--sp-2); padding: var(--sp-8) var(--sp-12); text-align: start;
+    border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-1); color: var(--text); cursor: pointer;
+  }
+  .home-pick:hover { border-color: var(--accent-line); background: var(--hover); }
+  .home-pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .home-pick > b { font: var(--type-label); }
+  .home-pick > small { color: var(--text-2); font: var(--type-caption); overflow-wrap: anywhere; }
+  .home-pick-tag { justify-self: start; padding: 0 var(--sp-6); border-radius: var(--r-4); background: var(--warn-soft); color: var(--text); font: var(--type-caption); }
+
+  /* A phone: the bar's controls under the name. */
+  @media (max-width: 599px) {
+    .home-editbar { position: static; padding: var(--sp-8) var(--sp-12); gap: var(--sp-8); }
+    .home-edit-name { flex: 1 1 100%; }
+    .home-edit-acts { margin-inline-start: 0; }
+  }
+}
+
+.home-new-form { display: grid; gap: var(--sp-16); }
+.home-tabs a[aria-disabled="true"] { opacity: .5; }
+
+/* On a touch screen a card's link reaches over the room around it. */
+@media (pointer: coarse) {
+  cd-home-page :is(.home-card .kit-tile-head > a.kit-tile-label, .home-alerts-all) {
+    position: relative; box-sizing: border-box; min-width: 44px; margin-block: -14px; margin-inline-end: calc(-1 * var(--sp-8)); padding: 14px var(--sp-8);
+  }
+  cd-home-page .home-card .kit-tile-head > a.kit-tile-label { margin-inline-start: calc(-1 * var(--sp-8)); }
+  cd-home-page .home-dev-name { align-content: center; min-height: 44px; }
+}

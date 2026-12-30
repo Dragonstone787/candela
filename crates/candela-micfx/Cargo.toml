@@ -1,0 +1,45 @@
+[package]
+name = "candela-micfx"
+description = "Candela's audio effects: for a microphone low cut, noise removal (RNNoise or DeepFilterNet 3), noise gate, equaliser, compressor, limiter and gain; for an output equaliser, compressor, limiter and gain; for a host that runs them on the device"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Without features: the settings, their presets and the settings file a host
+# reads, which the service uses. The processing is for the host that runs it on a
+# device (Windows: an audio processing object in the audio engine), which turns
+# the features on.
+[features]
+# The chains in Candela's own code: low cut, noise gate, equaliser, compressor,
+# limiters and gain, the noise removal stage without a noise remover, and an
+# output's chain.
+engine = []
+# Light noise removal: RNNoise, through nnnoiseless (its Rust port).
+rnnoise = ["engine", "dep:nnnoiseless"]
+# Strong noise removal: DeepFilterNet 3, its inference ported from libDF
+# (src/noise/deepfilter/), the model run with tract, the model files built in.
+deepfilter = ["engine", "dep:tract-onnx", "dep:tract-pulse", "dep:realfft", "dep:anyhow"]
+
+[dependencies]
+serde.workspace = true
+# The settings file a host reads (`file.rs`); already built for the service.
+serde_json.workspace = true
+# RNNoise in Rust (BSD-3-Clause), without its command-line tool's crates.
+nnnoiseless = { version = "0.5.2", default-features = false, optional = true }
+# DeepFilterNet 3's model: tract reads the ONNX files (tract-onnx, which brings
+# tract-core and tract-hir) and turns them into models that take one frame at a
+# time (tract-pulse), as libDF does.
+tract-onnx = { version = "0.23.11", default-features = false, optional = true }
+tract-pulse = { version = "0.23.11", optional = true }
+# The STFT of DeepFilterNet's features (libDF's); nnnoiseless brings it too.
+realfft = { version = "3.5.1", optional = true }
+# tract's errors (tract is built on it).
+anyhow = { workspace = true, optional = true }
+
+# What the microphone chain leaves of noise and does to a voice, on real speech
+# (tests/fixtures/speech/): see its first lines.
+[[example]]
+name = "measure"
+required-features = ["rnnoise", "deepfilter"]

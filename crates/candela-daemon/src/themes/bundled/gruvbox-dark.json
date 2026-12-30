@@ -1,0 +1,185 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Gruvbox Dark",
+  "type": "dark",
+  "family": "Gruvbox",
+  "pair": "gruvbox-light",
+  "source": {
+    "publisher": "jdinhlife",
+    "extension": "gruvbox",
+    "version": "1.29.2",
+    "url": "https://open-vsx.org/extension/jdinhlife/gruvbox",
+    "sha256": "9961716a5636b6f4c5725bd9c01873dded8c2f667ccb2227e8d11e12dc964d7b",
+    "file": "themes/gruvbox-dark-medium.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright © 2017 JD",
+  "colors": {
+    "focusBorder": "#3c3836ff",
+    "foreground": "#ebdbb2ff",
+    "widget.border": "#3c3836ff",
+    "errorForeground": "#fb4934ff",
+    "button.background": "#45858880",
+    "button.foreground": "#ebdbb2ff",
+    "dropdown.background": "#282828ff",
+    "dropdown.border": "#3c3836ff",
+    "input.background": "#282828ff",
+    "input.border": "#3c3836ff",
+    "input.placeholderForeground": "#ebdbb260",
+    "progressBar.background": "#689d6aff",
+    "list.activeSelectionBackground": "#3c383680",
+    "list.activeSelectionForeground": "#8ec07cff",
+    "list.hoverBackground": "#3c383680",
+    "list.inactiveSelectionBackground": "#3c383680",
+    "list.highlightForeground": "#689d6aff",
+    "sideBar.background": "#282828ff",
+    "sideBar.border": "#3c3836ff",
+    "activityBar.background": "#282828ff",
+    "activityBarBadge.background": "#458588ff",
+    "activityBarBadge.foreground": "#ebdbb2ff",
+    "editorGroup.border": "#3c3836ff",
+    "editorGroupHeader.tabsBackground": "#282828ff",
+    "tab.activeBackground": "#3c3836ff",
+    "tab.inactiveBackground": "#282828ff",
+    "editor.background": "#282828ff",
+    "editor.foreground": "#ebdbb2ff",
+    "editorError.foreground": "#cc241dff",
+    "editorWarning.foreground": "#d79921ff",
+    "editorWidget.background": "#282828ff",
+    "panel.border": "#3c3836ff",
+    "statusBar.background": "#282828ff",
+    "terminal.ansiRed": "#cc241dff",
+    "terminal.ansiGreen": "#98971aff",
+    "terminal.ansiYellow": "#d79921ff",
+    "terminal.ansiBlue": "#458588ff",
+    "terminal.ansiMagenta": "#b16286ff",
+    "terminal.ansiCyan": "#689d6aff",
+    "terminal.background": "#282828ff",
+    "titleBar.activeBackground": "#282828ff",
+    "gitDecoration.addedResourceForeground": "#98971aff",
+    "textLink.foreground": "#83a598ff",
+    "textLink.activeForeground": "#458588ff"
+  },
+  "palette": [
+    {
+      "hex": "#3c3836",
+      "count": 24,
+      "syntax": false
+    },
+    {
+      "hex": "#ebdbb2",
+      "count": 39,
+      "syntax": false
+    },
+    {
+      "hex": "#fb4934",
+      "count": 18,
+      "syntax": true
+    },
+    {
+      "hex": "#282828",
+      "count": 19,
+      "syntax": false
+    },
+    {
+      "hex": "#cc241d",
+      "count": 13,
+      "syntax": true
+    },
+    {
+      "hex": "#83a598",
+      "count": 23,
+      "syntax": true
+    },
+    {
+      "hex": "#fabd2f",
+      "count": 15,
+      "syntax": true
+    },
+    {
+      "hex": "#d79921",
+      "count": 14,
+      "syntax": true
+    },
+    {
+      "hex": "#689d6a",
+      "count": 17,
+      "syntax": false
+    },
+    {
+      "hex": "#665c54",
+      "count": 6,
+      "syntax": false
+    },
+    {
+      "hex": "#b16286",
+      "count": 10,
+      "syntax": true
+    },
+    {
+      "hex": "#8ec07c",
+      "count": 27,
+      "syntax": true
+    },
+    {
+      "hex": "#d5c4a1",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#458588",
+      "count": 13,
+      "syntax": true
+    },
+    {
+      "hex": "#a89984",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#928374",
+      "count": 7,
+      "syntax": true
+    },
+    {
+      "hex": "#bdae93",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#d3869b",
+      "count": 12,
+      "syntax": true
+    },
+    {
+      "hex": "#b8bb26",
+      "count": 25,
+      "syntax": true
+    },
+    {
+      "hex": "#98971a",
+      "count": 16,
+      "syntax": true
+    },
+    {
+      "hex": "#d65d0e",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#504945",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#fe8019",
+      "count": 27,
+      "syntax": true
+    },
+    {
+      "hex": "#7c6f64",
+      "count": 4,
+      "syntax": false
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+/* Keyboard › Games (pages/keyboard/games.js): the game's row, the drawings and the list
+   of actions, one under the other as the page's own parts are. The list with its head
+   stops where the website's lists stop (--list-max), so in a very wide window a name stays
+   near its keys and a switch near what it is for; the keyboard with what is under it
+   stops there too. */
+
+cd-keyboard-games { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); align-content: start; min-width: 0; }
+cd-keyboard-games > cd-section { max-inline-size: var(--list-max, 1280px); }
+
+/* The drawings: the keyboard, and the mouse with the list of what its parts do. The keys
+   have words on them here (what each does in the game), which need the key's width: the
+   mouse stands beside the keyboard only while its keys can still be 44 px wide (47 px on
+   a touch screen), where two lines of a word fit on most keys; below it otherwise, at the
+   left. The keyboard takes the room up to its full size and the list's width (--kb-cols:
+   its width in keys). The mouse's list stands beside its drawing, and under it where
+   there isn't room for both (a phone). */
+cd-keyboard-games > .kg-boards {
+  --kg-least: 44px; --kg-most: 56px; --kg-mouse: 27.5rem;
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-24); min-width: 0;
+}
+cd-keyboard-games .kg-keyboard {
+  flex: 1 1 calc(var(--kg-least) * var(--kb-cols) + 1px); min-width: 0;
+  max-width: min(var(--list-max, 1280px), var(--kg-most) * var(--kb-cols) + 1px);
+}
+cd-keyboard-games .kg-mouse { flex: 0 1 var(--kg-mouse); min-width: 0; }
+cd-keyboard-games .kg-mouse-parts { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-16); }
+cd-keyboard-games .kg-mouse-parts > cd-list { flex: 1 1 12rem; min-width: 0; }
+@media (pointer: coarse) {
+  cd-keyboard-games > .kg-boards { --kg-least: 47px; --kg-most: 60px; --kg-mouse: 31rem; }
+}
+/* Under the drawing: the legend, or the count of the free keys; the switch at the end. */
+cd-keyboard-games .kg-count { margin: 0; color: var(--text-2); font: var(--type-caption); }
+/* The free keys by name, for a screen reader (the drawing is only a picture then). */
+cd-keyboard-games .kg-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A game's groups of actions: hundreds of rows, laid out only near the window (the size of
+   one that isn't yet: its rows, --kg-rows, and its heading). */
+cd-keyboard-games cd-section[level="3"] {
+  content-visibility: auto; contain-intrinsic-block-size: auto calc(var(--kg-rows, 10) * (var(--row-h) + 1px) + 40px);
+}
+/* The free keys showing (the drawing can't be picked then): the others recede further,
+   and so does the mouse, which only stands there then. */
+cd-keyboard-games cd-keymap[disabled] .kit-keymap-key.other { border-color: var(--line); }
+cd-keyboard-games .kg-free cd-mousemap :is(.kit-mousemap-body > path, .kit-mousemap-shape > path + path) { stroke: var(--line); }
+/* An action without a key says so where its keys would be. */
+cd-keyboard-games .kg-no-key { color: var(--text-3); white-space: nowrap; }

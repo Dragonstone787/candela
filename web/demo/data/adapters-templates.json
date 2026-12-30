@@ -1,0 +1,980 @@
+{
+ "templates":[
+  {
+   "description":"Euro Truck Simulator 2 through the ETS2 Telemetry Server (github.com/Funbit/ets2-telemetry-server), which reads the game's official telemetry SDK. Install the server, run it once so it installs its plugin into the game, and keep it running while you play. For American Truck Simulator set process to amtrucks.exe. The blinker signals follow the lamps on the dashboard, so LEDs bound to them blink with the truck.",
+   "detail":"/truck/make",
+   "enabled":true,
+   "events":[
+    {"description":"The engine was started","name":"engine_start","on":"above","path":"/truck/engineOn","threshold":0.5},
+    {"description":"The engine was stopped","name":"engine_stop","on":"below","path":"/truck/engineOn","threshold":0.5},
+    {"description":"The low fuel warning came on","name":"fuel_warning","on":"above","path":"/truck/fuelWarningOn","threshold":0.5},
+    {"description":"The parking brake was set","name":"parking_brake","on":"above","path":"/truck/parkBrakeOn","threshold":0.5},
+    {"description":"The game was paused","name":"paused","on":"above","path":"/game/paused","threshold":0.5}
+   ],
+   "id":"ets2",
+   "in_match":"/game/connected",
+   "interval_ms":100,
+   "name":"Euro Truck Simulator 2",
+   "process":"eurotrucks2.exe",
+   "signals":[
+    {"description":"Speed","name":"speed","path":"/truck/speed","range":[0,120],"unit":"km/h"},
+    {"description":"Engine speed","name":"rpm","path":"/truck/engineRpm","range":[0,2500],"unit":"rpm"},
+    {"description":"Throttle","name":"throttle","path":"/truck/gameThrottle","range":[0,1],"unit":""},
+    {"description":"Brake","name":"brake","path":"/truck/gameBrake","range":[0,1],"unit":""},
+    {"description":"Gear (0 neutral, below 0 reverse)","name":"gear","path":"/truck/displayedGear","range":[-2,12],"unit":""},
+    {"description":"Fuel in the tank","name":"fuel","path":"/truck/fuel","range":[0,1000],"unit":"l"},
+    {"description":"Left blinker lamp (1 while lit)","name":"blinker_left","path":"/truck/blinkerLeftOn","range":[0,1],"unit":""},
+    {"description":"Right blinker lamp (1 while lit)","name":"blinker_right","path":"/truck/blinkerRightOn","range":[0,1],"unit":""},
+    {"description":"Beacon lights","name":"beacon","path":"/truck/lightsBeaconOn","range":[0,1],"unit":""},
+    {"description":"Brake lights","name":"brake_lights","path":"/truck/lightsBrakeOn","range":[0,1],"unit":""},
+    {"description":"High beam","name":"high_beam","path":"/truck/lightsBeamHighOn","range":[0,1],"unit":""},
+    {"description":"Engine wear","name":"engine_wear","path":"/truck/wearEngine","range":[0,1],"unit":""}
+   ],
+   "steam_app":227300,
+   "timeout_ms":500,
+   "type":"http_poll",
+   "url":"http://127.0.0.1:25555/api/ets2/telemetry"
+  },
+  {
+   "description":"Counter-Strike 2 through its game state integration (Valve's official interface for lighting and overlays). Save the text below as gamestate_integration_candela.cfg in the game's cfg folder (Steam/steamapps/common/Counter-Strike Global Offensive/game/csgo/cfg/) and restart the game. Once the game is added, the text holds this data source's push token in place of TOKEN. If you make a new token, or change the data source's id or Candela's address, save the file again. Your kills and damage only count while you play, not while you spectate a teammate.\n\n\"Candela\"\n{\n  \"uri\" \"http://127.0.0.1:7733/api/adapters/cs2/push\"\n  \"timeout\" \"1.1\"\n  \"buffer\" \"0.0\"\n  \"throttle\" \"0.1\"\n  \"heartbeat\" \"5.0\"\n  \"auth\"\n  {\n    \"token\" \"TOKEN\"\n  }\n  \"data\"\n  {\n    \"provider\" \"1\"\n    \"map\" \"1\"\n    \"round\" \"1\"\n    \"player_id\" \"1\"\n    \"player_state\" \"1\"\n    \"player_match_stats\" \"1\"\n  }\n}",
+   "detail":"/map/name",
+   "enabled":true,
+   "events":[
+    {
+     "description":"You got a kill",
+     "name":"kill",
+     "on":"increase",
+     "path":"/player/match_stats/kills",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"You got a headshot kill",
+     "name":"headshot",
+     "on":"increase",
+     "path":"/player/state/round_killhs",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "cooldown_ms":250,
+     "description":"You took damage; the value is the health lost (0 to 1)",
+     "name":"hurt",
+     "on":"decrease",
+     "path":"/player/state/health",
+     "scale":0.01,
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "cooldown_ms":5000,
+     "description":"Your health dropped below 30",
+     "name":"low_health",
+     "on":"below",
+     "path":"/player/state/health",
+     "threshold":30,
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"You died",
+     "name":"died",
+     "on":"below",
+     "path":"/player/state/health",
+     "threshold":1,
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "cooldown_ms":1000,
+     "description":"You were blinded by a flashbang",
+     "name":"flashed",
+     "on":"above",
+     "path":"/player/state/flashed",
+     "threshold":200,
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"You were the round's MVP",
+     "name":"mvp",
+     "on":"increase",
+     "path":"/player/match_stats/mvps",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {"description":"The round started (freeze time ended)","name":"round_start","on":"match","path":"/round/phase","pattern":"^live$"},
+    {"description":"Your team won the round","name":"round_won","on":"increase","path":"/map/team_ct/score","when":{"equals":"CT","path":"/player/team"}},
+    {"name":"round_won","on":"increase","path":"/map/team_t/score","when":{"equals":"T","path":"/player/team"}},
+    {"description":"Your team lost the round","name":"round_lost","on":"increase","path":"/map/team_t/score","when":{"equals":"CT","path":"/player/team"}},
+    {"name":"round_lost","on":"increase","path":"/map/team_ct/score","when":{"equals":"T","path":"/player/team"}},
+    {"description":"The bomb was planted","name":"bomb_planted","on":"match","path":"/round/bomb","pattern":"^planted$"},
+    {"description":"The bomb exploded","name":"bomb_exploded","on":"match","path":"/round/bomb","pattern":"^exploded$"},
+    {"description":"The bomb was defused","name":"bomb_defused","on":"match","path":"/round/bomb","pattern":"^defused$"}
+   ],
+   "id":"cs2",
+   "in_match":"/round/phase",
+   "name":"Counter-Strike 2",
+   "process":"cs2.exe",
+   "signals":[
+    {
+     "description":"Health",
+     "name":"health",
+     "path":"/player/state/health",
+     "range":[0,1],
+     "scale":0.01,
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"Armor",
+     "name":"armor",
+     "path":"/player/state/armor",
+     "range":[0,1],
+     "scale":0.01,
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"How blinded by a flashbang you are",
+     "name":"flashed",
+     "path":"/player/state/flashed",
+     "range":[0,1],
+     "scale":0.00392157,
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"Standing in fire",
+     "name":"burning",
+     "path":"/player/state/burning",
+     "range":[0,1],
+     "scale":0.00392157,
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"Money",
+     "name":"money",
+     "path":"/player/state/money",
+     "range":[0,16000],
+     "unit":"$",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"Your kills this round",
+     "name":"round_kills",
+     "path":"/player/state/round_kills",
+     "range":[0,5],
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {
+     "description":"Your kills this match",
+     "name":"kills",
+     "path":"/player/match_stats/kills",
+     "range":[0,30],
+     "unit":"",
+     "when":{"equals_path":"/provider/steamid","path":"/player/steamid"}
+    },
+    {"description":"Rounds won by the counter-terrorists","name":"ct_score","path":"/map/team_ct/score","range":[0,13],"unit":""},
+    {"description":"Rounds won by the terrorists","name":"t_score","path":"/map/team_t/score","range":[0,13],"unit":""}
+   ],
+   "stale_ms":15000,
+   "steam_app":730,
+   "type":"http_push"
+  },
+  {
+   "bind":"127.0.0.1:4123",
+   "description":"DCS World through its official Lua export interface. Add the script below to Saved Games/DCS/Scripts/Export.lua (create the file if it does not exist; keep anything already in it). It sends your aircraft's values ten times a second to 127.0.0.1:4123. Multiplayer servers can turn the export of aircraft data off.\n\n-- Candela: sends your aircraft's values to Candela (adapter \"dcs\").\nlocal candela = {}\nlocal candela_start, candela_frame, candela_stop = LuaExportStart, LuaExportAfterNextFrame, LuaExportStop\n\nLuaExportStart = function()\n  if candela_start then candela_start() end\n  package.path = package.path .. \";\" .. lfs.currentdir() .. \"/LuaSocket/?.lua\"\n  package.cpath = package.cpath .. \";\" .. lfs.currentdir() .. \"/LuaSocket/?.dll\"\n  local socket = require(\"socket\")\n  candela.json = loadfile(\"Scripts\\\\JSON.lua\")()\n  candela.udp = socket.udp()\n  candela.udp:settimeout(0)\n  candela.udp:setpeername(\"127.0.0.1\", 4123)\n  candela.next = 0\nend\n\nLuaExportAfterNextFrame = function()\n  if candela_frame then candela_frame() end\n  if not candela.udp then return end\n  local t = LoGetModelTime()\n  if t < candela.next then return end\n  candela.next = t + 0.1\n  local me = LoGetSelfData() or {}\n  local acc = LoGetAccelerationUnits() or {}\n  local rpm = (LoGetEngineInfo() or {}).RPM or {}\n  local mech = LoGetMechInfo() or {}\n  candela.udp:send(candela.json:encode({\n    aircraft = me.Name,\n    ias = LoGetIndicatedAirSpeed(),\n    altitude = LoGetAltitudeAboveSeaLevel(),\n    g = acc.y,\n    rpm = math.max(rpm.left or 0, rpm.right or 0),\n    gear = mech.gear and mech.gear.value,\n    flaps = mech.flaps and mech.flaps.value,\n    airbrake = mech.speedbrakes and mech.speedbrakes.value,\n  }))\nend\n\nLuaExportStop = function()\n  if candela_stop then candela_stop() end\n  if candela.udp then candela.udp:close() end\n  candela.udp = nil\nend",
+   "detail":"/aircraft",
+   "enabled":true,
+   "events":[
+    {"description":"Gear down and locked","name":"gear_down","on":"above","path":"/gear","threshold":0.9},
+    {"description":"Gear up","name":"gear_up","on":"below","path":"/gear","threshold":0.1},
+    {"cooldown_ms":2000,"description":"Pulling more than 7 G","name":"high_g","on":"above","path":"/g","threshold":7},
+    {"description":"Air brake extended","name":"airbrake_out","on":"above","path":"/airbrake","threshold":0.5}
+   ],
+   "id":"dcs",
+   "in_match":"/aircraft",
+   "name":"DCS World",
+   "process":"DCS.exe",
+   "signals":[
+    {"description":"Indicated airspeed","name":"speed","path":"/ias","range":[0,1000],"scale":3.6,"unit":"km/h"},
+    {"description":"Altitude above sea level","name":"altitude","path":"/altitude","range":[0,10000],"unit":"m"},
+    {"description":"G-load","name":"g_load","path":"/g","range":[0,9],"unit":"G"},
+    {"description":"Engine RPM (fraction of the maximum)","name":"rpm","path":"/rpm","range":[0,1],"scale":0.01,"unit":""},
+    {"description":"Landing gear (0 up, 1 down)","name":"gear","path":"/gear","range":[0,1],"unit":""},
+    {"description":"Flaps","name":"flaps","path":"/flaps","range":[0,1],"unit":""},
+    {"description":"Air brake","name":"airbrake","path":"/airbrake","range":[0,1],"unit":""}
+   ],
+   "stale_ms":3000,
+   "steam_app":223750,
+   "type":"udp_json"
+  },
+  {
+   "bind":"127.0.0.1:5300",
+   "description":"Forza Horizon 5 through its Data Out telemetry. In the game: Settings, HUD and Gameplay, Data Out On, Data Out IP Address 127.0.0.1, Data Out IP Port 5300. The game sends 324-byte datagrams in Turn 10's Data Out format (the values of the \"Sled\" format, then those of the \"Dash\" format). Forza Horizon 4 sends the same (set process to ForzaHorizon4.exe). For Forza Motorsport (2023) and Forza Motorsport 7 (packet format \"Car Dash\"), subtract 12 from every offset from 244 on, set length to [331, 311] and process to the game's program. The Microsoft Store versions of Forza Horizon 4 and Forza Motorsport 7 may need a loopback exemption before they can send to 127.0.0.1.",
+   "enabled":true,
+   "events":[
+    {"description":"A race (or a drive) started","name":"race_start","on":"above","path":"/race_on","threshold":0.5},
+    {"description":"Back in a menu, or stopped","name":"race_end","on":"below","path":"/race_on","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/lap"},
+    {"cooldown_ms":2000,"description":"Braking harder than 1 G","name":"hard_braking","on":"below","path":"/g_longitudinal","threshold":-1}
+   ],
+   "id":"forza",
+   "in_match":"/race_on",
+   "layout":[
+    {"description":"1 when a race is on, 0 in menus or when stopped","name":"race_on","offset":0,"range":[0,1],"type":"i32le","unit":""},
+    {"description":"The engine's highest RPM","name":"max_rpm","offset":8,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Engine RPM","name":"rpm","offset":16,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Sideways acceleration (right is positive)","name":"g_lateral","offset":20,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Acceleration forwards (braking is negative)","name":"g_longitudinal","offset":28,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Rear left tire slip (above 1 the tire lets go)","name":"slip_rear_left","offset":188,"range":[0,2],"type":"f32le","unit":""},
+    {"description":"Rear right tire slip (above 1 the tire lets go)","name":"slip_rear_right","offset":192,"range":[0,2],"type":"f32le","unit":""},
+    {"description":"Speed","name":"speed","offset":256,"range":[0,400],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine power","name":"power","offset":260,"range":[0,1000],"scale":0.001,"type":"f32le","unit":"kW"},
+    {"description":"Turbo boost","name":"boost","offset":284,"range":[0,30],"type":"f32le","unit":""},
+    {"description":"Fuel left (0 to 1)","name":"fuel","offset":288,"range":[0,1],"type":"f32le","unit":""},
+    {"description":"Lap number","name":"lap","offset":312,"range":[0,10],"type":"u16le","unit":""},
+    {"description":"Race position","name":"position","offset":314,"range":[1,12],"type":"u8","unit":""},
+    {"description":"Throttle","name":"throttle","offset":315,"range":[0,1],"scale":0.00392157,"type":"u8","unit":""},
+    {"description":"Brake","name":"brake","offset":316,"range":[0,1],"scale":0.00392157,"type":"u8","unit":""},
+    {"description":"Handbrake","name":"handbrake","offset":318,"range":[0,1],"scale":0.00392157,"type":"u8","unit":""},
+    {"description":"Gear","name":"gear","offset":319,"range":[0,10],"type":"u8","unit":""},
+    {"description":"Steering (-1 to 1)","name":"steer","offset":320,"range":[-1,1],"scale":0.007874016,"type":"i8","unit":""}
+   ],
+   "length":324,
+   "name":"Forza Horizon 5",
+   "process":"ForzaHorizon5.exe",
+   "stale_ms":2000,
+   "steam_app":1551360,
+   "type":"udp_binary"
+  },
+  {
+   "description":"Elite Dangerous through the journal the game writes for companion apps: one line per event, a new file every session. Candela follows the newest journal and reads each new line as it is written; nothing runs, so this also works while Candela has administrator rights. If your journal is somewhere else (another drive, or under Proton: steamapps/compatdata/359320/pfx/drive_c/users/steamuser/Saved Games/Frontier Developments/Elite Dangerous), change path.",
+   "detail":"/StarSystem",
+   "enabled":true,
+   "events":[
+    {"description":"You destroyed a ship (bounty or combat bond)","name":"kill","on":"match","path":"/event","pattern":"^(Bounty|FactionKillBond|CapShipBond)$"},
+    {"description":"Your ship was destroyed","name":"died","on":"match","path":"/event","pattern":"^(Died)$"},
+    {"description":"Your hull was damaged","name":"hull_damage","on":"match","path":"/event","pattern":"^(HullDamage)$"},
+    {
+     "description":"Your shields failed",
+     "name":"shields_down",
+     "on":"match",
+     "path":"/ShieldsUp",
+     "pattern":"^false$",
+     "when":{"equals":"ShieldState","path":"/event"}
+    },
+    {
+     "description":"Your shields came back",
+     "name":"shields_up",
+     "on":"match",
+     "path":"/ShieldsUp",
+     "pattern":"^true$",
+     "when":{"equals":"ShieldState","path":"/event"}
+    },
+    {"description":"You are under attack","name":"under_attack","on":"match","path":"/event","pattern":"^(UnderAttack)$"},
+    {"description":"You were interdicted","name":"interdicted","on":"match","path":"/event","pattern":"^(Interdicted)$"},
+    {"description":"Hyperspace jump completed","name":"jump","on":"match","path":"/event","pattern":"^(FSDJump)$"},
+    {"description":"Docked","name":"docked","on":"match","path":"/event","pattern":"^(Docked)$"},
+    {"description":"Undocked","name":"undocked","on":"match","path":"/event","pattern":"^(Undocked)$"},
+    {"description":"Heat warning","name":"heat_warning","on":"match","path":"/event","pattern":"^(HeatWarning)$"}
+   ],
+   "id":"elite_journal",
+   "name":"Elite Dangerous (journal)",
+   "path":"%USERPROFILE%\\Saved Games\\Frontier Developments\\Elite Dangerous\\Journal.*.log",
+   "process":"EliteDangerous64.exe",
+   "signals":[
+    {"description":"Hull left after the last hit","name":"hull","path":"/Health","range":[0,1],"unit":"","when":{"equals":"HullDamage","path":"/event"}},
+    {"description":"Fuel in the main tank after the last jump","name":"fuel","path":"/FuelLevel","range":[0,32],"unit":"t"},
+    {"description":"Length of the last jump","name":"jump_distance","path":"/JumpDist","range":[0,100],"unit":"ly"}
+   ],
+   "steam_app":359320,
+   "type":"file"
+  },
+  {
+   "command":[
+"python3","-u","-c",
+"import glob, json, os, sys, time\n\nfolder = os.environ.get(\"ED_JOURNAL_DIR\") or os.path.join(\n    os.path.expanduser(\"~\"), \"Saved Games\", \"Frontier Developments\", \"Elite Dangerous\")\nFLAGS = {\"docked\": 0, \"landed\": 1, \"gear\": 2, \"shields\": 3, \"supercruise\": 4, \"hardpoints\": 6,\n         \"lights\": 8, \"scooping\": 11, \"low_fuel\": 19, \"overheating\": 20, \"in_danger\": 22,\n         \"interdicted\": 23}\nEVENTS = {\"Died\": \"died\", \"Bounty\": \"kill\", \"FactionKillBond\": \"kill\", \"UnderAttack\": \"under_attack\",\n          \"FSDJump\": \"jump\", \"Docked\": \"docked\", \"Interdicted\": \"interdicted\",\n          \"HeatWarning\": \"heat_warning\"}\n\ndef send(obj):\n    print(json.dumps(obj), flush=True)\n\ndef entries(data):\n    for line in data.splitlines():\n        try:\n            yield json.loads(line)\n        except ValueError:\n            pass\n\nif not os.path.isdir(folder):\n    print(\"journal folder not found: %s (set ED_JOURNAL_DIR)\" % folder, file=sys.stderr, flush=True)\njournal, pos, last, next_beat = None, 0, None, 0.0\nwhile True:\n    try:\n        with open(os.path.join(folder, \"Status.json\"), encoding=\"utf-8\") as f:\n            status = json.load(f)\n        flags = int(status.get(\"Flags\") or 0)\n        values = {name: (flags >> bit) & 1 for name, bit in FLAGS.items()}\n        values[\"fuel\"] = float((status.get(\"Fuel\") or {}).get(\"FuelMain\") or 0)\n        if values != last or time.time() >= next_beat:\n            send({\"signals\": values})\n            send({\"status\": {\"in_match\": flags != 0}})\n            last, next_beat = values, time.time() + 2\n    except (OSError, ValueError):\n        pass\n    logs = sorted(glob.glob(os.path.join(folder, \"Journal.*.log\")), key=os.path.getmtime)\n    if logs and logs[-1] != journal:\n        journal = logs[-1]\n        with open(journal, \"rb\") as f:\n            data = f.read()\n        pos = data.rfind(b\"\\n\") + 1\n        systems = [e[\"StarSystem\"] for e in entries(data[:pos]) if e.get(\"StarSystem\")]\n        if systems:\n            send({\"status\": {\"detail\": systems[-1]}})\n    if journal:\n        try:\n            with open(journal, \"rb\") as f:\n                f.seek(pos)\n                data = f.read()\n            cut = data.rfind(b\"\\n\") + 1\n            pos += cut\n            for e in entries(data[:cut]):\n                name = e.get(\"event\")\n                if e.get(\"StarSystem\"):\n                    send({\"status\": {\"detail\": e[\"StarSystem\"]}})\n                if name == \"ShieldState\":\n                    send({\"event\": \"shields_up\" if e.get(\"ShieldsUp\") else \"shields_down\"})\n                elif name == \"HullDamage\":\n                    send({\"event\": \"hull_damage\", \"value\": round(1 - float(e.get(\"Health\", 1)), 3)})\n                elif name in EVENTS:\n                    send({\"event\": EVENTS[name], \"text\": e.get(\"Target_Localised\") or e.get(\"Target\") or name})\n        except OSError:\n            pass\n    time.sleep(0.1)\n"
+],
+   "description":"Elite Dangerous through the Status.json and journal files the game writes for companion apps. The Python script in command follows them and sends Candela's line protocol; it needs Python 3 (on Windows use \"python\" or \"py\" if \"python3\" is not found). If the game's files are not in the usual folder (for example under Proton), set ED_JOURNAL_DIR in env to that folder. To edit the script more easily, save it next to this file and use [\"python3\", \"elite.py\"] as the command.",
+   "enabled":true,
+   "env":{},
+   "events":[
+    {"description":"You destroyed a ship (bounty or combat bond)","name":"kill"},
+    {"description":"Your ship was destroyed","name":"died"},
+    {"description":"Hull damage; the value is the hull lost (0 to 1)","name":"hull_damage"},
+    {"description":"You are under attack","name":"under_attack"},
+    {"description":"Your shields failed","name":"shields_down"},
+    {"description":"Your shields came back","name":"shields_up"},
+    {"description":"Hyperspace jump completed","name":"jump"},
+    {"description":"Docked","name":"docked"},
+    {"description":"You were interdicted","name":"interdicted"},
+    {"description":"Heat warning","name":"heat_warning"}
+   ],
+   "id":"elite",
+   "name":"Elite Dangerous (Python script)",
+   "process":"EliteDangerous64.exe",
+   "signals":[
+    {"description":"Docked at a station","name":"docked","range":[0,1],"unit":""},
+    {"description":"Landed on a planet","name":"landed","range":[0,1],"unit":""},
+    {"description":"Landing gear down","name":"gear","range":[0,1],"unit":""},
+    {"description":"Shields up","name":"shields","range":[0,1],"unit":""},
+    {"description":"In supercruise","name":"supercruise","range":[0,1],"unit":""},
+    {"description":"Hardpoints deployed","name":"hardpoints","range":[0,1],"unit":""},
+    {"description":"Ship lights on","name":"lights","range":[0,1],"unit":""},
+    {"description":"Scooping fuel","name":"scooping","range":[0,1],"unit":""},
+    {"description":"Fuel below 25%","name":"low_fuel","range":[0,1],"unit":""},
+    {"description":"Heat above 100%","name":"overheating","range":[0,1],"unit":""},
+    {"description":"In danger","name":"in_danger","range":[0,1],"unit":""},
+    {"description":"Being interdicted","name":"interdicted","range":[0,1],"unit":""},
+    {"description":"Fuel in the main tank","name":"fuel","range":[0,32],"unit":"t"}
+   ],
+   "steam_app":359320,
+   "type":"script"
+  },
+  {
+   "description":"Voices of the Void through a small UE4SS Lua mod that writes the game's state to %TEMP%\\candela-votv.jsonl, which Candela follows. The mod only reads the game. To install it:\n1. Install UE4SS: from the unreal_shimloader package on Thunderstore, copy the contents of its UE4SS folder next to VotV-Win64-Shipping.exe (WindowsNoEditor\\VotV\\Binaries\\Win64). If you already use mods through a mod manager, UE4SS is there already.\n2. In that folder, create Mods\\CandelaTelemetry\\Scripts\\main.lua with the script below, and an empty file Mods\\CandelaTelemetry\\enabled.txt.\n3. Start the game. The UE4SS console shows \"[Candela] writing the game's state to ...\".\nThe game is in alpha: an update can rename what the mod reads, and then those values stay empty while the rest works.\n\n-- Candela for Voices of the Void: a UE4SS Lua mod that writes the game's state to a\n-- file Candela follows (the \"votv\" adapter). It only reads the game; it changes\n-- nothing, opens no network connection and starts no program.\n--\n-- Install: UE4SS in the game (see the adapter's description), then this file as\n--   WindowsNoEditor\\VotV\\Binaries\\Win64\\Mods\\CandelaTelemetry\\Scripts\\main.lua\n-- and an empty file  Mods\\CandelaTelemetry\\enabled.txt\n--\n-- Each line written is one JSON document: the state now. A line is written when\n-- something changed, and at least once a second while a world is loaded. The file\n-- is %TEMP%\\candela-votv.jsonl, started over when the game starts and when it\n-- reaches 1 MiB.\n\nlocal PATH = (os.getenv(\"TEMP\") or os.getenv(\"TMP\") or \".\") .. \"\\\\candela-votv.jsonl\"\nlocal MAX_BYTES = 1024 * 1024\nlocal POLL_MS = 100\nlocal HEARTBEAT_S = 1\n-- A drop in health of at least this fraction within one poll counts as damage;\n-- slower losses (hunger) don't.\nlocal HIT_MIN = 0.01\n\nlocal file, written = nil, 0\nlocal last_line, last_write = nil, 0\nlocal prev_health = nil\nlocal hurt, lightning, strikes = 0, 0, {}\nlocal pending = false\n\nlocal function start_file()\n  if file then file:close() end\n  file = io.open(PATH, \"w\")\n  written = 0\nend\n\n-- Reads a property, or nil when it doesn't exist in this version of the game.\nlocal function get(obj, name)\n  local ok, v = pcall(function() return obj[name] end)\n  if ok then return v end\n  return nil\nend\n\nlocal function valid(obj)\n  if obj == nil then return false end\n  local ok, v = pcall(function() return obj:IsValid() end)\n  return ok and v == true\nend\n\nlocal function num(v)\n  if type(v) == \"boolean\" then return v and 1 or 0 end\n  if type(v) == \"number\" and v == v and v ~= math.huge and v ~= -math.huge then return v end\n  return nil\nend\n\nlocal function round(v, digits)\n  if v == nil then return nil end\n  local m = 10 ^ digits\n  return math.floor(v * m + 0.5) / m\nend\n\nlocal function find_all(class)\n  local ok, list = pcall(FindAllOf, class)\n  if ok and type(list) == \"table\" then return list end\n  return {}\nend\n\nlocal function find_first(class)\n  local ok, obj = pcall(FindFirstOf, class)\n  if ok and valid(obj) then return obj end\n  return nil\nend\n\n-- The state now, as a list of {key, value} in a fixed order.\nlocal function sample()\n  local player = find_first(\"mainPlayer_C\")\n  local gm = find_first(\"mainGamemode_C\")\n  if not (player and gm) then\n    prev_health = nil\n    strikes = {}\n    return { { \"world\", 0 } }\n  end\n  local s = { { \"world\", 1 } }\n  local function put(key, value) if value ~= nil then s[#s + 1] = { key, value } end end\n\n  local slot = get(gm, \"saveSlot\")\n  if valid(slot) then\n    local health, max = num(get(slot, \"health\")), num(get(slot, \"maxHealth\"))\n    if health and max and max > 0 then\n      local frac = math.max(0, health / max)\n      if prev_health and prev_health - frac >= HIT_MIN then\n        hurt = hurt + (prev_health - frac)\n      end\n      prev_health = frac\n      put(\"health\", round(frac, 3))\n    end\n    put(\"food\", round(num(get(slot, \"food\")), 1))\n    put(\"sleep\", round(num(get(slot, \"sleep\")), 1))\n  end\n  put(\"radiation\", round(num(get(player, \"irradiation\")), 1))\n  put(\"burning\", num(get(player, \"isBurning\")))\n  put(\"dead\", num(get(player, \"dead\")))\n  put(\"exhausted\", num(get(player, \"isExhausted_bool\")))\n  put(\"sleeping\", num(get(gm, \"isSleep\")))\n  put(\"dreaming\", num(get(gm, \"dreaming\")))\n\n  local red = get(gm, \"redSky\")\n  put(\"red_sky\", (valid(red) and get(red, \"isred\") == true) and 1 or 0)\n\n  local cycle = find_first(\"daynightCycle_C\")\n  if cycle then\n    put(\"rain\", num(get(cycle, \"isRaining\")))\n    put(\"rain_strength\", round(num(get(cycle, \"rainStrength\")), 2))\n    put(\"snow\", num(get(cycle, \"isSnow\")))\n    local t, len = num(get(cycle, \"timeZ\")), num(get(cycle, \"MaxTime\"))\n    if t and len and len > 0 then put(\"hour\", round(t / len * 24, 1)) end\n    local day = num(get(cycle, \"Day\"))\n    if day then put(\"day\", day); put(\"detail\", \"Day \" .. math.floor(day)) end\n  end\n\n  local alarm = 0\n  for _, a in ipairs(find_all(\"trigger_alarm_C\")) do\n    if valid(a) and get(a, \"active\") == true then alarm = 1 end\n  end\n  put(\"alarm\", alarm)\n\n  -- Each strike is an actor of its own: a new one is a new strike.\n  local seen = {}\n  for _, l in ipairs(find_all(\"lightningStrike_C\")) do\n    if valid(l) then\n      local ok, addr = pcall(function() return l:GetAddress() end)\n      if ok and addr then\n        seen[addr] = true\n        if not strikes[addr] then lightning = lightning + 1 end\n      end\n    end\n  end\n  strikes = seen\n\n  put(\"hurt\", round(hurt, 3))\n  put(\"lightning\", lightning)\n  return s\nend\n\nlocal function encode(s)\n  local parts = {}\n  for i, kv in ipairs(s) do\n    local k, v = kv[1], kv[2]\n    if type(v) == \"string\" then\n      v = '\"' .. v:gsub('[%c\"\\\\]', \"\") .. '\"'\n    elseif math.type(v) == \"integer\" or v == math.floor(v) then\n      v = string.format(\"%d\", math.floor(v))\n    else\n      v = string.format(\"%.3f\", v):gsub(\"0+$\", \"\")\n    end\n    parts[i] = '\"' .. k .. '\":' .. v\n  end\n  return \"{\" .. table.concat(parts, \",\") .. \"}\"\nend\n\nlocal function poll()\n  local line = encode(sample())\n  local now = os.time()\n  if line == last_line and now - last_write < HEARTBEAT_S then return end\n  if not file or written > MAX_BYTES then start_file() end\n  if not file then return end\n  file:write(line, \"\\n\")\n  file:flush()\n  written = written + #line + 1\n  last_line, last_write = line, now\nend\n\nstart_file()\nLoopAsync(POLL_MS, function()\n  -- Game objects are read on the game thread; one poll at a time.\n  if not pending then\n    pending = true\n    ExecuteInGameThread(function()\n      local ok, err = pcall(poll)\n      if not ok then print(\"[Candela] \" .. tostring(err) .. \"\\n\") end\n      pending = false\n    end)\n  end\n  return false\nend)\nprint(\"[Candela] writing the game's state to \" .. PATH .. \"\\n\")\n",
+   "detail":"/detail",
+   "enabled":true,
+   "events":[
+    {"description":"You were hurt; the value is the health lost, as a fraction of the maximum","name":"damage","on":"increase","path":"/hurt"},
+    {"description":"You caught fire","name":"fire","on":"above","path":"/burning","threshold":0.5},
+    {"description":"The fire on you went out","name":"fire_out","on":"below","path":"/burning","threshold":0.5},
+    {"description":"You died","name":"death","on":"above","path":"/dead","threshold":0.5},
+    {"description":"The base alarm went off","name":"alarm","on":"above","path":"/alarm","threshold":0.5},
+    {"description":"The base alarm stopped","name":"alarm_off","on":"below","path":"/alarm","threshold":0.5},
+    {"description":"The sky turned red","name":"red_sky","on":"above","path":"/red_sky","threshold":0.5},
+    {"description":"Lightning struck","name":"lightning","on":"increase","path":"/lightning"},
+    {"description":"It started raining","name":"rain","on":"above","path":"/rain","threshold":0.5},
+    {"description":"It stopped raining","name":"rain_stop","on":"below","path":"/rain","threshold":0.5},
+    {"cooldown_ms":60000,"description":"Food dropped below 20%","name":"hungry","on":"below","path":"/food","threshold":20},
+    {"cooldown_ms":60000,"description":"Rest dropped below 20%","name":"tired","on":"below","path":"/sleep","threshold":20},
+    {"description":"You are exhausted","name":"exhausted","on":"above","path":"/exhausted","threshold":0.5},
+    {"cooldown_ms":3000,"description":"You are taking radiation","name":"radiation","on":"increase","path":"/radiation"},
+    {"description":"You fell asleep","name":"fell_asleep","on":"above","path":"/sleeping","threshold":0.5},
+    {"description":"You woke up","name":"woke_up","on":"below","path":"/sleeping","threshold":0.5}
+   ],
+   "id":"votv",
+   "in_match":"/world",
+   "name":"Voices of the Void",
+   "path":"%TEMP%\\candela-votv.jsonl",
+   "process":"VotV-Win64-Shipping.exe",
+   "signals":[
+    {"description":"Health, as a fraction of the maximum","name":"health","path":"/health","range":[0,1],"unit":""},
+    {"description":"Food (1 full, 0 starving)","name":"food","path":"/food","range":[0,1],"scale":0.01,"unit":""},
+    {"description":"Rest (1 rested, 0 exhausted)","name":"sleep","path":"/sleep","range":[0,1],"scale":0.01,"unit":""},
+    {"description":"Radiation taken (the game's own value)","name":"radiation","path":"/radiation","range":[0,100],"unit":""},
+    {"description":"Time of day in the game","name":"hour","path":"/hour","range":[0,24],"unit":"h"},
+    {"description":"How hard it rains (the game's own value)","name":"rain_strength","path":"/rain_strength","range":[0,1],"unit":""},
+    {"description":"1 while you are on fire","name":"burning","path":"/burning","range":[0,1],"unit":""},
+    {"description":"1 while you sleep","name":"sleeping","path":"/sleeping","range":[0,1],"unit":""},
+    {"description":"1 while the base alarm sounds","name":"alarm","path":"/alarm","range":[0,1],"unit":""},
+    {"description":"1 while the sky is red","name":"red_sky","path":"/red_sky","range":[0,1],"unit":""},
+    {"description":"1 while it rains","name":"rain","path":"/rain","range":[0,1],"unit":""},
+    {"description":"1 while it snows","name":"snow","path":"/snow","range":[0,1],"unit":""}
+   ],
+   "stale_ms":5000,
+   "type":"file"
+  },
+  {
+   "description":"Dota 2 through its game state integration (Valve's official interface for lighting and overlays). Save the text below as gamestate_integration_candela.cfg in the game's folder Steam/steamapps/common/dota 2 beta/game/dota/cfg/gamestate_integration/ (create that last folder if it is missing) and restart the game. Once the game is added, the text holds this data source's push token in place of TOKEN. If Candela still gets nothing, add -gamestateintegration to the game's launch options in Steam. If you make a new token, or change the data source's id or Candela's address, save the file again. The values are your own hero's while you play; while you spectate they stay where they were.\n\n\"Candela\"\n{\n  \"uri\" \"http://127.0.0.1:7733/api/adapters/dota2/push\"\n  \"timeout\" \"1.1\"\n  \"buffer\" \"0.0\"\n  \"throttle\" \"0.1\"\n  \"heartbeat\" \"5.0\"\n  \"auth\"\n  {\n    \"token\" \"TOKEN\"\n  }\n  \"data\"\n  {\n    \"provider\" \"1\"\n    \"map\" \"1\"\n    \"player\" \"1\"\n    \"hero\" \"1\"\n  }\n}",
+   "detail":"/hero/name",
+   "enabled":true,
+   "events":[
+    {"description":"You got a kill","name":"kill","on":"increase","path":"/player/kills"},
+    {"description":"You got an assist","name":"assist","on":"increase","path":"/player/assists"},
+    {"description":"Your hero died","name":"died","on":"increase","path":"/player/deaths"},
+    {"description":"Your hero respawned","name":"respawned","on":"above","path":"/hero/alive","threshold":0.5},
+    {"description":"Your hero gained a level","name":"level_up","on":"increase","path":"/hero/level"},
+    {
+     "cooldown_ms":250,
+     "description":"Your hero took damage; the value is the health lost (0 to 1)",
+     "name":"hurt",
+     "on":"decrease",
+     "path":"/hero/health_percent",
+     "scale":0.01,
+     "when":{"path":"/hero/alive"}
+    },
+    {
+     "cooldown_ms":5000,
+     "description":"Your hero's health dropped below 25%",
+     "name":"low_health",
+     "on":"below",
+     "path":"/hero/health_percent",
+     "threshold":25,
+     "when":{"path":"/hero/alive"}
+    },
+    {"cooldown_ms":1000,"description":"Your hero was stunned","name":"stunned","on":"above","path":"/hero/stunned","threshold":0.5},
+    {"cooldown_ms":1000,"description":"Your hero was silenced","name":"silenced","on":"above","path":"/hero/silenced","threshold":0.5},
+    {"cooldown_ms":1000,"description":"Your hero was hexed","name":"hexed","on":"above","path":"/hero/hexed","threshold":0.5},
+    {"description":"Your hero went under Smoke of Deceit","name":"smoked","on":"above","path":"/hero/smoked","threshold":0.5},
+    {"description":"Night fell","name":"night","on":"below","path":"/map/daytime","threshold":0.5},
+    {"description":"Day broke","name":"day","on":"above","path":"/map/daytime","threshold":0.5},
+    {"description":"The horn sounded: the game began","name":"horn","on":"match","path":"/map/game_state","pattern":"^DOTA_GAMERULES_STATE_GAME_IN_PROGRESS$"},
+    {
+     "description":"Your team won",
+     "name":"won",
+     "on":"match",
+     "path":"/map/win_team",
+     "pattern":"^radiant$",
+     "when":{"equals":"radiant","path":"/player/team_name"}
+    },
+    {"name":"won","on":"match","path":"/map/win_team","pattern":"^dire$","when":{"equals":"dire","path":"/player/team_name"}},
+    {"description":"Your team lost","name":"lost","on":"match","path":"/map/win_team","pattern":"^dire$","when":{"equals":"radiant","path":"/player/team_name"}},
+    {"name":"lost","on":"match","path":"/map/win_team","pattern":"^radiant$","when":{"equals":"dire","path":"/player/team_name"}}
+   ],
+   "id":"dota2",
+   "in_match":"/map/game_state",
+   "name":"Dota 2",
+   "process":"dota2.exe",
+   "signals":[
+    {"description":"Your hero's health","name":"health","path":"/hero/health_percent","range":[0,1],"scale":0.01},
+    {"description":"Your hero's mana","name":"mana","path":"/hero/mana_percent","range":[0,1],"scale":0.01},
+    {"description":"1 while your hero is alive","name":"alive","path":"/hero/alive","range":[0,1]},
+    {"description":"Seconds until your hero respawns","name":"respawn","path":"/hero/respawn_seconds","range":[0,100],"unit":"s"},
+    {"description":"Your hero's level","name":"level","path":"/hero/level","range":[1,30]},
+    {"description":"Your gold","name":"gold","path":"/player/gold","range":[0,10000]},
+    {"description":"Your kills this match","name":"kills","path":"/player/kills","range":[0,30]},
+    {"description":"Your deaths this match","name":"deaths","path":"/player/deaths","range":[0,30]},
+    {"description":"Your kills since you last died","name":"kill_streak","path":"/player/kill_streak","range":[0,10]},
+    {"description":"1 while your hero is stunned","name":"stunned","path":"/hero/stunned","range":[0,1]},
+    {"description":"1 while your hero is silenced","name":"silenced","path":"/hero/silenced","range":[0,1]},
+    {"description":"1 while your hero is under Smoke of Deceit","name":"smoked","path":"/hero/smoked","range":[0,1]},
+    {"description":"1 by day, 0 at night","name":"daytime","path":"/map/daytime","range":[0,1]},
+    {"description":"Kills by the Radiant","name":"radiant_score","path":"/map/radiant_score","range":[0,50]},
+    {"description":"Kills by the Dire","name":"dire_score","path":"/map/dire_score","range":[0,50]}
+   ],
+   "stale_ms":15000,
+   "steam_app":570,
+   "type":"http_push"
+  },
+  {
+   "connect":"127.0.0.1:49123",
+   "decode":["/Data"],
+   "description":"Rocket League through its Stats API, the match data Psyonix offers on this PC for overlays and lighting. Turn it on once: close the game, open TAStatsAPI.ini in the game's TAGame\\Config folder (in the install folder, such as steamapps\\common\\rocketleague\\TAGame\\Config; if there is no TAStatsAPI.ini, use DefaultStatsAPI.ini there; if nothing arrives later, make the same change in Documents\\My Games\\Rocket League\\TAGame\\Config), set PacketSendRate to the updates a second (1 to 120; 30 is plenty) and leave Port at 49123, as below, then start the game. It sends data during matches only, and a game update may set PacketSendRate back to 0. Goals by team colour always work; your team's score and goals for and against need the game to name the car the camera follows (your own while you play). Boost is only sent while you spectate.\n\n[TAGame.MatchStatsExporter_TA]\nPacketSendRate=30\nPort=49123",
+   "enabled":true,
+   "events":[
+    {"description":"A goal, by either team","name":"goal","on":"match","path":"/Event","pattern":"^GoalScored$"},
+    {"description":"Blue scored","name":"blue_goal","on":"match","path":"/Event","pattern":"^GoalScored$","when":{"equals":0,"path":"/Data/Scorer/TeamNum"}},
+    {"description":"Orange scored","name":"orange_goal","on":"match","path":"/Event","pattern":"^GoalScored$","when":{"equals":1,"path":"/Data/Scorer/TeamNum"}},
+    {
+     "description":"Your team scored",
+     "key":"/Data/Game/Target/TeamNum",
+     "name":"goal_for",
+     "on":"increase",
+     "path":"/my_team/Score",
+     "when":{"path":"/Data/Game/bHasTarget"}
+    },
+    {
+     "description":"The other team scored",
+     "key":"/Data/Game/Target/TeamNum",
+     "name":"goal_against",
+     "on":"increase",
+     "path":"/their_team/Score",
+     "when":{"path":"/Data/Game/bHasTarget"}
+    },
+    {"description":"The countdown before a kickoff began","name":"kickoff","on":"match","path":"/Event","pattern":"^CountdownBegin$"},
+    {"description":"A match began","name":"match_start","on":"match","path":"/Event","pattern":"^MatchInitialized$"},
+    {"description":"The match ended","name":"match_end","on":"match","path":"/Event","pattern":"^MatchEnded$"},
+    {
+     "description":"The match ended with Blue winning",
+     "name":"blue_won",
+     "on":"match",
+     "path":"/Event",
+     "pattern":"^MatchEnded$",
+     "when":{"equals":0,"path":"/Data/WinnerTeamNum"}
+    },
+    {
+     "description":"The match ended with Orange winning",
+     "name":"orange_won",
+     "on":"match",
+     "path":"/Event",
+     "pattern":"^MatchEnded$",
+     "when":{"equals":1,"path":"/Data/WinnerTeamNum"}
+    },
+    {"description":"Overtime began","name":"overtime","on":"above","path":"/Data/Game/bOvertime","threshold":0.5},
+    {"description":"The ball hit the crossbar","name":"crossbar","on":"match","path":"/Event","pattern":"^CrossbarHit$"},
+    {
+     "description":"A car was demolished",
+     "name":"demolition",
+     "on":"match",
+     "path":"/Data/EventName",
+     "pattern":"(?i)^demo",
+     "when":{"equals":"StatfeedEvent","path":"/Event"}
+    },
+    {
+     "description":"A save (or an epic save)",
+     "name":"save",
+     "on":"match",
+     "path":"/Data/EventName",
+     "pattern":"(?i)save",
+     "when":{"equals":"StatfeedEvent","path":"/Event"}
+    },
+    {"cooldown_ms":250,"description":"Someone hit the ball","name":"ball_hit","on":"match","path":"/Event","pattern":"^BallHit$"},
+    {"description":"A goal replay began","name":"replay_start","on":"match","path":"/Event","pattern":"^GoalReplayStart$"},
+    {"description":"A goal replay ended","name":"replay_end","on":"match","path":"/Event","pattern":"^GoalReplayEnd$"}
+   ],
+   "id":"rocket_league",
+   "name":"Rocket League",
+   "process":"RocketLeague.exe",
+   "select":[
+    {"as":"blue","from":"/Data/Game/Teams","where":{"equals":0,"path":"/TeamNum"}},
+    {"as":"orange","from":"/Data/Game/Teams","where":{"equals":1,"path":"/TeamNum"}},
+    {"as":"my_team","from":"/Data/Game/Teams","where":{"equals_path":"/Data/Game/Target/TeamNum","path":"/TeamNum"}},
+    {"as":"their_team","from":"/Data/Game/Teams","where":{"equals_path":"/Data/Game/Target/TeamNum","not":true,"path":"/TeamNum"}},
+    {"as":"me","from":"/Data/Players","where":{"equals_path":"/Data/Game/Target/Shortcut","path":"/Shortcut"}}
+   ],
+   "signals":[
+    {"description":"Time left in the match","name":"time_left","path":"/Data/Game/TimeSeconds","range":[0,300],"unit":"s"},
+    {"description":"1 in overtime","name":"overtime","path":"/Data/Game/bOvertime","range":[0,1]},
+    {"description":"1 while a goal replay shows","name":"replay","path":"/Data/Game/bReplay","range":[0,1]},
+    {"description":"Blue team's goals","name":"blue_score","path":"/blue/Score","range":[0,10]},
+    {"description":"Orange team's goals","name":"orange_score","path":"/orange/Score","range":[0,10]},
+    {
+     "description":"Your team: 0 blue, 1 orange (the car the camera follows)",
+     "name":"my_team",
+     "path":"/Data/Game/Target/TeamNum",
+     "range":[0,1],
+     "when":{"path":"/Data/Game/bHasTarget"}
+    },
+    {"description":"Your team's goals","name":"my_score","path":"/my_team/Score","range":[0,10],"when":{"path":"/Data/Game/bHasTarget"}},
+    {"description":"The other team's goals","name":"their_score","path":"/their_team/Score","range":[0,10],"when":{"path":"/Data/Game/bHasTarget"}},
+    {"description":"Your goals","name":"goals","path":"/me/Goals","range":[0,10]},
+    {"description":"Your saves","name":"saves","path":"/me/Saves","range":[0,10]},
+    {"description":"Your shots","name":"shots","path":"/me/Shots","range":[0,20]},
+    {"description":"Cars you demolished","name":"demos","path":"/me/Demos","range":[0,10]},
+    {"description":"Your match score","name":"score","path":"/me/Score","range":[0,1000]},
+    {"description":"Boost of the car you follow, while you spectate","name":"boost","path":"/me/Boost","range":[0,100]}
+   ],
+   "stale_ms":3000,
+   "steam_app":252950,
+   "type":"tcp_json"
+  },
+  {
+   "bind":"127.0.0.1:20777",
+   "description":"F1 25 through its UDP telemetry, in the format EA documents. In the game: Settings, Telemetry Settings: UDP Telemetry On, UDP Broadcast Mode Off, UDP IP Address 127.0.0.1, UDP Port 20777, UDP Send Rate 20Hz or more, UDP Format 2025 (the 2026 Season Pack sends 2026 unless you choose 2025). Candela reads your car (speed, gear, revs, rev lights, DRS, flags, fuel, ERS, tyres), your race (position, lap, pit stops, penalties, safety car, weather) and race events (start lights, lights out, fastest lap, overtakes, collisions, the chequered flag). Your car's values stop while you only spectate.",
+   "divide":[{"as":"fuel","by":"/fuel_capacity","value":"/fuel_in_tank"}],
+   "enabled":true,
+   "events":[
+    {"description":"A start light came on","name":"start_light","on":"match","path":"/packet","pattern":"^start_lights$"},
+    {"description":"Lights out: the race is on","name":"lights_out","on":"match","path":"/packet","pattern":"^lights_out$"},
+    {"description":"Someone set the fastest lap","name":"fastest_lap","on":"match","path":"/packet","pattern":"^fastest_lap$"},
+    {
+     "description":"You set the fastest lap",
+     "name":"my_fastest_lap",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^fastest_lap$",
+     "when":{"equals_path":"/player_car","path":"/fastest_lap_car"}
+    },
+    {
+     "description":"You overtook a car",
+     "name":"overtake",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^overtake$",
+     "when":{"equals_path":"/player_car","path":"/overtaking_car"}
+    },
+    {
+     "description":"A car overtook you",
+     "name":"overtaken",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^overtake$",
+     "when":{"equals_path":"/player_car","path":"/overtaken_car"}
+    },
+    {
+     "description":"You collided with a car",
+     "name":"collision",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^collision$",
+     "when":{"equals_path":"/player_car","path":"/collision_car_1"}
+    },
+    {
+     "description":"You collided with a car",
+     "name":"collision",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^collision$",
+     "when":{"equals_path":"/player_car","path":"/collision_car_2"}
+    },
+    {
+     "description":"You got a penalty",
+     "name":"penalty",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^penalty$",
+     "when":{"equals_path":"/player_car","path":"/penalty_car"}
+    },
+    {
+     "description":"A safety car (or a virtual one) was sent out",
+     "name":"safety_car",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^safety_car_event$",
+     "when":{"equals":0,"path":"/safety_car_event"}
+    },
+    {"description":"Red flag","name":"red_flag","on":"match","path":"/packet","pattern":"^red_flag$"},
+    {"description":"The chequered flag is out","name":"chequered_flag","on":"match","path":"/packet","pattern":"^chequered_flag$"},
+    {
+     "description":"You won the race",
+     "name":"race_won",
+     "on":"match",
+     "path":"/packet",
+     "pattern":"^race_winner$",
+     "when":{"equals_path":"/player_car","path":"/winner_car"}
+    },
+    {"description":"A session started","name":"session_start","on":"match","path":"/packet","pattern":"^session_started$"},
+    {"description":"A session ended","name":"session_end","on":"match","path":"/packet","pattern":"^session_ended$"},
+    {"description":"A new lap began","name":"lap","on":"increase","path":"/lap"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"description":"You opened DRS","name":"drs_open","on":"above","path":"/drs","threshold":0.5},
+    {"description":"You shifted up","name":"gear_up","on":"increase","path":"/gear"},
+    {"description":"A yellow flag is shown to you","name":"yellow_flag","on":"above","path":"/flag","threshold":2.5},
+    {"description":"You drove into the pits","name":"pit_entry","on":"above","path":"/pit_status","threshold":0.5}
+   ],
+   "id":"f1_25",
+   "name":"F1 25",
+   "packets":[
+    {
+     "array":{"count":22,"index":{"offset":27,"type":"u8"},"size":60,"start":29},
+     "description":"Packet 6, your car's element of 60 bytes",
+     "layout":[
+      {"description":"Speed","name":"speed","offset":0,"range":[0,360],"type":"u16le","unit":"km/h"},
+      {"description":"Throttle (0 to 1)","name":"throttle","offset":2,"range":[0,1],"type":"f32le"},
+      {"description":"Brake (0 to 1)","name":"brake","offset":10,"range":[0,1],"type":"f32le"},
+      {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":15,"range":[-1,8],"type":"i8"},
+      {"description":"Engine revs","name":"rpm","offset":16,"range":[0,13000],"type":"u16le","unit":"rpm"},
+      {"description":"1 while DRS is open","name":"drs","offset":18,"range":[0,1],"type":"u8"},
+      {"description":"Rev lights on the steering wheel","name":"rev_lights","offset":19,"range":[0,100],"type":"u8","unit":"%"},
+      {"description":"Engine temperature","name":"engine_temp","offset":38,"range":[60,140],"type":"u16le","unit":"°C"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"06","offset":6}],
+     "name":"car_telemetry"
+    },
+    {
+     "array":{"count":22,"index":{"offset":27,"type":"u8"},"size":55,"start":29},
+     "description":"Packet 7, your car's element of 55 bytes",
+     "layout":[
+      {"description":"1 while the pit limiter is on","name":"pit_limiter","offset":4,"range":[0,1],"type":"u8"},
+      {"description":"Fuel in the tank","name":"fuel_in_tank","offset":5,"range":[0,110],"type":"f32le","unit":"kg"},
+      {"description":"Fuel the tank holds","name":"fuel_capacity","offset":9,"range":[0,110],"type":"f32le","unit":"kg"},
+      {"description":"Fuel to spare, in laps, as the car's display shows it","name":"fuel_laps","offset":13,"range":[-5,5],"type":"f32le","unit":"laps"},
+      {"description":"1 where DRS may be opened","name":"drs_allowed","offset":22,"range":[0,1],"type":"u8"},
+      {"description":"Laps on these tyres","name":"tyre_age","offset":27,"range":[0,50],"type":"u8","unit":"laps"},
+      {"description":"Flag shown to you: 0 none, 1 green, 2 blue, 3 yellow","name":"flag","offset":28,"range":[0,3],"type":"i8"},
+      {"description":"ERS energy (0 to 1 of the 4 MJ store)","name":"ers","offset":37,"range":[0,1],"scale":2.5e-7,"type":"f32le"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"07","offset":6}],
+     "name":"car_status"
+    },
+    {
+     "array":{"count":22,"index":{"offset":27,"type":"u8"},"size":57,"start":29},
+     "description":"Packet 2, your car's element of 57 bytes",
+     "layout":[
+      {"description":"Your last lap time","name":"last_lap","offset":0,"range":[60,120],"scale":0.001,"type":"u32le","unit":"s"},
+      {"description":"Time on this lap so far","name":"lap_time","offset":4,"range":[0,120],"scale":0.001,"type":"u32le","unit":"s"},
+      {"description":"Race position","name":"position","offset":32,"range":[1,22],"type":"u8"},
+      {"description":"Lap number","name":"lap","offset":33,"range":[1,78],"type":"u8"},
+      {"description":"0 on track, 1 driving into the pits, 2 in the pit area","name":"pit_status","offset":34,"range":[0,2],"type":"u8"},
+      {"description":"1 when this lap won't count","name":"lap_invalid","offset":37,"range":[0,1],"type":"u8"},
+      {"description":"Time penalties","name":"penalties","offset":38,"range":[0,30],"type":"u8","unit":"s"},
+      {"description":"Warnings","name":"warnings","offset":39,"range":[0,10],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"02","offset":6}],
+     "name":"lap_data"
+    },
+    {
+     "description":"Packet 1, the session",
+     "layout":[
+      {"description":"0 clear, 1 light cloud, 2 overcast, 3 light rain, 4 heavy rain, 5 storm","name":"weather","offset":29,"range":[0,5],"type":"u8"},
+      {"description":"Track temperature","name":"track_temp","offset":30,"range":[0,60],"type":"i8","unit":"°C"},
+      {"description":"Air temperature","name":"air_temp","offset":31,"range":[0,45],"type":"i8","unit":"°C"},
+      {"description":"Laps in the race","name":"total_laps","offset":32,"range":[1,78],"type":"u8"},
+      {"description":"1 while the game is paused","name":"paused","offset":43,"range":[0,1],"type":"u8"},
+      {"description":"0 none, 1 safety car, 2 virtual safety car, 3 formation lap","name":"safety_car","offset":153,"range":[0,3],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"01","offset":6}],
+     "name":"session"
+    },
+    {
+     "description":"Packet 3: the session started",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"53535441","offset":29}],
+     "name":"session_started"
+    },
+    {
+     "description":"Packet 3: the session ended",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"53454e44","offset":29}],
+     "name":"session_ended"
+    },
+    {
+     "description":"Packet 3: a start light came on",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"Start lights on","name":"start_lights","offset":33,"range":[0,5],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"53544c47","offset":29}],
+     "name":"start_lights"
+    },
+    {
+     "description":"Packet 3: lights out, the race is on",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"4c474f54","offset":29}],
+     "name":"lights_out"
+    },
+    {
+     "description":"Packet 3: a fastest lap",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"Car with the fastest lap","name":"fastest_lap_car","offset":33,"range":[0,21],"type":"u8"},
+      {"description":"The fastest lap's time","name":"fastest_lap_time","offset":34,"range":[60,120],"type":"f32le","unit":"s"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"46544c50","offset":29}],
+     "name":"fastest_lap"
+    },
+    {
+     "description":"Packet 3: an overtake",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"Car that overtook in the last overtake","name":"overtaking_car","offset":33,"range":[0,21],"type":"u8"},
+      {"description":"Car that was overtaken in the last overtake","name":"overtaken_car","offset":34,"range":[0,21],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"4f56544b","offset":29}],
+     "name":"overtake"
+    },
+    {
+     "description":"Packet 3: two cars collided",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"One car of the last collision","name":"collision_car_1","offset":33,"range":[0,21],"type":"u8"},
+      {"description":"The other car of the last collision","name":"collision_car_2","offset":34,"range":[0,21],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"434f4c4c","offset":29}],
+     "name":"collision"
+    },
+    {
+     "description":"Packet 3: a penalty",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"Car of the last penalty","name":"penalty_car","offset":35,"range":[0,21],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"50454e41","offset":29}],
+     "name":"penalty"
+    },
+    {
+     "description":"Packet 3: the safety car",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"0 none, 1 safety car, 2 virtual, 3 formation lap","name":"safety_car_type","offset":33,"range":[0,3],"type":"u8"},
+      {"description":"0 deployed, 1 returning, 2 returned, 3 resume race","name":"safety_car_event","offset":34,"range":[0,3],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"53434152","offset":29}],
+     "name":"safety_car_event"
+    },
+    {
+     "description":"Packet 3: red flag",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"5244464c","offset":29}],
+     "name":"red_flag"
+    },
+    {
+     "description":"Packet 3: the chequered flag is out",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"43485146","offset":29}],
+     "name":"chequered_flag"
+    },
+    {
+     "description":"Packet 3: the race winner",
+     "layout":[
+      {"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"},
+      {"description":"Car that won the race","name":"winner_car","offset":33,"range":[0,21],"type":"u8"}
+     ],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"5243574e","offset":29}],
+     "name":"race_winner"
+    },
+    {
+     "description":"Packet 3: race control enabled DRS",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"44525345","offset":29}],
+     "name":"drs_enabled"
+    },
+    {
+     "description":"Packet 3: race control disabled DRS",
+     "layout":[{"description":"Your car's number in the game's lists (255 while you only watch)","name":"player_car","offset":27,"range":[0,21],"type":"u8"}],
+     "magic":[{"hex":"e907","offset":0},{"hex":"03","offset":6},{"hex":"44525344","offset":29}],
+     "name":"drs_disabled"
+    }
+   ],
+   "process":"F1_25.exe",
+   "signals":[{"description":"Fuel left (0 to 1 of a full tank)","name":"fuel","path":"/fuel","range":[0,1]}],
+   "stale_ms":2000,
+   "steam_app":3059520,
+   "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:5301",
+   "description":"Forza Motorsport (2023) through its Data Out telemetry. In the game: Settings, Gameplay & HUD, Data Out: On, Data Out IP Address 127.0.0.1, Data Out IP Port 5301, Data Out Packet Format Car Dash. The game sends 331-byte datagrams in Turn 10's Data Out format (the values of the \"Sled\" format, then those of the \"Dash\" format, then tyre wear and the track). Port 5301 leaves 5300 to Forza Horizon 5, so both can be added. The Microsoft Store version runs another program: change process to its name, or remove process.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"description":"A race (or a drive) started","name":"race_start","on":"above","path":"/race_on","threshold":0.5},
+    {"description":"Back in a menu, or stopped","name":"race_end","on":"below","path":"/race_on","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/lap"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95},
+    {"cooldown_ms":2000,"description":"Braking harder than 1 G","name":"hard_braking","on":"below","path":"/g_longitudinal","threshold":-1}
+   ],
+   "id":"forza_motorsport",
+   "in_match":"/race_on",
+   "layout":[
+    {"description":"1 when a race is on, 0 in menus or when stopped","name":"race_on","offset":0,"range":[0,1],"type":"i32le"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":8,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Engine revs","name":"rpm","offset":16,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Sideways acceleration (right is positive)","name":"g_lateral","offset":20,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Acceleration forwards (braking is negative)","name":"g_longitudinal","offset":28,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Rear left tyre slip (above 1 the tyre lets go)","name":"slip_rear_left","offset":188,"range":[0,2],"type":"f32le"},
+    {"description":"Rear right tyre slip (above 1 the tyre lets go)","name":"slip_rear_right","offset":192,"range":[0,2],"type":"f32le"},
+    {"description":"Speed","name":"speed","offset":244,"range":[0,400],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine power","name":"power","offset":248,"range":[0,1000],"scale":0.001,"type":"f32le","unit":"kW"},
+    {"description":"Turbo boost","name":"boost","offset":272,"range":[0,30],"type":"f32le"},
+    {"description":"Fuel left (0 to 1)","name":"fuel","offset":276,"range":[0,1],"type":"f32le"},
+    {"description":"Lap number","name":"lap","offset":300,"range":[0,10],"type":"u16le"},
+    {"description":"Race position","name":"position","offset":302,"range":[1,24],"type":"u8"},
+    {"description":"Throttle","name":"throttle","offset":303,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Brake","name":"brake","offset":304,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Handbrake","name":"handbrake","offset":306,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Gear","name":"gear","offset":307,"range":[0,10],"type":"u8"},
+    {"description":"Steering (-1 to 1)","name":"steer","offset":308,"range":[-1,1],"scale":0.007874016,"type":"i8"},
+    {"description":"Front left tyre wear (0 to 1)","name":"tyre_wear_front_left","offset":311,"range":[0,1],"type":"f32le"},
+    {"description":"Front right tyre wear (0 to 1)","name":"tyre_wear_front_right","offset":315,"range":[0,1],"type":"f32le"},
+    {"description":"Rear left tyre wear (0 to 1)","name":"tyre_wear_rear_left","offset":319,"range":[0,1],"type":"f32le"},
+    {"description":"Rear right tyre wear (0 to 1)","name":"tyre_wear_rear_right","offset":323,"range":[0,1],"type":"f32le"}
+   ],
+   "length":[331,311],
+   "name":"Forza Motorsport",
+   "process":"forza_steamworks_release_final.exe",
+   "signals":[{"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}],
+   "stale_ms":2000,
+   "steam_app":2440510,
+   "type":"udp_binary"
+  },
+  {
+   "description":"Minecraft: Java Edition through Candela's mod, which works with Forge (Minecraft 1.7.10 to 26.4.1), NeoForge (1.20.1 to 26.4.1), Fabric (1.14 to 26.4.1) and Quilt (1.14.4 to 26.3). Put the mod's jar (from github.com/Dragonstone787/candela-minecraft) into the mods folder of your Minecraft instance, add this game in Candela, and play: nothing else to set up. Candela writes its address and this data source's push token to minecraft.json in its local data folder (%LOCALAPPDATA%\\candela on Windows), which only your account can read, and the mod finds it there whatever launcher you use (the Minecraft Launcher, CurseForge, Prism, ...). While you are in a world the mod sends your health, hunger, armor, air, experience, effects, dimension, weather and time of day ten times a second, and damage, deaths and level-ups at once. On Windows it also makes fullscreen borderless (on by default, borderless_fullscreen in config/candela-client.toml), so Candela keeps following the screen in fullscreen. Adding Minecraft gives your profile reactions and tints for it: a red flash when you are hurt, a pulse while your health is low, colours in the Nether and the End, under water, in lava and on fire.",
+   "detail":"/detail",
+   "divide":[{"as":"health","by":"/player/max_health","value":"/player/health"},{"as":"air","by":"/player/max_air","value":"/player/air"}],
+   "enabled":true,
+   "events":[
+    {
+     "description":"You were hurt; the value is the hearts lost (half a heart is 0.5, golden hearts count too)",
+     "name":"damage",
+     "on":"increase",
+     "path":"/counters/damage",
+     "scale":0.5
+    },
+    {"description":"Your health dropped to 30 % or less","name":"low_health","on":"above","path":"/player/low_health","threshold":0.5},
+    {"description":"You died","name":"death","on":"increase","path":"/counters/deaths"},
+    {"description":"You came back after dying","name":"respawn","on":"increase","path":"/counters/respawns"},
+    {
+     "description":"You reached a new experience level; the value is the levels gained",
+     "key":"/session",
+     "name":"level_up",
+     "on":"increase",
+     "path":"/player/xp_level"
+    },
+    {"description":"You joined a world or a server","name":"joined_world","on":"above","path":"/in_world","threshold":0.5},
+    {"description":"You left the world (back to the menus)","name":"left_world","on":"below","path":"/in_world","threshold":0.5},
+    {
+     "description":"You went through a portal into the Nether",
+     "key":"/session",
+     "name":"entered_nether",
+     "on":"match",
+     "path":"/world/dimension",
+     "pattern":"^minecraft:the_nether$"
+    },
+    {"description":"You went into the End","key":"/session","name":"entered_end","on":"match","path":"/world/dimension","pattern":"^minecraft:the_end$"},
+    {
+     "description":"You came back to the Overworld",
+     "key":"/session",
+     "name":"entered_overworld",
+     "on":"match",
+     "path":"/world/dimension",
+     "pattern":"^minecraft:overworld$"
+    },
+    {"description":"You caught fire","name":"fire","on":"above","path":"/player/on_fire","threshold":0.5},
+    {"description":"You fell into lava","name":"lava","on":"above","path":"/player/in_lava","threshold":0.5},
+    {"description":"Your head went under water","name":"underwater","on":"above","path":"/player/underwater","threshold":0.5},
+    {"description":"You came up for air","name":"surfaced","on":"below","path":"/player/underwater","threshold":0.5,"when":{"path":"/in_world"}},
+    {"description":"You ran out of air: you are drowning","name":"out_of_air","on":"below","path":"/player/air","threshold":1,"when":{"path":"/in_world"}},
+    {
+     "cooldown_ms":30000,
+     "description":"Your hunger bar dropped to 3 drumsticks: you can't sprint any more",
+     "name":"hungry",
+     "on":"below",
+     "path":"/player/food",
+     "threshold":6.5,
+     "when":{"path":"/in_world"}
+    },
+    {"description":"You were poisoned","name":"poisoned","on":"above","path":"/effects/poison","threshold":0.5},
+    {"description":"The wither effect hit you","name":"withered","on":"above","path":"/effects/wither","threshold":0.5},
+    {"description":"It started raining (or snowing)","key":"/world/dimension","name":"rain","on":"above","path":"/world/raining","threshold":0.5},
+    {"description":"It stopped raining","key":"/world/dimension","name":"rain_stop","on":"below","path":"/world/raining","threshold":0.5},
+    {"description":"A thunderstorm began","key":"/world/dimension","name":"thunderstorm","on":"above","path":"/world/thundering","threshold":0.5},
+    {"description":"Night fell","key":"/world/dimension","name":"nightfall","on":"above","path":"/world/night","threshold":0.5},
+    {"description":"The sun rose","key":"/world/dimension","name":"sunrise","on":"below","path":"/world/night","threshold":0.5},
+    {"description":"A totem of undying saved you","name":"totem","on":"increase","path":"/counters/totems"}
+   ],
+   "id":"minecraft",
+   "in_match":"/in_world",
+   "name":"Minecraft",
+   "signals":[
+    {"description":"Health, as a fraction of the maximum","name":"health","path":"/health","range":[0,1]},
+    {"description":"Golden hearts (absorption), 2 per heart","name":"absorption","path":"/player/absorption","range":[0,20]},
+    {"description":"1 while your health is at 30 % or less (until it is above 40 % again)","name":"low_health","path":"/player/low_health","range":[0,1]},
+    {"description":"1 while you are dead (the death screen)","name":"dead","path":"/player/dead","range":[0,1]},
+    {"description":"Hunger bar (1 full, 0 starving)","name":"food","path":"/player/food","range":[0,1],"scale":0.05},
+    {
+     "description":"Saturation, what you can go without the hunger bar dropping (0 to 1)",
+     "name":"saturation",
+     "path":"/player/saturation",
+     "range":[0,1],
+     "scale":0.05
+    },
+    {"description":"Armor (1 is a full armor bar, 20 points)","name":"armor","path":"/player/armor","range":[0,1],"scale":0.05},
+    {"description":"Air left under water (1 full, 0 drowning)","name":"air","path":"/air","range":[0,1]},
+    {"description":"Experience level","name":"xp_level","path":"/player/xp_level","range":[0,30]},
+    {"description":"Progress to the next experience level (0 to 1)","name":"xp_progress","path":"/player/xp_progress","range":[0,1]},
+    {"description":"1 while you are on fire","name":"on_fire","path":"/player/on_fire","range":[0,1]},
+    {"description":"1 while you are in water","name":"in_water","path":"/player/in_water","range":[0,1]},
+    {"description":"1 while your head is under water","name":"underwater","path":"/player/underwater","range":[0,1]},
+    {"description":"1 while you are in lava","name":"in_lava","path":"/player/in_lava","range":[0,1]},
+    {"description":"How frozen you are in powder snow (1 frozen: it hurts)","name":"freezing","path":"/player/freezing","range":[0,1]},
+    {"description":"1 while a menu, your inventory or the chat is open","name":"in_menu","path":"/in_menu","range":[0,1]},
+    {"description":"1 while the game is paused (single player)","name":"paused","path":"/paused","range":[0,1]},
+    {"description":"1 in the Overworld","name":"overworld","path":"/world/overworld","range":[0,1]},
+    {"description":"1 in the Nether","name":"nether","path":"/world/nether","range":[0,1]},
+    {"description":"1 in the End","name":"end","path":"/world/end","range":[0,1]},
+    {"description":"Time of day in the world (6 at sunrise, 18 at sunset)","name":"hour","path":"/world/hour","range":[0,24],"unit":"h"},
+    {"description":"1 at night in the Overworld (19:00 to 5:00 in the game)","name":"night","path":"/world/night","range":[0,1]},
+    {"description":"How hard it rains, or snows where it is cold (0 to 1)","name":"rain","path":"/world/rain","range":[0,1]},
+    {"description":"How strong a thunderstorm is (0 to 1)","name":"thunder","path":"/world/thunder","range":[0,1]},
+    {"description":"Light where you are (0 dark, 1 daylight or a torch next to you)","name":"light","path":"/world/light","range":[0,1],"scale":0.0666667},
+    {"description":"Poison: its level, 0 without it","name":"poison","path":"/effects/poison","range":[0,2]},
+    {"description":"Wither: its level, 0 without it","name":"wither","path":"/effects/wither","range":[0,2]},
+    {"description":"Regeneration: its level, 0 without it","name":"regeneration","path":"/effects/regeneration","range":[0,2]},
+    {"description":"Night vision: 1 with it, 0 without","name":"night_vision","path":"/effects/night_vision","range":[0,1]},
+    {"description":"Fire resistance: 1 with it, 0 without","name":"fire_resistance","path":"/effects/fire_resistance","range":[0,1]},
+    {"description":"Water breathing: 1 with it, 0 without","name":"water_breathing","path":"/effects/water_breathing","range":[0,1]},
+    {"description":"Invisibility: 1 with it, 0 without","name":"invisibility","path":"/effects/invisibility","range":[0,1]},
+    {"description":"Blindness: 1 with it, 0 without","name":"blindness","path":"/effects/blindness","range":[0,1]},
+    {"description":"Darkness (near a warden): 1 with it, 0 without","name":"darkness","path":"/effects/darkness","range":[0,1]},
+    {"description":"Nausea: 1 with it, 0 without","name":"nausea","path":"/effects/nausea","range":[0,1]},
+    {"description":"Hunger (the effect): its level, 0 without it","name":"hunger","path":"/effects/hunger","range":[0,2]},
+    {"description":"Slowness: its level, 0 without it","name":"slowness","path":"/effects/slowness","range":[0,4]},
+    {"description":"Speed: its level, 0 without it","name":"speed","path":"/effects/speed","range":[0,2]},
+    {"description":"Strength: its level, 0 without it","name":"strength","path":"/effects/strength","range":[0,2]},
+    {"description":"Levitation: its level, 0 without it","name":"levitation","path":"/effects/levitation","range":[0,2]},
+    {"description":"Slow falling: 1 with it, 0 without","name":"slow_falling","path":"/effects/slow_falling","range":[0,1]}
+   ],
+   "type":"http_push"
+  }
+ ]
+}

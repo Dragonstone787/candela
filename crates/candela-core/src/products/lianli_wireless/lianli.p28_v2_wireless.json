@@ -1,0 +1,15 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.p28_v2_wireless",
+  "name": "UNI FAN P28 V2",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Ring", "shape": "ring", "count": 9, "center": [60, 60], "radius": 50.4, "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:63"],
+  "description": "Lian Li's UNI FAN P28 V2 on the L-Wireless controller (fan type 63): 9 LEDs in a ring. Guesses: that the ring starts at 12 o'clock and runs clockwise, the positions and the size, drawn as a 120 mm square.",
+  "author": "Candela",
+  "version": 2
+}

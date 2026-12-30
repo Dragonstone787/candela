@@ -1,0 +1,18 @@
+// Ember: a made-up colour theme for Candela's website tests, written as VS Code
+// themes are: comments and trailing commas allowed.
+{
+  "name": "Ember",
+  "type": "dark",
+  "colors": {
+    "editor.background": "#1c1815",
+    "editor.foreground": "#ece3da",
+    "sideBar.background": "#161310",
+    "button.background": "#ff7a1a",
+    "button.foreground": "#1c1815",
+    "focusBorder": "#ff7a1a",
+  },
+  "tokenColors": [
+    { "scope": "keyword", "settings": { "foreground": "#ffb36b" } },
+    { "scope": "string", "settings": { "foreground": "#9fd38a" } },
+  ],
+}

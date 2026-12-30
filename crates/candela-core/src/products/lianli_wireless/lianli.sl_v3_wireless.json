@@ -1,0 +1,18 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.sl_v3_wireless",
+  "name": "UNI FAN SL V3 Wireless",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Top inner edge", "shape": "line", "count": 12, "from": [12, 16.8], "to": [108, 16.8], "led_mm": 3.5},
+    {"name": "Top outer edge", "shape": "line", "count": 8, "from": [12, 6], "to": [108, 6], "led_mm": 3.5},
+    {"name": "Bottom inner edge", "shape": "line", "count": 12, "from": [12, 103.2], "to": [108, 103.2], "led_mm": 3.5},
+    {"name": "Bottom outer edge", "shape": "line", "count": 8, "from": [12, 114], "to": [108, 114], "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:20", "lianli_wireless:21", "lianli_wireless:22", "lianli_wireless:23", "lianli_wireless:24", "lianli_wireless:25", "lianli_wireless:26"],
+  "description": "Lian Li's UNI FAN SL V3 Wireless on the L-Wireless controller (fan types 20 to 22; the LCD model is 23 to 26): 40 LEDs in four rows: 12 along the top inner edge, 8 along the top outer edge, then the same at the bottom, each row from left to right. The fan types, the LED count and the order come from lian-li-linux (github.com/sgtaziz/lian-li-linux, MIT). Guesses: the positions (evenly spaced along the rows of lian-li-linux's preview) and the size, drawn as the 120 mm fan (the 140 mm one reports the same types).",
+  "author": "Candela",
+  "version": 1
+}

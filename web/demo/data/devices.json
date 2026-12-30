@@ -1,0 +1,1337 @@
+[
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[{"id":"port1","kind":"fan","name":"Port 1"},{"id":"port2","kind":"fan","name":"Port 2"},{"id":"port3","kind":"fan","name":"Port 3"}],
+  "hand_to":null,
+  "hand_to_apps":["L-Connect","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:hub",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:hub",
+   "kind":"fan",
+   "location":"memory",
+   "name":"UNI HUB SL-INF",
+   "product":"lianli.uni_hub_sl_inf",
+   "serial":null,
+   "vendor":"Lian Li"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"UNI HUB SL-INF",
+  "options":[
+   {
+    "default":3,
+    "group":"layout",
+    "help":"How many SL-INF fans are chained on this port of the hub (fan 1 is the one the hub's cable plugs into). The hub cannot detect them. 0 leaves the port to the hub's own effect.",
+    "key":"fans_1",
+    "label":"Fans on port 1",
+    "max":4,
+    "min":0,
+    "step":1,
+    "type":"number",
+    "unit":"fans",
+    "value":3
+   },
+   {
+    "default":0,
+    "group":"layout",
+    "help":"How many SL-INF fans are chained on this port of the hub (fan 1 is the one the hub's cable plugs into). The hub cannot detect them. 0 leaves the port to the hub's own effect.",
+    "key":"fans_2",
+    "label":"Fans on port 2",
+    "max":4,
+    "min":0,
+    "step":1,
+    "type":"number",
+    "unit":"fans",
+    "value":3
+   },
+   {
+    "default":0,
+    "group":"layout",
+    "help":"How many SL-INF fans are chained on this port of the hub (fan 1 is the one the hub's cable plugs into). The hub cannot detect them. 0 leaves the port to the hub's own effect.",
+    "key":"fans_3",
+    "label":"Fans on port 3",
+    "max":4,
+    "min":0,
+    "step":1,
+    "type":"number",
+    "unit":"fans",
+    "value":1
+   },
+   {
+    "default":0,
+    "group":"layout",
+    "help":"How many SL-INF fans are chained on this port of the hub (fan 1 is the one the hub's cable plugs into). The hub cannot detect them. 0 leaves the port to the hub's own effect.",
+    "key":"fans_4",
+    "label":"Fans on port 4",
+    "max":4,
+    "min":0,
+    "step":1,
+    "type":"number",
+    "unit":"fans",
+    "value":0
+   }
+  ],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[
+   {"count":null,"group":"Port 1","h":7.5,"mirror":false,"name":"Port 1","rotation":0,"start":0,"w":22.89375,"x":3,"y":3.000001,"zone":0,"zones":3},
+   {"count":null,"group":"Port 2","h":7.5,"mirror":false,"name":"Port 2","rotation":0,"start":0,"w":22.89375,"x":3,"y":12,"zone":3,"zones":3},
+   {"count":null,"group":"Port 3","h":7.5,"mirror":false,"name":"Port 3","rotation":0,"start":0,"w":7.63125,"x":3,"y":21,"zone":6}
+  ],
+  "paused":false,
+  "placement":{"h":25.5,"mirror":false,"rotation":0,"w":22.89375,"x":3,"y":3},
+  "reactions":true,
+  "rows":["Port 1","Port 2","Port 3"],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{
+   "choices":{
+    "effects":[
+     {"id":"rainbow","label":"Rainbow","stored":false},
+     {"id":"breathing-rainbow","label":"Breathing rainbow","stored":false},
+     {"id":"colour-cycle","label":"Colour cycle","stored":false}
+    ],
+    "off_and_dim":true
+   },
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.5,0.34],[0.6112203,0.3868333],[0.6572481,0.5],[0.6112203,0.6131667],[0.5,0.66],[0.3887797,0.6131667],[0.3427518,0.5],[0.3887797,0.3868333],[0.04987715,0.208],
+[0.1314496,0.125],[0.2130221,0.042],[0.2955774,0.042],[0.3771499,0.042],[0.4587224,0.042],[0.5412776,0.042],[0.6228502,0.042],[0.7044227,0.042],
+[0.7869779,0.042],[0.8685504,0.125],[0.9501229,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 1 · Fan 1",
+    "product":"lianli.sl_inf_120",
+    "rect":[0,0,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5,0.34],[0.6112203,0.3868333],[0.6572482,0.5],[0.6112203,0.6131667],[0.5,0.66],[0.3887798,0.6131667],[0.3427518,0.5],[0.3887798,0.3868333],[0.04987718,0.208],
+[0.1314496,0.125],[0.2130221,0.042],[0.2955774,0.042],[0.3771499,0.042],[0.4587224,0.042],[0.5412777,0.042],[0.6228501,0.042],[0.7044227,0.042],
+[0.7869779,0.042],[0.8685504,0.125],[0.9501229,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 1 · Fan 2",
+    "product":"lianli.sl_inf_120",
+    "rect":[0.3333333,0,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5000001,0.34],[0.6112202,0.3868333],[0.6572483,0.5],[0.6112202,0.6131667],[0.5000001,0.66],[0.3887798,0.6131667],[0.3427518,0.5],[0.3887798,0.3868333],
+[0.04987712,0.208],[0.1314497,0.125],[0.2130221,0.042],[0.2955775,0.042],[0.3771499,0.042],[0.4587223,0.042],[0.5412778,0.042],[0.6228502,0.042],
+[0.7044226,0.042],[0.786978,0.042],[0.8685504,0.125],[0.9501228,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 1 · Fan 3",
+    "product":"lianli.sl_inf_120",
+    "rect":[0.6666667,0,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5,0.34],[0.6112203,0.3868333],[0.6572481,0.5],[0.6112203,0.6131667],[0.5,0.66],[0.3887797,0.6131667],[0.3427518,0.5],[0.3887797,0.3868333],[0.04987715,0.208],
+[0.1314496,0.125],[0.2130221,0.04199994],[0.2955774,0.04199994],[0.3771499,0.04199994],[0.4587224,0.04199994],[0.5412776,0.04199994],[0.6228502,0.04199994],
+[0.7044227,0.04199994],[0.7869779,0.04199994],[0.8685504,0.125],[0.9501229,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 2 · Fan 1",
+    "product":"lianli.sl_inf_120",
+    "rect":[0,0.3529412,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5,0.34],[0.6112203,0.3868333],[0.6572482,0.5],[0.6112203,0.6131667],[0.5,0.66],[0.3887798,0.6131667],[0.3427518,0.5],[0.3887798,0.3868333],[0.04987718,0.208],
+[0.1314496,0.125],[0.2130221,0.04199994],[0.2955774,0.04199994],[0.3771499,0.04199994],[0.4587224,0.04199994],[0.5412777,0.04199994],[0.6228501,0.04199994],
+[0.7044227,0.04199994],[0.7869779,0.04199994],[0.8685504,0.125],[0.9501229,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 2 · Fan 2",
+    "product":"lianli.sl_inf_120",
+    "rect":[0.3333333,0.3529412,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5000001,0.34],[0.6112202,0.3868333],[0.6572483,0.5],[0.6112202,0.6131667],[0.5000001,0.66],[0.3887798,0.6131667],[0.3427518,0.5],[0.3887798,0.3868333],
+[0.04987712,0.208],[0.1314497,0.125],[0.2130221,0.04199994],[0.2955775,0.04199994],[0.3771499,0.04199994],[0.4587223,0.04199994],[0.5412778,0.04199994],
+[0.6228502,0.04199994],[0.7044226,0.04199994],[0.786978,0.04199994],[0.8685504,0.125],[0.9501228,0.208]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 2 · Fan 3",
+    "product":"lianli.sl_inf_120",
+    "rect":[0.6666667,0.3529412,0.3333333,0.2941177],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5,0.3399999],[0.6112203,0.3868335],[0.6572481,0.5],[0.6112203,0.6131666],[0.5,0.6600001],[0.3887797,0.6131666],[0.3427518,0.5],[0.3887797,0.3868335],
+[0.04987715,0.2079999],[0.1314496,0.125],[0.2130221,0.04200007],[0.2955774,0.04200007],[0.3771499,0.04200007],[0.4587224,0.04200007],[0.5412776,0.04200007],
+[0.6228502,0.04200007],[0.7044227,0.04200007],[0.7869779,0.04200007],[0.8685504,0.125],[0.9501229,0.2079999]
+],
+     "type":"points"
+    },
+    "led_count":20,
+    "led_names":[
+"Hub ring 1","Hub ring 2","Hub ring 3","Hub ring 4","Hub ring 5","Hub ring 6","Hub ring 7","Hub ring 8","Frame strip 1","Frame strip 2","Frame strip 3",
+"Frame strip 4","Frame strip 5","Frame strip 6","Frame strip 7","Frame strip 8","Frame strip 9","Frame strip 10","Frame strip 11","Frame strip 12"
+],
+    "name":"Port 3 · Fan 1",
+    "product":"lianli.sl_inf_120",
+    "rect":[0,0.7058824,0.3333333,0.2941177],
+    "resizable":null
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[{"id":"pump","kind":"pump","name":"Pump"},{"id":"fans","kind":"fan","name":"Fans"}],
+  "hand_to":null,
+  "hand_to_apps":["L-Connect","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:aio",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:aio",
+   "kind":"cooler",
+   "location":"memory",
+   "name":"Galahad II LCD",
+   "product":"lianli.galahad2_lcd",
+   "serial":null,
+   "vendor":"Lian Li"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"Galahad II LCD",
+  "options":[
+   {
+    "default":"Standard (stock fans on the AIO)",
+    "group":"layout",
+    "help":"Which Galahad II LCD you have. The standard version's fans plug into the AIO (8 LEDs each); the SL-INF version (box label GA2ALCD36IN) runs its fans off its own UNI HUB SL-INF, so nothing is on the AIO's fan channel; or you may have other ARGB fans or strips on it.",
+    "key":"variant",
+    "label":"Version",
+    "options":["Standard (stock fans on the AIO)","SL-INF (fans on a UNI HUB SL-INF)","Other ARGB fans or strips on the AIO"],
+    "type":"choice",
+    "value":"Standard (stock fans on the AIO)"
+   },
+   {
+    "default":true,
+    "group":"layout",
+    "help":"Whether the fans' lighting cable is plugged into the AIO. Off: the fans get no colours and no lighting commands and leave the canvas, while their speed stays in Fan control (their fan cable is separate).",
+    "key":"fan_lighting",
+    "label":"Fan lighting connected",
+    "type":"bool",
+    "value":true
+   },
+   {
+    "default":"Loop: down the left bar, up the right bar",
+    "group":"layout",
+    "help":"The order of the pump head's 12 LEDs. Lian Li's other light bars count as one loop, so the default is down the left bar and up the right one; this is a guess. It only changes the preview: the pump head shows one colour.",
+    "key":"pump_order",
+    "label":"Pump head LED order",
+    "options":["Loop: down the left bar, up the right bar","Both bars top to bottom"],
+    "type":"choice",
+    "value":"Loop: down the left bar, up the right bar"
+   }
+  ],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[{"count":null,"h":4.565625,"link":"socket-5","mirror":false,"name":"","rotation":0,"start":0,"w":4.509375,"x":35.62031,"y":22.65469,"zone":0}],
+  "paused":false,
+  "placement":{"h":13.94063,"mirror":false,"rotation":0,"w":22.5,"x":30,"y":3},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{
+   "choices":{"note":"Each lighting command may be saved in its flash memory, which wears out, so Candela sends it nothing before the PC sleeps.","off_and_dim":false},
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.05987536,0.09993159],[0.05987536,0.259959],[0.05987536,0.4199862],[0.05987536,0.5800136],[0.05987536,0.740041],[0.05987536,0.8999316],[0.9399862,0.8999316],
+[0.9399862,0.740041],[0.9399862,0.5800136],[0.9399862,0.4199862],[0.9399862,0.259959],[0.9399862,0.09993159]
+],
+     "type":"points"
+    },
+    "led_count":12,
+    "led_names":[
+"Pump LED 1","Pump LED 2","Pump LED 3","Pump LED 4","Pump LED 5","Pump LED 6","Pump LED 7","Pump LED 8","Pump LED 9","Pump LED 10","Pump LED 11","Pump LED 12"
+],
+    "name":"Pump head",
+    "product":"lianli.galahad2_lcd.pump",
+    "rect":[0.3998055,0.6724949,0.2004167,0.3275051],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.1666667,0.3],[0.2138056,0.3585833],[0.2333333,0.5],[0.2138056,0.6414167],[0.1666667,0.7],[0.1195278,0.6414167],[0.1,0.5],[0.1195278,0.3585833],[0.5,0.3],
+[0.5471389,0.3585833],[0.5666667,0.5],[0.5471389,0.6414167],[0.5,0.7],[0.4528611,0.6414167],[0.4333333,0.5],[0.4528611,0.3585833],[0.8333333,0.3],
+[0.8804722,0.3585833],[0.9,0.5],[0.8804722,0.6414167],[0.8333333,0.7],[0.7861944,0.6414167],[0.7666667,0.5],[0.7861944,0.3585833]
+],
+     "type":"points"
+    },
+    "led_count":24,
+    "led_names":[
+"Fan 1 LED 1","Fan 1 LED 2","Fan 1 LED 3","Fan 1 LED 4","Fan 1 LED 5","Fan 1 LED 6","Fan 1 LED 7","Fan 1 LED 8","Fan 2 LED 1","Fan 2 LED 2","Fan 2 LED 3",
+"Fan 2 LED 4","Fan 2 LED 5","Fan 2 LED 6","Fan 2 LED 7","Fan 2 LED 8","Fan 3 LED 1","Fan 3 LED 2","Fan 3 LED 3","Fan 3 LED 4","Fan 3 LED 5","Fan 3 LED 6",
+"Fan 3 LED 7","Fan 3 LED 8"
+],
+    "name":"Fans",
+    "product":"lianli.galahad2_fan_120",
+    "rect":[0,0,1,0.5379959],
+    "resizable":[8,50]
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["iCUE","Open Link Hub","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:ls100",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:ls100",
+   "kind":"led_strip",
+   "location":"memory",
+   "name":"LS100 Smart Lighting Kit",
+   "product":"corsair.ls100",
+   "serial":null,
+   "vendor":"Corsair"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"LS100 Smart Lighting Kit",
+  "options":[],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":23.40438,"mirror":false,"rotation":0,"w":52.35125,"x":25,"y":52},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":"monitor_backlight",
+  "sleep":{
+   "choices":{"note":"Soon after Candela stops sending, it goes back to the lighting it keeps itself, so off or dimmed wouldn't last.","off_and_dim":false},
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.00542417,0.818348],[0.00542417,0.77286],[0.00542417,0.7273992],[0.00542417,0.6819112],[0.00542417,0.6364232],[0.00542417,0.5909625],[0.00542417,0.5454744],
+[0.00542417,0.4999864],[0.00542417,0.4545256],[0.00542417,0.4090376],[0.00542417,0.3635495],[0.00542417,0.3180888],[0.00542417,0.2726008],[0.00542417,0.2271127],
+[0.00542417,0.181652],[0.02878426,0.01227931],[0.04656349,0.01227931],[0.06434271,0.01227931],[0.08212193,0.01227931],[0.09991321,0.01227931],
+[0.1176924,0.01227931],[0.1354717,0.01227931],[0.1532509,0.01227931],[0.1710301,0.01227931],[0.1888214,0.01227931],[0.2066006,0.01227931],[0.2243798,0.01227931],
+[0.2421591,0.01227931],[0.2599383,0.01227931],[0.2777296,0.01227931],[0.2955088,0.01227931],[0.313288,0.01227931],[0.3310672,0.01227931],[0.3488585,0.01227931],
+[0.3666378,0.01227931],[0.384417,0.01227931],[0.4021962,0.01227931],[0.4199875,0.01227931],[0.4377667,0.01227931],[0.4555459,0.01227931],[0.4733251,0.01227931],
+[0.4911044,0.01227931],[0.5088956,0.01227931],[0.5266749,0.01227931],[0.5444541,0.01227931],[0.5622333,0.01227931],[0.5800246,0.01227931],[0.5978038,0.01227931],
+[0.6155831,0.01227931],[0.6333623,0.01227931],[0.6511415,0.01227931],[0.6689328,0.01227931],[0.686712,0.01227931],[0.7044913,0.01227931],[0.7222705,0.01227931],
+[0.7400617,0.01227931],[0.7578409,0.01227931],[0.7756202,0.01227931],[0.7933993,0.01227931],[0.8111786,0.01227931],[0.8289699,0.01227931],[0.8467491,0.01227931],
+[0.8645283,0.01227931],[0.8823075,0.01227931],[0.9000989,0.01227931],[0.917878,0.01227931],[0.9356573,0.01227931],[0.9534365,0.01227931],[0.9712157,0.01227931],
+[0.9945759,0.181652],[0.9945759,0.2271127],[0.9945759,0.2726008],[0.9945759,0.3180888],[0.9945759,0.3635495],[0.9945759,0.4090376],[0.9945759,0.4545256],
+[0.9945759,0.4999864],[0.9945759,0.5454744],[0.9945759,0.5909625],[0.9945759,0.6364232],[0.9945759,0.6819112],[0.9945759,0.7273992],[0.9945759,0.77286],
+[0.9945759,0.818348],[0.9712157,0.9877207],[0.9534365,0.9877207],[0.9356573,0.9877207],[0.917878,0.9877207],[0.9000989,0.9877207],[0.8823075,0.9877207],
+[0.8645283,0.9877207],[0.8467491,0.9877207],[0.8289699,0.9877207],[0.8111786,0.9877207],[0.7933993,0.9877207],[0.7756202,0.9877207],[0.7578409,0.9877207],
+[0.7400617,0.9877207],[0.7222705,0.9877207],[0.7044913,0.9877207],[0.686712,0.9877207],[0.6689328,0.9877207],[0.6511415,0.9877207],[0.6333623,0.9877207],
+[0.6155831,0.9877207],[0.5978038,0.9877207],[0.5800246,0.9877207],[0.5622333,0.9877207],[0.5444541,0.9877207],[0.5266749,0.9877207],[0.5088956,0.9877207],
+[0.4911044,0.9877207],[0.4733251,0.9877207],[0.4555459,0.9877207],[0.4377667,0.9877207],[0.4199875,0.9877207],[0.4021962,0.9877207],[0.384417,0.9877207],
+[0.3666378,0.9877207],[0.3488585,0.9877207],[0.3310672,0.9877207],[0.313288,0.9877207],[0.2955088,0.9877207],[0.2777296,0.9877207],[0.2599503,0.9877207],
+[0.2421591,0.9877207],[0.2243798,0.9877207],[0.2066006,0.9877207],[0.1888214,0.9877207],[0.1710301,0.9877207],[0.1532509,0.9877207],[0.1354717,0.9877207],
+[0.1176924,0.9877207],[0.09991321,0.9877207],[0.08212193,0.9877207],[0.06434271,0.9877207],[0.04656349,0.9877207],[0.02878426,0.9877207]
+],
+     "type":"points"
+    },
+    "led_count":138,
+    "led_names":[
+"Strip 1 (left) · LED 1","Strip 1 (left) · LED 2","Strip 1 (left) · LED 3","Strip 1 (left) · LED 4","Strip 1 (left) · LED 5","Strip 1 (left) · LED 6",
+"Strip 1 (left) · LED 7","Strip 1 (left) · LED 8","Strip 1 (left) · LED 9","Strip 1 (left) · LED 10","Strip 1 (left) · LED 11","Strip 1 (left) · LED 12",
+"Strip 1 (left) · LED 13","Strip 1 (left) · LED 14","Strip 1 (left) · LED 15","Strip 2 (top) · LED 1","Strip 2 (top) · LED 2","Strip 2 (top) · LED 3",
+"Strip 2 (top) · LED 4","Strip 2 (top) · LED 5","Strip 2 (top) · LED 6","Strip 2 (top) · LED 7","Strip 2 (top) · LED 8","Strip 2 (top) · LED 9",
+"Strip 2 (top) · LED 10","Strip 2 (top) · LED 11","Strip 2 (top) · LED 12","Strip 2 (top) · LED 13","Strip 2 (top) · LED 14","Strip 2 (top) · LED 15",
+"Strip 2 (top) · LED 16","Strip 2 (top) · LED 17","Strip 2 (top) · LED 18","Strip 2 (top) · LED 19","Strip 2 (top) · LED 20","Strip 2 (top) · LED 21",
+"Strip 2 (top) · LED 22","Strip 2 (top) · LED 23","Strip 2 (top) · LED 24","Strip 2 (top) · LED 25","Strip 2 (top) · LED 26","Strip 2 (top) · LED 27",
+"Strip 3 (top) · LED 1","Strip 3 (top) · LED 2","Strip 3 (top) · LED 3","Strip 3 (top) · LED 4","Strip 3 (top) · LED 5","Strip 3 (top) · LED 6",
+"Strip 3 (top) · LED 7","Strip 3 (top) · LED 8","Strip 3 (top) · LED 9","Strip 3 (top) · LED 10","Strip 3 (top) · LED 11","Strip 3 (top) · LED 12",
+"Strip 3 (top) · LED 13","Strip 3 (top) · LED 14","Strip 3 (top) · LED 15","Strip 3 (top) · LED 16","Strip 3 (top) · LED 17","Strip 3 (top) · LED 18",
+"Strip 3 (top) · LED 19","Strip 3 (top) · LED 20","Strip 3 (top) · LED 21","Strip 3 (top) · LED 22","Strip 3 (top) · LED 23","Strip 3 (top) · LED 24",
+"Strip 3 (top) · LED 25","Strip 3 (top) · LED 26","Strip 3 (top) · LED 27","Strip 4 (right) · LED 1","Strip 4 (right) · LED 2","Strip 4 (right) · LED 3",
+"Strip 4 (right) · LED 4","Strip 4 (right) · LED 5","Strip 4 (right) · LED 6","Strip 4 (right) · LED 7","Strip 4 (right) · LED 8","Strip 4 (right) · LED 9",
+"Strip 4 (right) · LED 10","Strip 4 (right) · LED 11","Strip 4 (right) · LED 12","Strip 4 (right) · LED 13","Strip 4 (right) · LED 14",
+"Strip 4 (right) · LED 15","Strip 5 (bottom) · LED 1","Strip 5 (bottom) · LED 2","Strip 5 (bottom) · LED 3","Strip 5 (bottom) · LED 4",
+"Strip 5 (bottom) · LED 5","Strip 5 (bottom) · LED 6","Strip 5 (bottom) · LED 7","Strip 5 (bottom) · LED 8","Strip 5 (bottom) · LED 9",
+"Strip 5 (bottom) · LED 10","Strip 5 (bottom) · LED 11","Strip 5 (bottom) · LED 12","Strip 5 (bottom) · LED 13","Strip 5 (bottom) · LED 14",
+"Strip 5 (bottom) · LED 15","Strip 5 (bottom) · LED 16","Strip 5 (bottom) · LED 17","Strip 5 (bottom) · LED 18","Strip 5 (bottom) · LED 19",
+"Strip 5 (bottom) · LED 20","Strip 5 (bottom) · LED 21","Strip 5 (bottom) · LED 22","Strip 5 (bottom) · LED 23","Strip 5 (bottom) · LED 24",
+"Strip 5 (bottom) · LED 25","Strip 5 (bottom) · LED 26","Strip 5 (bottom) · LED 27","Strip 6 (bottom) · LED 1","Strip 6 (bottom) · LED 2",
+"Strip 6 (bottom) · LED 3","Strip 6 (bottom) · LED 4","Strip 6 (bottom) · LED 5","Strip 6 (bottom) · LED 6","Strip 6 (bottom) · LED 7",
+"Strip 6 (bottom) · LED 8","Strip 6 (bottom) · LED 9","Strip 6 (bottom) · LED 10","Strip 6 (bottom) · LED 11","Strip 6 (bottom) · LED 12",
+"Strip 6 (bottom) · LED 13","Strip 6 (bottom) · LED 14","Strip 6 (bottom) · LED 15","Strip 6 (bottom) · LED 16","Strip 6 (bottom) · LED 17",
+"Strip 6 (bottom) · LED 18","Strip 6 (bottom) · LED 19","Strip 6 (bottom) · LED 20","Strip 6 (bottom) · LED 21","Strip 6 (bottom) · LED 22",
+"Strip 6 (bottom) · LED 23","Strip 6 (bottom) · LED 24","Strip 6 (bottom) · LED 25","Strip 6 (bottom) · LED 26","Strip 6 (bottom) · LED 27"
+],
+    "name":"Lighting Channel 1",
+    "rect":[0.004775435,0.01068176,0.9904491,0.9786364],
+    "resizable":null
+   },
+   {"layout":{"points":[],"type":"points"},"led_count":0,"led_names":[],"name":"Lighting Channel 2","rect":[0,0,0,0],"resizable":null}
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["iCUE","Open Link Hub","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:ram1",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:ram1",
+   "kind":"memory",
+   "location":"memory",
+   "name":"Dominator Titanium DDR5",
+   "product":"corsair.ddr5_memory",
+   "serial":null,
+   "vendor":"Corsair"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"Dominator Titanium DDR5",
+  "options":[
+   {
+    "default":true,
+    "group":"layout",
+    "help":"Off when a finned top (the Fin Accessory Kit) replaces the RGB light bar: the stick then has no LEDs and Candela sends it nothing.",
+    "key":"s1_fitted",
+    "label":"Stick 1: Light bar fitted",
+    "type":"bool",
+    "value":true
+   },
+   {
+    "default":true,
+    "group":"layout",
+    "help":"The light bar can be mounted either way round, so which end is LED 1 depends on how it was fitted. Flip this if a walk over the LEDs runs from the wrong end.",
+    "key":"s1_reverse",
+    "label":"Stick 1: Light bar turned round",
+    "type":"bool",
+    "value":true
+   },
+   {
+    "default":true,
+    "group":"layout",
+    "help":"Off when a finned top (the Fin Accessory Kit) replaces the RGB light bar: the stick then has no LEDs and Candela sends it nothing.",
+    "key":"s2_fitted",
+    "label":"Stick 2: Light bar fitted",
+    "type":"bool",
+    "value":true
+   },
+   {
+    "default":true,
+    "group":"layout",
+    "help":"The light bar can be mounted either way round, so which end is LED 1 depends on how it was fitted. Flip this if a walk over the LEDs runs from the wrong end.",
+    "key":"s2_reverse",
+    "label":"Stick 2: Light bar turned round",
+    "type":"bool",
+    "value":true
+   }
+  ],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":8.49375,"mirror":false,"rotation":0,"w":2.2625,"x":50,"y":24},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":"memory_slots",
+  "sleep":{
+   "choices":{"note":"Its own effects only come back by saving them to its flash memory, so they aren't offered here.","off_and_dim":true},
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.5000001,0.09087565],[0.5000001,0.1727005],[0.5000001,0.2545254],[0.5000001,0.3363503],[0.5000001,0.4181752],[0.5000001,0.5],[0.5000001,0.5818249],
+[0.5000001,0.6636498],[0.5000001,0.7454746],[0.5000001,0.8272995],[0.5000001,0.9091244]
+],
+     "type":"points"
+    },
+    "led_count":11,
+    "led_names":["LED 1","LED 2","LED 3","LED 4","LED 5","LED 6","LED 7","LED 8","LED 9","LED 10","LED 11"],
+    "name":"Stick 1",
+    "product":"corsair.dominator_titanium.light_bar",
+    "rect":[0.2624309,0,0.2127072,1],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.4999998,0.09087565],[0.4999998,0.1727005],[0.4999998,0.2545254],[0.4999998,0.3363503],[0.4999998,0.4181752],[0.4999998,0.5],[0.4999998,0.5818249],
+[0.4999998,0.6636498],[0.4999998,0.7454746],[0.4999998,0.8272995],[0.4999998,0.9091244]
+],
+     "type":"points"
+    },
+    "led_count":11,
+    "led_names":["LED 1","LED 2","LED 3","LED 4","LED 5","LED 6","LED 7","LED 8","LED 9","LED 10","LED 11"],
+    "name":"Stick 2",
+    "product":"corsair.dominator_titanium.light_bar",
+    "rect":[0.7872928,0,0.2127072,1],
+    "resizable":null
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["Armoury Crate / Aura","G-Helper","asusctl (asusd)","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:gpu",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:gpu",
+   "kind":"gpu",
+   "location":"memory",
+   "name":"ROG Astral GeForce RTX 5090 OC",
+   "product":"asus.rog_astral_rtx5090",
+   "serial":null,
+   "vendor":"ASUS"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"ROG Astral GeForce RTX 5090 OC",
+  "options":[
+   {
+    "default":"Bracket end",
+    "group":"layout",
+    "help":"Which end of the light bar the controller's first LED is at. Not documented: light a single LED (Walk in LED layout) and set it to match.",
+    "key":"led1_at",
+    "label":"LED 1 at",
+    "options":["Bracket end","Power-connector end"],
+    "type":"choice",
+    "value":"Bracket end"
+   }
+  ],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":4.75,"mirror":false,"rotation":0,"w":22.35,"x":30,"y":44},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{"choices":{"off_and_dim":true},"look":{"look":"keep"},"supported":false},
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":1,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.0292278,0.5],[0.07017595,0.5],[0.1110949,0.5],[0.152043,0.5],[0.1929619,0.5],[0.2339101,0.5],[0.2748582,0.5],[0.3157771,0.5],[0.3567253,0.5],[0.3976734,0.5],
+[0.4385924,0.5],[0.4795405,0.5],[0.5204595,0.5],[0.5614076,0.5],[0.6023558,0.5],[0.6432747,0.5],[0.6842228,0.5],[0.7251418,0.5],[0.7660899,0.5],[0.807038,0.5],
+[0.847957,0.5],[0.888905,0.5],[0.9298239,0.5],[0.9707721,0.5]
+],
+     "type":"points"
+    },
+    "led_count":24,
+    "led_names":[
+"LED 1","LED 2","LED 3","LED 4","LED 5","LED 6","LED 7","LED 8","LED 9","LED 10","LED 11","LED 12","LED 13","LED 14","LED 15","LED 16","LED 17","LED 18",
+"LED 19","LED 20","LED 21","LED 22","LED 23","LED 24"
+],
+    "name":"Light bar",
+    "rect":[0.02161633,0.6805263,0.9567674,0.07894737],
+    "resizable":null
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":true,"reads":true},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["Armoury Crate / Aura","G-Helper","asusctl (asusd)","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:motherboard",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:motherboard",
+   "kind":"motherboard",
+   "location":"memory",
+   "name":"ROG Crosshair X870E Extreme",
+   "product":"asus.rog_crosshair_x870e_extreme",
+   "serial":null,
+   "vendor":"ASUS"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":"socket-5",
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"ROG Crosshair X870E Extreme",
+  "options":[],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":19.0625,"mirror":false,"rotation":0,"w":17.3125,"x":30,"y":20},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":"led_channels",
+  "sleep":{
+   "choices":{"effects":[{"id":"rainbow","label":"Rainbow","stored":false},{"id":"colour-cycle","label":"Colour cycle","stored":false}],"off_and_dim":true},
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{"points":[],"type":"points"},
+    "led_count":0,
+    "led_names":[],
+    "name":"ADD_GEN2_12 · plug 1",
+    "product":"generic.argb_chain",
+    "rect":[0.0433213,1.013115,0.9133574,0.03278688],
+    "resizable":[0,120]
+   },
+   {
+    "layout":{"points":[],"type":"points"},
+    "led_count":0,
+    "led_names":[],
+    "name":"ADD_GEN2_12 · plug 2",
+    "product":"generic.argb_chain",
+    "rect":[0.0433213,1.072131,0.9133574,0.03278688],
+    "resizable":[0,120]
+   },
+   {
+    "layout":{"points":[],"type":"points"},
+    "led_count":0,
+    "led_names":[],
+    "name":"ADD_GEN2_3",
+    "product":"generic.argb_chain",
+    "rect":[0.0433213,1.131148,0.9133574,0.03278688],
+    "resizable":[0,120]
+   },
+   {
+    "layout":{"points":[],"type":"points"},
+    "led_count":0,
+    "led_names":[],
+    "name":"ADD_GEN2_4",
+    "product":"generic.argb_chain",
+    "rect":[0.0433213,1.190164,0.9133574,0.03278688],
+    "resizable":[0,120]
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:keyboard",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:keyboard",
+   "kind":"keyboard",
+   "location":"memory",
+   "name":"Q6 HE 8K",
+   "product":"keychron.q6_he_8k",
+   "serial":null,
+   "vendor":"Keychron"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"Q6 HE 8K",
+  "options":[],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":8.5625,"mirror":false,"rotation":0,"w":27.875,"x":36,"y":80},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{"choices":{"effects":[{"id":"own","label":"Its own lighting","stored":false}],"off_and_dim":true},"look":{"look":"keep"},"supported":false},
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.02221082,0.07995968],[0.07778452,0.07995968],[0.1222295,0.07995968],[0.1666744,0.07995968],[0.2111194,0.07995968],[0.2666698,0.07995968],
+[0.3111147,0.07995968],[0.3555597,0.07995968],[0.4000047,0.07995968],[0.455555,0.07995968],[0.5,0.07995968],[0.544445,0.07995968],[0.58889,0.07995968],
+[0.7000141,0.07995968],[0.7444356,0.07995968],[0.7888806,0.07995968],[0.8444543,0.07995968],[0.8888993,0.07995968],[0.9333442,0.07995968],[0.9777892,0.07995968],
+[0.02221082,0.2800269],[0.06665578,0.2800269],[0.1111007,0.2800269],[0.1555457,0.2800269],[0.1999907,0.2800269],[0.2444356,0.2800269],[0.2888806,0.2800269],
+[0.3333255,0.2800269],[0.3777705,0.2800269],[0.4222155,0.2800269],[0.4666605,0.2800269],[0.5111054,0.2800269],[0.5555503,0.2800269],[0.6222295,0.2800269],
+[0.7000141,0.2800269],[0.7444356,0.2800269],[0.7888806,0.2800269],[0.8444543,0.2800269],[0.8888993,0.2800269],[0.9333442,0.2800269],[0.9777892,0.2800269],
+[0.03333956,0.4400302],[0.08888993,0.4400302],[0.1333349,0.4400302],[0.1777799,0.4400302],[0.2222248,0.4400302],[0.2666698,0.4400302],[0.3111147,0.4400302],
+[0.3555597,0.4400302],[0.4000047,0.4400302],[0.4444496,0.4400302],[0.4888946,0.4400302],[0.5333396,0.4400302],[0.5777845,0.4400302],[0.6333349,0.4400302],
+[0.7000141,0.4400302],[0.7444356,0.4400302],[0.7888806,0.4400302],[0.8444543,0.4400302],[0.8888993,0.4400302],[0.9333442,0.4400302],[0.9777892,0.5199899],
+[0.03889227,0.6000336],[0.09999534,0.6000336],[0.1444403,0.6000336],[0.1888853,0.6000336],[0.2333302,0.6000336],[0.2777752,0.6000336],[0.3222201,0.6000336],
+[0.3666651,0.6000336],[0.4111101,0.6000336],[0.455555,0.6000336],[0.5,0.6000336],[0.544445,0.6000336],[0.6166768,0.6000336],[0.8444543,0.6000336],
+[0.8888993,0.6000336],[0.9333442,0.6000336],[0.04999767,0.7600369],[0.1222295,0.7600369],[0.1666744,0.7600369],[0.2111194,0.7600369],[0.2555644,0.7600369],
+[0.3000093,0.7600369],[0.3444543,0.7600369],[0.3888993,0.7600369],[0.4333442,0.7600369],[0.4777892,0.7600369],[0.5222341,0.7600369],[0.605548,0.7600369],
+[0.7444356,0.7600369],[0.8444543,0.7600369],[0.8888993,0.7600369],[0.9333442,0.7600369],[0.9777892,0.8399967],[0.02776352,0.9200404],[0.08333723,0.9200404],
+[0.1388876,0.9200404],[0.305562,0.9200404],[0.4722131,0.9200404],[0.5277869,0.9200404],[0.5833372,0.9200404],[0.6388876,0.9200404],[0.7000141,0.9200404],
+[0.7444356,0.9200404],[0.7888806,0.9200404],[0.8666651,0.9200404],[0.9333442,0.9200404]
+],
+     "type":"points"
+    },
+    "led_count":108,
+    "led_names":[
+"Esc","F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","Print","Cortana","RGB Mod+","F13","F14","F15","F16","`","1","2","3","4","5","6","7","8",
+"9","0","-","=","Backspace","Ins","Home","PgUp","NumLock","KP /","KP *","KP -","Tab","Q","W","E","R","T","Y","U","I","O","P","[","]","\\","Del","End","PgDn",
+"KP 7","KP 8","KP 9","KP +","Caps Lock","A","S","D","F","G","H","J","K","L",";","'","Enter","KP 4","KP 5","KP 6","Left Shift","Z","X","C","V","B","N","M",",",
+".","/","Right Shift","Up","KP 1","KP 2","KP 3","KP Enter","Left Ctrl","Left Win","Left Alt","Space","Right Alt","Right Win","Fn (MO)","Right Ctrl","Left",
+"Down","Right","KP 0","KP ."
+],
+    "name":"Keys",
+    "product":"keychron.q6_he_8k",
+    "rect":[0.0194843,0.06547446,0.9610314,0.8690511],
+    "resizable":null
+   }
+  ]
+ },
+ {
+  "battery":{"charging":false,"percent":58},
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":60,"type":"live"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["Armoury Crate / Aura","G-Helper","asusctl (asusd)","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:mouse",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:mouse",
+   "kind":"mouse",
+   "location":"memory",
+   "name":"ROG Harpe II Extreme Edition 20",
+   "product":"asus.rog_harpe2_ee20",
+   "serial":null,
+   "vendor":"ASUS"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"ROG Harpe II Extreme Edition 20",
+  "options":[
+   {
+    "default":400,
+    "for_now":true,
+    "group":"mouse",
+    "help":"Sensitivity of this stage; the button behind the wheel steps through the stages.",
+    "key":"dpi_1",
+    "label":"DPI stage 1",
+    "max":65000,
+    "min":100,
+    "on_device":true,
+    "step":1,
+    "type":"number",
+    "unit":"DPI",
+    "value":null
+   },
+   {
+    "default":800,
+    "for_now":true,
+    "group":"mouse",
+    "help":"Sensitivity of this stage; the button behind the wheel steps through the stages.",
+    "key":"dpi_2",
+    "label":"DPI stage 2",
+    "max":65000,
+    "min":100,
+    "on_device":true,
+    "step":1,
+    "type":"number",
+    "unit":"DPI",
+    "value":null
+   },
+   {
+    "default":1600,
+    "for_now":true,
+    "group":"mouse",
+    "help":"Sensitivity of this stage; the button behind the wheel steps through the stages.",
+    "key":"dpi_3",
+    "label":"DPI stage 3",
+    "max":65000,
+    "min":100,
+    "on_device":true,
+    "step":1,
+    "type":"number",
+    "unit":"DPI",
+    "value":null
+   },
+   {
+    "default":3200,
+    "for_now":true,
+    "group":"mouse",
+    "help":"Sensitivity of this stage; the button behind the wheel steps through the stages.",
+    "key":"dpi_4",
+    "label":"DPI stage 4",
+    "max":65000,
+    "min":100,
+    "on_device":true,
+    "step":1,
+    "type":"number",
+    "unit":"DPI",
+    "value":null
+   },
+   {
+    "default":"1000 Hz",
+    "for_now":true,
+    "group":"mouse",
+    "help":"How often the mouse reports its movement. 4000 and 8000 Hz cost CPU time and battery; 1000 Hz is plenty for most games.",
+    "key":"polling_rate",
+    "label":"Polling rate",
+    "on_device":true,
+    "options":["125 Hz","250 Hz","500 Hz","1000 Hz","2000 Hz","4000 Hz","8000 Hz"],
+    "type":"choice",
+    "value":null
+   },
+   {
+    "default":"Low",
+    "group":"mouse",
+    "help":"How high the mouse can be lifted before it stops tracking.",
+    "key":"lift_off",
+    "label":"Lift-off distance",
+    "on_device":true,
+    "options":["Low","High"],
+    "type":"choice",
+    "value":null
+   },
+   {
+    "default":false,
+    "for_now":true,
+    "group":"mouse",
+    "help":"Lines the sensor's readings up with the polling for steadier tracking, at about a millisecond of extra delay. Not available at 8000 Hz.",
+    "key":"motion_sync",
+    "label":"Motion sync",
+    "on_device":true,
+    "type":"bool",
+    "value":null
+   }
+  ],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":7.88125,"mirror":false,"rotation":0,"w":3.99375,"x":70,"y":80},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{"choices":{"effects":[{"id":"own","label":"Its own lighting","stored":false}],"off_and_dim":true},"look":{"look":"keep"},"supported":false},
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {"layout":{"points":[[0.5,0.5]],"type":"points"},"led_count":1,"led_names":[],"name":"Logo","rect":[0.3435055,0.6807296,0.312989,0.1586043],"resizable":null}
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"max_fps":20,"type":"live"}},
+  "detection":{"guided":false,"reads":true},
+  "enabled":true,
+  "fan_channels":[{"id":"fans","kind":"fan","name":"Fans"}],
+  "hand_to":null,
+  "hand_to_apps":["L-Connect","SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:wireless",
+  "in_engine":true,
+  "info":{
+   "driver":"virtual",
+   "firmware":null,
+   "id":"virtual:wireless",
+   "kind":"fan",
+   "location":"memory",
+   "name":"SL-INF Wireless · 3 fans",
+   "product":"lianli.sl_inf_wireless_120",
+   "serial":null,
+   "vendor":"Lian Li"
+  },
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"SL-INF Wireless · 3 fans",
+  "options":[],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":7.5,"mirror":false,"rotation":0,"w":22.89375,"x":3,"y":33},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{
+   "choices":{"note":"Sent over the radio: if the PC sleeps or shuts down right away, the fans may keep the lighting they had.","off_and_dim":true},
+   "look":{"look":"keep"},
+   "supported":false
+  },
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fed_fps":20,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "playback":{"fps":19.95,"frames":133,"mode":"loop","period_s":6.666667,"seamless":false},
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":null,
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[
+   {
+    "layout":{
+     "points":[
+[0.5,0.33],[0.6180999,0.3798333],[0.6670762,0.5],[0.6180999,0.6201667],[0.5,0.67],[0.3819001,0.6201667],[0.3329239,0.5],[0.3819001,0.3798333],[0.1068796,0.16],
+[0.194267,0.16],[0.2815725,0.16],[0.3689599,0.16],[0.4563473,0.16],[0.5436527,0.16],[0.6310402,0.16],[0.7184275,0.16],[0.805733,0.16],[0.8931204,0.16],
+[0.1068796,0.06],[0.2191646,0.06],[0.3315315,0.06],[0.4438165,0.06],[0.5561835,0.06],[0.6684685,0.06],[0.7808354,0.06],[0.8931204,0.06],[0.1068796,0.84],
+[0.194267,0.84],[0.2815725,0.84],[0.3689599,0.84],[0.4563473,0.84],[0.5436527,0.84],[0.6310402,0.84],[0.7184275,0.84],[0.805733,0.84],[0.8931204,0.84],
+[0.1068796,0.94],[0.2191646,0.94],[0.3315315,0.94],[0.4438165,0.94],[0.5561835,0.94],[0.6684685,0.94],[0.7808354,0.94],[0.8931204,0.94]
+],
+     "type":"points"
+    },
+    "led_count":44,
+    "led_names":[],
+    "name":"Fan 1",
+    "product":"lianli.sl_inf_wireless_120",
+    "rect":[0,0,0.3333333,1],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5,0.33],[0.6181,0.3798333],[0.6670762,0.5],[0.6181,0.6201667],[0.5,0.67],[0.3819001,0.6201667],[0.3329239,0.5],[0.3819001,0.3798333],[0.1068796,0.16],
+[0.1942671,0.16],[0.2815725,0.16],[0.3689598,0.16],[0.4563473,0.16],[0.5436527,0.16],[0.6310401,0.16],[0.7184276,0.16],[0.805733,0.16],[0.8931203,0.16],
+[0.1068796,0.06],[0.2191646,0.06],[0.3315316,0.06],[0.4438165,0.06],[0.5561835,0.06],[0.6684685,0.06],[0.7808354,0.06],[0.8931203,0.06],[0.1068796,0.84],
+[0.1942671,0.84],[0.2815725,0.84],[0.3689598,0.84],[0.4563473,0.84],[0.5436527,0.84],[0.6310401,0.84],[0.7184276,0.84],[0.805733,0.84],[0.8931203,0.84],
+[0.1068796,0.94],[0.2191646,0.94],[0.3315316,0.94],[0.4438165,0.94],[0.5561835,0.94],[0.6684685,0.94],[0.7808354,0.94],[0.8931203,0.94]
+],
+     "type":"points"
+    },
+    "led_count":44,
+    "led_names":[],
+    "name":"Fan 2",
+    "product":"lianli.sl_inf_wireless_120",
+    "rect":[0.3333333,0,0.3333333,1],
+    "resizable":null
+   },
+   {
+    "layout":{
+     "points":[
+[0.5000001,0.33],[0.6181,0.3798333],[0.6670762,0.5],[0.6181,0.6201667],[0.5000001,0.67],[0.3819,0.6201667],[0.3329239,0.5],[0.3819,0.3798333],[0.1068796,0.16],
+[0.1942671,0.16],[0.2815724,0.16],[0.3689599,0.16],[0.4563474,0.16],[0.5436527,0.16],[0.6310402,0.16],[0.7184277,0.16],[0.8057329,0.16],[0.8931204,0.16],
+[0.1068796,0.06],[0.2191646,0.06],[0.3315315,0.06],[0.4438167,0.06],[0.5561834,0.06],[0.6684685,0.06],[0.7808355,0.06],[0.8931204,0.06],[0.1068796,0.84],
+[0.1942671,0.84],[0.2815724,0.84],[0.3689599,0.84],[0.4563474,0.84],[0.5436527,0.84],[0.6310402,0.84],[0.7184277,0.84],[0.8057329,0.84],[0.8931204,0.84],
+[0.1068796,0.94],[0.2191646,0.94],[0.3315315,0.94],[0.4438167,0.94],[0.5561834,0.94],[0.6684685,0.94],[0.7808355,0.94],[0.8931204,0.94]
+],
+     "type":"points"
+    },
+    "led_count":44,
+    "led_names":[],
+    "name":"Fan 3",
+    "product":"lianli.sl_inf_wireless_120",
+    "rect":[0.6666667,0,0.3333333,1],
+    "resizable":null
+   }
+  ]
+ },
+ {
+  "battery":null,
+  "board":null,
+  "calibration":{"balance":[1,1,1],"brightness":1},
+  "capabilities":{"keepalive_ms":null,"notes":[],"output":{"min_interval_ms":2000,"type":"still"}},
+  "detection":{"guided":false,"reads":false},
+  "enabled":true,
+  "fan_channels":[],
+  "hand_to":null,
+  "hand_to_apps":["SignalRGB","OpenRGB"],
+  "handed_back":null,
+  "held":false,
+  "id":"virtual:lamp",
+  "in_engine":true,
+  "info":{"driver":"virtual","firmware":null,"id":"virtual:lamp","kind":"other","location":"memory","name":"Demo lamp","serial":null,"vendor":"Candela"},
+  "itself":null,
+  "left_to_app":[],
+  "link":null,
+  "linked":true,
+  "managed_by":null,
+  "mount":null,
+  "name":"Demo lamp",
+  "options":[],
+  "output":{"dither":false,"gamma":"srgb"},
+  "own_options":{},
+  "parts":[],
+  "paused":false,
+  "placement":{"h":3.75,"mirror":false,"rotation":0,"w":5,"x":80,"y":20},
+  "reactions":true,
+  "rows":[],
+  "screen_pairing":null,
+  "setup":null,
+  "sleep":{"choices":{"off_and_dim":true},"look":{"look":"keep"},"supported":false},
+  "source":"virtual",
+  "status":{
+   "error":null,
+   "fps":60,
+   "fps_avg":60,
+   "fps_max":60,
+   "fps_min":60,
+   "frames":0,
+   "health":"connected",
+   "last_error":null,
+   "panics":0,
+   "reconnects":0,
+   "resends":0,
+   "retry_in_s":null,
+   "state":"running",
+   "unchanged":0,
+   "write_ms":0,
+   "write_ms_max":0
+  },
+  "still":{"effects":["Breathing","Colour cycle","Rainbow wave"],"plays":"Rainbow wave","shows":"effect"},
+  "usb_power_saving":null,
+  "usb_reset":null,
+  "zones":[{"layout":{"type":"linear"},"led_count":8,"led_names":[],"name":"Lamp","resizable":null}]
+ }
+]

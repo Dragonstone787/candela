@@ -1,0 +1,171 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Dracula",
+  "type": "dark",
+  "source": {
+    "publisher": "dracula-theme",
+    "extension": "theme-dracula",
+    "version": "2.25.1",
+    "url": "https://open-vsx.org/extension/dracula-theme/theme-dracula",
+    "sha256": "f4d8c28fc64874b1b959cc90dbd39c84d5d35c9cf203e32b7a758dc9abf5b1cb",
+    "file": "theme/dracula.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2016 Dracula Theme",
+  "colors": {
+    "terminal.background": "#282a36ff",
+    "terminal.ansiRed": "#ff5555ff",
+    "terminal.ansiGreen": "#50fa7bff",
+    "terminal.ansiYellow": "#f1fa8cff",
+    "terminal.ansiBlue": "#bd93f9ff",
+    "terminal.ansiMagenta": "#ff79c6ff",
+    "terminal.ansiCyan": "#8be9fdff",
+    "focusBorder": "#6272a4ff",
+    "foreground": "#f8f8f2ff",
+    "errorForeground": "#ff5555ff",
+    "button.background": "#44475aff",
+    "button.foreground": "#f8f8f2ff",
+    "dropdown.background": "#343746ff",
+    "dropdown.border": "#191a21ff",
+    "input.background": "#282a36ff",
+    "input.border": "#191a21ff",
+    "input.placeholderForeground": "#6272a4ff",
+    "progressBar.background": "#ff79c6ff",
+    "list.activeSelectionBackground": "#44475aff",
+    "list.activeSelectionForeground": "#f8f8f2ff",
+    "list.highlightForeground": "#8be9fdff",
+    "list.hoverBackground": "#44475a75",
+    "list.inactiveSelectionBackground": "#44475a75",
+    "list.warningForeground": "#ffb86cff",
+    "list.errorForeground": "#ff5555ff",
+    "activityBar.background": "#343746ff",
+    "activityBarBadge.background": "#ff79c6ff",
+    "activityBarBadge.foreground": "#f8f8f2ff",
+    "sideBar.background": "#21222cff",
+    "editorGroup.border": "#bd93f9ff",
+    "editorGroupHeader.tabsBackground": "#191a21ff",
+    "tab.activeBackground": "#282a36ff",
+    "tab.inactiveBackground": "#21222cff",
+    "editor.foreground": "#f8f8f2ff",
+    "editor.background": "#282a36ff",
+    "editorError.foreground": "#ff5555ff",
+    "editorWarning.foreground": "#8be9fdff",
+    "editorWidget.background": "#21222cff",
+    "panel.background": "#282a36ff",
+    "panel.border": "#bd93f9ff",
+    "statusBar.background": "#191a21ff",
+    "titleBar.activeBackground": "#21222cff"
+  },
+  "palette": [
+    {
+      "hex": "#282a36",
+      "count": 13,
+      "syntax": true
+    },
+    {
+      "hex": "#f8f8f2",
+      "count": 40,
+      "syntax": true
+    },
+    {
+      "hex": "#6272a4",
+      "count": 19,
+      "syntax": true
+    },
+    {
+      "hex": "#ff6e6e",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#69ff94",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#ffffa5",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#d6acff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#ff92df",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#a4ffff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#ffffff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#21222c",
+      "count": 14,
+      "syntax": true
+    },
+    {
+      "hex": "#ff5555",
+      "count": 16,
+      "syntax": true
+    },
+    {
+      "hex": "#50fa7b",
+      "count": 15,
+      "syntax": true
+    },
+    {
+      "hex": "#f1fa8c",
+      "count": 11,
+      "syntax": true
+    },
+    {
+      "hex": "#bd93f9",
+      "count": 18,
+      "syntax": true
+    },
+    {
+      "hex": "#ff79c6",
+      "count": 18,
+      "syntax": true
+    },
+    {
+      "hex": "#8be9fd",
+      "count": 20,
+      "syntax": true
+    },
+    {
+      "hex": "#44475a",
+      "count": 11,
+      "syntax": false
+    },
+    {
+      "hex": "#343746",
+      "count": 5,
+      "syntax": false
+    },
+    {
+      "hex": "#191a21",
+      "count": 16,
+      "syntax": false
+    },
+    {
+      "hex": "#ffb86c",
+      "count": 15,
+      "syntax": false
+    },
+    {
+      "hex": "#e9f284",
+      "count": 1,
+      "syntax": true
+    }
+  ]
+}

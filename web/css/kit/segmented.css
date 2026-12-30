@@ -1,0 +1,15 @@
+/* <cd-segmented> (kit/segmented.js). Its look is .seg in style.css, which the
+   older pages share (and which wraps); the kit's keeps one line that scrolls
+   sideways when it doesn't fit, and has 44 px targets on a touch screen. */
+
+cd-segmented .seg {
+  flex-wrap: nowrap; max-width: 100%;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+}
+cd-segmented .seg label { flex: none; }
+/* Inside the scrolling line, so the ring isn't cut off at its edges. */
+cd-segmented .seg input:focus-visible + span { outline-offset: -2px; }
+
+@media (pointer: coarse) {
+  cd-segmented .seg label > span { height: 44px; }
+}

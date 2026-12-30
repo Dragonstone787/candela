@@ -1,0 +1,63 @@
+[package]
+name = "candela-audio"
+description = "Sound for Candela's lighting: what the PC plays (level, beat, spectrum) and the song playing now"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+serde.workspace = true
+# Wave Link's JSON-RPC (the wavelink module).
+serde_json.workspace = true
+tracing.workspace = true
+# Wave Link's local API is a WebSocket on 127.0.0.1 (the wavelink module): the
+# synchronous client, without TLS. The version the service already builds for
+# its website (through axum's WebSocket support), so nothing new is compiled.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
+
+# Windows: WASAPI capture (shared mode, event driven) of output devices (loopback),
+# input devices and one app's sound (process loopback), the devices' and apps'
+# meters for the picker, the media session (and its cover, read through
+# Storage_Streams) through WinRT's
+# GlobalSystemMediaTransportControlsSessionManager, and the master volume through
+# IAudioEndpointVolume; a USB headset's controls through DeviceTopology, and the
+# USB device an adapter or HID interface belongs to from the device tree
+# (cfgmgr32, DEVPKEY_Device_ContainerId). The version the service already
+# uses, so nothing new is compiled.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Foundation",
+    "Media_Control",
+    "Storage_Streams",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_Media_KernelStreaming",
+    "Win32_Media_Multimedia",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Memory",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
+
+# The COM `implement` macro (the device-change callback) names this crate; it is
+# the `windows` crate's own core, already built.
+windows-core = "0.101"
+
+# Linux: the ALSA control interface's ioctls (a USB headset's controls), from the
+# libc the workspace already builds.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+

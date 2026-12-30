@@ -1,0 +1,58 @@
+/* <cd-keyboard> (kit/keyboard.js): a drawn keyboard, 15 keys (60 quarters) wide. A
+   quarter follows the width there is, between a key of 40 px, below which the
+   drawing scrolls sideways, and one of 64 px. */
+
+cd-keyboard { display: block; min-width: 0; container: keyboard / inline-size; }
+.kit-keyboard-scroll { overflow-x: auto; }
+.kit-keyboard { --q: clamp(10px, calc(100cqi / 60), 16px); display: grid; width: calc(var(--q) * 60); }
+.kit-keyboard-row { display: flex; }
+
+.kit-key {
+  position: relative; flex: none; display: grid; grid-template: 1fr 1fr / auto minmax(0, 1fr);
+  width: calc(var(--q) * var(--w, 4) - var(--sp-4)); height: calc(var(--q) * 4 - var(--sp-4)); margin: var(--sp-2);
+  padding: var(--sp-2) var(--sp-6);
+  border: 1px solid var(--line-strong); border-radius: var(--r-6);
+  background: var(--surface-2); color: var(--text);
+  font: var(--type-small); line-height: 1.3; text-align: left;
+}
+button.kit-key { cursor: pointer; }
+button.kit-key:hover:not(:disabled) { border-color: var(--line-hover); }
+.kit-key:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 1px; }
+.kit-key:disabled { cursor: default; }
+/* Without a character: drawn for orientation. */
+.kit-key.other { grid-template: 1fr / 1fr; place-items: center; background: none; color: var(--text-3); }
+
+/* What stands on a key: Shift's character over the plain one at the left, AltGr's at the right. */
+.kit-key > span { overflow: hidden; white-space: nowrap; align-self: center; }
+.kit-key > .s { grid-area: 1 / 1; }
+.kit-key > .p { grid-area: 2 / 1; }
+.kit-key > .g { grid-area: 2 / 2; justify-self: end; color: var(--text-2); }
+.kit-key > .sg { grid-area: 1 / 2; justify-self: end; color: var(--text-2); }
+.kit-key.letter > .s { font: var(--type-label); line-height: 1.3; }
+/* An accent, which waits for the letter it goes on. */
+.kit-key > .accent { text-decoration-line: underline; text-decoration-style: dotted; text-underline-offset: 3px; }
+
+/* Types something else than in the layout it is made from: a wider line, so it shows without colour too. */
+.kit-key[data-changed] { padding: 1px 5px; border: 2px solid var(--accent); background: var(--accent-soft); }
+/* Picked, waiting for the key it changes places with. */
+.kit-key[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.kit-key[aria-pressed="true"] > span { color: inherit; }
+
+/* A picture of one: as wide as its place, a sign in the middle of each key. */
+.kit-keyboard.small { --q: calc(100cqi / 60); }
+.kit-keyboard.small .kit-key {
+  grid-template: 1fr / 1fr; place-items: center;
+  width: calc(var(--q) * var(--w, 4) - var(--sp-2)); height: calc(var(--q) * 4 - var(--sp-2)); margin: 1px; padding: 0;
+  overflow: hidden; border-width: 1px; border-radius: var(--r-4); font-size: calc(var(--q) * 2); line-height: 1;
+}
+.kit-keyboard.small .kit-key.other { border-color: var(--line); }
+.kit-keyboard.small .kit-key[data-changed] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+/* On a card, a long name breaks beside its "?", so every picture starts at one height. */
+cd-card:has(> cd-keyboard[picture]) > .kit-card-head { flex-wrap: nowrap; min-height: 42px; }
+
+@media (pointer: coarse) {
+  .kit-keyboard:not(.small) { --q: clamp(12px, calc(100cqi / 60), 16px); }
+}
+@media (forced-colors: active) {
+  .kit-key[aria-pressed="true"], .kit-keyboard.small .kit-key[data-changed] { forced-color-adjust: none; }
+}

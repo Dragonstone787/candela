@@ -1,0 +1,93 @@
+{
+  "format": "candela.maker/2",
+  "maker": "example",
+  "name": "Example Lighting",
+  "version": "1.1.0",
+  "about": "The Hub Pro: two strips, a fan, a pump and a small screen. A made-up product that shows how a manufacturer adds its devices to Candela.",
+  "website": "https://example.com",
+  "support": "https://example.com/support",
+  "logo": "pictures/logo.webp",
+  "products": [
+    {
+      "id": "hub_pro",
+      "name": "Hub Pro",
+      "kind": "controller",
+      "usb": [
+        { "vid": "1209", "pid": "0001", "usage_page": "ff00" },
+        { "vid": "1209", "pid": "0001", "by": "bulk", "out": "02" }
+      ],
+      "picture": "pictures/hub_pro.webp",
+      "drawing": "drawings/hub_pro.json",
+      "page": [
+        {
+          "title": "Loop",
+          "items": [
+            { "show": "reading", "of": "water", "as": "graph" },
+            { "show": "fan", "id": "pump" },
+            { "show": "fan", "id": "fan" },
+            { "show": "button", "key": "fill", "label": "Fill the loop",
+              "help": "Runs the pump at full speed for a minute, to get the air out.",
+              "confirm": "The pump runs at full speed for a minute. Keep the tank full." }
+          ]
+        },
+        {
+          "title": "Power of the strips",
+          "help": "Drag the line to limit the brightness.",
+          "items": [
+            { "show": "area", "id": "power", "label": "The current of both strips, with the limit",
+              "width": 320, "height": 86, "fps": 10, "touch": true },
+            { "show": "option", "key": "brightness" }
+          ]
+        },
+        {
+          "title": "Connections",
+          "items": [
+            { "show": "picture", "file": "pictures/ports.webp", "label": "From left to right: strip 1, strip 2, pump, fan" },
+            { "show": "link", "label": "Manual", "url": "https://example.com/support" }
+          ]
+        }
+      ],
+      "module": "hub.wasm",
+      "messages": [
+        { "report": "output", "starts": "00 80", "length": 65, "about": "asks for the firmware version" },
+        { "report": "output", "starts": "00 81", "length": 65, "about": "asks for speeds and temperature" },
+        { "report": "output", "starts": "00 A0", "length": 65, "about": "colours of up to 20 LEDs" },
+        { "report": "output", "starts": "00 A1", "length": 65, "about": "shows the colours" },
+        { "report": "output", "starts": "00 A2", "length": 65, "about": "Candela's lighting on or off" },
+        { "report": "output", "starts": "00 A4 00", "length": 65, "about": "the fan's speed",
+          "speeds": [{ "fan": "fan", "at": 3, "full": 100, "hands_back": 255 }] },
+        { "report": "output", "starts": "00 A4 01", "length": 65, "about": "the pump's speed",
+          "speeds": [{ "fan": "pump", "at": 3, "full": 100 }] },
+        { "report": "output", "starts": "00 A5", "length": 65, "about": "runs the pump at full speed for a minute" },
+        { "report": "output", "starts": "00 5A", "length": 65, "stores": true, "about": "keeps the colour for a PC that is off" },
+        { "report": "output", "starts": "00 C0", "length": 65, "about": "the screen's brightness, or its own picture" },
+        { "report": "data", "starts": "50 49 43", "length": 60007, "about": "a picture for the screen" }
+      ],
+      "screens": [
+        { "id": "front", "name": "Screen", "width": 512, "height": 200, "format": "jpeg", "most_bytes": 60000,
+          "fps": 10, "brightness": true }
+      ],
+      "fans": [
+        {
+          "id": "fan", "name": "Fan", "kind": "fan", "lowest": 20, "hands_back": true,
+          "safe": [{ "report": "output", "data": "00 A4 00 FF", "length": 65 }]
+        },
+        {
+          "id": "pump", "name": "Pump", "kind": "pump", "lowest": 40,
+          "safe": [{ "report": "output", "data": "00 A4 01 64", "length": 65 }]
+        }
+      ],
+      "update": {
+        "recovers": "two_slots",
+        "cooling_goes_on": true,
+        "minutes": 3,
+        "messages": [
+          { "report": "output", "starts": "00 B0", "length": 65, "about": "makes room for new firmware" },
+          { "report": "output", "starts": "00 B1", "length": 65, "about": "56 bytes of it" },
+          { "report": "output", "starts": "00 B2", "length": 65, "about": "asks whether it arrived whole" },
+          { "report": "output", "starts": "00 B3", "length": 65, "about": "starts it" }
+        ]
+      }
+    }
+  ]
+}

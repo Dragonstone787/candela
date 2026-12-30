@@ -1,0 +1,46 @@
+/* <cd-qr> (kit/qr.js): a QR code on a light plate, with a caption under it.
+   The plate is data-theme="light", so its roles are the light theme's in
+   either theme: dark modules on a light plate are what every reader takes. */
+
+/* As wide as the code, the caption wrapping under it. The width is set, not
+   taken from the content: in a size container (each child of <cd-grid> is
+   one) a width from the content would be none. */
+cd-qr {
+  --kit-qr-want: 192px;
+  display: block; max-width: 100%;
+  width: var(--kit-qr-want);
+}
+cd-qr[size="s"] { --kit-qr-want: 128px; }
+cd-qr[size="l"] { --kit-qr-want: 256px; }
+/* A whole number of pixels for each module (--kit-qr-modules, which <cd-qr>
+   sets, counts the code's modules and its margin): the nearest to the size
+   asked, or the most that fits a narrower container. */
+@supports (width: round(1px, 1px)) {
+  cd-qr {
+    width: calc(var(--kit-qr-modules, 41) * round(down,
+      min(var(--kit-qr-want) + 0.5px * var(--kit-qr-modules, 41), 100%) / var(--kit-qr-modules, 41), 1px));
+  }
+}
+
+.kit-qr-code {
+  display: block; box-sizing: border-box; width: 100%; height: auto; aspect-ratio: 1; margin: 0;
+  border-radius: var(--r-8); background: var(--bg);
+  /* Inside the light margin, so the modules keep their whole pixels. */
+  outline: 1px solid var(--line); outline-offset: -1px;
+}
+.kit-qr-code path { fill: var(--text); shape-rendering: crispEdges; }
+/* No text yet: a blank in the page's own colours, not a light square. */
+.kit-qr-blank { background: var(--surface-2); }
+
+/* Too long a text: the message where the code would be. */
+.kit-qr-problem {
+  display: grid; place-items: center; padding: var(--sp-12);
+  outline: 1px dashed var(--line-strong); background: var(--surface-2);
+  color: var(--text-2); font: var(--type-small); text-align: center;
+}
+
+.kit-qr-caption { margin: var(--sp-8) 0 0; color: var(--text-2); font: var(--type-small); }
+
+@media (forced-colors: active) {
+  svg.kit-qr-code { forced-color-adjust: none; }
+}

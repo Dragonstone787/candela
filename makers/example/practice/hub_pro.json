@@ -1,0 +1,6 @@
+[
+  { "when": "00 80", "answer": "80 01 03 00" },
+  { "when": "00 81", "answer": "81 04 B0 32 0A F0 50 1F" },
+  { "when": "00 B0", "answer": "B0 01" },
+  { "when": "00 B2", "answer": "B2 F4 F5 AC 24" }
+]

@@ -1,0 +1,305 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "One Dark Pro",
+  "type": "dark",
+  "source": {
+    "publisher": "zhuangtongfa",
+    "extension": "material-theme",
+    "version": "3.20.7",
+    "url": "https://open-vsx.org/extension/zhuangtongfa/material-theme",
+    "sha256": "7d672be680049324c68b333065b370ecc001d0df0d233eba2b80fb301cdfbf05",
+    "file": "themes/OneDark-Pro.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2013-2022 Binaryify",
+  "colors": {
+    "activityBar.background": "#282c34ff",
+    "activityBarBadge.background": "#4d78ccff",
+    "activityBarBadge.foreground": "#f8fafdff",
+    "button.background": "#404754ff",
+    "descriptionForeground": "#abb2bfff",
+    "dropdown.background": "#21252bff",
+    "dropdown.border": "#21252bff",
+    "editor.background": "#282c34ff",
+    "editor.foreground": "#abb2bfff",
+    "editorError.foreground": "#c24038ff",
+    "editorGroup.border": "#181a1fff",
+    "editorGroupHeader.tabsBackground": "#21252bff",
+    "editorWarning.foreground": "#d19a66ff",
+    "editorWidget.background": "#21252bff",
+    "focusBorder": "#3e4452ff",
+    "input.background": "#1d1f23ff",
+    "list.activeSelectionBackground": "#2c313aff",
+    "list.activeSelectionForeground": "#d7dae0ff",
+    "list.highlightForeground": "#ecebebff",
+    "list.hoverBackground": "#2c313aff",
+    "list.inactiveSelectionBackground": "#323842ff",
+    "list.warningForeground": "#d19a66ff",
+    "panel.border": "#3e4452ff",
+    "sideBar.background": "#21252bff",
+    "statusBar.background": "#21252bff",
+    "tab.activeBackground": "#282c34ff",
+    "tab.inactiveBackground": "#21252bff",
+    "terminal.ansiBlue": "#4aa5f0ff",
+    "terminal.ansiCyan": "#42b3c2ff",
+    "terminal.ansiGreen": "#8cc265ff",
+    "terminal.ansiMagenta": "#c162deff",
+    "terminal.ansiRed": "#e05561ff",
+    "terminal.ansiYellow": "#d18f52ff",
+    "terminal.background": "#282c34ff",
+    "textLink.foreground": "#61afefff",
+    "titleBar.activeBackground": "#282c34ff"
+  },
+  "palette": [
+    {
+      "hex": "#525761",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#282c34",
+      "count": 30,
+      "syntax": false
+    },
+    {
+      "hex": "#d7dae0",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#4d78cc",
+      "count": 6,
+      "syntax": false
+    },
+    {
+      "hex": "#f8fafd",
+      "count": 12,
+      "syntax": false
+    },
+    {
+      "hex": "#404754",
+      "count": 11,
+      "syntax": true
+    },
+    {
+      "hex": "#30333d",
+      "count": 13,
+      "syntax": false
+    },
+    {
+      "hex": "#c0bdbd",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#21252b",
+      "count": 22,
+      "syntax": false
+    },
+    {
+      "hex": "#abb2bf",
+      "count": 48,
+      "syntax": false
+    },
+    {
+      "hex": "#7f848e",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#d19a66",
+      "count": 39,
+      "syntax": true
+    },
+    {
+      "hex": "#c678dd",
+      "count": 42,
+      "syntax": true
+    },
+    {
+      "hex": "#56b6c2",
+      "count": 32,
+      "syntax": true
+    },
+    {
+      "hex": "#528bff",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#c24038",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#181a1f",
+      "count": 13,
+      "syntax": false
+    },
+    {
+      "hex": "#109868",
+      "count": 5,
+      "syntax": false
+    },
+    {
+      "hex": "#9a353d",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#948b60",
+      "count": 3,
+      "syntax": false
+    },
+    {
+      "hex": "#61afef",
+      "count": 26,
+      "syntax": true
+    },
+    {
+      "hex": "#3b4048",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#495162",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#636b78",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#1d1f23",
+      "count": 3,
+      "syntax": false
+    },
+    {
+      "hex": "#f0f0f0",
+      "count": 4,
+      "syntax": false
+    },
+    {
+      "hex": "#343a45",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#29244b",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#cc6633",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#9da5b4",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#b4b4b4",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#4aa5f0",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#4dc4ff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#4cd1e0",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#a5e075",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#de73ff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#ff616e",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#e6e6e6",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#f0a45d",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#8cc265",
+      "count": 4,
+      "syntax": true
+    },
+    {
+      "hex": "#c162de",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#e05561",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#d18f52",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#6b717d",
+      "count": 3,
+      "syntax": false
+    },
+    {
+      "hex": "#e06c75",
+      "count": 49,
+      "syntax": true
+    },
+    {
+      "hex": "#e5c07b",
+      "count": 45,
+      "syntax": true
+    },
+    {
+      "hex": "#5c6370",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#98c379",
+      "count": 16,
+      "syntax": true
+    },
+    {
+      "hex": "#f44747",
+      "count": 2,
+      "syntax": true
+    },
+    {
+      "hex": "#be5046",
+      "count": 1,
+      "syntax": true
+    }
+  ]
+}

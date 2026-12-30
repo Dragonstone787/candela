@@ -1,0 +1,248 @@
+# Tests and checks: for every pull request and every push to main, by hand (Actions >
+# CI > Run workflow), and by the release workflow, which publishes only when all of it
+# passes.
+#
+# - linux: tests and clippy of all three workspaces (scripts/test-all.sh), and the
+#   guide's list of supported devices (scripts/docs-devices.py);
+# - windows: the same on Windows with the GNU toolchain releases are built with,
+#   so the Windows-only code runs in tests;
+# - cross: the Windows build from Linux that releases use (scripts/build-windows.sh),
+#   without the release profile's link-time optimisation, which only costs time;
+# - web: the website's checks, once web/package.json exists, its browser tests in
+#   a headless Chromium, and the Stream Deck plugin's checks (integrations/streamdeck);
+#   the documentation's links and table of contents too (scripts/check-docs.py);
+# - deny: licences, security advisories, duplicate crates and sources of the three
+#   workspaces (deny.toml);
+# - macos: only when started with "macOS checks" on: clippy for both macOS targets
+#   and the tests, on GitHub's macOS runner (.github/workflows/macos.yml without its
+#   packages). There are only a few of those runners, so it is off by default; the
+#   release workflow builds and tests macOS itself.
+#
+# Actions are pinned to commits; no job gets more than read access, and checkouts
+# keep no credentials.
+name: CI
+
+# A pull request from a fork gets a token that may only read, and none of the
+# secrets (never `pull_request_target` here).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      for-release:
+        description: Called by the release workflow, which builds for Windows itself
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: macOS checks too (clippy and tests on a macOS runner)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # A newer push to a pull request replaces the run of the older one.
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+
+jobs:
+  linux:
+    name: Linux tests and clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The version, components and targets in rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          # The tray app and Setup build into the main target folder.
+          workspaces: |
+            . -> target
+            app/candela-app -> ../../target
+            app/candela-setup -> ../../target
+
+      - name: Tests and clippy (all three workspaces)
+        run: sh scripts/test-all.sh
+
+      # The guide's list of supported devices is the one the drivers give.
+      - name: List of supported devices
+        run: |
+          cargo build -p candela-daemon --locked
+          python3 scripts/docs-devices.py --candela target/debug/candela --check
+
+  windows:
+    name: Windows tests and clippy (GNU toolchain)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Releases are built for x86_64-pc-windows-gnu with MinGW, so the tests run
+      # with that toolchain: rust-toolchain.toml's version for the GNU host.
+      - name: Rust toolchain (GNU)
+        run: |
+          version=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          toolchain="$version-x86_64-pc-windows-gnu"
+          rustup toolchain install "$toolchain" --profile minimal --component clippy --no-self-update
+          echo "RUSTUP_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+      # gcc and windres for the crates with C code (ring) and the programs'
+      # icons and version information (embed-resource).
+      - name: MinGW-w64
+        id: msys2
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          msystem: MINGW64
+          release: false
+          install: mingw-w64-x86_64-gcc
+
+      - name: MinGW-w64 on the path
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: printf '%s\\mingw64\\bin\n' "$MSYS2_LOCATION" >> "$GITHUB_PATH"
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: |
+            . -> target
+            app/candela-app -> ../../target
+            app/candela-setup -> ../../target
+
+      - name: Tests and clippy (all three workspaces)
+        run: sh scripts/test-all.sh
+
+  cross:
+    name: Windows build from Linux (scripts/build-windows.sh)
+    if: ${{ !inputs.for-release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The release steps and toolchain, without the release profile's slow
+      # link-time optimisation.
+      CARGO_PROFILE_RELEASE_LTO: "false"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: windows-gnu
+          workspaces: |
+            . -> target
+            app/candela-app -> ../../target
+            app/candela-setup -> ../../target
+
+      # build-windows.sh fetches the MinGW-w64 packages with apt-get download.
+      - name: Build
+        run: |
+          sudo apt-get update -qq
+          scripts/build-windows.sh
+          ls -l dist/windows
+
+  web:
+    name: Website checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Links, headings, the table of contents and the pages the code points to.
+      # Python's standard library only.
+      - name: Documentation
+        run: python3 scripts/check-docs.py
+
+      - name: Node.js
+        if: hashFiles('web/package.json') != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Checks
+        if: hashFiles('web/package.json') != ''
+        run: npm --prefix web ci && npm --prefix web run check
+
+      # The browser tests (web/test/browser), with the command developers run.
+      # The job fetches playwright-core and its Chromium headless shell itself, at
+      # pinned versions, outside web/ (the website doesn't depend on them, and
+      # users install nothing). 1.56.1 brings Chromium 141.0.7390.37, the browser
+      # the tests are written against; --with-deps adds the system libraries it
+      # needs. The harness finds playwright-core through CANDELA_PLAYWRIGHT and
+      # the browser in ~/.cache/ms-playwright, where the install puts it, and
+      # CANDELA_BROWSER_TESTS=required fails the run if the tests can't run
+      # instead of skipping them.
+      - name: Browser tests
+        if: hashFiles('web/test/browser/harness.js') != ''
+        env:
+          PLAYWRIGHT_CORE_VERSION: "1.56.1"
+          CANDELA_PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright-core
+          CANDELA_BROWSER_TESTS: required
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_CORE_VERSION"
+          node "$CANDELA_PLAYWRIGHT/cli.js" install --with-deps --only-shell chromium
+          npm --prefix web run test:browser
+
+      # The Stream Deck plugin: its build and its tests (a stand-in Stream Deck
+      # and Candela API; no device needed).
+      - name: Stream Deck plugin
+        if: hashFiles('integrations/streamdeck/package.json') != ''
+        run: npm --prefix integrations/streamdeck ci && npm --prefix integrations/streamdeck run check
+
+      - name: No checks yet
+        if: hashFiles('web/package.json') == ''
+        run: echo "web/package.json doesn't exist yet, so there is nothing to check."
+
+  deny:
+    name: cargo-deny (${{ matrix.workspace }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace: [".", "app/candela-app", "app/candela-setup"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ${{ matrix.workspace }}/Cargo.toml
+          arguments: --locked
+          command: check
+
+  macos:
+    name: macOS
+    if: ${{ inputs.macos }}
+    uses: ./.github/workflows/macos.yml
+    with:
+      package: false

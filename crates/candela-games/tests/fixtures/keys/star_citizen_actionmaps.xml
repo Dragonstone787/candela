@@ -1,0 +1,63 @@
+<ActionMaps>
+ <ActionProfiles version="1" optionsVersion="2" rebindVersion="2" profileName="default">
+  <deviceoptions name="Made-up Stick  {11111111-2222-3333-4444-555555555555}">
+   <option input="x" deadzone="0.05"/>
+  </deviceoptions>
+  <options type="keyboard" instance="1" Product="Wine Keyboard  {6F1D2B61-D5A0-11CF-BFC7-444553540000}"/>
+  <options type="joystick" instance="1" Product="Made-up Stick  {11111111-2222-3333-4444-555555555555}">
+   <flight_move_pitch invert="1"/>
+  </options>
+  <options type="gamepad" instance="1" Product="Controller (Gamepad)"/>
+  <modifiers />
+  <actionmap name="spaceship_movement">
+   <action name="v_toggle_landing_system">
+    <rebind input="kb1_lalt+g"/>
+   </action>
+   <action name="v_strafe_forward">
+    <rebind input="kb1_ "/>
+    <rebind input="js1_y"/>
+   </action>
+   <action name="v_roll_left">
+    <rebind input="js1_button3"/>
+   </action>
+   <action name="v_autoland">
+    <rebind input="kb1_ "/>
+   </action>
+  </actionmap>
+  <actionmap name="seat_general">
+   <action name="v_eject">
+    <rebind input="kb1_ralt+y"/>
+    <rebind input="js1_button12"/>
+   </action>
+   <action name="v_operator_mode_cycle_forward">
+    <rebind input="js1_rctrl+button27"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_weapons">
+   <action name="v_weapon_launch_missile">
+    <rebind input="kb1_mouse4" activationMode="hold"/>
+   </action>
+  </actionmap>
+  <actionmap name="player">
+   <action name="mobiglas">
+    <rebind input="kb1_q+e"/>
+   </action>
+   <action name="crouch">
+    <rebind input="kb1_K" activationMode="double_tap"/>
+   </action>
+   <action name="toggle_flashlight">
+    <rebind input="kb1_oem_102"/>
+   </action>
+  </actionmap>
+  <actionmap name="spaceship_hud">
+   <action name="mobiglas">
+    <rebind input="mo1_mouse5"/>
+   </action>
+  </actionmap>
+  <actionmap name="vehicle_driver">
+   <action name="v_brake">
+    <rebind input="gp1_shoulderl+a"/>
+   </action>
+  </actionmap>
+ </ActionProfiles>
+</ActionMaps>

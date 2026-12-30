@@ -1,0 +1,10 @@
+{
+   "objectives" : [
+      {
+         "primary" : true,
+         "status" : "failed",
+         "text" : "Capture and hold the airfield"
+      }
+   ],
+   "status" : "fail"
+}

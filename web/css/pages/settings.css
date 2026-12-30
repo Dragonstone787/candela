@@ -1,0 +1,266 @@
+/* Settings (pages/settings.js, docs/design/ui-plan.md 8.11): six tabs and the
+   search in the page head, and each tab a board of cards of equal width, of rows
+   of one line (css/kit/setting-row.css, `dense`). What is long opens in a side
+   sheet over the page's end. The parts lower down are also the Audio page's, the
+   devices' notices' and the installs'. */
+
+/* ─── The page head: the tabs, the search beside them ─── */
+
+/* The heading, the tabs and the search are the shell's page header; the page itself starts with its cards. */
+cd-page:has(+ .st-page) { display: none; }
+.st-page { display: grid; gap: var(--sp-12); min-width: 0; }
+
+.st-head { display: flex; align-items: flex-end; gap: var(--sp-16); min-width: 0; border-bottom: 1px solid var(--line); }
+.st-head > cd-tabs { flex: 1 1 auto; min-width: 0; margin-bottom: -1px; }
+/* An update is ready (Updates): the dot the navigation's Settings has. */
+.st-news { display: inline-block; width: 7px; height: 7px; margin-left: var(--sp-6); border-radius: 50%; background: var(--accent); }
+.st-search { --ctl-h: 30px; position: relative; flex: 0 0 260px; padding-bottom: var(--sp-6); }
+.st-search :is(cd-input, .kit-input) { width: 100%; }
+.st-found {
+  position: absolute; z-index: 30; top: calc(100% - 2px); right: 0;
+  width: 340px; max-width: calc(100vw - 32px); max-height: min(560px, 70vh); overflow: auto;
+  padding: var(--sp-4) var(--sp-6) var(--sp-8);
+  border: 1px solid var(--line-strong); border-radius: var(--r-8); background: var(--surface-1); box-shadow: var(--shadow-pop);
+}
+.settings-results { display: grid; gap: var(--sp-4); min-width: 0; }
+.settings-results ul { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.settings-result-cat {
+  display: flex; align-items: center; gap: var(--sp-10);
+  padding: var(--sp-8) var(--sp-10) 0;
+  color: var(--text-3); font: var(--type-caption); font-weight: 600;
+}
+.settings-result-cat .i { flex: none; width: 18px; height: 18px; }
+.settings-result {
+  display: flex; align-items: center; min-height: 32px;
+  padding: var(--sp-4) var(--sp-10) var(--sp-4) calc(var(--sp-10) + 18px + var(--sp-10));
+  border-radius: var(--r-6);
+  color: var(--text-2); overflow-wrap: anywhere; text-decoration: none;
+}
+.settings-result:hover { background: var(--hover); color: var(--text); }
+.settings-result:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.settings-none { padding: var(--sp-8) var(--sp-10) var(--sp-4); color: var(--text-2); overflow-wrap: anywhere; }
+
+/* ─── The board: columns of equal width, three at most ─── */
+
+.st-board { --grid-gap: 12px; }
+cd-grid.st-board { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(520px, (100% - 24px) / 3)), 1fr)); }
+.st-board > .st-wide { grid-column: 1 / -1; }
+.st-board > cd-card > .kit-card-head { flex-wrap: nowrap; }
+/* The head keeps its height when Apply and Cancel come into it. */
+.st-board > cd-card[flush] > .kit-card-head { box-sizing: border-box; height: 40px; min-height: 40px; padding: 0 var(--sp-8) 0 var(--sp-16); border-bottom: 0; }
+.st-board .kit-card-title { flex: none; max-width: 100%; font: var(--type-label); }
+.st-board .kit-card-actions { min-width: 0; flex-wrap: nowrap; }
+.st-board cd-setting-row { border-top: 1px solid var(--line); }
+.st-apply { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; }
+.st-apply-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font: var(--type-caption); }
+
+/* What a row's control column holds. */
+cd-setting-row[dense] .kit-setrow-ctl > :is(.st-aside, .st-cut, .st-open) { flex: 1 1 0; }
+cd-setting-row[dense] .kit-setrow-ctl > .st-val { flex: 0 1 auto; }
+cd-setting-row[dense] .kit-setrow-ctl > .st-val:is([role="status"], .grow) { flex: 1 1 0; }
+cd-setting-row[dense] .kit-setrow-ctl > .time { flex: 0 1 116px; }
+cd-setting-row[dense] .kit-setrow-ctl > .st-mid { flex: 0 1 220px; }
+cd-setting-row[dense] :is(.time, .st-mid) .kit-input { width: 100%; min-width: 0; }
+cd-setting-row[dense] .kit-number.w-s { width: 124px; }
+/* A port or a level: just its digits. */
+cd-setting-row[dense] :is(.st-port, .st-level) .kit-number-step { display: none; }
+cd-setting-row[dense] .st-port .kit-number { width: 68px; }
+cd-setting-row[dense] .st-level .kit-number { width: 72px; }
+cd-setting-row[dense] .kit-hotkey-key { min-width: 200px; min-height: 28px; }
+.st-hidden { visibility: hidden; }
+:is(.st-val, .st-aside, .st-cut) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-val { font: var(--type-small); }
+.st-val.dim { color: var(--text-2); }
+.st-aside { color: var(--text-3); font: var(--type-caption); }
+:is(.st-val, .st-aside)[data-tone="ok"] { color: var(--ok); }
+:is(.st-val, .st-aside)[data-tone="warn"] { color: var(--warn); }
+:is(.st-val, .st-aside)[data-tone="bad"] { color: var(--bad); }
+.st-dot { flex: none; display: inline-block; width: 7px; height: 7px; margin-right: var(--sp-6); border-radius: 50%; background: var(--text-3); }
+.st-dot[data-tone="ok"] { background: var(--ok); }
+.st-dot[data-tone="warn"] { background: var(--warn); }
+.st-dot[data-tone="bad"] { background: var(--bad); }
+.st-dot[data-tone="accent"] { background: var(--accent); }
+
+/* Shows a state and opens its side sheet: the shape of a list's field. */
+.st-open {
+  display: flex; align-items: center; gap: var(--sp-6); box-sizing: border-box; height: 28px; min-width: 0; padding: 0 var(--sp-6) 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-2); color: var(--text);
+  font: var(--type-small); text-decoration: none;
+}
+.st-open:hover { border-color: var(--line-hover); }
+.st-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.st-open > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-open > .i { flex: none; width: 16px; height: 16px; color: var(--text-3); }
+.st-open > .st-dot { margin-right: 0; }
+@media (pointer: coarse) {
+  .st-open { height: 44px; }
+  /* − and + are 44 px wide there: room for the number and its unit beside them. */
+  cd-setting-row[dense] .kit-number.w-s { width: 168px; }
+}
+
+/* A whole card opened by its address, or the row under an open sheet: marked,
+   fading out, as a row marks itself (css/kit/setting-row.css). */
+.st-board :is(cd-card, cd-setting-row)[highlight] { animation: settings-mark 2.4s var(--ease-exit) both; }
+.st-board cd-card:focus { outline: none; }
+@keyframes settings-mark {
+  0%, 60% { box-shadow: inset 0 0 0 2px var(--focus); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-board :is(cd-card, cd-setting-row)[highlight] { animation: none; box-shadow: inset 0 0 0 2px var(--focus); }
+}
+
+/* ─── The side sheet, over the page's end: the board under it keeps its place ─── */
+
+@media (min-width: 600px) { cd-sheet.st-sheet[size="peek"] > dialog.kit-sheet { width: min(460px, 100vw); } }
+cd-sheet.st-sheet > dialog.kit-sheet { border-left: 1px solid var(--line); }
+.st-sheet-body { container-type: inline-size; display: grid; gap: var(--sp-12); align-content: start; min-width: 0; }
+.st-sheet-body cd-setting-row { padding-inline: 0; }
+.st-rows { min-width: 0; border-block: 1px solid var(--line); }
+.st-sub { margin: 0; color: var(--text-2); font: var(--type-label); }
+.st-tip {
+  display: grid; justify-self: start; margin: 0; padding: var(--sp-8) var(--sp-12);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-2); font: var(--type-small);
+}
+.st-sheet .settings-log { max-height: calc(100dvh - 160px); }
+.st-sheet .settings-backup-list cd-item { min-height: 56px; }
+.st-sheet .kit-qr-caption { white-space: nowrap; }
+/* A card that is the whole sheet has no frame of its own. */
+.st-bare cd-card { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.st-bare cd-card > .kit-card-head { display: none; }
+/* What a change says stays readable beside the sheet. */
+@media (min-width: 1000px) {
+  body:has(cd-sheet.st-sheet[open]) #toasts { right: 476px; }
+  body:has(cd-sheet.st-sheet[open][size="full"]) #toasts { right: 736px; }
+}
+
+/* ─── Narrow: the search under the tabs, a wide card's head on two lines ─── */
+
+@container (width < 600px) {
+  .st-board > cd-card:not([flush]) > .kit-card-head, .st-board > cd-card:not([flush]) .kit-card-actions { flex-wrap: wrap; }
+}
+@media (max-width: 767px) {
+  .st-head { flex-direction: column; align-items: stretch; gap: var(--sp-8); border-bottom: 0; }
+  .st-search { flex: none; }
+  .st-found { left: 0; right: 0; width: auto; }
+}
+
+/* ─── Shared with the Audio page and others ─── */
+
+.settings-loading { color: var(--text-2); }
+/* That the language on show was translated with AI: the English original under it. */
+.settings-translation-en { display: block; margin-top: var(--sp-1); color: var(--text-2); font: var(--type-caption); }
+
+/* The Audio page's cards, one column. */
+.settings-cards { --grid-gap: var(--card-gap); }
+/* A card the whole row wide (a gallery). */
+.settings-cards > .settings-wide { grid-column: 1 / -1; }
+
+/* ─── Inside a card of rows ─── */
+
+/* What a card says before its rows, between them, and after them. */
+cd-card[flush] > .settings-in-card { margin: var(--sp-12) var(--sp-16); }
+div.settings-in-card { display: grid; gap: var(--sp-8); min-width: 0; }
+.settings-card-text { max-width: var(--measure); color: var(--text-2); font: var(--type-small); }
+cd-card[flush] > .settings-card-text { margin: var(--sp-12) var(--sp-16) var(--sp-4); }
+cd-card[flush] > :is(.settings-in-card, .settings-card-text) + cd-setting-row { border-top: 1px solid var(--line); }
+/* Content inside a row that isn't a kit control. */
+.settings-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-4) var(--sp-8); min-width: 0; }
+.settings-lines { display: grid; gap: var(--sp-4); min-width: 0; }
+.settings-code { font: var(--type-small); font-family: var(--font-code); overflow-wrap: anywhere; }
+.settings-muted { color: var(--text-2); }
+.settings-fix { color: var(--text); }
+.settings-list { display: grid; gap: var(--sp-6); min-width: 0; padding-left: var(--sp-20); }
+.settings-list > li { min-width: 0; }
+
+/* A state with a dot in its colour (the Audio page: listening, now playing),
+   and a warning the same way. */
+:is(.settings-state, .settings-warn) { display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; color: var(--text); }
+:is(.settings-state, .settings-warn)::before {
+  content: ""; flex: none; width: 8px; height: 8px; border-radius: var(--r-round);
+  background: var(--text-3); translate: 0 -1px;
+}
+:is(.settings-state.warn, .settings-warn)::before { background: var(--warn); }
+.settings-state.ok::before { background: var(--ok); }
+.settings-warn { font: var(--type-caption); }
+
+/* Values as chips with ×, and a list to add one (settings/values.js). */
+.settings-values { display: grid; justify-items: start; gap: var(--sp-8); min-width: 0; }
+.settings-chips { display: flex; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.settings-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-6); min-width: 0;
+  min-height: var(--ctl-h-sm); padding: 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-round); background: var(--surface-2);
+  font: var(--type-small);
+}
+.settings-chip:has(cd-button) { padding-right: var(--sp-2); }
+.settings-chip-value { color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+/* General, Backup: the backups keep their place while they load (three
+   cd-items of kit.css, 56 px, and the list's lines), so nothing moves
+   under the pointer; a file's parts to tick. */
+.settings-backup-list { display: grid; align-content: start; min-height: calc(3 * 56px + 4px); min-width: 0; }
+.settings-backup-list:has(> cd-empty) { align-content: stretch; }
+.settings-review { gap: var(--sp-8); padding-bottom: var(--sp-8); }
+
+/* Expert: values by name, a table, the log. */
+.settings-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-4) var(--sp-16); min-width: 0; margin: 0; }
+.settings-kv > dt { color: var(--text-2); }
+.settings-kv:has(cd-button) { align-items: center; }
+.settings-kv .settings-line:has(> code) { flex-wrap: nowrap; }
+.settings-kv > dd { min-width: 0; margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.settings-table-wrap { max-width: 100%; overflow-x: auto; }
+.settings-table { width: 100%; border-collapse: collapse; font: var(--type-small); }
+.settings-table :is(th, td) { padding: var(--sp-4) var(--sp-8); border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.settings-table th { color: var(--text-2); font-weight: 600; }
+.settings-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.settings-log {
+  max-height: 360px; overflow: auto; margin: 0; padding: var(--sp-10) var(--sp-12);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-2);
+  font: var(--type-small); font-family: var(--font-code); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+:is(.settings-log, .settings-json):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* About: the projects Candela uses, in as many columns as fit; whose the names are; the licence texts. */
+.st-credits { columns: 190px; column-gap: var(--sp-8); margin: 0; padding: var(--sp-8) var(--sp-16) var(--sp-12); list-style: none; font: var(--type-small); }
+.st-credits > li { break-inside: avoid; overflow-wrap: anywhere; }
+.st-credits a { display: inline-block; padding-block: 2px; color: var(--text); }
+.st-credits a:hover { color: var(--accent-text); }
+.st-credits span { color: var(--text-3); font: var(--type-caption); }
+.st-legal { margin: 0; padding: var(--sp-6) var(--sp-16); color: var(--text-2); font: var(--type-small); }
+.st-legal:last-child { padding-bottom: var(--sp-12); }
+.st-parts { min-width: 0; border-block: 1px solid var(--line); }
+.st-parts > details + details { border-top: 1px solid var(--line); }
+.st-parts summary { padding-block: var(--sp-6); overflow-wrap: anywhere; font: var(--type-small); cursor: pointer; }
+.st-parts .st-licence { margin-bottom: var(--sp-8); }
+.st-sheet .st-sheet-body > .st-licence { max-height: none; }
+
+@media (pointer: coarse) {
+  .st-credits a { min-width: 44px; padding: 13px var(--sp-10); margin-inline: calc(-1 * var(--sp-10)); }
+  .st-credits a:has(+ span) { margin-inline-end: 0; }
+  .st-parts summary { padding-block: 13px; }
+}
+
+/* The problem report's sections, each under its tick. */
+.settings-report { display: grid; gap: var(--sp-6); min-width: 0; }
+.st-sheet .settings-report .settings-log { max-height: 280px; }
+
+/* A setting from a newer service, as JSON. */
+.settings-json {
+  box-sizing: border-box; width: 100%; min-height: 96px; padding: var(--sp-8) var(--sp-10);
+  border: 1px solid var(--line-strong); border-radius: var(--r-6); background: var(--surface-1); color: var(--text);
+  font: var(--type-small); font-family: var(--font-code); resize: vertical;
+}
+.settings-json[aria-invalid="true"] { border-color: var(--bad); }
+
+/* ─── An install's progress (install-job.js), here and in the PawnIO notice ─── */
+
+.install-job { display: grid; gap: var(--sp-6); min-width: 0; max-width: var(--measure); }
+.install-job > cd-progress { max-width: 320px; }
+.install-message { font-weight: 500; color: var(--text); }
+.install-message.ok { color: var(--ok); }
+.install-message.bad { color: var(--bad); }
+cd-pawnio-notice { display: block; min-width: 0; }
+cd-pawnio-notice[hidden] { display: none; }
+cd-pawnio-notice cd-note > p + p { margin-top: var(--sp-4); }
+.pawnio-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); margin-top: var(--sp-10); }

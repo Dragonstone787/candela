@@ -1,0 +1,38 @@
+/* <cd-stat>: a reading as a big number. A size container, `rows` dashboard
+   rows high or filling a dashboard card (`fill`; the heights are in tile.css).
+   The number grows with the card, from 28 to 56 px (plan, 5.4); the line of
+   recent values shows when the card is tall enough, the line under the number
+   when it isn't a single row. */
+
+cd-stat {
+  display: flex; flex-direction: column; gap: var(--sp-4);
+  flex: none; min-width: 0; min-height: 0;
+  overflow: hidden;
+  container: stat / size;
+}
+
+.kit-stat-value {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 var(--sp-4);
+  margin-top: auto; min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.kit-stat-num { font: 600 clamp(28px, min(19cqi, 26cqb), 56px)/1.1 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.kit-stat-num.kit-skeleton { width: 4ch; height: 0.9em; }
+.kit-stat-unit { font: 500 clamp(13px, min(7cqi, 9cqb), 20px)/1.2 var(--font-text); color: var(--text-2); }
+.kit-stat-sub { min-width: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+cd-stat[data-tone="warn"] .kit-stat-num { color: var(--warn); }
+cd-stat[data-tone="bad"] .kit-stat-num { color: var(--bad); }
+
+/* With a line of recent values: the number at the top, the line filling the rest. */
+cd-stat:has(> .kit-stat-spark) .kit-stat-value { margin-top: var(--sp-6); }
+.kit-stat-spark { flex: 1 1 24px; min-height: 20px; height: auto; margin-top: var(--sp-4); }
+
+/* Short: no line of recent values; a single row: no line under the number. */
+@container stat (max-height: 112px) {
+  .kit-stat-spark { display: none; }
+  cd-stat:has(> .kit-stat-spark) .kit-stat-value { margin-top: auto; }
+}
+@container stat (max-height: 70px) {
+  .kit-stat-sub { display: none; }
+  .kit-stat-value { margin-top: 0; }
+}

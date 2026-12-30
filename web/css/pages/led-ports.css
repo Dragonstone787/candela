@@ -1,0 +1,181 @@
+/* What hangs on a controller's plain LED ports (js/editors/led-ports.js: .lp), the
+   sheet that adds to one (js/editors/part-picker.js: .pp) and a part's drawing
+   (js/editors/part-art.js: .pa). A port is a box: its name, LEDs and Add on one
+   line, its chain drawn under it, and one line for the part chosen there. */
+
+/* ─── A part drawn ─── */
+.pa { display: block; flex: none; }
+.pa-body { fill: var(--ill-body); stroke: var(--ill-stroke); }
+.pa-hole { fill: var(--ill-plate); stroke: var(--ill-detail); }
+.pa-hub { fill: var(--ill-body); stroke: var(--ill-detail); }
+.pa-line { fill: none; stroke: var(--ill-detail); }
+.pa-led { fill: var(--text); }
+.pa-led.one { fill: var(--accent); }
+
+/* ─── The ports ─── */
+.lay-ports { display: block; min-width: 0; }
+.lay-ports { container: lay-ports / inline-size; }
+.lp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); min-width: 0; }
+.lp-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); min-height: var(--ctl-h); }
+.lp-top h3 { margin: 0; font: var(--type-label); color: var(--text); }
+.lp-all { display: inline-flex; align-items: center; gap: var(--sp-8); margin-inline-start: var(--sp-8); white-space: nowrap; font: var(--type-caption); color: var(--text-3); }
+.lp-grow { flex: 1; }
+.lp-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.lp-note, .lp-failed { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line-strong); border-radius: var(--r-8); font: var(--type-small); color: var(--text); }
+.lp-note .i { flex: none; width: 16px; height: 16px; }
+.lp-note .i { color: var(--bad); }
+.lp-failed > span { flex: 1; min-width: 0; }
+
+.lp-meter { display: inline-flex; align-items: center; gap: var(--sp-8); flex: none; font: var(--type-caption); color: var(--text-2); }
+.lp-meter > .tnum { min-width: 104px; text-align: end; white-space: nowrap; }
+.lp-bar { width: 96px; height: 4px; border-radius: 2px; }
+.lp-bar .t { fill: var(--line-strong); }
+.lp-bar .u { fill: var(--text-2); }
+.lp-bar .m { fill: var(--accent); }
+.lp-meter.over { color: var(--warn); }
+.lp-meter.over :is(.u, .m) { fill: var(--warn); }
+
+.lp-port { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); container: lp-port / inline-size; }
+/* The port the open sheet adds to. */
+.lp-port.open { border-color: var(--accent-line); }
+.lp-port > header { display: flex; align-items: center; gap: var(--sp-12); min-height: 48px; padding: 0 var(--sp-12) 0 var(--sp-16); }
+.lp-port h4 { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label); color: var(--text); }
+.lp-fixed { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.lp-over { display: inline-flex; align-items: center; gap: var(--sp-6); flex: none; font: var(--type-small); color: var(--warn); white-space: nowrap; }
+.lp-over .i { width: 16px; height: 16px; }
+.lp-empty { display: flex; align-items: center; height: 48px; margin: 0; padding: 0 var(--sp-16); border-top: 1px solid var(--line); color: var(--text-3); font: var(--type-body); }
+
+/* The chain, from the controller's plug at the left outwards. */
+.lp-chain { display: flex; align-items: center; gap: var(--sp-12); height: 104px; padding-inline-end: var(--sp-16); overflow: auto hidden; border-block: 1px solid var(--line); background: var(--surface-2); scrollbar-width: thin; }
+.lp-chain:last-child { border-block-end: 0; border-radius: 0 0 var(--r-8) var(--r-8); }
+.lp-plug { flex: none; width: 16px; height: 24px; border: 1px solid var(--ill-stroke); border-inline-start: 0; border-radius: 0 var(--r-4) var(--r-4) 0; background: var(--ill-body); }
+.lp-group { position: relative; flex: none; display: flex; align-items: center; gap: var(--sp-6); min-height: 76px; padding: var(--sp-4) var(--sp-6); border: 1px solid transparent; border-radius: var(--r-8); background: transparent; color: var(--text); user-select: none; -webkit-user-drag: none; }
+button.lp-group { cursor: pointer; }
+/* The cable to the part before. */
+.lp-group::before { content: ""; position: absolute; inset-inline-start: -13px; top: calc(50% - 1px); width: 12px; height: 2px; background: var(--ill-stroke); }
+.lp-group:not([aria-pressed="true"])::before { width: 18px; }
+button.lp-group:hover { background: var(--hover); }
+.lp-group[aria-pressed="true"], .lp-group[aria-pressed="true"]:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.lp-group:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Being dragged, and where it would go. */
+.lp-group.from { opacity: 0.4; cursor: grabbing; }
+.lp-group:is(.before, .after)::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: -8px; width: 3px; border-radius: 2px; background: var(--accent); }
+.lp-group.after::after { inset-inline: auto -8px; }
+
+/* The part chosen: its name and what is known of it, its number, what to do with it. */
+.lp-edit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; align-items: center; gap: var(--sp-8); min-height: 52px; padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-16); }
+.lp-what { display: grid; min-width: 0; }
+.lp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-body); color: var(--text); }
+.lp-open { display: flex; align-items: center; justify-content: end; gap: var(--sp-4); min-width: 0; }
+.lp-acts { display: flex; align-items: center; }
+.lp-acts .i.flip { transform: scaleX(-1); }
+cd-number.lp-count .kit-number.w-s { width: 104px; }
+
+/* Less room: two lines, the second for its LED count and what to do with it. */
+@container lp-port (width < 720px) {
+  .lp-edit { grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--sp-2) var(--sp-8); }
+  .lp-open { grid-row: 2; grid-column: 1; justify-content: start; }
+  .lp-acts { grid-row: 2; grid-column: 2 / -1; justify-content: end; }
+  .lp-port .lp-bar { display: none; }
+  .lp-port .lp-meter > .tnum { min-width: 0; }
+}
+/* Little: the menu has what to do; the second line is there for every part of the chain, or for none. */
+@container lp-port (width < 440px) {
+  .lp-acts, .lp-open { display: none; }
+  .lp-port > header { padding-inline: var(--sp-12) var(--sp-8); }
+  .lp-edit, .lp-empty { padding-inline-start: var(--sp-12); }
+  .lp-add .i, .lp-port .lp-grow, .lp-fixed > .lp-sub { display: none; }
+  .lp-port h4 { flex: 1; }
+  .two > .lp-open { display: flex; grid-column: 1 / -1; min-height: var(--ctl-h-sm); }
+}
+@container lp-port (width < 500px) {
+  .lp-port > header { gap: 0 var(--sp-6); padding-block: var(--sp-8); }
+  .lp-port > header:has(.lp-over) { flex-wrap: wrap; }
+  .lp-port .lp-over { order: 1; flex-basis: 100%; min-height: 28px; }
+}
+/* Little room: the ports' own numbers do, and what is saved is only said to a screen reader. */
+@container lay-ports (width < 600px) {
+  .lp-all { display: none; }
+  .lp-top .save-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lp-top .lp-over { order: 1; flex-basis: 100%; }
+}
+
+/* ─── The sheet ─── */
+cd-sheet.pp-sheet:not([size="full"]) > dialog.kit-sheet { width: min(480px, 100vw); }
+.pp-sheet .kit-sheet-size { display: none; }
+/* Beside the page, not over it: the device's column leaves it its width (on a very
+   wide window it ends before the sheet), and the toasts stand beside it. */
+@media (min-width: 1400px) {
+  .dv-detail:has(.pp-sheet > dialog:popover-open) { padding-inline-end: clamp(0px, 2400px - 100vw, 492px - var(--gutter)); }
+  body:has(.pp-sheet > dialog:popover-open) #toasts { right: 500px; }
+}
+/* Over it: the toasts keep clear of the sheet's foot. */
+.pp-sheet > dialog > .toasts { bottom: 148px; }
+
+.pp { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); align-content: start; }
+.pp-find { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 1; display: grid; gap: var(--sp-10); justify-items: start; margin: calc(-1 * var(--sp-8)) calc(-1 * var(--sp-20)) 0; padding: var(--sp-8) var(--sp-20); background: var(--surface-1); }
+.pp-find > cd-input { width: 100%; }
+.pp-find > cd-input .kit-box { width: 100%; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.pp-chip { height: 26px; padding: 0 var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-round); background: transparent; color: var(--text-2); font: var(--type-caption); white-space: nowrap; cursor: pointer; }
+.pp-chip:hover { background: var(--hover); color: var(--text); }
+.pp-chip[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+.pp :is(.pp-chip, .pp-tile, .pp-shape):focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pp section > h3 { margin: var(--sp-8) 0; font: var(--type-small); color: var(--text-2); }
+.pp-none { display: grid; justify-items: center; gap: var(--sp-8); padding: var(--sp-32) 0; color: var(--text-2); }
+.pp-none p { margin: 0; }
+
+.pp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); }
+.pp-tile { display: grid; grid-template-rows: 62px 20px 16px 16px; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: center; gap: 1px; height: 134px; padding: 0 var(--sp-8); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); color: var(--text); text-align: center; cursor: pointer; }
+.pp-tile > * { max-width: 100%; }
+.pp-tile:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.pp-tile[aria-pressed="true"], .pp-tile[aria-pressed="true"]:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+.pp-pic { display: grid; place-items: center; height: 62px; }
+.pp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-small); color: var(--text); }
+.pp-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-caption); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* What a plain port can't light: its name and why. */
+.pp-tile.off, .pp-tile.off:hover { grid-template-rows: 20px 16px auto; height: 92px; border-style: dashed; border-color: var(--line); background: transparent; cursor: default; }
+.pp-tile.off .pp-name { color: var(--text-3); }
+.pp-why { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font: var(--type-caption); color: var(--text-2); }
+
+.pp-foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); width: 100%; }
+.pp-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: 28px; }
+.pp-chosen { font: var(--type-body); }
+.pp-grow { flex: 1; }
+/* Its line stays when there is nothing to say. */
+.pp-say { height: 16px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-caption); color: var(--text-2); }
+.pp-say.warn { color: var(--warn); }
+.pp-do { flex-wrap: wrap; justify-content: end; min-height: var(--ctl-h); }
+.pp-do > .pp-grow { flex-basis: 0; }
+
+/* A universal part. */
+.pp-uni { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); padding-top: var(--sp-8); }
+.pp-uni-pic { display: grid; place-items: center; height: 188px; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2); }
+.pp-uni-pic.aim svg { cursor: crosshair; }
+.pp-leds { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--ctl-h); }
+.pp-label { flex: 1; min-width: 0; font: var(--type-body); color: var(--text-2); }
+.pp-lit { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--ctl-h-sm); margin: calc(-1 * var(--sp-8)) 0; font: var(--type-caption); color: var(--text-2); }
+.pp-lit.warn { color: var(--warn); }
+.pp-shapes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-8); }
+.pp-shape { display: grid; justify-items: center; align-content: center; gap: var(--sp-6); height: 84px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); color: var(--text-2); font: var(--type-caption); cursor: pointer; }
+.pp-shape:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.pp-shape[aria-checked="true"] { border-color: var(--accent-line); background: var(--accent-soft); color: var(--text); }
+
+@media (max-width: 599px) {
+  cd-sheet.pp-sheet:not([size="full"]) > dialog.kit-sheet { width: 100vw; height: 88vh; height: 88dvh; }
+  .pp-tile { padding: 0 var(--sp-4); }
+  .pp-foot .lp-bar { display: none; }
+}
+/* Touch: 44 px targets. */
+@media (pointer: coarse) {
+  .pp-chip { height: 44px; padding: 0 var(--sp-12); }
+  .lp-acts .icon-btn { width: 44px; height: 44px; }
+  cd-number.lp-count .kit-number.w-s { width: 136px; }
+}
+@media (forced-colors: active) {
+  .pa-led, .lp-bar .u { fill: currentColor; }
+  .lp-bar { border: 1px solid; }
+  .lp-bar .t { fill: transparent; }
+  .lp-bar .m { fill: currentColor; fill-opacity: 0.5; }
+  :is(.lp-group, .pp-chip, .pp-tile, .pp-shape):is([aria-pressed="true"], [aria-checked="true"]) { outline: 2px solid; }
+}

@@ -1,0 +1,30 @@
+/* <cd-contrast-report>: the pairs of colours a theme must keep readable
+   (web/js/kit/contrast-report.js). Each sample takes its pair through two custom
+   properties the element sets; everything else is the page's. */
+
+cd-contrast-report { display: block; min-width: 0; }
+.kit-cr { display: grid; margin: 0; padding: 0; list-style: none; }
+.kit-cr-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-12);
+  min-height: 40px; padding: var(--sp-4) 0;
+  border-top: 1px solid var(--line);
+}
+.kit-cr-row:first-child { border-top: 0; }
+.kit-cr-sample {
+  display: grid; place-items: center; width: 40px; height: 28px;
+  border: 1px solid var(--line); border-radius: var(--r-4);
+  background: var(--pair-bg, var(--surface-1)); color: var(--pair-fg, var(--text));
+  font: var(--type-label);
+}
+.kit-cr-label { min-width: 0; overflow-wrap: anywhere; }
+.kit-cr-ratio { color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kit-cr-row > cd-badge { justify-self: end; white-space: nowrap; }
+/* In a narrow card the verdict goes under the ratio. */
+@container (max-width: 360px) {
+  .kit-cr-row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .kit-cr-row > cd-badge { grid-column: 3; }
+  .kit-cr-ratio { grid-column: 3; grid-row: 1; }
+  .kit-cr-row > cd-badge { grid-row: 2; }
+  .kit-cr-sample { grid-row: 1 / span 2; }
+  .kit-cr-label { grid-row: 1 / span 2; }
+}

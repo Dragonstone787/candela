@@ -1,0 +1,153 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Nord",
+  "type": "dark",
+  "source": {
+    "publisher": "arcticicestudio",
+    "extension": "nord-visual-studio-code",
+    "version": "0.19.0",
+    "url": "https://open-vsx.org/extension/arcticicestudio/nord-visual-studio-code",
+    "sha256": "7f0b03922471232b07b14e0b46dcfa6f8c67dfd4293b167e4ccec608cc6fbe1d",
+    "file": "themes/nord-color-theme.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (C) 2017-present Arctic Ice Studio <development@arcticicestudio.com> (https://www.arcticicestudio.com); Copyright (C) 2017-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)",
+  "colors": {
+    "focusBorder": "#3b4252ff",
+    "foreground": "#d8dee9ff",
+    "activityBar.background": "#2e3440ff",
+    "activityBarBadge.background": "#88c0d0ff",
+    "activityBarBadge.foreground": "#2e3440ff",
+    "button.background": "#88c0d0ee",
+    "button.foreground": "#2e3440ff",
+    "charts.red": "#bf616aff",
+    "charts.blue": "#81a1c1ff",
+    "charts.yellow": "#ebcb8bff",
+    "charts.orange": "#d08770ff",
+    "charts.green": "#a3be8cff",
+    "charts.purple": "#b48eadff",
+    "charts.foreground": "#d8dee9ff",
+    "charts.lines": "#88c0d0ff",
+    "descriptionForeground": "#d8dee9e6",
+    "dropdown.background": "#3b4252ff",
+    "dropdown.border": "#3b4252ff",
+    "editorWidget.background": "#2e3440ff",
+    "editor.background": "#2e3440ff",
+    "editor.foreground": "#d8dee9ff",
+    "editorError.foreground": "#bf616aff",
+    "editorWarning.foreground": "#ebcb8bff",
+    "editorGroup.border": "#3b425201",
+    "editorGroupHeader.tabsBackground": "#2e3440ff",
+    "errorForeground": "#bf616aff",
+    "input.background": "#3b4252ff",
+    "input.placeholderForeground": "#d8dee999",
+    "input.border": "#3b4252ff",
+    "list.activeSelectionBackground": "#88c0d0ff",
+    "list.activeSelectionForeground": "#2e3440ff",
+    "list.inactiveSelectionBackground": "#434c5eff",
+    "list.hoverBackground": "#3b4252ff",
+    "list.highlightForeground": "#88c0d0ff",
+    "list.errorForeground": "#bf616aff",
+    "list.warningForeground": "#ebcb8bff",
+    "panel.background": "#2e3440ff",
+    "panel.border": "#3b4252ff",
+    "progressBar.background": "#88c0d0ff",
+    "sideBar.background": "#2e3440ff",
+    "sideBar.border": "#3b4252ff",
+    "statusBar.background": "#3b4252ff",
+    "tab.activeBackground": "#3b4252ff",
+    "tab.inactiveBackground": "#2e3440ff",
+    "terminal.background": "#2e3440ff",
+    "terminal.ansiRed": "#bf616aff",
+    "terminal.ansiGreen": "#a3be8cff",
+    "terminal.ansiYellow": "#ebcb8bff",
+    "terminal.ansiBlue": "#81a1c1ff",
+    "terminal.ansiMagenta": "#b48eadff",
+    "terminal.ansiCyan": "#88c0d0ff",
+    "textLink.activeForeground": "#88c0d0ff",
+    "textLink.foreground": "#88c0d0ff",
+    "titleBar.activeBackground": "#2e3440ff"
+  },
+  "palette": [
+    {
+      "hex": "#3b4252",
+      "count": 33,
+      "syntax": false
+    },
+    {
+      "hex": "#d8dee9",
+      "count": 48,
+      "syntax": true
+    },
+    {
+      "hex": "#2e3440",
+      "count": 31,
+      "syntax": false
+    },
+    {
+      "hex": "#88c0d0",
+      "count": 45,
+      "syntax": true
+    },
+    {
+      "hex": "#434c5e",
+      "count": 11,
+      "syntax": false
+    },
+    {
+      "hex": "#4c566a",
+      "count": 17,
+      "syntax": false
+    },
+    {
+      "hex": "#bf616a",
+      "count": 20,
+      "syntax": true
+    },
+    {
+      "hex": "#81a1c1",
+      "count": 38,
+      "syntax": true
+    },
+    {
+      "hex": "#ebcb8b",
+      "count": 23,
+      "syntax": true
+    },
+    {
+      "hex": "#d08770",
+      "count": 10,
+      "syntax": true
+    },
+    {
+      "hex": "#a3be8c",
+      "count": 9,
+      "syntax": true
+    },
+    {
+      "hex": "#b48ead",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#616e88",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#eceff4",
+      "count": 13,
+      "syntax": true
+    },
+    {
+      "hex": "#5e81ac",
+      "count": 13,
+      "syntax": false
+    },
+    {
+      "hex": "#8fbcbb",
+      "count": 37,
+      "syntax": true
+    }
+  ]
+}

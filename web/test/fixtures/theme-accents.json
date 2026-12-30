@@ -1,0 +1,302 @@
+[
+  {
+    "accent": "#5b9bff",
+    "id": "candela-dark",
+    "leds": "#267bff"
+  },
+  {
+    "accent": "#2a5fd6",
+    "id": "candela-light",
+    "leds": "#2669ff"
+  },
+  {
+    "accent": "#7db4ff",
+    "id": "candela-hc",
+    "leds": "#2682ff"
+  },
+  {
+    "accent": "#1b4ed8",
+    "id": "t3-code-light",
+    "leds": "#205cff"
+  },
+  {
+    "accent": "#346bf1",
+    "id": "t3-code-dark",
+    "leds": "#2665ff"
+  },
+  {
+    "accent": "#db2777",
+    "id": "t3-chat-light",
+    "leds": "#ff2687"
+  },
+  {
+    "accent": "#a3004c",
+    "id": "t3-chat-dark",
+    "leds": "#ff0077"
+  },
+  {
+    "accent": "#8f6410",
+    "id": "t3-grove-light",
+    "leds": "#ffb21d"
+  },
+  {
+    "accent": "#e3b34e",
+    "id": "t3-grove-dark",
+    "leds": "#ffb926"
+  },
+  {
+    "accent": "#0a6f75",
+    "id": "t3-ocean-light",
+    "leds": "#16f2ff"
+  },
+  {
+    "accent": "#5bd0d6",
+    "id": "t3-ocean-dark",
+    "leds": "#26f4ff"
+  },
+  {
+    "accent": "#b23535",
+    "id": "t3-ember-light",
+    "leds": "#ff2626"
+  },
+  {
+    "accent": "#f78a7a",
+    "id": "t3-ember-dark",
+    "leds": "#ff4226"
+  },
+  {
+    "accent": "#a82c87",
+    "id": "t3-iris-light",
+    "leds": "#ff26c5"
+  },
+  {
+    "accent": "#f099d8",
+    "id": "t3-iris-dark",
+    "leds": "#ff26c3"
+  },
+  {
+    "accent": "#ff79c6",
+    "id": "dracula",
+    "leds": "#ff26a3"
+  },
+  {
+    "accent": "#cba6f7",
+    "id": "catppuccin-mocha",
+    "leds": "#8926ff"
+  },
+  {
+    "accent": "#8839ef",
+    "id": "catppuccin-latte",
+    "leds": "#8426ff"
+  },
+  {
+    "accent": "#0969da",
+    "id": "github-light",
+    "leds": "#0b7bff"
+  },
+  {
+    "accent": "#1f6feb",
+    "id": "github-dark",
+    "leds": "#2278ff"
+  },
+  {
+    "accent": "#4d78cc",
+    "id": "one-dark-pro",
+    "leds": "#2670ff"
+  },
+  {
+    "accent": "#82b7c6",
+    "id": "nord",
+    "leds": "#26cdff"
+  },
+  {
+    "accent": "#385191",
+    "id": "tokyo-night",
+    "leds": "#2662ff"
+  },
+  {
+    "accent": "#197271",
+    "id": "solarized-dark",
+    "leds": "#26fffd"
+  },
+  {
+    "accent": "#ac9d57",
+    "id": "solarized-light",
+    "leds": "#ffd926"
+  },
+  {
+    "accent": "#ebbcba",
+    "id": "rose-pine",
+    "leds": "#ff2f26"
+  },
+  {
+    "accent": "#907aa9",
+    "id": "rose-pine-dawn",
+    "leds": "#8c26ff"
+  },
+  {
+    "accent": "#458588",
+    "id": "gruvbox-dark",
+    "leds": "#26f5ff"
+  },
+  {
+    "accent": "#458588",
+    "id": "gruvbox-light",
+    "leds": "#26f5ff"
+  },
+  {
+    "accent": "#ff8800",
+    "leds": "#ff8800",
+    "theme": {
+      "colors": {
+        "button.background": "#3f7bff",
+        "candela.accent": "#ff880080"
+      },
+      "name": "Its own accent, opaque",
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#3f7bff",
+    "leds": "#266aff",
+    "theme": {
+      "colors": {
+        "activityBarBadge.background": "#3f7bff",
+        "button.background": "#444446"
+      },
+      "name": "A grey button",
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#0969da",
+    "leds": "#0b7bff",
+    "theme": {
+      "colors": {
+        "button.background": "#238636",
+        "focusBorder": "#0969da"
+      },
+      "name": "A green button and a blue focus ring",
+      "type": "light"
+    }
+  },
+  {
+    "accent": "#238636",
+    "leds": "#26ff50",
+    "theme": {
+      "colors": {
+        "button.background": "#238636",
+        "textLink.foreground": "#f85149"
+      },
+      "name": "Status colours only",
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#3f7bff",
+    "leds": "#266aff",
+    "theme": {
+      "colors": {
+        "button.background": "#ff00ff40",
+        "focusBorder": "#3f7bff"
+      },
+      "name": "A button too faint to count",
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#9fbdff",
+    "leds": "#266aff",
+    "theme": {
+      "colors": {
+        "button.background": "#3f7bff80",
+        "editor.background": "#ffffff"
+      },
+      "name": "A see-through button",
+      "type": "light"
+    }
+  },
+  {
+    "accent": "#8be9fd",
+    "leds": "#26d9ff",
+    "theme": {
+      "colors": {
+        "editor.background": "#101014"
+      },
+      "name": "The palette's most used, no status colour, the first round the wheel",
+      "palette": [
+        {
+          "count": 30,
+          "hex": "#101014",
+          "syntax": false
+        },
+        {
+          "count": 12,
+          "hex": "#50fa7b",
+          "syntax": true
+        },
+        {
+          "count": 7,
+          "hex": "#bd93f9",
+          "syntax": true
+        },
+        {
+          "count": 7,
+          "hex": "#8be9fd",
+          "syntax": true
+        },
+        {
+          "count": 6,
+          "hex": "#ff79c6",
+          "syntax": true
+        }
+      ],
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#2f5bff",
+    "leds": "#2654ff",
+    "theme": {
+      "colors": {
+        "charts.blue": "#2f5bff",
+        "charts.purple": "#8250df",
+        "editor.background": "#fafafa",
+        "terminal.ansiBlue": "#2f5bff"
+      },
+      "name": "The colours' most used",
+      "type": "light"
+    }
+  },
+  {
+    "accent": "#5fa7ff",
+    "leds": "#2687ff",
+    "theme": {
+      "colors": {
+        "button.background": "#808080",
+        "editor.background": "#202020"
+      },
+      "name": "No colour, dark",
+      "type": "dark"
+    }
+  },
+  {
+    "accent": "#1f68bc",
+    "leds": "#268bff",
+    "theme": {
+      "colors": {
+        "editor.background": "#f0f0f0"
+      },
+      "name": "No colour, light",
+      "type": "light"
+    }
+  },
+  {
+    "accent": "#00c8ff",
+    "id": "dracula",
+    "leds": "#00c8ff",
+    "parts": {
+      "candela.accent": "#00c8ffff"
+    }
+  }
+]

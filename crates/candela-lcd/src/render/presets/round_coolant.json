@@ -1,0 +1,21 @@
+{
+  "name": "Coolant",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.42], "radius": 0.66,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 0.7, "color": "background" },
+               { "pos": 1, "color": "background/36" } ] },
+  "elements": [
+    { "type": "ring", "value": "aio.coolant_temp", "min": 20, "max": 50, "center": [0.5, 0.5],
+      "radius": 0.435, "thickness": 0.034, "start_angle": -140, "sweep": 280, "track": "text/7",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.5, "color": "accent" },
+                  { "pos": 1, "color": "warn" } ] },
+    { "type": "text", "text": "COOLANT", "pos": [0.5, 0.27], "size": 0.06, "color": "label" },
+    { "type": "value", "value": "aio.coolant_temp", "pos": [0.5, 0.445], "size": 0.21, "decimals": 1,
+      "unit": "°C" },
+    { "type": "sparkline", "value": "aio.coolant_temp", "rect": [0.3, 0.585, 0.4, 0.11],
+      "samples": 72, "interval_ms": 5000, "color": "accent", "fill": "accent/19",
+      "line_width": 0.007 },
+    { "type": "text", "text": "PUMP {aio.pump_rpm} RPM", "pos": [0.5, 0.795], "size": 0.052,
+      "color": "label" }
+  ]
+}

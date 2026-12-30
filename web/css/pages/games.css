@@ -1,0 +1,192 @@
+/* The Games page's library (pages/games-library.js): a filter row, a grid of
+   equal tiles for the games on this PC, the games not on it in a small folded
+   list, the side sheet of one game, the recent events, and the "Game lighting" menu
+   and dialog. */
+
+cd-games-library { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); min-width: 0; }
+/* The sheet is beside the page, not over it: the page leaves it its width. */
+.page-games.glib-sheet-open { padding-inline-end: 344px; }
+@media (max-width: 899px) { .page-games.glib-sheet-open { padding-inline-end: 0; } }
+/* The toasts (an Undo) stand beside the sheet, not under it. */
+@media (min-width: 600px) {
+  body:has(.page-games.glib-sheet-open) #toasts { right: 376px; }
+  body:has(.page-games.glib-sheet-open cd-sheet[size="full"]) #toasts { right: min(736px, 50vw); }
+}
+
+.glib-bar { display: flex; align-items: center; gap: var(--sp-8) var(--sp-12); flex-wrap: wrap; }
+.glib-bar cd-segmented { min-width: 0; }
+.glib-search { flex: 1 1 180px; max-width: 280px; margin-inline-start: auto; }
+@media (max-width: 599px) { .glib-search { flex-basis: 100%; max-width: none; } }
+
+/* The sections: the games Candela can follow, the others. */
+.glib-sections { display: grid; gap: var(--sp-24); min-width: 0; }
+.glib-section { display: grid; gap: var(--sp-8); min-width: 0; }
+.glib-head { display: flex; align-items: center; gap: var(--sp-8); min-height: 24px; }
+.glib-head h2 { display: flex; align-items: baseline; gap: var(--sp-8); margin: 0; font: var(--type-label); color: var(--text-2); }
+
+/* Tiles: one height, one width per column, whatever they say. */
+.glib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--sp-8); }
+.glib-tile {
+  position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: var(--sp-12);
+  height: 60px; padding: 0 var(--sp-10); box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); color: var(--text); cursor: pointer;
+}
+.glib-tile:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.glib-tile.is-open { border-color: var(--accent-line); background: var(--accent-soft); }
+/* The link is the whole tile (it opens the game's sheet, and names the game for
+   screen readers); Add and the marks stand above it. */
+.glib-link { position: absolute; inset: -1px; border-radius: inherit; outline: none; }
+.glib-link:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.glib-tile > .glib-chip, .glib-text { pointer-events: none; }
+.glib-text { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 2px; min-width: 0; }
+.glib-line { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; height: 20px; }
+.glib-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+/* The state and the store: the store never shrinks, the state's words give way first. */
+.glib-sub { flex: 1 1 auto; display: flex; align-items: center; gap: var(--sp-6); min-width: 0; font: var(--type-caption); white-space: nowrap; }
+.glib-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--text-2); }
+.glib-state.run::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 5px; border-radius: 50%; background: var(--ok); vertical-align: 0.05em; }
+.glib-state.run, .glib-state.ok { color: var(--ok); }
+.glib-state.warn { color: var(--warn); }
+.glib-state.bad { color: var(--bad); }
+.glib-store { flex: none; color: var(--text-3); }
+
+/* The chip: the game's icon, else its initials on a calm colour of its own. */
+.glib-chip {
+  position: relative; display: inline-grid; place-items: center; flex: none; overflow: hidden;
+  width: 40px; height: 40px; border-radius: var(--r-6);
+  background: var(--chip-bg, var(--surface-3)); color: var(--chip-fg, var(--text-2));
+  font: 600 13px/1 var(--font-display); letter-spacing: 0.02em;
+}
+.glib-chip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.glib-chip.lg { width: 56px; height: 56px; border-radius: var(--r-8); font-size: 18px; }
+
+/* The marks, each in its place on every tile: lighting (or Add) at the end of
+   the name's line; the automatic profile, the on-screen display and sound at the
+   end of the line below. */
+.glib-top, .glib-marks { position: relative; z-index: 1; flex: none; pointer-events: auto; }
+.glib-top:empty { display: none; }
+.glib-marks { display: grid; grid-template-columns: repeat(3, 16px); gap: var(--sp-4); }
+.glib-mark { display: grid; place-items: center; width: 16px; height: 16px; color: var(--text-2); cursor: default; }
+.glib-mark .i { width: 14px; height: 14px; }
+.glib-mark.is-on { color: var(--accent-text); }
+.glib-mark.is-off { color: var(--text-3); }
+.glib-mark.is-warn { color: var(--warn); }
+.glib-mark.is-bad { color: var(--bad); }
+.glib-add > .btn { height: 22px; min-height: 22px; padding-inline: var(--sp-6); }
+
+.glib-empty { display: flex; align-items: center; gap: var(--sp-12); min-height: 60px; padding: 0 var(--sp-16); border: 1px dashed var(--line-strong); border-radius: var(--r-8); color: var(--text-2); }
+
+/* Not on this PC: small, folded unless the library is empty. */
+.glib-more { border-top: 1px solid var(--line); padding-top: var(--sp-8); }
+.glib-more > summary { display: inline-flex; align-items: center; gap: var(--sp-8); padding: var(--sp-4) var(--sp-6) var(--sp-4) var(--sp-2); border-radius: var(--r-4); list-style: none; cursor: pointer; font: var(--type-label); color: var(--text-2); }
+.glib-more > summary::-webkit-details-marker { display: none; }
+.glib-more > summary:hover { color: var(--text); background: var(--hover); }
+.glib-more > summary .i { width: 14px; height: 14px; transition: rotate 120ms var(--ease); }
+.glib-more[open] > summary .i { rotate: 90deg; }
+.glib-count { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+.glib-rows { list-style: none; margin: var(--sp-8) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 0 var(--sp-16); }
+.glib-row { position: relative; display: flex; align-items: center; gap: var(--sp-8); min-height: 36px; padding: 0 var(--sp-8); border-bottom: 1px solid var(--line); }
+.glib-row:hover, .glib-row:focus-within { background: var(--hover); }
+.glib-row-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text); font: var(--type-small); text-decoration: none; outline: none; }
+/* The whole row opens the game; Add stays its own button above that. */
+.glib-row-name::after { content: ""; position: absolute; inset: 0; }
+.glib-row-name:focus-visible::after { box-shadow: inset 0 0 0 2px var(--focus); }
+.glib-row-src { flex: none; color: var(--text-3); font: var(--type-caption); }
+.glib-row .glib-add { position: relative; z-index: 1; }
+
+/* The sheet of one game. */
+.gls { display: grid; }
+.gls-top { display: flex; align-items: center; gap: var(--sp-12); padding-bottom: var(--sp-16); }
+.gls-top-text { display: grid; gap: 2px; font: var(--type-small); color: var(--text-2); }
+.gls-part { display: grid; gap: var(--sp-6); padding: var(--sp-12) 0; border-top: 1px solid var(--line); }
+.gls-head { display: flex; align-items: center; gap: var(--sp-4); min-height: 24px; }
+.gls-head h3 { margin: 0; font: var(--type-label); }
+.gls-go { margin-inline-start: auto; }
+.gls-body { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); min-height: 32px; }
+.gls-value { display: grid; gap: 2px; min-width: 0; font: var(--type-body); }
+.gls-profile { min-width: 180px; }
+.gls-state.ok { color: var(--ok); }
+.gls-state.warn { color: var(--warn); }
+.gls-state.bad { color: var(--bad); }
+.gls-sub { color: var(--text-2); font: var(--type-caption); }
+.gls-faint { color: var(--text-3); }
+.gls-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.gls-list li { display: flex; flex-wrap: wrap; gap: 0 var(--sp-8); align-items: baseline; }
+.gls-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--sp-4) var(--sp-16); margin: 0; padding-top: var(--sp-12); border-top: 1px solid var(--line); font: var(--type-small); }
+.gls-facts dt { color: var(--text-2); }
+.gls-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Recent events: a line while there are none, the log once there are. */
+.glib-events .panel-head { gap: var(--sp-12); }
+.glib-events-empty { margin: 0; }
+.glib-events.is-empty .log-scroll { display: none; }
+
+/* "Game lighting" (pages/games-integrations.js): the button's dot, the menu of the
+   makers' SDKs in their order, and the dialog with what belongs to each. */
+.gl-dot { display: none; width: 7px; height: 7px; margin-right: -2px; border-radius: 50%; background: var(--ok); }
+.gl-dot.on { display: inline-block; }
+cd-game-lighting-menu { display: grid; gap: var(--sp-8); width: min(384px, calc(100vw - 40px)); }
+.gl-head { display: flex; align-items: center; gap: var(--sp-6); }
+.gl-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.gl-row { position: relative; display: grid; grid-template-columns: 28px max-content minmax(0, 1fr) 40px; align-items: center; gap: var(--sp-8); min-height: 40px; }
+.gl-row.is-planned .gl-name { grid-column: 2; color: var(--text-2); }
+.gl-row.is-planned .gl-badge { grid-column: 3 / -1; }
+.gl-row.is-drag { opacity: 0.5; }
+/* Where a dragged source would go. */
+.gl-row.drop-before::before, .gl-row.drop-after::after { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); }
+.gl-row.drop-before::before { top: -1px; }
+.gl-row.drop-after::after { bottom: -1px; }
+.gl-grip { cursor: grab; touch-action: none; color: var(--text-3); }
+.gl-grip:disabled { cursor: default; }
+.gl-badge { justify-self: end; min-width: 0; max-width: 100%; }
+.gl-badge > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gl-foot { padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.gl-wait { margin: 0; color: var(--text-2); }
+
+cd-game-lighting-details { display: grid; gap: var(--sp-12); }
+.gl-apps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-8); }
+.gl-app { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8); min-height: 28px; }
+.gl-app > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); min-width: 0; }
+.gl-app strong { min-width: 0; overflow-wrap: anywhere; }
+.gl-facts { display: grid; grid-template-columns: minmax(176px, max-content) minmax(0, 1fr); gap: var(--sp-6) var(--sp-16); margin: 0; }
+.gl-facts dt { color: var(--text-2); }
+.gl-facts dd { display: grid; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.gl-facts .gl-bad { color: var(--bad); }
+.gl-sub { margin: 0; color: var(--text-2); font: var(--type-caption); }
+.gl-buttons, .gl-admin, .gl-test { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.gl-test { flex-wrap: nowrap; }
+.gl-admin > cd-button { margin-inline-start: auto; }
+@container (max-width: 420px) {
+  .gl-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .gl-facts dd + dt { margin-top: var(--sp-6); }
+}
+
+/* Programs that start with a game (pages/games-companions.js): the rows of the
+   sheet's part, the head of the list from the ⋯ menu, and the editor. */
+.gc-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-12); }
+.gc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-4) var(--sp-8); }
+.gc-row > cd-switch { grid-column: 1 / -1; }
+.gc-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.gc-name { font: var(--type-label); }
+.gc-tools { display: flex; gap: var(--sp-4); }
+.gc-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+cd-companion-list { display: grid; gap: var(--sp-12); }
+/* A rule's games, all of them. */
+.gc-item .kit-item-desc { white-space: normal; }
+.gc-path { display: flex; align-items: flex-start; gap: var(--sp-8); width: 100%; }
+.gc-path > cd-input { flex: 1 1 auto; min-width: 0; }
+.gc-when { display: grid; justify-items: start; gap: var(--sp-6); min-width: 0; }
+
+@media (pointer: coarse) {
+  .glib-tile { height: 72px; }
+  .glib-line { height: auto; }
+  .glib-add > .btn { height: auto; min-height: 44px; }
+  .gl-row { min-height: 48px; grid-template-columns: 44px max-content minmax(0, 1fr) 48px; }
+  .gl-grip { width: 44px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .glib-more > summary .i { transition: none; } }
+@media (forced-colors: active) {
+  .glib-tile.is-open { outline: 2px solid; outline-offset: -2px; }
+  .glib-chip { border: 1px solid; }
+  .gl-dot, .gl-row.drop-before::before, .gl-row.drop-after::after { forced-color-adjust: none; }
+}

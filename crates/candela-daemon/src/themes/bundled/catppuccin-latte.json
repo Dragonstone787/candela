@@ -1,0 +1,267 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Catppuccin Latte",
+  "type": "light",
+  "family": "Catppuccin",
+  "pair": "catppuccin-mocha",
+  "source": {
+    "publisher": "Catppuccin",
+    "extension": "catppuccin-vsc",
+    "version": "3.19.0",
+    "url": "https://open-vsx.org/extension/Catppuccin/catppuccin-vsc",
+    "sha256": "ebf347664837edbe91c9920ff3d14c96d4a28beeec0b95137c76058326329780",
+    "file": "themes/latte.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2021 Catppuccin",
+  "colors": {
+    "focusBorder": "#8839efff",
+    "foreground": "#4c4f69ff",
+    "disabledForeground": "#6c6f85ff",
+    "descriptionForeground": "#4c4f69ff",
+    "errorForeground": "#d20f39ff",
+    "textLink.activeForeground": "#04a5e5ff",
+    "textLink.foreground": "#1e66f5ff",
+    "activityBar.background": "#dce0e8ff",
+    "activityBarBadge.background": "#8839efff",
+    "activityBarBadge.foreground": "#dce0e8ff",
+    "button.background": "#8839efff",
+    "button.foreground": "#dce0e8ff",
+    "dropdown.background": "#e6e9efff",
+    "dropdown.border": "#8839efff",
+    "testing.iconPassed": "#40a02bff",
+    "editor.background": "#eff1f5ff",
+    "editor.foreground": "#4c4f69ff",
+    "editorGroup.border": "#acb0beff",
+    "editorGroupHeader.tabsBackground": "#dce0e8ff",
+    "editorWidget.background": "#e6e9efff",
+    "editorError.foreground": "#d20f39ff",
+    "editorWarning.foreground": "#fe640bff",
+    "gitDecoration.addedResourceForeground": "#40a02bff",
+    "input.background": "#ccd0daff",
+    "input.border": "#00000000",
+    "input.placeholderForeground": "#4c4f6973",
+    "list.activeSelectionBackground": "#ccd0daff",
+    "list.activeSelectionForeground": "#4c4f69ff",
+    "list.highlightForeground": "#8839efff",
+    "list.hoverBackground": "#ccd0da80",
+    "list.inactiveSelectionBackground": "#ccd0daff",
+    "list.warningForeground": "#fe640bff",
+    "menu.background": "#eff1f5ff",
+    "panel.background": "#eff1f5ff",
+    "panel.border": "#acb0beff",
+    "progressBar.background": "#8839efff",
+    "sideBar.background": "#e6e9efff",
+    "sideBar.border": "#00000000",
+    "statusBar.background": "#dce0e8ff",
+    "tab.activeBackground": "#eff1f5ff",
+    "tab.inactiveBackground": "#e6e9efff",
+    "terminal.ansiRed": "#d20f39ff",
+    "terminal.ansiGreen": "#40a02bff",
+    "terminal.ansiYellow": "#df8e1dff",
+    "terminal.ansiBlue": "#1e66f5ff",
+    "terminal.ansiMagenta": "#ea76cbff",
+    "terminal.ansiCyan": "#179299ff",
+    "titleBar.activeBackground": "#dce0e8ff",
+    "charts.foreground": "#4c4f69ff",
+    "charts.lines": "#5c5f77ff",
+    "charts.red": "#d20f39ff",
+    "charts.blue": "#1e66f5ff",
+    "charts.yellow": "#df8e1dff",
+    "charts.orange": "#fe640bff",
+    "charts.green": "#40a02bff",
+    "charts.purple": "#8839efff"
+  },
+  "palette": [
+    {
+      "hex": "#8839ef",
+      "count": 87,
+      "syntax": false
+    },
+    {
+      "hex": "#4c4f69",
+      "count": 77,
+      "syntax": false
+    },
+    {
+      "hex": "#6c6f85",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#d20f39",
+      "count": 51,
+      "syntax": false
+    },
+    {
+      "hex": "#e6e9ef",
+      "count": 21,
+      "syntax": false
+    },
+    {
+      "hex": "#dce0e8",
+      "count": 21,
+      "syntax": false
+    },
+    {
+      "hex": "#04a5e5",
+      "count": 9,
+      "syntax": true
+    },
+    {
+      "hex": "#1e66f5",
+      "count": 48,
+      "syntax": false
+    },
+    {
+      "hex": "#9ca0b0",
+      "count": 5,
+      "syntax": false
+    },
+    {
+      "hex": "#bcc0cc",
+      "count": 14,
+      "syntax": false
+    },
+    {
+      "hex": "#eff1f5",
+      "count": 11,
+      "syntax": false
+    },
+    {
+      "hex": "#9c5af2",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#acb0be",
+      "count": 27,
+      "syntax": false
+    },
+    {
+      "hex": "#fe640b",
+      "count": 48,
+      "syntax": false
+    },
+    {
+      "hex": "#40a02b",
+      "count": 38,
+      "syntax": false
+    },
+    {
+      "hex": "#bf607c",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#179299",
+      "count": 28,
+      "syntax": true
+    },
+    {
+      "hex": "#dc8a78",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#e6adbd",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#a9daf0",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#7c7f93",
+      "count": 9,
+      "syntax": true
+    },
+    {
+      "hex": "#8c8fa1",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#ccd0da",
+      "count": 9,
+      "syntax": false
+    },
+    {
+      "hex": "#df8e1d",
+      "count": 49,
+      "syntax": false
+    },
+    {
+      "hex": "#5c5f77",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#ea76cb",
+      "count": 21,
+      "syntax": true
+    },
+    {
+      "hex": "#ffffff",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#de293e",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#49af3d",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#eea02d",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#456eff",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#fe85d8",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#2d9fa8",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#7287fd",
+      "count": 7,
+      "syntax": true
+    },
+    {
+      "hex": "#e64553",
+      "count": 18,
+      "syntax": false
+    },
+    {
+      "hex": "#dd7878",
+      "count": 10,
+      "syntax": true
+    },
+    {
+      "hex": "#388c26",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#0b57ef",
+      "count": 2,
+      "syntax": false
+    }
+  ]
+}

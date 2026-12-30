@@ -1,0 +1,57 @@
+[package]
+name = "candela-lcd"
+description = "LCD screens for Candela: motherboard and AIO pump displays, dashboard renderer"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+# The HID transport (hidapi handles and their error mapping) and the replay-trace
+# format, shared with the lighting drivers.
+candela-drivers.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+hidapi.workspace = true
+nusb = "0.2"
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std", "simd"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
+des = "0.9"
+cbc = "0.2"
+# Pictures for dashboards: uploads are decoded (PNG, JPEG, GIF), checked and
+# re-encoded; animated GIFs play on the screens.
+png = "0.18"
+gif = { version = "0.14", default-features = false, features = ["std"] }
+# Picks the 256 colours of a GIF frame that has more.
+color_quant = "1.1"
+jpeg-decoder = { version = "0.3", default-features = false }
+# Turing Smart Screens and similar panels on USB serial ports.
+serialport.workspace = true
+# Telling ASUS's stock firmware file for the X870E Extreme's panel by its SHA-256
+# (asus_rog_lcd/firmware.rs); already built for the service's updates.
+sha2 = "0.11"
+
+# Writes to those serial ports that don't wait without a limit, and SCSI commands to a
+# screen that is a USB disk (Linux: SG_IO).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# The same screen on Windows: the device tree, which leads from its USB id to its disk,
+# and SCSI pass-through; font files mapped for letters the screens' own font lacks
+# (render/fallback.rs). The windows-sys the drivers already use: no new crate.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_IscsiDisc",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_Memory",
+] }

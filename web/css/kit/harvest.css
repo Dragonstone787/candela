@@ -1,0 +1,22 @@
+/* <cd-harvest>: a theme's palette by family (web/js/kit/harvest.js). Each swatch
+   takes its colour from --swatch, set through the CSSOM; its frame is the page's. */
+
+cd-harvest { display: block; min-width: 0; }
+cd-harvest[flat] { display: inline-block; }
+.kit-harvest { display: grid; gap: var(--sp-6); }
+.kit-harvest-row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); align-items: center; gap: var(--sp-8); min-width: 0; }
+.kit-harvest-family { color: var(--text-3); font: var(--type-caption); }
+.kit-harvest-swatches { display: flex; flex-wrap: wrap; gap: var(--sp-4); min-width: 0; }
+.kit-harvest-swatch {
+  display: block; flex: none; width: 22px; height: 22px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-4);
+  background: var(--swatch);
+  forced-color-adjust: none;
+}
+/* Flat: a short row of small swatches that overlap a little, as a glance. */
+.kit-harvest-strip { display: inline-flex; vertical-align: middle; }
+.kit-harvest-strip > .kit-harvest-swatch { width: 16px; height: 16px; border-radius: var(--r-round); }
+.kit-harvest-strip > .kit-harvest-swatch + .kit-harvest-swatch { margin-left: calc(-1 * var(--sp-4)); }
+@container (max-width: 360px) {
+  .kit-harvest-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+}

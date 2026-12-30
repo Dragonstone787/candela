@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs>
+<radialGradient id="tile" cx="50" cy="58" r="66" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#202127"/><stop offset="1" stop-color="#0c0d10"/></radialGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+</defs>
+<rect width="100" height="100" rx="22" fill="url(#tile)"/>
+<rect x="0.75" y="0.75" width="98.5" height="98.5" rx="21.25" fill="none" stroke="#fff" stroke-opacity="0.07" stroke-width="1.5"/>
+<use href="#flame" filter="url(#glow)" opacity="0.45"/>
+<g id="flame" style="isolation:isolate">
+<path fill="#ff1e46" d="M40.84 17.67C39.8 29 57.14 41.14 61.12 63.74C63.72 78.48 56.79 90.85 45.98 92.75C35.17 94.66 24.42 85.41 21.99 71.65C18.87 53.96 37.49 44.6 40.84 17.67Z"/>
+<path fill="#1eff5a" style="mix-blend-mode:screen" d="M58.34 7C55.09 18.91 71.34 35.15 71.34 60.05C71.34 76.3 61.59 88.21 49.68 88.21C37.77 88.21 28.03 76.3 28.03 61.14C28.03 41.65 49.68 35.15 58.34 7Z"/>
+<path fill="#2050ff" style="mix-blend-mode:screen" d="M74.24 20.44C69.39 30.73 81.53 48.07 77.54 70.67C74.94 85.41 64.19 94.66 53.38 92.75C42.58 90.85 35.64 78.48 38.06 64.72C41.18 47.03 61.88 44.6 74.24 20.44Z"/>
+</g>
+</svg>

@@ -1,0 +1,14 @@
+{"id":0,"Text":"Sensor","Min":"Min","Value":"Value","Max":"Max","ImageURL":"","Children":[{"id":1,"Text":"OFFICE","Min":"","Value":"","Max":"","ImageURL":"images_icon/computer.png","Children":[
+{"id":2,"Text":"Intel Core i9-14900K","Min":"","Value":"","Max":"","ImageURL":"images_icon/cpu.png","Children":[
+ {"id":3,"Text":"Temperatures","Min":"","Value":"","Max":"","ImageURL":"images_icon/temperature.png","Children":[
+  {"id":4,"Text":"CPU Package","Min":"95.0 °F","Value":"167.0 °F","Max":"194.0 °F","SensorId":"/intelcpu/0/temperature/24","Type":"Temperature","ImageURL":"images/transparent.png","Children":[]}]},
+ {"id":5,"Text":"Powers","Min":"","Value":"","Max":"","ImageURL":"images_icon/power.png","Children":[
+  {"id":6,"Text":"CPU Package","Min":"10.1 W","Value":"1,253.5 W","Max":"1,300.0 W","SensorId":"/intelcpu/0/power/0","Type":"Power","ImageURL":"images/transparent.png","Children":[]}]},
+ {"id":7,"Text":"Loads","Min":"","Value":"","Max":"","ImageURL":"images_icon/load.png","Children":[
+  {"id":8,"Text":"CPU Total","Min":"1.0 %","Value":"12.5 %","Max":"99.0 %","ImageURL":"images/transparent.png","Children":[]}]}]},
+{"id":9,"Text":"WDC WD40EFRX","Min":"","Value":"","Max":"","ImageURL":"images_icon/hdd.png","Children":[
+ {"id":10,"Text":"Throughput","Min":"","Value":"","Max":"","ImageURL":"images_icon/throughput.png","Children":[
+  {"id":11,"Text":"Read Rate","Min":"0.0 B/s","Value":"512.0 MB/s","Max":"1.0 GB/s","SensorId":"/hdd/1/throughput/0","Type":"Throughput","ImageURL":"images/transparent.png","Children":[]}]},
+ {"id":12,"Text":"Data","Min":"","Value":"","Max":"","ImageURL":"images_icon/data.png","Children":[
+  {"id":13,"Text":"Data Written","Min":"","Value":"1024.0 MB","Max":"","SensorId":"/hdd/1/smalldata/0","Type":"SmallData","ImageURL":"images/transparent.png","Children":[]}]}]}
+]}]}

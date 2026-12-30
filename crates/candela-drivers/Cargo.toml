@@ -1,0 +1,64 @@
+[package]
+name = "candela-drivers"
+description = "Native USB HID lighting drivers for Candela"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+hidapi.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# Raw USB for the Lian Li wireless dongles (WinUSB on Windows) and the Elgato Wave
+# devices (their control transfers on Linux; on Windows only the list of USB
+# devices), the version the LCD crate already uses.
+nusb = "0.2"
+# The USB serial ports of the HYTE hubs and the MOZA wheel bases, the version the
+# sensor and LCD crates use.
+serialport.workspace = true
+
+# Non-blocking writes to those ports.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+# Windows APIs, from the version of windows-sys the workspace already uses (hidapi's),
+# so nothing new is compiled: the board name (SMBIOS baseboard fields) from the
+# registry, input reports on request (hidapi's Windows backend has none) with a
+# time limit (overlapped I/O) and output reports on the control pipe, the mutex
+# Corsair tools share around each exchange with a hub, the USB device a HID
+# interface belongs to (the device tree; hidapi uses it too), and Elgato's driver
+# library for the Wave devices (loaded by its full path under Program Files; the
+# SMBus crate turns on the same three features for PawnIO's library), and Silicon
+# Labs' library for the AXi power supplies (the same, after reading who may change
+# its folders: the security descriptors).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+# The keyboard light of HP's OMEN laptops (`hp_omen_laptop`) is a method of a WMI class
+# in the laptop's BIOS: COM, VARIANTs and arrays, and WMI's interfaces, from the version
+# of the `windows` crate the service already builds with the first three parts. Only
+# the WMI part (Win32_System_Wmi) is new.
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_Ole",
+    "Win32_System_Variant",
+    "Win32_System_Wmi",
+] }

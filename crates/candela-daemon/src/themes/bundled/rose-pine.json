@@ -1,0 +1,142 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Rosé Pine",
+  "type": "dark",
+  "family": "Rosé Pine",
+  "pair": "rose-pine-dawn",
+  "source": {
+    "publisher": "mvllow",
+    "extension": "rose-pine",
+    "version": "2.15.2",
+    "url": "https://open-vsx.org/extension/mvllow/rose-pine",
+    "sha256": "cd0b96b878258a0ec49aefb67a55e6a3d1b9304355b91582c0c73b3d9c4478ae",
+    "file": "themes/rose-pine-color-theme.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2021 Rosé Pine",
+  "colors": {
+    "activityBar.background": "#191724ff",
+    "activityBarBadge.background": "#ebbcbaff",
+    "activityBarBadge.foreground": "#191724ff",
+    "button.background": "#ebbcbaff",
+    "button.foreground": "#191724ff",
+    "charts.blue": "#9ccfd8ff",
+    "charts.foreground": "#e0def4ff",
+    "charts.green": "#31748fff",
+    "charts.lines": "#908caaff",
+    "charts.orange": "#ebbcbaff",
+    "charts.purple": "#c4a7e7ff",
+    "charts.red": "#eb6f92ff",
+    "charts.yellow": "#f6c177ff",
+    "descriptionForeground": "#908caaff",
+    "dropdown.background": "#1f1d2eff",
+    "dropdown.border": "#6e6a8633",
+    "editor.background": "#191724ff",
+    "editor.foreground": "#e0def4ff",
+    "editorError.foreground": "#eb6f92ff",
+    "editorGroup.border": "#00000000",
+    "editorGroupHeader.tabsBackground": "#00000000",
+    "editorWarning.foreground": "#f6c177ff",
+    "editorWidget.background": "#1f1d2eff",
+    "errorForeground": "#eb6f92ff",
+    "focusBorder": "#6e6a8633",
+    "foreground": "#e0def4ff",
+    "gitDecoration.addedResourceForeground": "#9ccfd8ff",
+    "input.background": "#232034ff",
+    "input.border": "#6e6a8633",
+    "input.placeholderForeground": "#908caaff",
+    "list.activeSelectionBackground": "#6e6a8633",
+    "list.activeSelectionForeground": "#e0def4ff",
+    "list.errorForeground": "#eb6f92ff",
+    "list.highlightForeground": "#ebbcbaff",
+    "list.hoverBackground": "#6e6a861a",
+    "list.inactiveSelectionBackground": "#1f1d2eff",
+    "list.warningForeground": "#f6c177ff",
+    "menu.background": "#1f1d2eff",
+    "panel.background": "#1f1d2eff",
+    "panel.border": "#00000000",
+    "progressBar.background": "#ebbcbaff",
+    "quickInput.background": "#1f1d2eff",
+    "sideBar.background": "#191724ff",
+    "statusBar.background": "#191724ff",
+    "tab.activeBackground": "#6e6a861a",
+    "tab.inactiveBackground": "#00000000",
+    "terminal.ansiBlue": "#9ccfd8ff",
+    "terminal.ansiCyan": "#ebbcbaff",
+    "terminal.ansiGreen": "#31748fff",
+    "terminal.ansiMagenta": "#c4a7e7ff",
+    "terminal.ansiRed": "#eb6f92ff",
+    "terminal.ansiYellow": "#f6c177ff",
+    "textLink.activeForeground": "#c4a7e7e6",
+    "textLink.foreground": "#c4a7e7ff",
+    "titleBar.activeBackground": "#191724ff",
+    "toolbar.hoverBackground": "#6e6a8633"
+  },
+  "palette": [
+    {
+      "hex": "#e0def4",
+      "count": 40,
+      "syntax": true
+    },
+    {
+      "hex": "#191724",
+      "count": 20,
+      "syntax": false
+    },
+    {
+      "hex": "#26233a",
+      "count": 18,
+      "syntax": false
+    },
+    {
+      "hex": "#908caa",
+      "count": 81,
+      "syntax": true
+    },
+    {
+      "hex": "#ebbcba",
+      "count": 29,
+      "syntax": true
+    },
+    {
+      "hex": "#1f1d2e",
+      "count": 45,
+      "syntax": false
+    },
+    {
+      "hex": "#6e6a86",
+      "count": 10,
+      "syntax": false
+    },
+    {
+      "hex": "#9ccfd8",
+      "count": 17,
+      "syntax": true
+    },
+    {
+      "hex": "#31748f",
+      "count": 12,
+      "syntax": true
+    },
+    {
+      "hex": "#c4a7e7",
+      "count": 18,
+      "syntax": true
+    },
+    {
+      "hex": "#eb6f92",
+      "count": 21,
+      "syntax": true
+    },
+    {
+      "hex": "#f6c177",
+      "count": 16,
+      "syntax": true
+    },
+    {
+      "hex": "#524f67",
+      "count": 1,
+      "syntax": false
+    }
+  ]
+}

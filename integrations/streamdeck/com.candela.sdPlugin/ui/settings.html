@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candela</title>
+<link rel="stylesheet" href="settings.css">
+<!-- This page only talks to the plugin (through Stream Deck): the plugin talks
+     to Candela, which refuses requests from web pages. -->
+<script src="settings.js"></script>
+</head>
+<body>
+<form id="form" autocomplete="off" hidden>
+  <!-- Lighting -->
+  <div class="row" data-for="lighting">
+    <label for="lighting-mode">When pressed</label>
+    <select id="lighting-mode" data-key="mode">
+      <option value="toggle">On or off</option>
+      <option value="on">On</option>
+      <option value="off">Off</option>
+    </select>
+  </div>
+
+  <!-- Brightness -->
+  <div class="row" data-for="brightness">
+    <label for="brightness-mode">When pressed</label>
+    <select id="brightness-mode" data-key="mode">
+      <option value="up">Up 10 %</option>
+      <option value="down">Down 10 %</option>
+      <option value="set">Set to a value</option>
+    </select>
+  </div>
+  <div class="row" data-for="brightness" data-when="mode=set">
+    <label for="brightness-value">Brightness</label>
+    <div class="range">
+      <input id="brightness-value" type="range" min="0" max="100" step="5" data-key="value" data-number>
+      <output id="brightness-shown" for="brightness-value"></output>
+    </div>
+  </div>
+  <p class="note" data-for="lighting brightness">On a Stream Deck + dial: turn it for the brightness, press it for on and off.</p>
+
+  <!-- Profile -->
+  <div class="row" data-for="profile">
+    <label for="profile-mode">When pressed</label>
+    <select id="profile-mode" data-key="mode">
+      <option value="next">Next profile</option>
+      <option value="previous">Previous profile</option>
+      <option value="pick">This profile</option>
+    </select>
+  </div>
+  <div class="row" data-for="profile" data-when="mode=pick">
+    <label for="profile-name">Profile</label>
+    <select id="profile-name" data-key="name" data-list="profiles"></select>
+  </div>
+
+  <!-- Cooling profile -->
+  <div class="row" data-for="cooling">
+    <label for="cooling-preset">When pressed</label>
+    <select id="cooling-preset" data-key="preset" data-list="cooling">
+      <option value="">Next cooling profile</option>
+    </select>
+  </div>
+  <p class="note" data-for="cooling">Sets every fan and pump Candela controls.</p>
+
+  <!-- Value -->
+  <div class="row" data-for="value">
+    <label for="value-sensor">Value</label>
+    <select id="value-sensor" data-key="sensor" data-list="sensors"></select>
+  </div>
+  <div class="row" data-for="value">
+    <label for="value-label">Label</label>
+    <input id="value-label" type="text" maxlength="16" data-key="label">
+  </div>
+
+  <!-- Where Candela is -->
+  <details id="connection" class="connection">
+    <summary><span id="status-dot" class="dot"></span><span id="status">Looking for Candela…</span></summary>
+    <div class="row">
+      <label for="address">Address</label>
+      <div class="address">
+        <input id="address" type="text" maxlength="64" placeholder="Found by itself" spellcheck="false">
+        <button id="address-save" type="button">Save</button>
+      </div>
+    </div>
+    <p class="note">Only needed when Candela isn’t found by itself: its address on this PC, such as 127.0.0.1:7733. Leave it empty otherwise.</p>
+    <p id="address-error" class="note error" hidden></p>
+  </details>
+</form>
+</body>
+</html>

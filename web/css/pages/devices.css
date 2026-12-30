@@ -1,0 +1,413 @@
+/* Devices (js/pages/devices.js): the list beside the open device
+   (docs/design/ui-plan.md 8.2), the kit's <cd-split> (css/kit/split.css). From
+   a page of 768 px (a 900 px window) the list is a column on the left and the
+   device takes the rest, up to --dv-detail-max, its tabs at the top of its
+   column, level with the list's head; narrower, the list alone or the device
+   alone, under a way back. Sizes come from the density tokens (10.8: --row-h, --ctl-h,
+   --card-gap, --type-body, --type-label…), so Compact makes the page compact
+   too. Every colour is a role. */
+
+:root {
+  --dv-list-w: clamp(300px, 18vw, 340px);
+  /* The device's column stops here on a wide window, so its sliders and lines
+     of text don't stretch (plan 5.5; the aside of plan 8.2 goes beside it). */
+  --dv-detail-max: 1280px;
+}
+
+cd-page-header .dv-head-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); }
+/* On a wide window the header ends where the device's column does (the split's
+   list at its widest, 340 px less its margins, the gap, then --dv-detail-max),
+   so its controls stay over the device and not at the window's far edge. */
+cd-page-header:has(.dv-head-actions) { padding-inline-end: max(var(--gutter), calc(100% - var(--gutter) - 340px + 2 * var(--sp-2) - var(--card-gap) - var(--dv-detail-max))); }
+/* Opened from the grid the device has no list beside it: the header ends where
+   the device does. */
+body:has(.dv-solo) cd-page-header:has(.dv-head-actions) { padding-inline-end: max(var(--gutter), calc(100% - var(--gutter) - var(--dv-detail-max))); }
+cd-page-header .dv-head-bright { inline-size: 11rem; max-inline-size: 100%; }
+cd-page-header .dv-state-badge { margin-inline-start: var(--sp-10); vertical-align: middle; }
+cd-page-header .shell-title .dv-state-badge { font: var(--type-label); }
+/* Under the device's name: its facts, then its live readings, on one line where
+   they fit (the description's measure is for prose), as high with chips as
+   without, so the page under it doesn't move from one device to the next. */
+cd-page-header .dv-head-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-16); max-width: none; min-width: 0; min-height: var(--ctl-h); }
+cd-page-header .dv-facts-line { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-6); margin: 0; color: var(--text-2); font: var(--type-label); }
+cd-page-header .dv-sep { color: var(--text-3); }
+cd-page-header .dv-live { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+
+cd-devices-page {
+  .dv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .dv-notes { display: grid; gap: var(--sp-12); min-width: 0; }
+  /* With nothing to say it takes no room (nor the page's gap after it). */
+  .dv-notes:not(:has(> :not([hidden], :empty))) { display: none; }
+  .dv-notes > [hidden] { display: none; }
+  .dv-notes > div:empty { display: none; }
+
+  /* ─── The split: the list, the device ─── */
+  .dv-split { gap: var(--card-gap); }
+  /* Beside the device, the list stays in view and scrolls on its own. */
+  @container split (width >= 768px) {
+    .dv-split > .dv-list {
+      position: sticky; top: var(--sp-16);
+      max-height: calc(100dvh - var(--sp-32)); overflow-y: auto; overscroll-behavior: contain;
+      padding: var(--sp-2); margin: calc(-1 * var(--sp-2));
+    }
+    .dv-split > .dv-detail { max-inline-size: var(--dv-detail-max); }
+  }
+  /* Narrow, one of them (the kit's rule, which the page's display would beat). */
+  @container split (width < 768px) {
+    .dv-split[showing="detail"] > .dv-list, .dv-split[showing="list"] > .dv-detail { display: none; }
+  }
+  .dv-detail[hidden] { display: none; }
+  /* The grid's device: alone on the page, as wide as beside the list at most. */
+  .dv-solo { display: grid; gap: var(--sp-8); min-width: 0; max-inline-size: var(--dv-detail-max); }
+  .dv-solo-back { margin-inline-start: calc(-1 * var(--sp-8)); }
+  .dv-solo-back .i { rotate: 180deg; }
+  @media (max-width: 599px) { .dv-solo-back { display: none; } }
+  /* On a phone the top bar's ← goes back to the list already. */
+  @media (max-width: 599px) { .dv-split > .kit-split-back { display: none; } }
+  /* Loading: the same frame, drawn by the page. */
+  .dv-frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); align-items: start; min-width: 0; }
+  .dv-frame.split { grid-template-columns: var(--dv-list-w) minmax(0, 1fr); }
+  .dv-detail { display: grid; gap: var(--card-gap); align-content: start; min-width: 0; container: dv-detail / inline-size; }
+
+  /* ─── The list ─── */
+  .dv-list { display: grid; gap: var(--sp-16); align-content: start; min-width: 0; }
+  .dv-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+  .dv-count { flex: 1 0 auto; margin: 0; color: var(--text-2); font: var(--type-label); white-space: nowrap; }
+  .dv-list-tools { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: var(--sp-6); }
+  .dv-filter { flex: 1 0 100%; }
+  /* Beside a device: icons only (their names stay for screen readers and as tooltips). */
+  cd-device-list[compact] .dv-list-tools { flex-wrap: nowrap; gap: var(--sp-4); }
+  cd-device-list[compact] .dv-view .seg-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dv-groups { display: grid; gap: var(--sp-16); }
+  .dv-group-sec { display: grid; gap: var(--sp-4); min-width: 0; }
+  .dv-group-title { display: flex; align-items: center; gap: var(--sp-6); margin: 0; padding-inline: var(--sp-8); color: var(--text-2); font: var(--type-label); font-weight: 600; }
+  .dv-group-title .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--warn); }
+  .dv-group-count { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
+  /* The rows: the kit's <cd-list> and <cd-item thumb> (kit.css). */
+  /* What couldn't be opened: the whole reason, on as many lines as it takes. */
+  .dv-unopened-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+  .dv-unopened .kit-item-desc { white-space: normal; overflow-wrap: anywhere; }
+  .dv-row .kit-item-graphic cd-device-art { display: block; }
+  .dv-row .kit-item-main { min-height: calc(var(--row-h) + var(--sp-16)); }
+  .dv-row .kit-item-value { font: var(--type-small); }
+  .dv-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
+  .dv-dot.ok { background: var(--ok); }
+  .dv-dot.warn { background: var(--warn); }
+  .dv-dot.bad { background: var(--bad); }
+  .dv-dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+  .dv-row-fact { color: var(--text-2); font: var(--type-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dv-row-value { color: var(--text-2); font: var(--type-small); white-space: nowrap; }
+  .dv-none { margin: 0; padding: var(--sp-12); color: var(--text-2); font: var(--type-label); }
+
+  /* ─── The grid of drawings ─── */
+  .dv-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: var(--card-gap); margin: 0; padding: 0; list-style: none; }
+  .dv-tile { display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-8); }
+  .dv-tile:hover, .dv-tile:focus-within { border-color: var(--line-strong); }
+  .dv-tile-art { display: block; height: calc(var(--cell-h) * 1.8); background: var(--ill-plate); border-bottom: 1px solid var(--line); }
+  .dv-tile-art cd-device-art { height: 100%; }
+  .dv-tile.off .dv-tile-art { opacity: 0.6; }
+  .dv-tile-body { display: grid; gap: var(--sp-4); align-content: start; padding: var(--sp-10) var(--sp-12) var(--sp-12); min-width: 0; }
+  .dv-tile-name { font: var(--type-body); font-weight: 600; color: var(--text); text-decoration-line: none; overflow-wrap: anywhere; }
+  .dv-tile-name:hover { text-decoration-line: underline; }
+  .dv-tile-foot { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--ctl-h-sm); }
+  .dv-tile-foot > cd-button { margin-inline-start: auto; }
+  .dv-state { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--text-2); font: var(--type-small); }
+
+  /* ─── Loading, first run, failures ─── */
+  .dv-skel-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: var(--sp-10); align-items: center; height: calc(var(--row-h) + var(--sp-8)); padding: var(--sp-6) var(--sp-10); }
+  .dv-skel-row > span, .dv-skel-hero, .dv-skel-card { display: block; border-radius: var(--r-6); background: var(--surface-2); }
+  .dv-skel-row > span:first-child { height: 36px; }
+  .dv-skel-row > span:last-child { height: var(--sp-12); width: 70%; }
+  .dv-skel-hero { height: 72px; }
+  .dv-skel-card { height: 320px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .dv-skel-row > span, .dv-skel-hero, .dv-skel-card { animation: dv-pulse 1.4s var(--ease) infinite alternate; }
+  }
+  .dv-first { display: grid; gap: var(--sp-20); max-width: var(--form-w); }
+  .dv-first-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+
+  /* ─── The device: why it isn't running, its tabs ─── */
+  .dv-hero { display: grid; gap: var(--sp-8); min-width: 0; }
+  /* The tabs (kit/tabs.js, look="line"): first in the device's column, over the
+     tab they show. They stay at the top while a long tab scrolls under them
+     (under the phone's top bar, which stays too). */
+  .dv-tabs-bar {
+    position: sticky; top: calc(var(--shell-safety-h, 0px) + var(--shell-top-h, 0px)); z-index: 2;
+    min-width: 0; margin-block: calc(-1 * var(--sp-4)); padding-top: var(--sp-4); background: var(--bg);
+  }
+  .dv-tab-warn { display: inline-flex; color: var(--warn); }
+  .dv-tab-warn .i { width: var(--icon-sm); height: var(--icon-sm); }
+  .dv-off-line { margin: 0; color: var(--text-2); font: var(--type-small); }
+  .dv-usb-power { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); font: var(--type-small); }
+  .dv-rename { display: flex; align-items: end; flex-wrap: wrap; gap: var(--sp-8); }
+  .dv-rename cd-input { flex: 1 1 240px; max-width: 440px; }
+  .dv-tab-body { display: grid; gap: var(--card-gap); min-width: 0; }
+  .dv-tab-dom { display: grid; gap: var(--card-gap); min-width: 0; }
+  .dv-off { justify-items: start; }
+
+  /* ─── Lighting ─── */
+  .dv-light-main { display: grid; gap: var(--sp-12); padding: var(--sp-16); min-width: 0; container-type: inline-size; }
+  .mode-row { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; min-width: 0; }
+  .mode-help { margin: 0; color: var(--text-2); font: var(--type-body); }
+  /* A device that only takes still colours: what it shows. */
+  .dv-still, .dv-still-shows { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; }
+  .dv-still { column-gap: var(--sp-16); }
+  .dv-still-plays { overflow: hidden; color: var(--text-2); font-weight: 400; text-overflow: ellipsis; }
+  .dv-still-plays:empty { display: none; }
+  /* The mode control on one line: short words when the card is narrow. */
+  .seg.mode-seg { flex-wrap: nowrap; max-width: 100%; }
+  .seg.mode-seg .short { display: none; }
+  @container (width < 520px) {
+    .mode-row, .seg.mode-seg { width: 100%; }
+    .seg.mode-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    .seg.mode-seg label > span { justify-content: center; padding-inline: var(--sp-6); }
+    .seg.mode-seg .long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .seg.mode-seg .short { display: inline; }
+    .dv-still-shows, .dv-still-shows .seg, .dv-still-shows .seg label { flex: 1 1 auto; }
+  }
+  .plate-wrap { position: relative; min-width: 0; container-type: inline-size; }
+  /* The preview takes the drawing's proportions at the card's width (its size
+     in millimetres, --plate-w and --plate-h, from drawings.js), so it fills the
+     stage, but never larger than --dv-plate-scale pixels a millimetre (a fan
+     of 120 mm at most some 290 px) nor higher than --dv-plate-max. */
+  .dv-preview .plate-page {
+    --dv-plate-scale: 2.4px;
+    --dv-plate-max: min(62vh, 600px);
+    aspect-ratio: auto; min-height: 0; max-height: none;
+    height: clamp(180px, min(100cqw * var(--plate-h, 1) / var(--plate-w, 2), var(--plate-h, 100) * var(--dv-plate-scale) + 48px), var(--dv-plate-max));
+    border-radius: var(--r-8); border: 1px solid var(--line);
+  }
+  .plate-chip { position: absolute; inset-inline-end: var(--sp-10); top: var(--sp-10); padding: 0 var(--sp-6); border-radius: var(--r-4); background: var(--surface-1); color: var(--text-2); font: var(--type-small); box-shadow: 0 0 0 1px var(--line); }
+  .plate-tools { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+
+  .dv-light-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); align-items: start; min-width: 0; }
+
+  /* The layer stack: the list of layers beside what is selected. */
+  .dv-stack { display: grid; min-width: 0; container-type: inline-size; }
+  .dv-stack-grid { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: var(--card-gap); align-items: start; }
+  /* The inspector's faders need some 360 px: below that it goes under the list. */
+  @container (width < 740px) { .dv-stack-grid { grid-template-columns: minmax(0, 1fr); } }
+  .dv-stack .panel-foot { display: grid; gap: var(--sp-6); justify-content: stretch; }
+  .dv-stack .panel-foot .help { margin: 0; font: var(--type-small); color: var(--text-2); }
+  .dv-stack .item.linked-row { border: 1px dashed var(--accent-line); background: var(--accent-soft); }
+  .dv-stack .item.linked-row .item-title { font-weight: 600; }
+  .dv-stack .linked-lock { display: grid; place-items: center; color: var(--accent-text); }
+  .dv-stack .linked-lock .i { width: var(--icon-sm); height: var(--icon-sm); }
+  .dv-stack .linked-what { display: flex; align-items: center; gap: var(--sp-6); margin: 0; }
+  .dv-stack .panel-foot:not(:has(> :not(:empty))) { display: none; }
+  /* Faders no longer than a hand's sweep (plan 5.5), however wide the inspector. */
+  .dv-stack .fader, .dv-detail cd-slider { max-inline-size: 480px; }
+
+  /* Where it sits on the layout: one line, the way to the layout at its end. */
+  .dv-where-line {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12);
+    min-width: 0; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16);
+    background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--r-8);
+  }
+  .dv-where { flex: 1 1 14rem; min-width: 0; margin: 0; color: var(--text-2); font: var(--type-small); }
+  .builtin .opt-line { grid-template-columns: minmax(0, 1fr); gap: var(--sp-6); }
+  .builtin .opt-line > .lab { font: var(--type-small); }
+
+  /* ─── Screen: the card "Screen", then each part a card of its own ─── */
+  .lcd-cards { display: grid; gap: var(--card-gap); min-width: 0; }
+  cd-card.lcd-part { gap: var(--sp-10); padding-top: var(--sp-16); }
+
+  /* ─── LED layout: a workbench (plan 8.2) ───
+     The drawing on the left stays in view while the side beside it scrolls:
+     the zones, the setup, where it sits. One column, the drawing first, while
+     the device's column is narrower than 760 px. */
+  .lay-bench { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); align-items: start; min-width: 0; }
+  .bench-draw, .bench-side { display: grid; gap: var(--card-gap); align-content: start; min-width: 0; }
+  .lay-main { display: grid; gap: var(--sp-10); padding: var(--sp-16); min-width: 0; }
+  .product-row:empty, .setup:empty { display: none; }
+  .pr-note { display: flex; align-items: center; gap: var(--sp-6); margin: 0; color: var(--text-2); font: var(--type-small); }
+  .pr-note .i { width: var(--icon-sm); height: var(--icon-sm); }
+  .dv-preview .plate-layout { height: clamp(260px, 48vh, 520px); border-radius: var(--r-8); border: 1px solid var(--line); }
+  /* As large as the card allows: the drawing's proportions at its width (its
+     size in millimetres, --plate-w and --plate-h from drawings.js, inside the
+     plate's 44 px a side), at most 3.2 px a millimetre, and no higher than the
+     window leaves under the tabs. */
+  .lay-plate { --lay-plate-max: max(260px, calc(100dvh - 250px)); }
+  .dv-preview.lay-plate .plate-layout {
+    height: clamp(200px, min((100cqw - 88px) * var(--plate-h, 3) / var(--plate-w, 4) + 88px, var(--plate-h, 100) * 3.2px + 88px), var(--lay-plate-max));
+  }
+  .walk { display: inline-flex; align-items: center; gap: var(--sp-2); padding-inline-start: var(--sp-8); margin-inline-start: var(--sp-4); border-inline-start: 1px solid var(--line); }
+  .plate-tools > .walk:first-child { padding-inline-start: 0; margin-inline-start: 0; border-inline-start: 0; }
+  .walk-text { margin-inline-start: var(--sp-8); color: var(--text-2); font: var(--type-small); }
+  /* What is pointed at, or how to find it; the walk's line takes its place while it runs. */
+  .lay-point { flex: 1 1 auto; min-width: 0; margin-inline-start: var(--sp-8); color: var(--text-3); font: var(--type-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .walk:has(.walk-text:not(:empty)) + .lay-point { display: none; }
+  /* While a zone or a strip is marked, the rest of the drawing steps back. */
+  .plate :is(.num-label, .chain, .chain-head).away { opacity: 0.25; }
+
+  /* Zones: one line each, its name, the LEDs it spans, its count; a zone that
+     takes a count has its name over its LEDs, the field beside them. */
+  .zone-list { display: grid; border: 1px solid var(--line); border-radius: var(--r-6); overflow: hidden auto; overscroll-behavior: contain; }
+  .lay-zones .zone-list { max-height: min(56dvh, 520px); }
+  .zl-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-4) var(--sp-8); align-items: center; min-height: calc(var(--row-h) - var(--sp-4)); padding: var(--sp-4) var(--sp-12); border-bottom: 1px solid var(--line); outline: none; }
+  .zl-row:last-child { border-bottom: 0; }
+  .zl-row:hover, .zl-row:focus-within, .zl-row.hot { background: var(--hover); }
+  .zl-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+  /* The zone marked on the drawing: a bar at its start. */
+  .zl-row:is(:hover, :focus-within, .hot)::before { content: ""; position: absolute; inset-block: var(--sp-4); inset-inline-start: 0; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
+  .zl-text { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
+  .zl-name { flex: 0 1 auto; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zl-sub { flex: none; color: var(--text-3); font: var(--type-small); }
+  .zl-row.sized .zl-text { flex-direction: column; align-items: flex-start; gap: 0; }
+  .zl-row.sized .zl-name { max-width: 100%; }
+  .zl-count { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--text-2); }
+  .zl-budget { grid-column: 1 / -1; display: block; height: 3px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
+  .zl-budget > span { display: block; height: 100%; background: var(--accent); }
+  .setup { display: grid; gap: var(--card-gap); }
+
+  /* The setup beside the drawing: each option on one line, its label and help
+     on the left, its control on the right; a list to pick from or a slider
+     under its label. A label too long for that takes a second line, and a count goes
+     under a label it leaves no room for. A count's reset keeps its place, so the
+     counts line up. */
+  .bench-side .opt-list { gap: var(--sp-8); }
+  .bench-side .opt-line { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-4) var(--sp-12); }
+  .bench-side .opt-line > .lab { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; text-wrap: balance; }
+  .bench-side .opt-line > .lab > .help-btn { flex: none; }
+  .bench-side .opt-line > .ctl { justify-content: end; }
+  .bench-side .opt-line > .field-error { grid-column: 1 / -1; }
+  .bench-side .opt-line:not(.count-line):has(select, .fader, .seg) { grid-template-columns: minmax(0, 1fr); }
+  .bench-side .opt-line:not(.count-line):has(select, .fader, .seg) > .ctl { justify-content: start; }
+  .bench-side .opt-line select { max-width: 100%; }
+  .bench-side .count-line { display: flex; flex-wrap: wrap; }
+  .bench-side .count-line > .lab { flex: 1 1 min-content; }
+  .bench-side .count-line > .field-error { flex: 1 0 100%; }
+  .bench-side .count-line > .ctl { display: grid; grid-template-columns: auto var(--ctl-h-sm); align-items: center; gap: var(--sp-4); }
+  .seg.count-seg label > span { min-width: 1.75rem; justify-content: center; padding-inline: var(--sp-4); font-variant-numeric: tabular-nums; }
+  .lay-setup > .help { margin: 0; color: var(--text-2); font: var(--type-small); }
+
+  /* The monitor backlight beside the drawing (editors/monitor-setup.js, side):
+     each channel folds, those in use open; its strips mark their LEDs on the
+     drawing, which shows them, so a channel has no sketch of its own. */
+  .setup-ls.bl-side { min-width: 0; }
+  .setup-ls.bl-side .bl-grid { grid-template-columns: minmax(0, 1fr); }
+  .setup-ls.bl-side .bl-ch { gap: var(--sp-10); padding: var(--sp-10) var(--sp-12); }
+  .setup-ls.bl-side .budget-row { grid-template-columns: max-content minmax(48px, 1fr); }
+  /* A channel's summary: its name, its LEDs under it. */
+  .setup-ls.bl-side .bl-ch-head { display: grid; flex: 1 1 auto; gap: var(--sp-2); min-width: 0; }
+  .bl-fold > summary { display: flex; align-items: flex-start; gap: var(--sp-6); min-width: 0; margin: calc(-1 * var(--sp-4)); padding: var(--sp-4); border-radius: var(--r-6); list-style: none; cursor: pointer; }
+  .bl-fold > summary .chev { margin-top: 2px; }
+  /* Its heading as the cards' beside it. */
+  .bench-side .card-h h3 { font: var(--type-label); font-weight: 600; }
+  .bl-fold > summary::-webkit-details-marker { display: none; }
+  .bl-fold > summary:hover { background: var(--hover); }
+  .bl-fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+  .bl-fold > summary .chev { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); transition: transform var(--dur-2) var(--ease); }
+  .bl-fold[open] > summary .chev { transform: rotate(90deg); }
+  .setup-ls.bl-side .strip-swatches > li { padding: var(--sp-2) var(--sp-4); margin: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-4)); border-radius: var(--r-4); }
+  .setup-ls.bl-side :is(.strip-swatches > li, .strip):hover { background: var(--hover); }
+  .setup-ls.bl-side .strip { border-radius: var(--r-4); }
+
+  @container dv-detail (width >= 760px) {
+    .lay-bench { grid-template-columns: minmax(0, 1fr) clamp(372px, 40%, 440px); }
+    /* Nothing to set up: a narrower side, the drawing takes the room; a wide,
+       flat drawing (a keyboard) the whole width, its zones under it. */
+    .lay-bench.light { grid-template-columns: minmax(0, 1fr) clamp(280px, 30%, 340px); }
+    .lay-bench.light.flat { grid-template-columns: minmax(0, 1fr); }
+    /* Under the tabs, which stick too. */
+    .bench-draw { position: sticky; top: calc(var(--shell-safety-h, 0px) + var(--shell-top-h, 0px) + var(--sp-48)); }
+    .lay-bench.flat > .bench-draw { position: static; }
+    .lay-plate { --lay-plate-max: max(260px, calc(100dvh - var(--shell-safety-h, 0px) - var(--shell-top-h, 0px) - 200px)); }
+  }
+
+  /* ─── Overview: the page a manufacturer's package describes ─── */
+  .ov-hero { display: grid; justify-items: center; min-width: 0; margin-block-end: var(--card-gap); }
+  .ov-art { max-block-size: 320px; }
+  .ov-photo { max-inline-size: 100%; max-block-size: 320px; object-fit: contain; }
+  .ov-items { display: grid; gap: var(--sp-12); min-width: 0; }
+  .ov-graph { display: grid; gap: var(--sp-4); min-width: 0; }
+  .ov-graph > cd-sparkline { block-size: 72px; }
+  .ov-track { block-size: 6px; overflow: hidden; border-radius: var(--r-4); background: var(--track); }
+  .ov-track > svg { display: block; inline-size: 100%; block-size: 100%; fill: var(--accent); }
+  .ov-fan { display: grid; grid-template-columns: minmax(0, 1fr) 3.5em; align-items: center; gap: var(--sp-8); min-width: 0; }
+  .ov-duty { justify-self: end; color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
+  .ov-items .set-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto); min-height: var(--row-h); padding: 0; background: none; border: 0; border-radius: 0; }
+  .ov-items .set-row > .set-ico { display: none; }
+  .ov-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); min-width: 0; }
+  .ov-button { display: inline-flex; align-items: center; gap: var(--sp-2); }
+  .ov-picture { display: block; max-inline-size: 100%; max-block-size: 360px; margin-inline: auto; object-fit: contain; border-radius: var(--r-4); }
+  .ov-text { margin: 0; color: var(--text-2); font: var(--type-body); }
+  .ov-link { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--accent-text); }
+  .ov-link > .i { inline-size: var(--icon-sm); block-size: var(--icon-sm); }
+
+  /* ─── Settings and About ─── */
+  .dv-cards { --grid-gap: var(--card-gap); }
+  /* Settings: one column of rows on the left, at most 760 px, under quiet
+     headings, a hairline between rows, no card per group. */
+  .dv-set-rows { display: grid; gap: var(--sp-24); max-inline-size: 760px; min-width: 0; container-type: inline-size; }
+  .dv-group { display: grid; gap: var(--sp-4); min-width: 0; }
+  .dv-group-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-4) var(--sp-12); }
+  .dv-group-head > h3 { margin: 0; color: var(--text-2); font: var(--type-label); font-weight: 600; }
+  .dv-group-head > .hint { color: var(--text-3); font: var(--type-caption); }
+  .dv-group-rows { display: grid; min-width: 0; border-block: 1px solid var(--line); }
+  .dv-group-rows > * + *, .dv-group-rows > .set-list > * + * { border-top: 1px solid var(--line); }
+  .dv-group-rows > cd-note { margin-block: var(--sp-8); }
+  .dv-set-rows cd-setting-row { min-height: calc(var(--row-h) + var(--sp-12)); padding: var(--sp-8) 0; }
+  /* The rows built with h() (the look while the PC sleeps, driver options) as setting rows. */
+  .dv-set-rows .set-list { display: grid; gap: 0; }
+  .dv-set-rows .set-row { grid-template-columns: minmax(0, 1fr) minmax(0, auto); min-height: calc(var(--row-h) + var(--sp-12)); padding: var(--sp-8) 0; background: none; border: 0; border-radius: 0; }
+  .dv-set-rows .set-row > .set-ico { display: none; }
+  .dv-set-rows .set-desc { font: var(--type-caption); }
+  /* Colour balance: the row says how it is set, and opens its gains in place. */
+  .dv-balance-row { cursor: pointer; }
+  .dv-balance-row > .kit-setrow-below { cursor: auto; }
+  .dv-balance-row > .kit-setrow-below:has(> [hidden]) { display: none; }
+  .dv-balance-btn {
+    display: inline-flex; align-items: center; gap: var(--sp-6); min-height: var(--ctl-h-sm); padding: 0 var(--sp-4) 0 var(--sp-8);
+    border: 0; border-radius: var(--r-6); background: none; color: var(--text-2); font: var(--type-small); cursor: pointer;
+  }
+  .dv-balance-row:hover .dv-balance-btn { color: var(--text); background: var(--hover); }
+  .dv-balance-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .dv-balance-btn .chev { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); transition: transform var(--dur-2) var(--ease); }
+  .dv-balance-btn[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .dv-balance { display: grid; gap: var(--sp-6); padding: var(--sp-4) 0 var(--sp-4) var(--sp-16); border-inline-start: 2px solid var(--line); }
+  .dv-balance[hidden] { display: none; }
+  .dv-balance cd-slider { max-inline-size: 420px; }
+  .dv-balance-tools { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+  .dv-curve { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-8); justify-content: end; }
+  .dv-promises { display: grid; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-16); }
+  .dv-promises ul { display: grid; gap: var(--sp-6); margin: 0; padding: 0; list-style: none; font: var(--type-label); }
+  .dv-promises li { position: relative; padding-inline-start: var(--sp-20); }
+  .dv-promises li::before { content: ""; position: absolute; inset-inline-start: var(--sp-4); top: 0.55em; width: 7px; height: 7px; border-radius: 50%; }
+  .dv-does li::before { background: var(--ok); }
+  .dv-never li::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-2); }
+  .dv-never { color: var(--text-2); }
+  .dv-facts { display: grid; margin: 0; padding: var(--sp-4) 0; }
+  .dv-fact { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); gap: var(--sp-12); align-items: baseline; padding: var(--sp-8) var(--sp-16); border-top: 1px solid var(--line); }
+  .dv-fact:first-child { border-top: 0; }
+  .dv-fact dt { color: var(--text-2); font: var(--type-label); }
+  .dv-fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; font: var(--type-body); }
+  .dv-fact cd-button { vertical-align: middle; }
+  .dv-details { padding: var(--sp-8) var(--sp-16) var(--sp-12); }
+  .dv-details > summary { cursor: pointer; min-height: var(--ctl-h-sm); color: var(--text-2); font: var(--type-label); }
+  .dv-details .dv-fact { padding-inline: 0; }
+  cd-card[data-part="driver"] > cd-note { margin: 0 var(--sp-16) var(--sp-16); }
+
+  /* ─── The memory sticks as one ─── */
+  .group-stack { display: grid; gap: var(--sp-6); padding: var(--sp-8); border: 1px solid var(--line); border-radius: var(--r-12); background: var(--ill-plate); }
+  .group-stack > .plate { height: 92px; min-height: 0; aspect-ratio: auto; border: 0; border-radius: var(--r-8); }
+
+  /* ─── The notes above: no modules installed ─── */
+  .no-mod { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12) var(--sp-16); padding: var(--sp-12) var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); }
+  .no-mod-text { flex: 1 1 320px; min-width: 0; display: grid; gap: var(--sp-2); }
+  .no-mod-text .help { margin: 0; }
+
+  /* ─── A keyboard's key test (devices/key-test.js) ─── */
+  .kt { display: grid; gap: var(--sp-12); min-width: 0; }
+  /* The drawing has the keyboard while it runs: its edge says so, by its width too. */
+  .kt-board { min-width: 0; padding: var(--sp-8); border: 1px solid var(--line); border-radius: var(--r-8); cursor: pointer; }
+  .kt-board[data-running] { padding: calc(var(--sp-8) - 1px); border: 2px solid var(--accent); cursor: default; }
+  .kt-board:focus { outline: none; }
+  .kt-board:focus-visible:not([data-running]) { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+  .kt-pick { min-width: 0; }
+  .kt-loose { display: grid; gap: var(--sp-6); min-width: 0; }
+  .kt-caption { color: var(--text-2); font: var(--type-caption); }
+}
+
+@keyframes dv-pulse { from { opacity: 0.55; } to { opacity: 1; } }

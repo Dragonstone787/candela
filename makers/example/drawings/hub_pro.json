@@ -1,0 +1,9 @@
+{
+  "size_mm": [160, 90],
+  "picture": "pictures/hub_pro.webp",
+  "screen": [16, 20, 128, 50],
+  "zones": [
+    { "along": [[8, 9], [152, 9]], "shape": "rect" },
+    { "along": [[8, 81], [152, 81]], "shape": "rect" }
+  ]
+}

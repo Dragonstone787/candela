@@ -1,0 +1,109 @@
+/* <cd-colour> and <cd-colour-picker> (kit/colour.js). The colours the picker shows
+   (its area, the hue and opacity tracks, the swatches) are the content, set from
+   script through the CSSOM: --swatch, --thumb, --kit-track, --checks, --fg, --bg. */
+
+cd-colour, cd-colour-picker { display: grid; gap: var(--sp-4); align-content: start; justify-items: start; min-width: 0; }
+
+/* A swatch: the colour over a check pattern, so a see-through one shows as such. */
+.kit-colour-chip {
+  position: relative; display: inline-block; flex: none;
+  width: 20px; height: 20px;
+  border-radius: var(--r-4);
+  background: var(--checks, var(--surface-2));
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  overflow: hidden;
+  forced-color-adjust: none;
+}
+.kit-colour-chip::after { content: ""; position: absolute; inset: 0; background: var(--swatch, transparent); box-shadow: inset 0 0 0 1px var(--line); border-radius: inherit; }
+
+/* The control: the swatch and its hex in a button. */
+.kit-colour-btn {
+  display: inline-flex; align-items: center; gap: var(--sp-8);
+  max-width: 100%; height: var(--ctl-h); padding: 0 var(--sp-10) 0 var(--sp-6);
+  border: 1px solid var(--line-strong); border-radius: var(--r-6);
+  background: var(--surface-2); color: var(--text);
+  font: inherit; cursor: pointer;
+}
+.kit-colour-btn:hover:not(:disabled) { border-color: var(--line-hover); }
+.kit-colour-btn[aria-expanded="true"] { border-color: var(--accent-line); }
+.kit-colour-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.kit-colour-btn[aria-invalid="true"] { border-color: var(--bad); }
+.kit-colour-btn.unset .kit-colour-chip { background: transparent; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.kit-colour-btn.unset .kit-colour-chip::after { display: none; }
+.kit-colour-btn.unset .kit-colour-text { color: var(--text-3); }
+.kit-colour-text { font-family: var(--font-code); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-colour-low { display: inline-grid; color: var(--warn); }
+.kit-colour-low > .i { width: 16px; height: 16px; }
+/* Only the swatch: a square button. */
+cd-colour[compact] .kit-colour-btn { width: var(--ctl-h); padding: 0; justify-content: center; }
+
+/* The picker: as wide as a popover panel, whatever holds it. */
+.kit-pop:has(> .kit-colour-picker), .kit-pop:has(> cd-colour-picker) { width: 272px; }
+.kit-colour-picker { display: grid; gap: var(--sp-12); width: 100%; min-width: 0; }
+cd-colour-picker { width: min(100%, 272px); justify-items: stretch; }
+
+.kit-colour-area {
+  position: relative;
+  height: 152px;
+  border-radius: var(--r-6);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: crosshair;
+  touch-action: none;
+  forced-color-adjust: none;
+}
+.kit-colour-thumb {
+  position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--thumb, transparent);
+  box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3px var(--text);
+  pointer-events: none;
+}
+.kit-colour-area:has(input:focus-visible) .kit-colour-thumb { outline: 2px solid var(--focus, var(--accent)); outline-offset: 3px; }
+cd-colour-picker[disabled] .kit-colour-area { opacity: 0.5; cursor: not-allowed; }
+
+/* Hue and opacity: a track of the colours it goes through, and a ring. */
+input[type="range"].kit-colour-range { width: 100%; height: 20px; forced-color-adjust: none; }
+input[type="range"].kit-colour-range::-webkit-slider-runnable-track { height: 12px; border-radius: 6px; background: var(--kit-track); box-shadow: inset 0 0 0 1px var(--line); }
+input[type="range"].kit-colour-range::-moz-range-track { height: 12px; border-radius: 6px; background: var(--kit-track); }
+input[type="range"].kit-colour-range::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 16px; margin-top: -2px;
+  border: 0; border-radius: 50%;
+  background: var(--thumb, var(--surface-1));
+  box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3px var(--text);
+}
+input[type="range"].kit-colour-range::-moz-range-thumb { width: 14px; height: 14px; border: 2px solid var(--surface-1); border-radius: 50%; background: var(--thumb, var(--surface-1)); }
+
+.kit-colour-row { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.kit-colour-row > .kit-colour-chip { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-6); }
+input[type="text"].kit-colour-hex-field { flex: 1 1 auto; width: 0; min-width: 88px; font-family: var(--font-code); font-size: 12px; }
+input[type="text"].kit-colour-hex-field[aria-invalid="true"] { border-color: var(--bad); }
+.kit-colour-original {
+  display: inline-flex; align-items: center; gap: var(--sp-6); flex: none;
+  height: var(--ctl-h); padding: 0 var(--sp-8) 0 var(--sp-6);
+  border: 1px solid var(--line); border-radius: var(--r-6);
+  background: transparent; color: var(--text-2); font: var(--type-caption); cursor: pointer;
+}
+.kit-colour-original:hover:not([aria-disabled="true"]) { color: var(--text); border-color: var(--line-strong); }
+.kit-colour-original[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+
+/* The contrast hint: a sample in the two colours, the ratio and what it means. */
+.kit-colour-contrast { display: flex; align-items: center; gap: var(--sp-8); color: var(--text-2); font: var(--type-caption); }
+.kit-colour-contrast.low { color: var(--warn); }
+.kit-colour-sample {
+  display: inline-grid; place-items: center; flex: none;
+  width: 32px; height: 24px;
+  border-radius: var(--r-4);
+  background: var(--bg); color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: var(--type-label);
+  forced-color-adjust: none;
+}
+
+@media (pointer: coarse) {
+  .kit-colour-btn { height: 44px; }
+  cd-colour[compact] .kit-colour-btn { width: 44px; }
+  .kit-colour-row > .kit-colour-chip, .kit-colour-original { height: 44px; }
+  input[type="range"].kit-colour-range { height: 44px; }
+  input[type="text"].kit-colour-hex-field { height: 44px; }
+  .kit-colour-area { height: 176px; }
+}

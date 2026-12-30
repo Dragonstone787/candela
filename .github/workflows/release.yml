@@ -1,0 +1,242 @@
+# Builds the release packages and publishes them as a GitHub release. By hand only
+# (Actions > Release > Run workflow), which publishes the version in Cargo.toml;
+# releases are normally built and published locally (docs/develop/releasing.md).
+# A release whose files are already uploaded (published from a PC
+# with scripts/publish-release.sh) is left alone.
+#
+# There are no nightly builds: betas (pre-releases) are the only test versions.
+#
+# macOS: the macOS workflow (.github/workflows/macos.yml) builds and tests both
+# macOS packages on a macOS runner at the same time; the release waits for them and
+# adds them when that job succeeded (scripts/package-release.sh with
+# CANDELA_MACOS=required), else goes out without them.
+#
+# Tests: nothing is built or published unless the CI workflow passed for the commit.
+# When it already ran for it (started by hand for the commit: Actions → CI → Run
+# workflow), its result counts, waiting for it while it still runs; only otherwise
+# does this workflow run it.
+#
+# Signing, each only when its secrets are set (docs/develop/releasing.md, "Signatures"):
+# - MINISIGN_SECRET_KEY signs SHA256SUMS (SHA256SUMS.minisig), which builds with
+#   the public key in crates/candela-daemon/release-signing.pub insist on. While
+#   that file holds a key, a missing secret fails the release before it builds.
+# - AUTHENTICODE_PFX (the .pfx, base64) and AUTHENTICODE_PASSWORD Authenticode-sign
+#   the Windows programs, libraries and Setup, in steps between the builds that run
+#   nothing else: the builds run the build scripts of every crate and never have the
+#   secrets in their environment. Without them the files stay unsigned, as before.
+name: Release
+
+# Started by hand only (Actions → Release → Run workflow): releases are built and
+# published locally (docs/develop/releasing.md), and publishing one (its tag) or the
+# time of day starts nothing here.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Version and tests
+    runs-on: ubuntu-24.04
+    # Mostly waiting for a CI run of the commit that is still going.
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      skip: ${{ steps.version.outputs.skip }}
+      tested: ${{ steps.tested.outputs.tested }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Version and tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo=$GITHUB_REPOSITORY
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the version in Cargo.toml ($version)"
+            exit 1
+          fi
+          if gh release view "v$version" --repo "$repo" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx candela-windows-x64.zip; then
+            echo "Release v$version already has its files; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Building v$version from $GITHUB_SHA"
+
+      # A CI run of this commit that passed counts; one still running is waited for.
+      - name: CI of this commit
+        id: tested
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&per_page=20"
+          while :; do
+            # Only runs started in this repository, by hand (Actions → CI → Run
+            # workflow, all ci.yml starts on by itself now) or by a push: they ran
+            # this commit's own ci.yml, the one the CI job would run. Pull request
+            # runs (a fork's included) could have run a changed workflow, so they
+            # don't count.
+            states=$(gh api "$runs" --jq '.workflow_runs[]
+              | select((.event == "workflow_dispatch" or .event == "push") and .head_repository.full_name == env.GITHUB_REPOSITORY and .path == ".github/workflows/ci.yml")
+              | "\(.status) \(.conclusion)"')
+            if echo "$states" | grep -qx 'completed success'; then
+              echo "CI already passed for $GITHUB_SHA: not running it again."
+              echo "tested=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            # No run at all (an empty list is no run to wait for), or none still
+            # going: the CI job runs it.
+            if [ -z "$states" ] || ! echo "$states" | grep -qv '^completed'; then
+              echo "No passed CI run of $GITHUB_SHA: running it."
+              exit 0
+            fi
+            echo "CI of $GITHUB_SHA is still running; waiting."
+            sleep 60
+          done
+
+  ci:
+    name: CI
+    needs: plan
+    if: needs.plan.outputs.skip != 'true' && needs.plan.outputs.tested != 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      # The release job builds for Windows itself.
+      for-release: true
+
+  macos:
+    name: macOS
+    needs: plan
+    if: needs.plan.outputs.skip != 'true'
+    uses: ./.github/workflows/macos.yml
+    with:
+      package: true
+
+  release:
+    name: Release
+    needs: [plan, ci, macos]
+    # The CI job is skipped when it already passed for the commit.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true'
+      && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Only this job may change the repository's releases, and only the steps that
+    # talk to GitHub get the token. Actions are pinned to commits.
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Fails before the long build when the release couldn't be signed.
+      - name: Release key
+        env:
+          HAS_SECRET: ${{ secrets.MINISIGN_SECRET_KEY != '' }}
+        run: |
+          if grep -q '[^[:space:]]' crates/candela-daemon/release-signing.pub && [ "$HAS_SECRET" != true ]; then
+            echo "::error::crates/candela-daemon/release-signing.pub holds the release key, but the MINISIGN_SECRET_KEY secret is missing: every installed Candela with that key would refuse this release"
+            exit 1
+          fi
+
+      # The version, components and targets (both Windows ones; i686 for the game
+      # libraries of 32-bit games) in rust-toolchain.toml.
+      - name: Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      # The macOS job's packages, where scripts/package-release.sh takes them.
+      - name: macOS packages
+        if: needs.macos.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candela-macos
+          path: dist/macos
+
+      - name: Authenticode
+        id: authenticode
+        env:
+          HAS_SECRET: ${{ secrets.AUTHENTICODE_PFX != '' }}
+        run: |
+          sudo apt-get update -qq
+          if [ "$HAS_SECRET" = true ]; then
+            sudo apt-get install -y -qq osslsigncode
+            echo "sign=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No AUTHENTICODE_PFX secret: the Windows programs stay unsigned."
+          fi
+
+      # The build in four stages (scripts/package-release.sh), with a signing step
+      # after each that leaves something to sign: the libraries before their hashes go
+      # into the service, the programs before they go into the package and Setup.
+      - name: Build the libraries
+        env: &build
+          CANDELA_REPOSITORY: ${{ github.repository }}
+          # Without a macOS build (the job failed or couldn't start) the release goes
+          # out for Windows and Linux only.
+          CANDELA_MACOS: ${{ needs.macos.result == 'success' && 'required' || '' }}
+        run: scripts/package-release.sh --stage libraries
+
+      - name: Sign the libraries
+        if: steps.authenticode.outputs.sign == 'true'
+        env: &certificate
+          CANDELA_SIGN_PFX_BASE64: ${{ secrets.AUTHENTICODE_PFX }}
+          CANDELA_SIGN_PASSWORD: ${{ secrets.AUTHENTICODE_PASSWORD }}
+          CANDELA_REPOSITORY: ${{ github.repository }}
+        run: sh scripts/authenticode-sign.sh --list dist/to-sign
+
+      - name: Build the programs
+        env: *build
+        run: scripts/package-release.sh --stage programs
+
+      - name: Sign the programs
+        if: steps.authenticode.outputs.sign == 'true'
+        env: *certificate
+        run: sh scripts/authenticode-sign.sh --list dist/to-sign
+
+      - name: Build Setup
+        env: *build
+        run: scripts/package-release.sh --stage setup
+
+      - name: Sign Setup
+        if: steps.authenticode.outputs.sign == 'true'
+        env: *certificate
+        run: sh scripts/authenticode-sign.sh --list dist/to-sign
+
+      - name: Finish the packages
+        env: *build
+        run: scripts/package-release.sh --stage finish
+
+      - name: Sign SHA256SUMS
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+        run: |
+          if [ -n "$MINISIGN_SECRET_KEY" ]; then
+            sudo apt-get install -y -qq minisign
+          fi
+          sh scripts/sign-release.sh
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publish-release.sh "$GITHUB_REPOSITORY"

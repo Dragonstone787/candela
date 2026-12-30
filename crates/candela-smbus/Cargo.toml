@@ -1,0 +1,38 @@
+[package]
+name = "candela-smbus"
+description = "Native SMBus/I2C lighting drivers for Candela: ASUS, Gigabyte, EVGA, Galax, Palit, Gainward, ASRock, PNY, MSI, Colorful, Zotac and PowerColor graphics cards, NVIDIA lighting zones and Corsair DDR5 RAM"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+# Only the Win32 calls the NVAPI and PawnIO backends need: loading DLLs, the
+# global SMBus mutex, the registry and the Program Files folder (PawnIO's install
+# location), the token check for administrator rights, the process list
+# (conflicting software), and the job and the error mode of the process NVIDIA's
+# I2C calls run in (card_bus). 0.61 is the version the workspace already uses.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+] }
+
+# NVIDIA's NVAPI library on Linux (`libnvidia-api.so.1`), loaded at runtime for
+# the lighting zones. 0.8 is the version nvml-wrapper already brings in.
+[target.'cfg(target_os = "linux")'.dependencies]
+libloading = "0.8"

@@ -1,0 +1,41 @@
+[package]
+name = "candela-capture"
+description = "Device capture for Candela: a maker's app's USB traffic (Windows' USB tracing, usbmon, pcap files) and Candela's own HID traffic, filtered for privacy and summarised step by step"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+# The `HidIo` trait the traffic recorder wraps.
+candela-drivers.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# Listing USB devices without opening them (already built for the drivers).
+nusb = "0.2"
+
+[dev-dependencies]
+# Property tests of the pcap and pcapng import, which reads files made by other
+# tools (no fork or timeout features: nothing runs in a child process).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+
+# usbmon: open, poll and ioctl on /dev/usbmonN (already built for the games crate).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# Windows' USB tracing (an ETW session and TDH, which reads event layouts from the
+# drivers' manifests) and the elevation check, from the windows-sys version the
+# drivers already use; the HID usage pages of the connected devices come from
+# hidapi's enumeration, as for the drivers.
+[target.'cfg(windows)'.dependencies]
+hidapi.workspace = true
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_Etw",
+    "Win32_System_Threading",
+    "Win32_System_Time",
+] }

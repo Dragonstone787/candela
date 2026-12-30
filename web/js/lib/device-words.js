@@ -1,0 +1,23 @@
+// @ts-check
+// What the drivers say of their own options, in the language on show: the labels,
+// choices, units and help texts of a device's settings, and what it can show while
+// the PC sleeps. The words are in the area `drivers`, under the English texts, and
+// one without a translation shows in English. Only what is shown: a choice is saved
+// and sent as the driver wrote it.
+
+import { humanize, languageMark } from './format.js';
+import { served } from './i18n.js';
+
+/** A label, choice, unit or help text of an option. @param {unknown} text @returns {string} */
+export function optionText(text) {
+  const english = String(text ?? '');
+  const shown = served('drivers.options', english);
+  // A number out of the English text ("7.5 minutes") gets the decimal mark of the language; "E1.31" isn't one.
+  return shown === english ? shown : shown.replace(/(?<![\w.])(\d+)\.(\d+)(?![\w.]*\.?\d)/g, `$1${languageMark()}$2`);
+}
+
+/** An option's label, or its key put into words. @param {{ key: string, label?: string }} o */
+export const optionName = (o) => (o.label ? optionText(o.label) : humanize(o.key));
+
+/** Why a device offers no other look while the PC sleeps, or what to know about it. @param {unknown} text */
+export const sleepNote = (text) => served('drivers.sleep', String(text ?? ''));

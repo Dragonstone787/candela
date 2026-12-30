@@ -1,0 +1,64 @@
+name: Game integration request
+description: Ask for lights that react to a game.
+labels: [game]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Candela only uses what a game publishes itself, for example telemetry, game-state integration, log files or
+        lighting for Razer, Corsair, Logitech and Alienware. It never reads the game's memory and never injects anything.
+
+        You can connect many games yourself, without writing code. [This tutorial](https://github.com/Dragonstone787/candela/blob/main/docs/develop/games/adapter-tutorial.md)
+        takes about half an hour. If a game that Candela already knows doesn't work, please open a bug report instead.
+
+  - type: input
+    id: game
+    attributes:
+      label: Game
+      placeholder: Counter-Strike 2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: source
+    attributes:
+      label: What does the game publish?
+      description: Pick everything you know of.
+      multiple: true
+      options:
+        - A local telemetry or web API (like War Thunder's port 8111)
+        - Game-state integration that posts to a URL (like CS2, Dota 2)
+        - UDP telemetry (racing and flight games)
+        - Log files
+        - Razer Chroma lighting
+        - Corsair iCUE lighting
+        - Logitech G lighting (LIGHTSYNC)
+        - Alienware lighting (AlienFX, LightFX)
+        - SteelSeries GameSense
+        - Don't know
+    validations:
+      required: true
+
+  - type: textarea
+    id: docs
+    attributes:
+      label: Where is it documented?
+      description: Links to the game's documentation or to other tools that use it, or an example of what the game sends.
+
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What should the lights show?
+      description: Values such as health, ammo, speed or gear, and events such as a kill, a hit or a won round.
+      placeholder: |
+        - health as a bar on the keyboard's number row
+        - a red flash when I'm hit
+    validations:
+      required: true
+
+  - type: input
+    id: anticheat
+    attributes:
+      label: Anti-cheat
+      description: Which anti-cheat does the game use, if you know?
+      placeholder: Easy Anti-Cheat

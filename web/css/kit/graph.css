@@ -1,0 +1,73 @@
+/* <cd-graph>: readings over time on two canvases (the readings; the cursor),
+   a tip beside the cursor, a legend under it. The canvases take their colours
+   from the custom properties below, which come from the theme's roles: the
+   series (legend.css), the grid role (plan, 6.1), the text roles for the
+   scales and the labels.
+
+   Its height: `rows` dashboard rows (3 by default), or its parent's with
+   `fill`; the plot takes what the legend leaves. */
+
+cd-graph {
+  --kit-graph-grid: var(--grid);
+  --kit-graph-axis: var(--text-3);
+  --kit-graph-label: var(--text-2);
+  --kit-graph-cursor: var(--text-2);
+  --kit-graph-ring: var(--surface-1);
+  --kit-graph-warn: var(--warn);
+  --kit-graph-bad: var(--bad);
+  --kit-graph-empty: var(--surface-2);
+  position: relative;
+  display: flex; flex-direction: column; gap: var(--sp-8);
+  min-width: 0; block-size: 254px;
+}
+cd-graph[rows="1"] { block-size: 54px; }
+cd-graph[rows="2"] { block-size: 154px; }
+cd-graph[rows="3"] { block-size: 254px; }
+cd-graph[rows="4"] { block-size: 354px; }
+cd-graph[rows="5"] { block-size: 454px; }
+cd-graph[rows="6"] { block-size: 554px; }
+cd-graph[fill] { block-size: 100%; }
+
+.kit-graph-plot { position: relative; flex: 1 1 0; min-height: 48px; border-radius: var(--r-4); touch-action: pan-y; cursor: crosshair; }
+.kit-graph-plot > canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.kit-graph-note { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--text-3); font: var(--type-small); pointer-events: none; }
+
+/* The tip: beside the cursor (moved with `translate`, which lays nothing out). */
+.kit-graph-tip {
+  position: absolute; top: var(--sp-4); left: 0; z-index: 1;
+  display: grid; gap: var(--sp-2); min-width: 132px; max-width: min(280px, 80%);
+  padding: var(--sp-6) var(--sp-8);
+  background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-6); box-shadow: var(--shadow-pop);
+  color: var(--text); font: var(--type-caption); font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.kit-graph-tip[data-below] { top: calc(100% - var(--sp-2)); }
+.kit-graph-tip p { margin: 0; }
+.kit-graph-tip-time { color: var(--text-3); }
+.kit-graph-tip-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-6); }
+.kit-graph-tip-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.kit-graph-tip-row > b { font-weight: 600; }
+/* The lowest and highest within a step, under its average. */
+.kit-graph-tip-row > small { grid-column: 2 / -1; color: var(--text-3); font: inherit; text-align: end; }
+.kit-graph-tip-none { color: var(--text-2); }
+
+/* Shown while zoomed: back to everything (and to following the time). */
+.kit-graph-reset {
+  position: absolute; top: 0; right: 0; z-index: 2;
+  min-height: 24px; padding: 0 var(--sp-8);
+  border: 1px solid var(--line); border-radius: var(--r-4); background: var(--surface-2); color: var(--text-2);
+  font: var(--type-caption); cursor: pointer;
+}
+.kit-graph-reset:hover { background: var(--hover); color: var(--text); }
+.kit-graph-legend { flex: none; }
+
+/* Forced colours: a canvas isn't recoloured by the system, so the scales, the
+   grid and the cursor take the system's colours here (the one place the kit
+   names colours that aren't roles: the system's are the roles then). The
+   readings keep their series colours, which tell them apart. */
+@media (forced-colors: active) {
+  cd-graph {
+    --kit-graph-axis: CanvasText; --kit-graph-label: CanvasText; --kit-graph-grid: GrayText;
+    --kit-graph-cursor: Highlight; --kit-graph-ring: Canvas; --kit-graph-empty: Canvas;
+  }
+}

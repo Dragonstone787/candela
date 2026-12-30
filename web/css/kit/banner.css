@@ -1,0 +1,52 @@
+/* <cd-banner> (kit/banner.js): a message about the whole app under the page
+   header, and the safety banner over everything. The host is the box; the grid
+   inside puts the actions under the text when it is narrow. */
+
+/* A closed popover keeps the browser's display: none. */
+cd-banner:not([popover]), cd-banner[popover]:popover-open { display: block; }
+cd-banner[hidden] { display: none; }
+cd-banner {
+  container-type: inline-size;
+  border: 1px solid var(--accent-line); border-radius: var(--r-8);
+  background: var(--accent-soft); color: var(--text);
+  font: var(--type-small);
+}
+.kit-banner {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "icon body actions close";
+  align-items: center; gap: var(--sp-6) var(--sp-10);
+  min-height: 44px; padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-12);
+}
+.kit-banner-icon { grid-area: icon; width: 18px; height: 18px; color: var(--accent); }
+.kit-banner-body { grid-area: body; min-width: 0; padding-block: var(--sp-2); overflow-wrap: anywhere; }
+.kit-banner-heading { font-weight: 600; }
+.kit-banner-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.kit-banner-close { grid-area: close; }
+.kit-banner:not(:has(.kit-banner-close)) { padding-right: var(--sp-12); }
+
+@container (max-width: 520px) {
+  .kit-banner { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "icon body close" ". actions actions"; }
+  .kit-banner-icon { align-self: start; margin-top: var(--sp-2); }
+}
+
+cd-banner[tone="ok"] { border-color: var(--ok-line); background: var(--ok-soft); }
+cd-banner[tone="ok"] .kit-banner-icon { color: var(--ok); }
+cd-banner[tone="warn"] { border-color: var(--warn-line); background: var(--warn-soft); }
+cd-banner[tone="warn"] .kit-banner-icon { color: var(--warn); }
+cd-banner[tone="bad"] { border-color: var(--bad-line); background: var(--bad-soft); }
+cd-banner[tone="bad"] .kit-banner-icon { color: var(--bad); }
+
+/* Safety: the strongest colours there are, and in the top layer a strip along
+   the top of the window. @layer safety keeps it so whatever a theme does. */
+cd-banner[tone="safety"] { border-color: var(--bad); background: var(--bad); color: var(--on-bad); font: var(--type-body); }
+cd-banner[tone="safety"] .kit-banner-icon { color: currentColor; }
+cd-banner[tone="safety"] .kit-banner-close { color: currentColor; }
+cd-banner[popover] {
+  position: fixed; inset: 0 0 auto; z-index: auto;
+  width: auto; max-width: none; height: auto; max-height: 50vh; margin: 0; padding: 0;
+  border-width: 0 0 2px; border-radius: 0;
+  overflow: auto;
+}
+
+@media (pointer: coarse) {
+  .kit-banner-close { width: 44px; height: 44px; }
+}

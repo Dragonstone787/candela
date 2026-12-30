@@ -1,0 +1,51 @@
+[package]
+name = "candela-games"
+description = "Game integrations for Candela: War Thunder and user-defined adapters"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+regex = "1.13"
+# Random push tokens for http_push adapters (already built for axum's WebSockets).
+getrandom = "0.4"
+
+# The process list outside Windows (Windows reads it with one system call that
+# opens no process, see process.rs).
+[target.'cfg(not(windows))'.dependencies]
+sysinfo.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Job objects, so stopping a script adapter also ends the programs it started;
+# the process list; the token check for administrator rights; file attributes
+# (links in the adapters folder); comparing paths as Windows does. 0.61 is the version the workspace already uses.
+# Authorization: the access list of files only the user may read.
+windows-sys = { version = "0.101", features = [
+    "Wdk_System_SystemInformation",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_JobObjects",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+] }
+
+[target.'cfg(unix)'.dependencies]
+# kill(2) on the process group of script adapters, and the user id (links in the
+# adapters folder are refused when running as root).
+libc = "0.2"
+
+[dev-dependencies]
+# Property tests of the parsers that read untrusted input (no fork or timeout
+# features: nothing runs in a child process).
+proptest = { version = "1.12", default-features = false, features = ["std"] }

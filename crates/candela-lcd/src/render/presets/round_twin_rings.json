@@ -1,0 +1,22 @@
+{
+  "name": "Twin rings",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.45], "radius": 0.62,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/50" } ] },
+  "groups": [ { "name": "CPU" }, { "name": "GPU" } ],
+  "elements": [
+    { "type": "ring", "group": "CPU", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.5, 0.5],
+      "radius": 0.425, "thickness": 0.05, "track": "text/8", "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.55, "color": "secondary" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "ring", "group": "GPU", "value": "gpu.temp", "min": 25, "max": 90, "center": [0.5, 0.5],
+      "radius": 0.355, "thickness": 0.032, "track": "text/6", "gradient": true,
+      "colors": [ { "pos": 0, "color": "good" }, { "pos": 0.6, "color": "warn" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.5, 0.465], "size": 0.22, "unit": "°",
+      "label": "CPU", "label_color": "label" },
+    { "type": "text", "group": "GPU", "text": "GPU {gpu.temp}°", "pos": [0.5, 0.635], "size": 0.07,
+      "color": "good" },
+    { "type": "text", "group": "CPU", "text": "{cpu.load}% LOAD", "pos": [0.5, 0.86], "size": 0.048,
+      "color": "label" }
+  ]
+}

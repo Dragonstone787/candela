@@ -1,0 +1,193 @@
+{
+  "$schema": "vscode://schemas/color-theme",
+  "name": "Solarized Light",
+  "type": "light",
+  "family": "Solarized",
+  "pair": "solarized-dark",
+  "source": {
+    "publisher": "vscode",
+    "extension": "theme-solarized-light",
+    "version": "1.95.3",
+    "url": "https://open-vsx.org/extension/vscode/theme-solarized-light",
+    "sha256": "77ab803b50be8f85adf176b1e21cdb2410485658b4d7e040de517bc59cf94ecd",
+    "file": "themes/solarized-light-color-theme.json"
+  },
+  "licence": "MIT",
+  "copyright": "Copyright (c) 2015 - present Microsoft Corporation",
+  "colors": {
+    "focusBorder": "#b49471ff",
+    "input.background": "#ddd6c1ff",
+    "input.placeholderForeground": "#586e75aa",
+    "progressBar.background": "#b58900ff",
+    "dropdown.background": "#eee8d5ff",
+    "dropdown.border": "#d3af86ff",
+    "button.background": "#ac9d57ff",
+    "list.activeSelectionBackground": "#dfca88ff",
+    "list.activeSelectionForeground": "#6c6c6cff",
+    "list.hoverBackground": "#dfca8844",
+    "list.inactiveSelectionBackground": "#d1cbb8ff",
+    "list.highlightForeground": "#b58900ff",
+    "editor.background": "#fdf6e3ff",
+    "editor.foreground": "#657b83ff",
+    "editorWidget.background": "#eee8d5ff",
+    "titleBar.activeBackground": "#eee8d5ff",
+    "editorGroup.border": "#ddd6c1ff",
+    "editorGroupHeader.tabsBackground": "#d9d2c2ff",
+    "tab.activeBackground": "#fdf6e3ff",
+    "tab.inactiveBackground": "#d3cbb7ff",
+    "activityBar.background": "#ddd6c1ff",
+    "activityBarBadge.background": "#b58900ff",
+    "panel.border": "#ddd6c1ff",
+    "sideBar.background": "#eee8d5ff",
+    "statusBar.background": "#eee8d5ff",
+    "terminal.ansiRed": "#dc322fff",
+    "terminal.ansiGreen": "#859900ff",
+    "terminal.ansiYellow": "#b58900ff",
+    "terminal.ansiBlue": "#268bd2ff",
+    "terminal.ansiMagenta": "#d33682ff",
+    "terminal.ansiCyan": "#2aa198ff",
+    "terminal.background": "#fdf6e3ff"
+  },
+  "palette": [
+    {
+      "hex": "#b49471",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#ddd6c1",
+      "count": 9,
+      "syntax": false
+    },
+    {
+      "hex": "#586e75",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#d3af86",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#b58900",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#eee8d5",
+      "count": 13,
+      "syntax": false
+    },
+    {
+      "hex": "#ac9d57",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#dfca88",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#6c6c6c",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#d1cbb8",
+      "count": 2,
+      "syntax": false
+    },
+    {
+      "hex": "#fdf6e3",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#657b83",
+      "count": 5,
+      "syntax": true
+    },
+    {
+      "hex": "#ccc4b0",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#567983",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#fffbf2",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#cb4b16",
+      "count": 7,
+      "syntax": true
+    },
+    {
+      "hex": "#584c27",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#ab395b",
+      "count": 1,
+      "syntax": false
+    },
+    {
+      "hex": "#073642",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#dc322f",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#859900",
+      "count": 6,
+      "syntax": true
+    },
+    {
+      "hex": "#268bd2",
+      "count": 8,
+      "syntax": true
+    },
+    {
+      "hex": "#d33682",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#2aa198",
+      "count": 3,
+      "syntax": true
+    },
+    {
+      "hex": "#002b36",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#839496",
+      "count": 1,
+      "syntax": true
+    },
+    {
+      "hex": "#6c71c4",
+      "count": 2,
+      "syntax": true
+    },
+    {
+      "hex": "#93a1a1",
+      "count": 4,
+      "syntax": true
+    }
+  ]
+}

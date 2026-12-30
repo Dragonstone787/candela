@@ -1,0 +1,37 @@
+/* <cd-popover> (kit/popover.js) and the panel every overlay of the kit shares: a
+   popover in the browser's top layer, placed next to its anchor from script
+   (left, top and --pop-max-h through the CSSOM). Menus, the colour picker and
+   tooltips add to it in their own sheets. */
+
+/* The element only holds its trigger and the panel; the trigger stays in the flow. */
+cd-popover, cd-menu { display: contents; }
+
+.kit-pop {
+  /* The browser's own popover look, undone: the script places it. */
+  position: fixed; inset: auto; margin: 0;
+  box-sizing: border-box;
+  min-width: 160px; max-width: min(420px, calc(100vw - 16px));
+  max-height: var(--pop-max-h, calc(100vh - 16px));
+  overflow: auto; overscroll-behavior: contain;
+  padding: var(--sp-12);
+  border: 0; border-radius: var(--r-8);
+  background: var(--popover); color: var(--text);
+  box-shadow: var(--shadow-pop);
+  font: var(--type-body);
+}
+.kit-pop:focus { outline: none; }
+/* A sample of an open panel, in the flow of the page. */
+.kit-pop.kit-pop-inline { position: relative; display: block; max-width: 100%; max-height: none; }
+.kit-pop:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kit-pop:popover-open { animation: kit-pop-in var(--dur-2) var(--ease); }
+  .kit-pop[data-placement^="top"]:popover-open { animation-name: kit-pop-up; }
+}
+@keyframes kit-pop-in { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes kit-pop-up { from { opacity: 0; transform: translateY(4px); } }
+
+/* Windows contrast themes draw no shadows: an edge instead. */
+@media (forced-colors: active) {
+  .kit-pop { outline: 1px solid; }
+}

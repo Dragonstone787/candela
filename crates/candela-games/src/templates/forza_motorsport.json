@@ -1,0 +1,76 @@
+{
+  "id": "forza_motorsport",
+  "name": "Forza Motorsport",
+  "type": "udp_binary",
+  "description": "Forza Motorsport (2023) through its Data Out telemetry. In the game: Settings, Gameplay & HUD, Data Out: On, Data Out IP Address 127.0.0.1, Data Out IP Port 5301, Data Out Packet Format Car Dash. The game sends 331-byte datagrams in Turn 10's Data Out format (the values of the \"Sled\" format, then those of the \"Dash\" format, then tyre wear and the track). Port 5301 leaves 5300 to Forza Horizon 5, so both can be added. The Microsoft Store version runs another program: change process to its name, or remove process.",
+  "enabled": true,
+  "process": "forza_steamworks_release_final.exe",
+  "steam_app": 2440510,
+  "bind": "127.0.0.1:5301",
+  "length": [331, 311],
+  "stale_ms": 2000,
+  "in_match": "/race_on",
+  "layout": [
+    {"name": "race_on", "offset": 0, "type": "i32le", "description": "1 when a race is on, 0 in menus or when stopped", "range": [0, 1]},
+    {"name": "max_rpm", "offset": 8, "type": "f32le", "description": "The engine's highest revs", "unit": "rpm", "range": [0, 10000]},
+    {"name": "rpm", "offset": 16, "type": "f32le", "description": "Engine revs", "unit": "rpm", "range": [0, 10000]},
+    {
+      "name": "g_lateral",
+      "offset": 20,
+      "type": "f32le",
+      "scale": 0.1019716,
+      "description": "Sideways acceleration (right is positive)",
+      "unit": "G",
+      "range": [-3, 3]
+    },
+    {
+      "name": "g_longitudinal",
+      "offset": 28,
+      "type": "f32le",
+      "scale": 0.1019716,
+      "description": "Acceleration forwards (braking is negative)",
+      "unit": "G",
+      "range": [-3, 3]
+    },
+    {"name": "slip_rear_left", "offset": 188, "type": "f32le", "description": "Rear left tyre slip (above 1 the tyre lets go)", "range": [0, 2]},
+    {"name": "slip_rear_right", "offset": 192, "type": "f32le", "description": "Rear right tyre slip (above 1 the tyre lets go)", "range": [0, 2]},
+    {"name": "speed", "offset": 244, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 400]},
+    {"name": "power", "offset": 248, "type": "f32le", "scale": 0.001, "description": "Engine power", "unit": "kW", "range": [0, 1000]},
+    {"name": "boost", "offset": 272, "type": "f32le", "description": "Turbo boost", "range": [0, 30]},
+    {"name": "fuel", "offset": 276, "type": "f32le", "description": "Fuel left (0 to 1)", "range": [0, 1]},
+    {"name": "lap", "offset": 300, "type": "u16le", "description": "Lap number", "range": [0, 10]},
+    {"name": "position", "offset": 302, "type": "u8", "description": "Race position", "range": [1, 24]},
+    {"name": "throttle", "offset": 303, "type": "u8", "scale": 0.00392157, "description": "Throttle", "range": [0, 1]},
+    {"name": "brake", "offset": 304, "type": "u8", "scale": 0.00392157, "description": "Brake", "range": [0, 1]},
+    {"name": "handbrake", "offset": 306, "type": "u8", "scale": 0.00392157, "description": "Handbrake", "range": [0, 1]},
+    {"name": "gear", "offset": 307, "type": "u8", "description": "Gear", "range": [0, 10]},
+    {"name": "steer", "offset": 308, "type": "i8", "scale": 0.007874016, "description": "Steering (-1 to 1)", "range": [-1, 1]},
+    {"name": "tyre_wear_front_left", "offset": 311, "type": "f32le", "description": "Front left tyre wear (0 to 1)", "range": [0, 1]},
+    {"name": "tyre_wear_front_right", "offset": 315, "type": "f32le", "description": "Front right tyre wear (0 to 1)", "range": [0, 1]},
+    {"name": "tyre_wear_rear_left", "offset": 319, "type": "f32le", "description": "Rear left tyre wear (0 to 1)", "range": [0, 1]},
+    {"name": "tyre_wear_rear_right", "offset": 323, "type": "f32le", "description": "Rear right tyre wear (0 to 1)", "range": [0, 1]}
+  ],
+  "divide": [{"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"}],
+  "signals": [{"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]}],
+  "events": [
+    {"name": "race_start", "path": "/race_on", "on": "above", "threshold": 0.5, "description": "A race (or a drive) started"},
+    {"name": "race_end", "path": "/race_on", "on": "below", "threshold": 0.5, "description": "Back in a menu, or stopped"},
+    {"name": "lap", "path": "/lap", "on": "increase", "description": "A new lap started"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    },
+    {
+      "name": "hard_braking",
+      "path": "/g_longitudinal",
+      "on": "below",
+      "threshold": -1.0,
+      "cooldown_ms": 2000,
+      "description": "Braking harder than 1 G"
+    }
+  ]
+}

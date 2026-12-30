@@ -1,0 +1,79 @@
+/* <cd-sheet> (kit/sheet.js): a drawer at the side of the window, and a sheet up
+   from the bottom on a phone. While a finger drags its handle down, script sets
+   --sheet-drag (the CSSOM). */
+
+cd-sheet { display: contents; }
+
+dialog.kit-sheet {
+  box-sizing: border-box;
+  position: fixed; inset: 0 0 0 auto; margin: 0;
+  width: min(360px, 100vw); max-width: 100vw;
+  height: 100vh; height: 100dvh; max-height: none;
+  padding: 0; border: 0; border-radius: 0;
+  background: var(--surface-1); color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: none;
+  translate: 0 max(0px, var(--sheet-drag, 0px));
+}
+dialog.kit-sheet:is([open], :popover-open) { display: flex; flex-direction: column; }
+cd-sheet[side="start"] > dialog.kit-sheet { inset: 0 auto 0 0; }
+cd-sheet[size="full"] > dialog.kit-sheet { width: min(720px, 100vw); }
+/* Only a modal sheet dims the page: beside one that isn't, the page stays in use.
+   (Its backdrop is there too, as a popover's, and style.css dims every dialog's.) */
+dialog.kit-sheet::backdrop { background: var(--scrim); }
+dialog.kit-sheet:not(:modal)::backdrop { background: transparent; }
+dialog.kit-sheet:focus { outline: none; }
+
+.kit-sheet-head { display: flex; align-items: center; gap: var(--sp-4); flex: none; padding: var(--sp-12) var(--sp-12) var(--sp-8) var(--sp-20); }
+.kit-sheet-head > h2 { flex: 1 1 auto; min-width: 0; margin: 0; font: var(--type-subtitle); overflow-wrap: anywhere; }
+.kit-sheet-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: var(--sp-8) var(--sp-20) var(--sp-16); }
+.kit-sheet-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-8); flex: none; padding: var(--sp-12) var(--sp-20) var(--sp-16); border-top: 1px solid var(--line); }
+
+/* The handle is for a phone's bottom sheet. */
+.kit-sheet-handle { display: none; }
+
+@media (max-width: 599px) {
+  dialog.kit-sheet, cd-sheet[side="start"] > dialog.kit-sheet, cd-sheet[size="full"] > dialog.kit-sheet {
+    inset: auto 0 0 0; width: 100vw;
+    height: 55vh; height: 55dvh;
+    border-radius: var(--r-12) var(--r-12) 0 0;
+  }
+  cd-sheet[size="full"] > dialog.kit-sheet { height: 100vh; height: 100dvh; border-radius: 0; }
+  .kit-sheet-size { display: none; }
+  .kit-sheet-handle {
+    display: grid; place-items: center; flex: none;
+    width: 100%; height: 24px; padding: 0;
+    border: 0; background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+  .kit-sheet-handle::before { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); }
+  .kit-sheet-handle:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -4px; }
+  .kit-sheet-head { padding-top: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.kit-sheet:is(:modal, :popover-open) { animation: kit-sheet-in var(--dur-3) var(--ease); }
+  cd-sheet[side="start"] > dialog.kit-sheet:is(:modal, :popover-open) { animation-name: kit-sheet-in-start; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 599px) {
+  dialog.kit-sheet:is(:modal, :popover-open), cd-sheet[side="start"] > dialog.kit-sheet:is(:modal, :popover-open) { animation-name: kit-sheet-up; }
+}
+@keyframes kit-sheet-in { from { transform: translateX(100%); } }
+@keyframes kit-sheet-in-start { from { transform: translateX(-100%); } }
+@keyframes kit-sheet-up { from { transform: translateY(100%); } }
+
+/* A sample in the page: as wide as its place, at any width of the window. */
+cd-sheet[inline] > dialog.kit-sheet.kit-sheet-inline { position: relative; inset: auto; width: 100%; height: 320px; translate: none; border-radius: var(--r-8); }
+cd-sheet[inline][size="full"] > dialog.kit-sheet.kit-sheet-inline { height: 420px; }
+
+/* Touch: 44 px targets in the header. */
+@media (pointer: coarse) {
+  .kit-sheet-head > .icon-btn { width: 44px; height: 44px; }
+  .kit-sheet-handle { height: 44px; }
+}
+
+@media (forced-colors: active) {
+  dialog.kit-sheet { border-inline-start: 1px solid; }
+}

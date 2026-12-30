@@ -1,0 +1,31 @@
+[package]
+name = "candela-gpu"
+description = "GPU tuning for Candela: power limit, clocks, voltage and fans through NVML (NVIDIA) and ADLX (AMD), read as the card has them and written only when the user asks"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+nvml-wrapper.workspace = true
+nvml-wrapper-sys.workspace = true
+
+# Loading nvml.dll and AMD's amdadlx64.dll by full path from System32. The same
+# windows-sys version as the drivers and SMBus crates, so it compiles once.
+# candela-smbus: the process's one ADL context (atiadlxx.dll), for the memory
+# temperature ADLX doesn't have.
+[target.'cfg(windows)'.dependencies]
+candela-smbus.workspace = true
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_WindowsProgramming",
+] }

@@ -1,0 +1,19 @@
+[package]
+name = "candela-core"
+description = "Core types, colour math and the lighting engine for Candela"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+# Property tests of the parsers that read untrusted input (no fork or timeout
+# features: nothing runs in a child process).
+proptest = { version = "1.12", default-features = false, features = ["std"] }

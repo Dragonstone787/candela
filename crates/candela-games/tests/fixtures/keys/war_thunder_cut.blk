@@ -1,0 +1,30 @@
+version:i=7
+content{
+  machineId:t="made-up-for-a-test"
+  controls{
+    version:i=5
+    appliedFallbacksVer:i=3
+    basePresetPaths{
+      default:t="config/hotkeys/hotkey.keyboard_shooter_ver3.blk"
+    }
+    hotkeys{
+      ID_BAILOUT{
+        keyboardKey:i=36
+      }
+
+      ID_ROCKETS{
+        keyboardKey:i=29
+        keyboardKey:i=19
+      }
+
+      ID_ROCKETS{
+        mouseButton:i=3
+      }
+
+      ID_ROCKETS{
+        joyButton:i=4
+      }
+
+      ID_HELP{}
+      ID_FLAPS{
+        keyb

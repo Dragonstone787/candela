@@ -1,0 +1,31 @@
+/* Keyboard and mouse (pages/keyboard.js). */
+
+/* Hotkeys: the keyboard, and the mouse beside it while the keyboard can still have keys
+   of 34 px (47 px on a touch screen), the smallest <cd-keymap> draws without scrolling;
+   below it otherwise. The keyboard takes the room up to its full size (keys of 56 px,
+   60 px). The mouse's section is as wide as its drawing beside it, and up to 22rem on a
+   line of its own, where a long name then fits: its max-width steps from one to the
+   other where the row (100 %) gets narrower than the two need side by side. Neither
+   grows further with a very wide window: the pair stays together at the left. */
+.kb-boards {
+  --kb-least: 34px; --kb-most: 56px; --kb-gap: var(--sp-24);
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--kb-gap); min-width: 0;
+}
+.kb-boards > .kb-keyboard {
+  flex: 1 1 calc(var(--kb-least) * var(--kb-cols) + 1px); max-width: calc(var(--kb-most) * var(--kb-cols) + 1px); min-width: 0;
+}
+.kb-boards > .kb-mouse {
+  --kb-mouse: 180px;
+  flex: 1 1 var(--kb-mouse); min-width: 0;
+  max-width: max(var(--kb-mouse), min(22rem, (var(--kb-least) * var(--kb-cols) + 1px + var(--kb-gap) + var(--kb-mouse) - 100%) * 1000));
+}
+/* The choice of mouse gives way to the settings beside it, however long the name. */
+.kb-mouse .kit-section-actions:has(cd-select) { flex: 1 1 100%; flex-wrap: nowrap; min-width: 0; }
+.kb-mouse cd-select { flex: 1 1 0; min-width: 0; max-width: 100%; }
+/* In a very wide window a name stays within sight of what stands at the end of its line. */
+cd-keyboard-hotkeys > cd-section, cd-keyboard-stored > cd-section, .kb-decks { max-inline-size: var(--list-max, 1280px); }
+
+@media (pointer: coarse) {
+  .kb-boards { --kb-least: 47px; --kb-most: 60px; }
+  .kb-boards > .kb-mouse:has(cd-mousemap:not([disabled])) { --kb-mouse: 234px; }
+}

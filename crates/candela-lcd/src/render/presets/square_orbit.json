@@ -1,0 +1,26 @@
+{
+  "name": "Orbit",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.5], "radius": 0.72,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 0.6, "color": "background/87" },
+               { "pos": 1, "color": "background/34" } ] },
+  "groups": [ { "name": "CPU" }, { "name": "GPU" } ],
+  "elements": [
+    { "type": "particles", "group": "CPU", "center": [0.5, 0.47], "radius": 0.36, "spread": 0.035, "count": 130,
+      "size": 0.0075, "speed": 36, "value": "cpu.load", "min": 0, "max": 100,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.6, "color": "secondary" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "ring", "group": "CPU", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.5, 0.47],
+      "radius": 0.27, "thickness": 0.013, "start_angle": 0, "sweep": 360, "track": "text/6",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.55, "color": "secondary" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.5, 0.45], "size": 0.18, "unit": "°",
+      "label": "CPU", "label_color": "label" },
+    { "type": "text", "group": "CPU", "text": "{cpu.load}% LOAD", "pos": [0.5, 0.585], "size": 0.048,
+      "color": "label" },
+    { "type": "text", "group": "GPU", "text": "GPU {gpu.temp}°", "pos": [0.06, 0.93], "size": 0.058, "align": "left",
+      "color": "good" },
+    { "type": "text", "group": "GPU", "text": "{gpu.load}%", "pos": [0.94, 0.93], "size": 0.058, "align": "right",
+      "color": "label" }
+  ]
+}

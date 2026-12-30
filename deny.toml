@@ -1,0 +1,75 @@
+# cargo-deny's checks for all three workspaces (the main one, app/candela-app and
+# app/candela-setup), run by CI:
+#   cargo deny --manifest-path <workspace>/Cargo.toml check
+# Candela's own crates (Apache-2.0) are never published, so the licence check skips
+# them (`private`).
+
+[graph]
+# Candela is built for Linux and Windows only; the dependency graph is checked for
+# those targets, so crates only other systems use (macOS, Android) don't count.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-gnu",
+    "i686-pc-windows-gnu",
+    "x86_64-pc-windows-msvc",
+]
+all-features = false
+
+[advisories]
+version = 2
+# A crate with a security advisory fails the check; an unmaintained or yanked one
+# is a warning to act on, not a reason to block a release.
+unmaintained = "workspace"
+yanked = "warn"
+ignore = [
+    # ttf-parser is unmaintained and has no successor with the same use; it only
+    # reads the font built into candela-lcd, never a file from outside.
+    { id = "RUSTSEC-2026-0192", reason = "only parses the embedded Barlow font" },
+]
+
+[licenses]
+version = 2
+# Every licence the dependencies use today. A dependency under anything else
+# (a copyleft licence such as the GPL in particular) fails the check until someone
+# has looked at it. An `A OR B` crate passes when one of them is here.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    # webpki-roots (the root certificates for HTTPS).
+    "CDLA-Permissive-2.0",
+    # jpeg-encoder (the LCD screens' pictures).
+    "IJG",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    # Used unmodified (serialport, option-ext; the tray app's HTML parser); their
+    # source is on crates.io. THIRD-PARTY-LICENSES.txt says so.
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+# The same list serves three workspaces, which don't each use all of it.
+unused-allowed-license = "allow"
+
+[licenses.private]
+ignore = true
+
+[bans]
+# Two versions of one crate in a build (often of the windows crates, while the
+# ecosystem moves to a new one) cost build time and size, but aren't errors.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+highlight = "all"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
