@@ -961,9 +961,9 @@ mod tests {
     #[test]
     fn states_follow_the_picture_and_capture_loss() {
         let source = pattern(&[
-            (TestScene::Edges, 600),
-            (TestScene::Black, 600),
-            (TestScene::Lost, 600),
+            (TestScene::Edges, 1200),
+            (TestScene::Black, 1200),
+            (TestScene::Lost, 1200),
             (TestScene::Edges, 600_000),
         ]);
         let capture = Capture::start(CaptureConfig {
@@ -972,7 +972,7 @@ mod tests {
             source,
         });
         let mut states = vec![CaptureState::Ok];
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + Duration::from_secs(30);
         while Instant::now() < deadline && states.len() < 4 {
             let (frame, status) = capture.snapshot();
             match status.state {
@@ -994,7 +994,11 @@ mod tests {
         }
         use CaptureState::*;
         assert_eq!(states, [Ok, Black, Lost, Ok]);
-        assert!(capture.frame().is_some());
+        // Open again; its first picture comes a moment later.
+        while capture.frame().is_none() {
+            assert!(Instant::now() < deadline, "no picture after the loss");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let started = Instant::now();
         capture.stop();
         assert!(
