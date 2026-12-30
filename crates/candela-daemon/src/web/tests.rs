@@ -285,8 +285,12 @@ async fn other_web_pages_cannot_elevate_or_stop_programs() {
     let (status, v) = app
         .call("POST", "/api/admin", Some(json!({})), &[("origin", "http://127.0.0.1:7733")])
         .await;
-    // (On Windows the demo refuses it: it would change this PC.)
-    let want = if cfg!(windows) { StatusCode::CONFLICT } else { BAD };
+    // (On Windows the demo refuses it: it would change this PC. Tests that run as
+    // administrator, as at GitHub, hear before that that there is nothing to do.)
+    #[cfg(windows)]
+    let want = if crate::winctl::is_admin() == Some(true) { BAD } else { StatusCode::CONFLICT };
+    #[cfg(not(windows))]
+    let want = BAD;
     assert_eq!(status, want, "{v}");
     assert!(!app.state.shutdown.load(Ordering::SeqCst));
 }

@@ -224,7 +224,7 @@ test('where the Monitor’s readings come from, and why a frame rate is missing,
   assert.ok(sources.length >= 14, sources.join());
   const demo = textsIn('monitor/demo.rs', ['sources']).filter((x) => /^Demo /.test(x));
   const PRODUCT = ['LibreHardwareMonitor', 'hwmon', 'AMD ADL', 'HWiNFO', 'ASUS Power Detector+', 'NVML', 'WireView Pro II', 'ADLX'];
-  assert.deepEqual([...sources, ...demo, ...textsIn('monitor.rs', ['UPDATE_RATES']), 'devices'].filter((x) => originName(x) === x && !PRODUCT.includes(x)), []);
+  assert.deepEqual([...sources, ...demo, ...textsIn('monitor.rs', ['UPDATE_RATES']), 'devices', 'System', 'Device'].filter((x) => originName(x) === x && !PRODUCT.includes(x)), []);
   const frames = tokens(read('candela-osd/src/frames.rs')).flatMap((x) => (x.str && /RivaTuner/.test(x.str) ? [filled(x.str)] : []));
   assert.equal(frames.length, 4);
   assert.deepEqual([...frames, ...textsIn('monitor.rs', ['run']).filter((x) => /repeated crashes/.test(x))].filter((x) => missingText(x) === x), []);

@@ -161,7 +161,8 @@ fn watch(state: &Arc<AppState>, l: &LayerConfig) {
     let notifications = &state.osd.notifications;
     let wanted = Wanted { at: Instant::now(), sound: l.sound.clone(), volume: l.sound_volume };
     lock(&notifications.wanted).insert(l.id.clone(), wanted);
-    if candela_osd::SUPPORTED {
+    // (Tests bring their own: what this PC allows or shows must not get between.)
+    if candela_osd::SUPPORTED && !cfg!(test) {
         let weak = Arc::downgrade(state);
         notifications.helper.ensure("notifications", move |generation| look(&weak, generation));
     }

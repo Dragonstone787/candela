@@ -1,3 +1,8 @@
-# Recorded device traces are compared byte for byte (tests/replay.rs), so they keep
-# Unix line endings on Windows checkouts too.
-*.jsonl text eol=lf
+# Unix line endings on Windows checkouts too: the recorded device traces are compared
+# byte for byte (tests/replay.rs), several tests read the source they stand beside,
+# and what Setup and the service embed is the same wherever they are built.
+* text=auto eol=lf
+
+# Files with Windows line endings, kept as they are.
+app/candela-app/resources/WebView2Loader-LICENSE.txt -text
+crates/candela-games/tests/fixtures/keys/** -text

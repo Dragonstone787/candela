@@ -305,8 +305,23 @@ export const formatNumber = (n, options) => new Intl.NumberFormat(lang, options)
  */
 const regional = () => {
   const of = (/** @type {string} */ tag) => tag.toLowerCase().split('-')[0];
-  return globalThis.navigator?.languages?.find((l) => of(l) === of(lang)) ?? lang;
+  return (globalThis.navigator?.languages ?? []).map(writable).find((l) => l && of(l) === of(lang)) ?? lang;
 };
+
+/**
+ * A browser's language as Intl takes it, or '' when it can't. On Linux, Chromium
+ * may add the system's variant: "en-US@posix" where no language is set, which Intl
+ * throws at.
+ * @param {string} tag
+ */
+export function writable(tag) {
+  const plain = String(tag).split('@')[0];
+  try {
+    return Intl.getCanonicalLocales(plain)[0] ?? '';
+  } catch {
+    return '';
+  }
+}
 
 /**
  * A date or time written the way the language on show writes it, in the browser's region.

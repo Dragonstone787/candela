@@ -607,6 +607,9 @@ export default {
     'Network': 'Red',
     'Windows GPU counters': 'Contadores de GPU de Windows',
     'system': 'sistema',
+    // (Of one reading: the system's own, or its device's.)
+    'System': 'Sistema',
+    'Device': 'Dispositivo',
     'devices': 'dispositivos',
     'update rates': 'frecuencias de actualización',
     'Demo drives': 'Unidades de demostración',

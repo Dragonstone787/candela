@@ -2,4 +2,4 @@
 # was last looked at for (src and ../candela-micfx/src). A test fails when the sources
 # changed since; its message says what to do (docs/develop/releasing.md).
 level 1
-sources 2bdc319d9f9ce3d6
+sources 42614916d9316b02

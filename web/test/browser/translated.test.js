@@ -140,6 +140,7 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
           if (!page.url().endsWith(`#/${hash}`)) await open(page, hash);
         }
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' }); // (A file still on its way isn't needed any more.)
       await context.close();
     }));
     assert.ok(shown > 100, `${shown} opened`);
@@ -157,6 +158,7 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
         await page.waitForTimeout(700);
         await look(page, `#/${hash}`, found);
       }
+      await page.unrouteAll({ behavior: 'ignoreErrors' }); // (A file still on its way isn't needed any more.)
       await context.close();
     }));
     assert.deepEqual([...found.values()], []);

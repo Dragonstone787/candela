@@ -508,6 +508,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(target_os = "linux"), ignore = "sines and powers differ in the last bit between systems, and the hashes are Linux's")]
     fn the_four_old_bands_sound_bit_for_bit_as_before() {
         // The hashes are of what the equaliser of 0.1.19-beta.7 (four fixed bands) put out
         // for the same input and changes: the bands it reads as now give exactly

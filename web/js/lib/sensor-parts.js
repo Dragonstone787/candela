@@ -9,7 +9,7 @@
 
 import { fmtNum, fmtValue, sensorHardware } from './format.js';
 import { messages } from './i18n.js';
-import { partName, placeName } from './reading-names.js';
+import { originName, partName, placeName } from './reading-names.js';
 
 /** @typedef {import('../state.js').Reading} Reading */
 /** @typedef {import('../state.js').SensorPart} SensorPart */
@@ -305,7 +305,7 @@ export function belongsToItems(group, parts, choose, named = false) {
   const chosen = group.chosen ?? null;
   /** @type {import('../kit/menu.js').MenuItem[]} */
   const items = [
-    { group: named ? t('belongsToOf', { source: group.source, hardware: group.hardware }) : t('belongsTo') },
+    { group: named ? t('belongsToOf', { source: originName(group.source), hardware: group.hardware }) : t('belongsTo') },
     { label: t('auto', { part: nameOf(group.auto) }), checked: chosen === null, radio: true, disabled: !group.movable, run: () => choose(null) },
     { label: t('own'), checked: chosen === OWN, radio: true, disabled: !group.movable, run: () => choose(OWN) },
   ];
