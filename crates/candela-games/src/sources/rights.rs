@@ -249,24 +249,30 @@ mod tests {
     /// list leaves the user out may not, even where the handle was open before.
     #[test]
     fn only_files_the_account_may_read_pass() {
-        let path = std::env::temp_dir().join(format!("candela-may-read-{}.log", std::process::id()));
+        let icacls = |path: &std::path::Path, args: &[&str]| {
+            let done = std::process::Command::new("icacls").arg(path).args(args).output().unwrap();
+            assert!(done.status.success(), "{done:?}");
+            String::from_utf8_lossy(&done.stdout).into_owned()
+        };
+        // A folder whose files take everything from it: elsewhere a file can have
+        // rights of its own, which stay when it stops inheriting.
+        let folder = std::env::temp_dir().join(format!("candela-may-read-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        icacls(&folder, &["/grant", "*S-1-1-0:(OI)(CI)F"]);
+        let path = folder.join("game.log");
         std::fs::write(&path, "a line").unwrap();
         let file = std::fs::File::open(&path).unwrap();
         assert!(account_may_read(&file).unwrap(), "the user's own file");
         let own = own_token();
         assert!(may_read(&file, &own).unwrap());
-        // Only the system may read it now (S-1-5-18), whoever runs this test.
-        let icacls = |args: &[&str]| {
-            let done = std::process::Command::new("icacls").arg(&path).args(args).output().unwrap();
-            assert!(done.status.success(), "{done:?}");
-        };
-        icacls(&["/grant:r", "*S-1-5-18:F"]);
-        icacls(&["/inheritance:r"]);
-        assert!(!may_read(&file, &own).unwrap(), "not the user's to read any more");
+        // Only guests may read it now (S-1-5-32-546), and nobody runs this test as one.
+        icacls(&path, &["/grant:r", "*S-1-5-32-546:F"]);
+        icacls(&path, &["/inheritance:r"]);
+        assert!(!may_read(&file, &own).unwrap(), "not the user's to read any more: {}", icacls(&path, &[]));
         // The owner may always give the rights back.
-        icacls(&["/reset"]);
+        icacls(&path, &["/reset"]);
         assert!(may_read(&file, &own).unwrap());
         drop(file);
-        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }
