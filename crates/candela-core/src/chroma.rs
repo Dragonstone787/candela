@@ -15,7 +15,9 @@
 //! - headsets and mousepads: their LEDs along the app's LEDs;
 //! - everything else (fans, RAM, the board, the GPU, strips): the app's ambient
 //!   colour ([`ChromaFrame::ambient`]): Chroma Link's first LED, which Razer meant as
-//!   the main colour, or else the average of what the app lights.
+//!   the main colour, or else the average of what the app lights. Lighting Candela draws
+//!   itself for a game has more to show there: a small picture ([`ChromaFrame::rest`])
+//!   that each fan, strip or module shows whole, each LED the cell it sits at.
 //!
 //! A device kind the app doesn't light shows the ambient colour too, and with no
 //! ambient colour the scene shows through.
@@ -184,6 +186,7 @@ pub struct ChromaFrame {
     /// The SDK the app uses.
     pub source: LightingSdk,
     grids: [Option<ChromaGrid>; 6],
+    rest: Option<ChromaGrid>,
 }
 
 impl ChromaFrame {
@@ -192,6 +195,7 @@ impl ChromaFrame {
             app: app.into(),
             source: LightingSdk::default(),
             grids: Default::default(),
+            rest: None,
         }
     }
 
@@ -204,9 +208,24 @@ impl ChromaFrame {
         self.grids[device.index()].as_ref()
     }
 
+    /// The rows and columns of [`Self::rest`].
+    pub const REST_SIZE: (u8, u8) = (8, 8);
+
+    /// Sets (or with `None` clears) the picture for the devices without a Chroma kind of
+    /// their own, [`Self::REST_SIZE`] cells.
+    pub fn set_rest(&mut self, grid: Option<ChromaGrid>) {
+        self.rest = grid;
+    }
+
+    /// What each zone of a device without a Chroma kind of its own shows, if it is more
+    /// than the ambient colour.
+    pub fn rest(&self) -> Option<&ChromaGrid> {
+        self.rest.as_ref()
+    }
+
     /// Whether the app shows only black (or nothing).
     pub fn is_dark(&self) -> bool {
-        self.grids.iter().flatten().all(ChromaGrid::is_dark)
+        self.grids.iter().flatten().chain(&self.rest).all(ChromaGrid::is_dark)
     }
 
     /// The device kinds the app lights.
@@ -216,7 +235,7 @@ impl ChromaFrame {
 
     /// Whether the app lights nothing.
     pub fn is_empty(&self) -> bool {
-        self.grids.iter().all(Option::is_none)
+        self.rest.is_none() && self.grids.iter().all(Option::is_none)
     }
 
     /// The colour for devices without a Chroma kind of their own (fans, RAM, the
@@ -266,8 +285,8 @@ impl ChromaFrame {
 pub enum ChromaSource {
     /// Not lit by Chroma apps (its device takes no game effects).
     Off,
-    /// The app's ambient colour.
-    Ambient,
+    /// The app's ambient colour, or this cell of the picture it has for such devices.
+    Ambient { row: u8, col: u8 },
     /// A cell of a device kind's grid.
     Cell { device: ChromaDevice, row: u8, col: u8 },
     /// A fraction along a device kind's LEDs (headsets, mousepads).
@@ -280,7 +299,9 @@ impl ChromaSource {
     pub fn color(self, frame: &ChromaFrame, ambient: Option<Rgb>) -> Option<Rgb> {
         match self {
             ChromaSource::Off => None,
-            ChromaSource::Ambient => ambient,
+            ChromaSource::Ambient { row, col } => {
+                frame.rest().map(|g| g.at(row as usize, col as usize)).or(ambient)
+            }
             ChromaSource::Cell { device, row, col } => frame
                 .grid(device)
                 .map(|g| g.at(row as usize, col as usize))
@@ -385,8 +406,40 @@ fn device_map(t: &ChromaTarget<'_>) -> Vec<ChromaSource> {
                 })
                 .collect()
         }
-        _ => vec![ChromaSource::Ambient; n],
+        _ => rest_map(t.leds),
     }
+}
+
+/// The cells of [`ChromaFrame::rest`] for the LEDs of a fan, a strip, a memory module:
+/// each zone shows the whole picture. LEDs in a line show it from corner to corner, so
+/// what changes from top to bottom or from side to side does so along the line.
+fn rest_map(leds: &[LedPoint]) -> Vec<ChromaSource> {
+    let (rows, cols) = ChromaFrame::REST_SIZE;
+    let mut zones: Vec<(u16, Bounds)> = Vec::new();
+    for p in leds {
+        if !zones.iter().any(|(z, _)| *z == p.zone) {
+            let own: Vec<LedPoint> = leds.iter().filter(|q| q.zone == p.zone).copied().collect();
+            zones.push((p.zone, Bounds::of(&own)));
+        }
+    }
+    leds.iter()
+        .map(|p| {
+            let (x, y) = zones.iter().find(|(z, _)| *z == p.zone).map_or((0.5, 0.5), |(_, b)| {
+                let (x, y) = b.unit(p);
+                if b.h < b.w * 0.05 {
+                    (x, x)
+                } else if b.w < b.h * 0.05 {
+                    (y, y)
+                } else {
+                    (x, y)
+                }
+            });
+            ChromaSource::Ambient {
+                row: (y * f32::from(rows)) as u8,
+                col: (x * f32::from(cols)) as u8,
+            }
+        })
+        .collect()
 }
 
 /// The box around a device's LEDs, to place them on a grid.
@@ -709,6 +762,41 @@ mod tests {
         }
     }
 
+    const REST: ChromaSource = ChromaSource::Ambient { row: 2, col: 5 };
+
+    /// A fan and a strip each show the whole picture for the rest, a lone LED its middle.
+    #[test]
+    fn the_rest_shows_a_picture_per_zone() {
+        let zones = [
+            ZoneInfo::new("Ring", 24, ZoneLayout::Ring),
+            ZoneInfo::new("Strip", 8, ZoneLayout::Linear),
+            ZoneInfo::new("Logo", 1, ZoneLayout::Single),
+        ];
+        let leds = device_space_points(0, &zones);
+        let map = chroma_map(&[target(DeviceKind::Fan, &zones, &leds)]);
+        let cells: Vec<(u8, u8)> = map
+            .iter()
+            .map(|s| match s {
+                ChromaSource::Ambient { row, col } => (*row, *col),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        for edge in [|c: &(u8, u8)| c.0 == 0, |c: &(u8, u8)| c.0 == 7, |c: &(u8, u8)| c.1 == 0, |c: &(u8, u8)| c.1 == 7] {
+            assert!(cells[..24].iter().any(edge), "{:?}", &cells[..24]);
+        }
+        assert_eq!(cells[24..32], [0, 1, 2, 3, 4, 5, 6, 7].map(|i| (i, i)), "corner to corner");
+        assert_eq!(cells[32], (4, 4));
+
+        let mut f = ChromaFrame::new("game");
+        assert!(f.is_empty() && f.is_dark());
+        let at = |row: usize, col: usize| Rgb::new(row as u8, col as u8, 9);
+        f.set_rest(Some(ChromaGrid::new(8, 8, (0..64).map(|i| at(i / 8, i % 8)).collect())));
+        assert!(!f.is_empty() && !f.is_dark());
+        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some(at(2, 5)));
+        f.set_rest(None);
+        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some(Rgb::new(200, 0, 0)));
+    }
+
     #[test]
     fn devices_map_by_kind() {
         let kb_zones = [zone(&["W", "Mystery", "Esc"])];
@@ -734,7 +822,7 @@ mod tests {
         assert_eq!(map[2], kb(0, 1));
         // The unnamed key in the middle of a one-row keyboard: by position.
         assert!(matches!(map[1], ChromaSource::Cell { device: ChromaDevice::Keyboard, row: 3, col: 11 }), "{:?}", map[1]);
-        assert!(map[3..7].iter().all(|s| *s == ChromaSource::Ambient));
+        assert!(map[3..7].iter().all(|s| matches!(s, ChromaSource::Ambient { .. })));
         assert_eq!(map[7], ChromaSource::Cell { device: ChromaDevice::Mouse, row: 7, col: 3 });
         assert_eq!(map[8], ChromaSource::Along { device: ChromaDevice::Mousepad, u: 0.0 });
         assert_eq!(map[10], ChromaSource::Along { device: ChromaDevice::Mousepad, u: 1.0 });
@@ -754,16 +842,16 @@ mod tests {
         assert_eq!(esc.color(&f, ambient), Some(Rgb::BLACK), "the game's dark key stays dark");
         let mouse = ChromaSource::Cell { device: ChromaDevice::Mouse, row: 7, col: 3 };
         assert_eq!(mouse.color(&f, ambient), Some(Rgb::new(0, 255, 0)), "no mouse lighting: ambient");
-        assert_eq!(ChromaSource::Ambient.color(&f, ambient), Some(Rgb::new(0, 255, 0)));
+        assert_eq!(REST.color(&f, ambient), Some(Rgb::new(0, 255, 0)));
         assert_eq!(ChromaSource::Off.color(&f, ambient), None);
         let empty = ChromaFrame::new("none");
-        assert_eq!(ChromaSource::Ambient.color(&empty, empty.ambient()), None, "the scene shows");
+        assert_eq!(REST.color(&empty, empty.ambient()), None, "the scene shows");
     }
 
     #[test]
     fn the_layer_fades_in_and_out() {
         let mut layer = ChromaLayer {
-            map: vec![ChromaSource::Ambient; 2],
+            map: vec![REST; 2],
             ..Default::default()
         };
         let mut f = ChromaFrame::new("game");
