@@ -35,4 +35,4 @@ windows-sys = { version = "0.101", features = [
 # NVIDIA's NVAPI library on Linux (`libnvidia-api.so.1`), loaded at runtime for
 # the lighting zones. 0.8 is the version nvml-wrapper already brings in.
 [target.'cfg(target_os = "linux")'.dependencies]
-libloading = "0.8"
+libloading = "0.9"

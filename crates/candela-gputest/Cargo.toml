@@ -13,7 +13,7 @@ serde_json.workspace = true
 tracing.workspace = true
 # The Vulkan loader, opened at run time (no link-time Vulkan dependency: Candela
 # starts and works without a Vulkan driver). Already built for candela-smbus.
-libloading = "0.8"
+libloading = "0.9"
 
 # Linux: /dev/kmsg and the DRM uevents (already built for the capture and games
 # crates); NVML's Xid events, which NVML offers on Linux only (already built for
