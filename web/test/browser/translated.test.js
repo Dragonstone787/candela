@@ -133,7 +133,8 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
         for (const [i, name] of names.entries()) {
           if (done.has(name)) continue;
           done.add(name);
-          await buttons.nth(i).click({ timeout: 250, noWaitAfter: true }).catch(() => {});
+          // (Four busy cores take half a second for a click. What lies under something else is never clicked.)
+          await buttons.nth(i).click({ timeout: 2000, noWaitAfter: true }).catch(() => {});
           await page.waitForTimeout(60);
           if (await opened(page)) { shown++; await look(page, `#/${hash}, “${name}”`, found); }
           for (let n = 0; n < 3 && await opened(page); n++) await page.keyboard.press('Escape');

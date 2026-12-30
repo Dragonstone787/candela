@@ -388,6 +388,20 @@ describe('Profiles', { skip }, () => {
     await context.close();
   });
 
+  test('a sheet waits for the effects’ names, and shows its layers without them when they can’t be had', async () => {
+    /** @type {(value: unknown) => void} */
+    let answer = () => {};
+    const names = new Promise((ok) => { answer = ok; });
+    const { page, context } = await site('#/profiles/Night', { more: { '/api/effects': () => names } });
+    const lighting = page.locator('cd-sheet.pf-sheet [data-part="lighting"]');
+    await until(page, () => !!document.querySelector('cd-sheet.pf-sheet [data-part="gpu"] dl'));
+    assert.match(await lighting.innerText(), /Reading…/);
+    assert.doesNotMatch(await lighting.innerText(), /Breathing/);
+    answer(reply(500, { error: 'no names' }));
+    await until(page, () => /Breathing/.test(document.querySelector('cd-sheet.pf-sheet [data-part="lighting"]')?.textContent || ''));
+    await context.close();
+  });
+
   test('the sheet says it in words: the layers top first, fans, only the cards with a preset, the rules that choose it', async () => {
     const { page, problems, context } = await site('#/profiles/Night');
     const sheet = page.locator('cd-sheet.pf-sheet');

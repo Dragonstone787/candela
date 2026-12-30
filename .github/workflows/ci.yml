@@ -19,7 +19,9 @@
 # - macos: only when started with "macOS checks" on: clippy for both macOS targets
 #   and the tests, on GitHub's macOS runner (.github/workflows/macos.yml without its
 #   packages). There are only a few of those runners, so it is off by default; the
-#   release workflow builds and tests macOS itself.
+#   release workflow builds and tests macOS itself;
+# - all: whether everything above passed. It is the one check the rule for main asks
+#   for, so its name stays "All checks", and a new job goes into its `needs`.
 #
 # Actions are pinned to commits; no job gets more than read access, and checkouts
 # keep no credentials.
@@ -264,3 +266,25 @@ jobs:
     uses: ./.github/workflows/macos.yml
     with:
       package: false
+
+  all:
+    name: All checks
+    # Also after a failure: a skipped check would count as passed.
+    if: ${{ always() }}
+    needs: [linux, windows, cross, web, browser, deny, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # (macOS is skipped unless asked for, and the Windows build for a release.)
+      - name: Everything passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            case $result in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

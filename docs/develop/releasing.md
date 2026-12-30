@@ -4,7 +4,7 @@ This page is for whoever publishes a version. We build, test and publish on a Li
 The GitHub workflows can do the same, but you have to start them by hand. Pushing a tag doesn't start anything.
 
 ```sh
-# 1. version and notes, committed and pushed
+# 1. version and notes, in a pull request; then on the merged main:
 # 2. tests
 sh scripts/test-all.sh
 npm --prefix web run check
@@ -28,7 +28,8 @@ scripts/publish-release.sh
    mark in `crates/candela-apo/src/ids.rs`, and write the new level and the hash the test prints into
    `crates/candela-apo/plugin-level`. Only then do the devices get the new plugin: Setup renews it, and the Audio page
    offers **Renew**. The test fails when those sources changed and nobody looked at the level.
-6. Commit and push `main`.
+6. Send all of it as a pull request and merge it once the tests at GitHub have passed. Nobody can push to `main`
+   directly, not even the owner. Then check out the new `main`, because the packages have to be built from that commit.
 
 ## 2. Test
 
@@ -61,7 +62,8 @@ the release just has no macOS packages.
 | `candela-macos-arm64.zip`, `candela-macos-x64.zip` | macOS |
 | `SHA256SUMS`, `SHA256SUMS.minisig` | Checksums and their signature |
 
-`publish-release.sh` makes the release and the tag on GitHub and uploads the files.
+`publish-release.sh` makes the release and the tag on GitHub and uploads the files. After that, nobody can change the
+files or move the tag. If something is wrong with a release, publish a new version.
 
 The Linux programs are built on a new system, but they have to start with glibc 2.35, as the guide promises.
 `scripts/check-glibc.py` looks at what they ask for. Rust's library only tries two newer functions, so the script takes

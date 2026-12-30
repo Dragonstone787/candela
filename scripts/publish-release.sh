@@ -1,8 +1,9 @@
 #!/bin/sh
 # Publishes dist/release/ (from scripts/package-release.sh, signed by
 # scripts/sign-release.sh) as the GitHub release v<version>, creating it with the
-# notes in docs/releases/v<version>.md, or replacing the files of a release that
-# already exists. A version with a pre-release part (`0.1.18-nightly.20261211`,
+# notes in docs/releases/v<version>.md. The files of a release that exists already
+# are only replaced where GitHub allows it: ours can't be changed once they are
+# published. A version with a pre-release part (`0.1.18-nightly.20261211`,
 # `0.2.0-rc.1`) is published as a GitHub pre-release.
 #
 # Before anything is uploaded, dist/release/VERSION must name this version and the
@@ -83,6 +84,10 @@ fi
 
 # shellcheck disable=SC2086
 if gh release view "$tag" $repo_arg >/dev/null 2>&1; then
+    if [ "$(gh api "repos/$slug/releases/tags/$tag" --jq .immutable 2>/dev/null)" = true ]; then
+        echo "error: $tag is published, and its files can't be changed any more: publish a new version" >&2
+        exit 1
+    fi
     gh release upload "$tag" $assets --clobber $repo_arg
     # Releases before the installer had the bare program; Candela-Setup.exe replaces it.
     if gh release view "$tag" --json assets --jq '.assets[].name' $repo_arg | grep -qx candela.exe; then
