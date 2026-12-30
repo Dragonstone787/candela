@@ -27,7 +27,7 @@ const tr = messages('games.adapter-editor', {
   'value.removeNamed': 'Remove value {n} ({name})',
   'value.remove': 'Remove value {n}',
   bytes: 'bytes',
-  fields: 'Fields: id, name, description, type (http_poll, http_push, udp_json, udp_binary, tcp_json, file or script), enabled, process, steam_app, in_match and detail (JSON Pointers), stale_ms; url or urls, interval_ms and timeout_ms for http_poll; token for http_push; bind for UDP; layout [{name, offset, type, scale, description, unit, range}], length and magic, or packets, for udp_binary; connect for tcp_json; path for file; command, cwd and env for script; decode, select and divide to shape each document; signals [{name, path, scale, offset, description, unit, range, when}] and events [{name, path, on, threshold, pattern, cooldown_ms, scale, description, when, key}]. Press Ctrl+S to save.',
+  fields: 'Fields: id, name, description, type (http_poll, http_push, udp_json, udp_binary, tcp_json, file or script), enabled, process, steam_app, in_match and detail (JSON Pointers), stale_ms; url or urls, interval_ms and timeout_ms for http_poll; token for http_push; bind for UDP; layout [{name, offset, type, bit, scale, description, unit, range}], length and magic, or packets, for udp_binary; connect for tcp_json; path for file; command, cwd and env for script; decode, select and divide to shape each document; signals [{name, path, scale, offset, description, unit, range, when}] and events [{name, path, on, threshold, pattern, cooldown_ms, scale, description, when, key}]. Press Ctrl+S to save.',
   thisPcOnly: 'Adapters can only be changed on the PC Candela runs on.',
   jsonLabel: 'Adapter definition as JSON',
   mustBeObject: 'The definition must be a JSON object, in braces { }.',

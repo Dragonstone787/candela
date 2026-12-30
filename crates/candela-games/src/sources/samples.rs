@@ -1,7 +1,7 @@
 //! The game templates of `templates/*.json` against messages made by hand from
 //! each game's documentation, sent over loopback the way the games send them:
-//! Rocket League's Stats API (TCP), F1 25's UDP telemetry and Forza Motorsport's
-//! Data Out (UDP).
+//! Rocket League's Stats API (TCP), F1 25's UDP telemetry, Forza Motorsport's Data
+//! Out and BeamNG.drive's OutGauge and MotionSim (UDP).
 
 use super::tcp::TcpSource;
 use super::udp::{Format, UdpSource};
@@ -252,4 +252,83 @@ fn forza_motorsport_data_out() {
         let got = value(&u, &format!("forza_motorsport.{name}")).unwrap();
         assert!((got - v).abs() < 1e-3, "{name}: {got} != {v}");
     }
+}
+
+/// BeamNG.drive's OutGauge datagram: speed in m/s, the lit lamps' bits, the fuel.
+fn outgauge(speed: f32, lamps: u32, fuel: f32) -> Vec<u8> {
+    let mut d = vec![0u8; 92];
+    put(&mut d, 4, b"beam");
+    // First gear.
+    d[10] = 2;
+    put(&mut d, 12, &speed.to_le_bytes());
+    put(&mut d, 16, &3200.0f32.to_le_bytes());
+    put(&mut d, 20, &0.8f32.to_le_bytes());
+    put(&mut d, 24, &92.0f32.to_le_bytes());
+    put(&mut d, 28, &fuel.to_le_bytes());
+    put(&mut d, 36, &101.0f32.to_le_bytes());
+    // The lamps the car has, which aren't those that are lit.
+    put(&mut d, 40, &0x0777u32.to_le_bytes());
+    put(&mut d, 44, &lamps.to_le_bytes());
+    put(&mut d, 48, &0.5f32.to_le_bytes());
+    put(&mut d, 52, &0.25f32.to_le_bytes());
+    put(&mut d, 56, &1.0f32.to_le_bytes());
+    d
+}
+
+/// Its MotionSim datagram: 21 numbers after the marker, the acceleration (m/s²) from
+/// the seventh.
+fn motion(accel: [f32; 3]) -> Vec<u8> {
+    let mut d = vec![0u8; 88];
+    put(&mut d, 0, b"BNG1");
+    for (i, a) in accel.into_iter().enumerate() {
+        put(&mut d, 28 + 4 * i, &a.to_le_bytes());
+    }
+    d
+}
+
+#[test]
+fn beamng_outgauge_and_motion_sim() {
+    let (d, core) = template("beamng", json!({}));
+    let Transport::UdpBinary { bind, packets } = d.transport else { panic!() };
+    assert!(bind.ip().is_loopback());
+    let mut s = UdpSource::new(core, "127.0.0.1:0".parse().unwrap(), Format::Binary { packets });
+    s.poll();
+    let addr = s.local_addr().unwrap();
+    let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+    const LEFT: u32 = 1 << 5;
+    const HANDBRAKE: u32 = 1 << 2;
+    // With an ID set in the game, 4 bytes more.
+    let with_id = |mut d: Vec<u8>| {
+        d.extend(7i32.to_le_bytes());
+        d
+    };
+    // Live for Speed's own datagram names one of its cars.
+    let mut other_game = outgauge(80.0, u32::MAX, 0.0);
+    put(&mut other_game, 4, b"XFG\0");
+    let datagrams = [
+        outgauge(10.0, 0, 0.12),
+        // Hard cornering and braking, and a landing, are no crash.
+        motion([12.0, -14.0, 9.0]),
+        motion([0.0, 0.0, 150.0]),
+        other_game,
+        with_id(outgauge(20.0, LEFT, 0.11)),
+        outgauge(20.0, LEFT | HANDBRAKE, 0.09),
+        // Into a wall: 15 G against the car's way.
+        motion([1.0, -147.1, 0.0]),
+        outgauge(5.0, LEFT | (1 << 8), 0.09),
+    ];
+    for d in &datagrams {
+        tx.send_to(d, addr).unwrap();
+    }
+    let (u, events) = poll_until(&mut s, |u| u.events.iter().any(|e| e.name == "beamng.oil_warning"));
+    assert_eq!(events, ["beamng.low_fuel", "beamng.handbrake", "beamng.crash", "beamng.oil_warning"]);
+    assert!(u.status.running && u.status.in_match);
+    for (name, v) in [("speed", 18.0), ("gear", 1.0), ("rpm", 3200.0), ("boost", 0.8), ("engine_temp", 92.0), ("oil_temp", 101.0),
+                      ("fuel", 0.09), ("throttle", 0.5), ("brake", 0.25), ("clutch", 1.0), ("blinker_left", 1.0), ("blinker_right", 0.0),
+                      ("handbrake", 0.0), ("oil_warning", 1.0), ("shift_light", 0.0), ("abs", 0.0), ("accel_y", -15.0)] {
+        let got = value(&u, &format!("beamng.{name}")).unwrap_or_else(|| panic!("no {name}"));
+        assert!((got - v).abs() < 1e-2, "{name}: {got} != {v}");
+    }
+    let crash = u.events.iter().find(|e| e.name == "beamng.crash");
+    assert!(crash.is_none_or(|e| e.value.is_some_and(|v| (v - 0.5).abs() < 1e-2)), "half of 30 G: {crash:?}");
 }

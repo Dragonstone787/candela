@@ -975,6 +975,85 @@
     {"description":"Slow falling: 1 with it, 0 without","name":"slow_falling","path":"/effects/slow_falling","range":[0,1]}
    ],
    "type":"http_push"
+  },
+  {
+   "bind":"127.0.0.1:4444",
+   "description":"BeamNG.drive through its own OutGauge and MotionSim protocols. In the game: Options, Other, Protocols: turn on the OutGauge UDP protocol and the MotionSim UDP protocol, both with IP address 127.0.0.1 and port 4444. OutGauge sends the speed, the revs, the pedals, the fuel and the lamps on the dashboard, so LEDs bound to the blinkers blink with the car. MotionSim sends the acceleration, which is how Candela notices a crash; everything else works without it. If another program, such as SimHub, already listens on port 4444, choose another port in the game for both and set bind to it.",
+   "enabled":true,
+   "events":[
+    {
+     "cooldown_ms":500,
+     "description":"You crashed; the value is how hard (0 to 1)",
+     "name":"crash",
+     "on":"above",
+     "path":"/accel_x",
+     "scale":0.0333333,
+     "threshold":6
+    },
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/accel_x","scale":-0.0333333,"threshold":-6},
+    {"cooldown_ms":500,"name":"crash","on":"above","path":"/accel_y","scale":0.0333333,"threshold":6},
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/accel_y","scale":-0.0333333,"threshold":-6},
+    {"cooldown_ms":5000,"description":"The engine got hotter than 120 °C","name":"overheating","on":"above","path":"/engine_temp","threshold":120},
+    {"description":"The oil pressure warning came on","name":"oil_warning","on":"above","path":"/oil_warning","threshold":0.5},
+    {"cooldown_ms":5000,"description":"Fuel dropped below 10%","name":"low_fuel","on":"below","path":"/fuel","threshold":0.1},
+    {"description":"The battery warning came on","name":"battery_warning","on":"above","path":"/battery_warning","threshold":0.5},
+    {"description":"The shift light came on","name":"shift_light","on":"above","path":"/shift_light","threshold":0.5},
+    {"description":"You pulled the handbrake","name":"handbrake","on":"above","path":"/handbrake","threshold":0.5}
+   ],
+   "id":"beamng",
+   "name":"BeamNG.drive",
+   "packets":[
+    {
+     "description":"Live for Speed's OutGauge format, with \"beam\" as the car. 4 more bytes when an ID is set in the game",
+     "layout":[
+      {"description":"Gear as the game sends it (0 reverse, 1 neutral, 2 first)","name":"gear_code","offset":10,"range":[0,10],"type":"u8"},
+      {"description":"Speed","name":"speed","offset":12,"range":[0,300],"scale":3.6,"type":"f32le","unit":"km/h"},
+      {"description":"Engine revs","name":"rpm","offset":16,"range":[0,8000],"type":"f32le","unit":"rpm"},
+      {"description":"Turbo boost","name":"boost","offset":20,"range":[0,2],"type":"f32le","unit":"bar"},
+      {"description":"Engine temperature","name":"engine_temp","offset":24,"range":[0,130],"type":"f32le","unit":"°C"},
+      {"description":"Fuel left (0 to 1)","name":"fuel","offset":28,"range":[0,1],"type":"f32le"},
+      {"description":"Oil temperature","name":"oil_temp","offset":36,"range":[0,150],"type":"f32le","unit":"°C"},
+      {"bit":0,"description":"1 while the shift light is on","name":"shift_light","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":1,"description":"High beam","name":"high_beam","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":2,"description":"Handbrake","name":"handbrake","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":4,"description":"1 while the traction control works, or is switched off","name":"traction_control","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":5,"description":"Left blinker lamp (1 while lit)","name":"blinker_left","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":6,"description":"Right blinker lamp (1 while lit)","name":"blinker_right","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":8,"description":"1 while the oil pressure warning is on","name":"oil_warning","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":9,"description":"1 while the battery warning is on","name":"battery_warning","offset":44,"range":[0,1],"type":"u32le"},
+      {"bit":10,"description":"1 while the ABS works, or is switched off","name":"abs","offset":44,"range":[0,1],"type":"u32le"},
+      {"description":"Throttle (0 to 1)","name":"throttle","offset":48,"range":[0,1],"type":"f32le"},
+      {"description":"Brake (0 to 1)","name":"brake","offset":52,"range":[0,1],"type":"f32le"},
+      {"description":"Clutch (0 to 1)","name":"clutch","offset":56,"range":[0,1],"type":"f32le"}
+     ],
+     "length":[92,96],
+     "magic":{"hex":"6265616d","offset":4},
+     "name":"outgauge"
+    },
+    {
+     "description":"MotionSim, in metres per second squared",
+     "layout":[
+      {"description":"Acceleration along the game's X axis","name":"accel_x","offset":28,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+      {"description":"Acceleration along the game's Y axis","name":"accel_y","offset":32,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+      {
+       "description":"Acceleration along the game's Z axis (up and down)",
+       "name":"accel_z",
+       "offset":36,
+       "range":[-3,3],
+       "scale":0.1019716,
+       "type":"f32le",
+       "unit":"G"
+      }
+     ],
+     "magic":"424e4731",
+     "name":"motion"
+    }
+   ],
+   "process":"BeamNG.drive.x64.exe",
+   "signals":[{"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":-1,"path":"/gear_code","range":[-1,8]}],
+   "stale_ms":2000,
+   "steam_app":284160,
+   "type":"udp_binary"
   }
  ]
 }

@@ -180,6 +180,7 @@ The list has 1 to 512 entries:
 | `name` | text | needed | The signal's name, and the value's place in the document |
 | `offset` | number | needed | The position of its first byte, counted from 0 |
 | `type` | text | needed | How it is stored, see below |
+| `bit` | number | the whole value | Only this bit of a whole number, as 0 or 1. 0 is the lowest bit |
 | `scale` | number | `1` | The stored value is multiplied by this |
 | `description` | text | none | Shown to people |
 | `unit` | text | none | Such as `km/h` |
@@ -190,6 +191,20 @@ Types: `u8` and `i8` (one byte), `u16le`, `i16le`, `u32le`, `i32le`, `u64le`, `i
 comes first, which is what nearly every game does. If yours sends the high byte first, use `be`, as in `f32be`.
 
 If a datagram is too short for a value, that value is left out.
+
+Some games put all the lamps of the dashboard into one number, one bit for each lamp. Give every lamp an entry of its own
+with the same `offset` and `type` and another `bit`:
+
+```json adapter
+{
+  "id": "my_racer", "type": "udp_binary",
+  "bind": 4444,
+  "layout": [
+    { "name": "blinker_left", "offset": 44, "type": "u32le", "bit": 5 },
+    { "name": "blinker_right", "offset": 44, "type": "u32le", "bit": 6 }
+  ]
+}
+```
 
 ### `magic`
 
@@ -255,7 +270,7 @@ The list has 1 to 64 entries, with at most 512 values in total:
 | `offset` | number | needed | Where that number is, from the start of the datagram |
 | `type` | text | `u8` | A whole-number type from the list above |
 
-Two kinds can only use the same name for a value if both read it from the same `offset`, with the same `type` and
+Two kinds can only use the same name for a value if both read it from the same `offset`, with the same `type`, `bit` and
 `scale`, and neither has an `array`. With `packets`, each datagram is a [record](#states-and-records).
 
 ## Type `tcp_json`
