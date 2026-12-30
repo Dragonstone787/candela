@@ -418,6 +418,8 @@ class ProfilesPage extends CdElement {
     this.savedJson = '';
     /** @type {Promise<unknown>} */
     this.writing = Promise.resolve();
+    /** The effects' names came, or can't be had. */
+    this.effectsAsked = false;
     /** @type {number | undefined} */
     this.typingTimer = undefined;
   }
@@ -436,7 +438,7 @@ class ProfilesPage extends CdElement {
       this.#readDetail(true);
     }, this.life);
     loadDevices().catch(() => {});
-    loadEffects().catch(() => {});
+    loadEffects().catch(() => {}).finally(() => { this.effectsAsked = true; again(); });
     this.#loadRules();
     poll(() => loadProfiles().catch((e) => { if (!store.profileNames.length) reportError(e, t('loadFailed')); }), 4000, this.life);
     poll(() => this.#readProcesses(), 5000, this.life);
@@ -887,7 +889,7 @@ class ProfilesPage extends CdElement {
   #lightingPart(n) {
     const scene = this.detail?.name === n ? this.detail.scene : undefined;
     const edit = this.#edit(n, t('pageLighting'), '#/lighting', true);
-    if (!scene) return this.#part('lighting', t('lighting'), t('lightingHelp'), edit, html`<p class="pfs-none">${scene === null ? t('unreadable') : t('reading')}</p>`);
+    if (!scene || !(store.effects || this.effectsAsked)) return this.#part('lighting', t('lighting'), t('lightingHelp'), edit, html`<p class="pfs-none">${scene === null ? t('unreadable') : t('reading')}</p>`);
     const effectName = (/** @type {any} */ l) => this.#effectOf(l)?.name;
     const deviceName = (/** @type {string} */ id) => (store.devices || []).find((/** @type {any} */ d) => d.id === id)?.name || id;
     const layers = (Array.isArray(scene.layers) ? scene.layers : []).filter(isObj).slice().reverse();

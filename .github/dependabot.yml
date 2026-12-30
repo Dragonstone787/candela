@@ -1,8 +1,8 @@
 # Weekly update pull requests for the Rust crates of all three workspaces, the
-# pinned GitHub Actions and the website's development tools. Minor and patch
-# updates come grouped, one pull request per folder; new major versions one by one.
-# CI runs for them like for every pull request. Releases younger than a week are left
-# alone, so a broken or malicious release has time to be noticed first.
+# pinned GitHub Actions, the website's development tools and the Stream Deck plugin.
+# Minor and patch updates come grouped, one pull request per folder; new major versions
+# one by one. CI runs for them like for every pull request. Releases younger than a week
+# are left alone, so a broken or malicious release has time to be noticed first.
 version: 2
 updates:
   - package-ecosystem: cargo
@@ -37,4 +37,14 @@ updates:
       default-days: 7
     groups:
       web-tools:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/integrations/streamdeck"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      streamdeck:
         update-types: [minor, patch]

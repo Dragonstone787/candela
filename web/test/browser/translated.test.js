@@ -5,12 +5,16 @@
 // and none is only the English again, is test/i18n-catalogs.test.js.)
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { availableParallelism } from 'node:os';
 import { answer, PAGES } from './demo-pages.js';
 import { startDemo } from './demo-site.js';
 import { firstWait, skipReason, until } from './harness.js';
 import { markTranslations, textsOnPage, unmarked } from './marked.js';
 
 const skip = await skipReason();
+
+/** How many pages each test has open at once: more than the processor has cores only makes them wait. */
+const AT_ONCE = Math.min(8, availableParallelism());
 
 /** The texts under `keys` in an answer of the demo, but in the parts of it that Candela says. @param {string} path @param {string[]} keys */
 function named(path, ...keys) {
@@ -120,9 +124,9 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
     /** @type {Set<string>} */
     const done = new Set();
     let shown = 0;
-    await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(async () => {
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       const { page, context } = await h.page({ language: 'de-DE' });
-      await markTranslations(page);
+      await markTranslations(page, h.file);
       page.on('dialog', (d) => d.accept().catch(() => {})); // (Leaving with changes that aren't saved.)
       for (let hash; (hash = pages.shift()) !== undefined;) {
         await open(page, hash);
@@ -133,7 +137,8 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
         for (const [i, name] of names.entries()) {
           if (done.has(name)) continue;
           done.add(name);
-          await buttons.nth(i).click({ timeout: 250, noWaitAfter: true }).catch(() => {});
+          // (Four busy cores take half a second for a click. What lies under something else is never clicked.)
+          await buttons.nth(i).click({ timeout: 2000, noWaitAfter: true }).catch(() => {});
           await page.waitForTimeout(60);
           if (await opened(page)) { shown++; await look(page, `#/${hash}, “${name}”`, found); }
           for (let n = 0; n < 3 && await opened(page); n++) await page.keyboard.press('Escape');
@@ -150,9 +155,9 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
   test('on every page', async () => {
     // (The kit's page is the developers' own.)
     const pages = PAGES.filter((p) => p !== 'kit'), found = new Map();
-    await Promise.all([1, 2, 3, 4, 5, 6, 7, 8].map(async () => {
+    await Promise.all(Array.from({ length: AT_ONCE }, async () => {
       const { page, context } = await h.page({ language: 'de-DE' });
-      await markTranslations(page);
+      await markTranslations(page, h.file);
       for (let hash; (hash = pages.shift()) !== undefined;) {
         await open(page, hash);
         await page.waitForTimeout(700);

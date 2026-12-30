@@ -39,6 +39,8 @@ export async function startDemo() {
   const browser = await pw.chromium.launch({ executablePath, args: ['--disable-gpu', '--force-color-profile=srgb'] });
   return {
     url: origin + UNDER,
+    /** A file of the demo by its address, as it was built. @param {string} url */
+    file: (url) => readFile(join(dir, decodeURIComponent(new URL(url).pathname).slice(UNDER.length)), 'utf8'),
     /** @param {{ width?: number, height?: number, scheme?: 'light' | 'dark', touch?: boolean, language?: string }} [o] */
     async page({ width = 1440, height = 900, scheme = 'light', touch = false, language = 'en-GB' } = {}) {
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, hasTouch: touch, locale: language });
