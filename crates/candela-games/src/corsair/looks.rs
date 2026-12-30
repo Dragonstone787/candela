@@ -497,7 +497,7 @@ impl Look {
     /// `None` for a look that isn't a time.
     pub fn daylight(&self) -> Option<f32> {
         let Rgb { r, g, b } = self.main;
-        (self.rank == Rank::Time).then(|| (f32::from(r.max(g).max(b)) / 255.0).max(0.35))
+        (self.rank == Rank::Time).then(|| (f32::from(r.max(g).max(b)) / 255.0).max(0.6))
     }
 
     /// Whether it shows light at all.
@@ -542,6 +542,8 @@ impl Look {
     fn whole(&self, t: f32, u: f32, event: bool) -> Option<(Rgb, f32)> {
         let swell = (PI * u).sin();
         Some(match self.motion {
+            // Mostly the first colour: half of each is often a dull one.
+            Drift => (blend(self.other, self.main, 0.85 + 0.15 * (TAU * t * 0.05).sin()), 1.0),
             Ring => (blend(self.other, self.main, u), (1.0 - u).powi(2)),
             Up | Down | Left | Right | Bar => (self.main, swell),
             Edges => (self.main, (TAU * u).sin().powi(2)),
