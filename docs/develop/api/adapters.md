@@ -144,6 +144,7 @@ adapter's `error`), so a program of the user can't point an elevated Candela at 
 | `f1_25` | F1 25 | `udp_binary` |
 | `forza_motorsport` | Forza Motorsport | `udp_binary` |
 | `minecraft` | Minecraft | `http_push` |
+| `beamng` | BeamNG.drive | `udp_binary` |
 
 A template's `description` holds the setup steps. The game's page shows the text before the first blank line, and what
 follows it as lines to copy. For the `http_push` templates the description has the file to install; put the adapter's

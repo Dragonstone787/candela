@@ -765,6 +765,16 @@ export const GAME_PACKS = Object.freeze({
     redline: [null, null, 'short_red_flash'],
     race_end: [null, null, null],
   },
+  beamng: {
+    crash: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    overheating: [null, 'orange_pulses', 'orange_pulses'],
+    oil_warning: [null, 'amber_pulses', 'amber_pulses'],
+    low_fuel: [null, null, 'amber_pulses'],
+    battery_warning: [null, null, 'amber_pulses'],
+    shift_light: [null, null, 'short_red_flash'],
+    // Every parking place: too often for lights.
+    handbrake: [null, null, null],
+  },
 });
 
 /* ─── Events: names and meanings ─── */

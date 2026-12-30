@@ -3560,6 +3560,23 @@
      "process":null,
      "source":"template",
      "steam_app":null
+    },
+    {
+     "cover":null,
+     "enabled":false,
+     "error":null,
+     "hero":null,
+     "icon":null,
+     "id":"beamng",
+     "installed":false,
+     "logo":null,
+     "module":null,
+     "module_installed":null,
+     "name":"BeamNG.drive",
+     "needs_setup":false,
+     "process":"BeamNG.drive.x64.exe",
+     "source":"template",
+     "steam_app":284160
     }
    ]
   }
@@ -7355,6 +7372,17 @@
   "is":{
    "front":null,
    "games":[
+    {
+     "front":false,
+     "icon":null,
+     "kind":"game",
+     "name":"BeamNG.drive",
+     "others":[],
+     "process":"BeamNG.drive.x64.exe",
+     "running":false,
+     "sources":["candela"],
+     "steam_app":284160
+    },
     {
      "front":false,
      "icon":null,

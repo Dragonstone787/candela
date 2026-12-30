@@ -139,7 +139,7 @@ const TOP_KEYS: &[&str] = &[
     "select",
     "divide",
 ];
-const LAYOUT_KEYS: &[&str] = &["name", "offset", "type", "scale", "description", "unit", "range"];
+const LAYOUT_KEYS: &[&str] = &["name", "offset", "type", "bit", "scale", "description", "unit", "range"];
 const MAGIC_KEYS: &[&str] = &["offset", "hex"];
 /// The `type` values, for messages.
 const TYPES: &str = "\"http_poll\", \"http_push\", \"udp_json\", \"udp_binary\", \"tcp_json\", \"file\" or \"script\"";
@@ -283,7 +283,22 @@ pub(crate) struct Field {
     pub name: String,
     pub offset: usize,
     pub ty: FieldType,
+    /// Only this bit of the number (0: the lowest), as 0 or 1.
+    pub bit: Option<u32>,
     pub scale: f64,
+}
+
+impl Field {
+    /// The value in `data`, its offset counted from `base`, times its scale. `None`
+    /// when the datagram is too short for it, or it isn't a finite number.
+    pub(crate) fn read(&self, data: &[u8], base: usize) -> Option<f64> {
+        let at = base.checked_add(self.offset)?;
+        let v = match self.bit {
+            Some(bit) => f64::from(self.ty.read_bit(data, at, bit)?),
+            None => self.ty.read(data, at)?,
+        };
+        Some(v * self.scale).filter(|v| v.is_finite())
+    }
 }
 
 /// Bytes a datagram must hold at `offset`, or it is ignored.
@@ -358,9 +373,9 @@ impl FieldType {
         self.kind == NumKind::Float
     }
 
-    /// The value at `offset` of `data`, if the datagram is long enough and it is a
-    /// finite number.
-    pub(crate) fn read(self, data: &[u8], offset: usize) -> Option<f64> {
+    /// The stored bytes at `offset` of `data` as one number, if the datagram is long
+    /// enough.
+    fn read_bits(self, data: &[u8], offset: usize) -> Option<u64> {
         let raw = data.get(offset..offset.checked_add(self.bytes)?)?;
         let mut buf = [0u8; 8];
         if self.little {
@@ -370,7 +385,18 @@ impl FieldType {
                 buf[i] = *b;
             }
         }
-        let bits = u64::from_le_bytes(buf);
+        Some(u64::from_le_bytes(buf))
+    }
+
+    /// Bit `bit` (0: the lowest) of the number at `offset`: 0 or 1.
+    fn read_bit(self, data: &[u8], offset: usize, bit: u32) -> Option<u8> {
+        Some(u8::from(self.read_bits(data, offset)?.checked_shr(bit)? & 1 == 1))
+    }
+
+    /// The value at `offset` of `data`, if the datagram is long enough and it is a
+    /// finite number.
+    pub(crate) fn read(self, data: &[u8], offset: usize) -> Option<f64> {
+        let bits = self.read_bits(data, offset)?;
         let v = match (self.kind, self.bytes) {
             (NumKind::Float, 4) => f64::from(f32::from_bits(bits as u32)),
             (NumKind::Float, _) => f64::from_bits(bits),
@@ -859,11 +885,19 @@ fn parse_packet(obj: &Map<String, Value>) -> Result<crate::binary::Packet, Strin
             })?;
         let offset = opt_int(o, "offset", &ctx, 0, (MAX_DATAGRAM - ty.size()) as u64, "bytes")?
             .ok_or_else(|| format!("`{ctx}offset` is missing: where the value starts in the datagram, in bytes"))?;
+        let top_bit = ty.size() as u64 * 8 - 1;
+        let bit = opt_int(o, "bit", &ctx, 0, top_bit, "bits")
+            .map_err(|_| format!("`{ctx}bit` must be a whole number from 0 (the lowest bit) to {top_bit} for this type"))?
+            .map(|bit| bit as u32);
+        if bit.is_some() && ty.is_float() {
+            return Err(format!("`{ctx}bit`: only whole numbers have bits to pick from; use a type such as u8 or u32le"));
+        }
         let scale = opt_f64(o, "scale", &ctx)?.unwrap_or(1.0);
         layout.push(Field {
             name: name.to_string(),
             offset: offset as usize,
             ty,
+            bit,
             scale,
         });
     }
@@ -1952,6 +1986,35 @@ mod tests {
         assert_eq!(packets[0].magic.len(), 2);
         assert!(err(base(json!({ "magic": [] }))).contains("a list of 1 to 8"));
         assert!(err(base(json!({ "magic": ["e907"] }))).contains("`magic[0]` must be"));
+    }
+
+    #[test]
+    fn one_bit_of_a_number_is_a_value() {
+        let layout = |fields: Value| parse(&json!({ "id": "f", "type": "udp_binary", "bind": 5300, "layout": fields }), None);
+        let d = layout(json!([
+            { "name": "left", "offset": 0, "type": "u32le", "bit": 5 },
+            { "name": "right", "offset": 0, "type": "u32le", "bit": 6 },
+            { "name": "abs", "offset": 0, "type": "u32le", "bit": 10 },
+            { "name": "abs_be", "offset": 4, "type": "u32be", "bit": 10, "scale": 100 },
+            { "name": "sign", "offset": 8, "type": "i64le", "bit": 63 },
+            { "name": "lowest", "offset": 8, "type": "u64le", "bit": 0 },
+            { "name": "cut_off", "offset": 14, "type": "u32le", "bit": 0 }
+        ]))
+        .unwrap();
+        let Transport::UdpBinary { packets, .. } = d.transport else { panic!() };
+        let mut data = Vec::new();
+        data.extend(((1u32 << 5) | (1 << 10)).to_le_bytes());
+        data.extend((1u32 << 10).to_be_bytes());
+        // Both ends of 64 bits, which a floating-point number couldn't hold.
+        data.extend(((1u64 << 63) | 1).to_le_bytes());
+        assert_eq!(
+            Value::Object(packets[0].decode(&data).unwrap()),
+            json!({ "left": 1.0, "right": 0.0, "abs": 1.0, "abs_be": 100.0, "sign": 1.0, "lowest": 1.0 })
+        );
+        let err = |ty: &str, bit: Value| layout(json!([{ "name": "x", "offset": 0, "type": ty, "bit": bit }])).unwrap_err();
+        assert!(err("u8", json!(8)).contains("`layout[0].bit` must be a whole number from 0 (the lowest bit) to 7"));
+        assert!(err("u8", json!(-1)).contains("`layout[0].bit`"));
+        assert!(err("f32le", json!(3)).contains("only whole numbers have bits"));
     }
 
     #[test]

@@ -76,8 +76,7 @@ impl Packet {
             doc.insert(PACKET_KEY.to_string(), Value::from(name.as_str()));
         }
         for f in &self.layout {
-            let v = base.checked_add(f.offset).and_then(|at| f.ty.read(data, at));
-            if let Some(v) = v.map(|v| v * f.scale).filter(|v| v.is_finite()) {
+            if let Some(v) = f.read(data, base) {
                 doc.insert(f.name.clone(), Value::from(v));
             }
         }
@@ -136,7 +135,7 @@ pub(crate) fn parse_packets(
                 Some(_) => {
                     return Err(format!(
                         "`{ctx}layout[{j}].name`: `{}` is already a value of another packet (a value may be in several only \
-                         outside an `array`, at the same offset, with the same type and scale)",
+                         outside an `array`, at the same offset, with the same type, bit and scale)",
                         f.name
                     ));
                 }

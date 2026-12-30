@@ -1,0 +1,117 @@
+{
+  "id": "beamng",
+  "name": "BeamNG.drive",
+  "type": "udp_binary",
+  "description": "BeamNG.drive through its own OutGauge and MotionSim protocols. In the game: Options, Other, Protocols: turn on the OutGauge UDP protocol and the MotionSim UDP protocol, both with IP address 127.0.0.1 and port 4444. OutGauge sends the speed, the revs, the pedals, the fuel and the lamps on the dashboard, so LEDs bound to the blinkers blink with the car. MotionSim sends the acceleration, which is how Candela notices a crash; everything else works without it. If another program, such as SimHub, already listens on port 4444, choose another port in the game for both and set bind to it.",
+  "enabled": true,
+  "process": "BeamNG.drive.x64.exe",
+  "steam_app": 284160,
+  "bind": "127.0.0.1:4444",
+  "stale_ms": 2000,
+  "packets": [
+    {
+      "name": "outgauge",
+      "description": "Live for Speed's OutGauge format, with \"beam\" as the car. 4 more bytes when an ID is set in the game",
+      "magic": {"offset": 4, "hex": "6265616d"},
+      "length": [92, 96],
+      "layout": [
+        {
+          "name": "gear_code",
+          "offset": 10,
+          "type": "u8",
+          "description": "Gear as the game sends it (0 reverse, 1 neutral, 2 first)",
+          "range": [0, 10]
+        },
+        {"name": "speed", "offset": 12, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 300]},
+        {"name": "rpm", "offset": 16, "type": "f32le", "description": "Engine revs", "unit": "rpm", "range": [0, 8000]},
+        {"name": "boost", "offset": 20, "type": "f32le", "description": "Turbo boost", "unit": "bar", "range": [0, 2]},
+        {"name": "engine_temp", "offset": 24, "type": "f32le", "description": "Engine temperature", "unit": "°C", "range": [0, 130]},
+        {"name": "fuel", "offset": 28, "type": "f32le", "description": "Fuel left (0 to 1)", "range": [0, 1]},
+        {"name": "oil_temp", "offset": 36, "type": "f32le", "description": "Oil temperature", "unit": "°C", "range": [0, 150]},
+        {"name": "shift_light", "offset": 44, "type": "u32le", "bit": 0, "description": "1 while the shift light is on", "range": [0, 1]},
+        {"name": "high_beam", "offset": 44, "type": "u32le", "bit": 1, "description": "High beam", "range": [0, 1]},
+        {"name": "handbrake", "offset": 44, "type": "u32le", "bit": 2, "description": "Handbrake", "range": [0, 1]},
+        {
+          "name": "traction_control",
+          "offset": 44,
+          "type": "u32le",
+          "bit": 4,
+          "description": "1 while the traction control works, or is switched off",
+          "range": [0, 1]
+        },
+        {"name": "blinker_left", "offset": 44, "type": "u32le", "bit": 5, "description": "Left blinker lamp (1 while lit)", "range": [0, 1]},
+        {"name": "blinker_right", "offset": 44, "type": "u32le", "bit": 6, "description": "Right blinker lamp (1 while lit)", "range": [0, 1]},
+        {"name": "oil_warning", "offset": 44, "type": "u32le", "bit": 8, "description": "1 while the oil pressure warning is on", "range": [0, 1]},
+        {"name": "battery_warning", "offset": 44, "type": "u32le", "bit": 9, "description": "1 while the battery warning is on", "range": [0, 1]},
+        {"name": "abs", "offset": 44, "type": "u32le", "bit": 10, "description": "1 while the ABS works, or is switched off", "range": [0, 1]},
+        {"name": "throttle", "offset": 48, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+        {"name": "brake", "offset": 52, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+        {"name": "clutch", "offset": 56, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]}
+      ]
+    },
+    {
+      "name": "motion",
+      "description": "MotionSim, in metres per second squared",
+      "magic": "424e4731",
+      "layout": [
+        {
+          "name": "accel_x",
+          "offset": 28,
+          "type": "f32le",
+          "scale": 0.1019716,
+          "description": "Acceleration along the game's X axis",
+          "unit": "G",
+          "range": [-3, 3]
+        },
+        {
+          "name": "accel_y",
+          "offset": 32,
+          "type": "f32le",
+          "scale": 0.1019716,
+          "description": "Acceleration along the game's Y axis",
+          "unit": "G",
+          "range": [-3, 3]
+        },
+        {
+          "name": "accel_z",
+          "offset": 36,
+          "type": "f32le",
+          "scale": 0.1019716,
+          "description": "Acceleration along the game's Z axis (up and down)",
+          "unit": "G",
+          "range": [-3, 3]
+        }
+      ]
+    }
+  ],
+  "signals": [
+    {"name": "gear", "path": "/gear_code", "offset": -1, "description": "Gear (0 neutral, -1 reverse)", "range": [-1, 8]}
+  ],
+  "events": [
+    {
+      "name": "crash",
+      "path": "/accel_x",
+      "on": "above",
+      "threshold": 6,
+      "scale": 0.0333333,
+      "cooldown_ms": 500,
+      "description": "You crashed; the value is how hard (0 to 1)"
+    },
+    {"name": "crash", "path": "/accel_x", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/accel_y", "on": "above", "threshold": 6, "scale": 0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/accel_y", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {
+      "name": "overheating",
+      "path": "/engine_temp",
+      "on": "above",
+      "threshold": 120,
+      "cooldown_ms": 5000,
+      "description": "The engine got hotter than 120 °C"
+    },
+    {"name": "oil_warning", "path": "/oil_warning", "on": "above", "threshold": 0.5, "description": "The oil pressure warning came on"},
+    {"name": "low_fuel", "path": "/fuel", "on": "below", "threshold": 0.1, "cooldown_ms": 5000, "description": "Fuel dropped below 10%"},
+    {"name": "battery_warning", "path": "/battery_warning", "on": "above", "threshold": 0.5, "description": "The battery warning came on"},
+    {"name": "shift_light", "path": "/shift_light", "on": "above", "threshold": 0.5, "description": "The shift light came on"},
+    {"name": "handbrake", "path": "/handbrake", "on": "above", "threshold": 0.5, "description": "You pulled the handbrake"}
+  ]
+}

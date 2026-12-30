@@ -20,6 +20,7 @@ other game, Candela can switch the lighting, the on-screen display and the sound
 
 | Game | What you have to do |
 |---|---|
+| BeamNG.drive | Turn on the OutGauge and MotionSim protocols, address 127.0.0.1, port 4444 |
 | Counter-Strike 2, Dota 2 | Save the text from the game's page as a file in the game's folder |
 | DCS World | Add a script to the game's `Export.lua` |
 | Elite Dangerous | Nothing |

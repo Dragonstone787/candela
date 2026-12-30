@@ -160,6 +160,7 @@ const FILES: &[&str] = &[
     include_str!("templates/f1_25.json"),
     include_str!("templates/forza_motorsport.json"),
     include_str!("templates/minecraft.json"),
+    include_str!("templates/beamng.json"),
 ];
 
 /// A rule condition: only while the player is not spectating someone else.

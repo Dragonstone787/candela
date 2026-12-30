@@ -34,7 +34,7 @@ same data.
 |---|---|---|
 | has a small web server on your PC, or a tool adds one | [`http_poll`](adapter-reference.md#type-http_poll) | Euro Truck Simulator 2 |
 | can send its state to an address ("game state integration") | [`http_push`](adapter-reference.md#type-http_push) | Counter-Strike 2, Dota 2 |
-| sends UDP with a table of byte positions ("Data Out", "UDP telemetry") | [`udp_binary`](adapter-reference.md#type-udp_binary) | Forza Horizon 5, Forza Motorsport, F1 25 |
+| sends UDP with a table of byte positions ("Data Out", "UDP telemetry") | [`udp_binary`](adapter-reference.md#type-udp_binary) | Forza Horizon 5, Forza Motorsport, F1 25, BeamNG.drive |
 | runs Lua or other scripts that can open a socket | [`udp_json`](adapter-reference.md#type-udp_json) | DCS World |
 | has a data stream on a TCP port | [`tcp_json`](adapter-reference.md#type-tcp_json) | Rocket League |
 | writes a log while you play | [`file`](adapter-reference.md#type-file) | Elite Dangerous |
