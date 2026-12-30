@@ -1,0 +1,393 @@
+/* Candela's design tokens: the colour roles a theme sets, and the sizes of type,
+   space, radii and controls (docs/design/ui-plan.md, 6.1 and 5.4).
+
+   The colours here are the roles of Candela Light and Candela Dark, the default
+   themes. Another theme (Settings → Appearance) sets every role on :root through
+   the CSSOM (web/js/theme/), over these. The theme engine gives exactly these
+   values for Candela Light and Dark (web/test/theme-engine.test.js checks it).
+
+   Light on :root and on any element marked data-theme="light" (and dark likewise
+   below), so a part of a page can show the other theme (the kit page). Each role
+   is set in all three colour blocks: a custom property inherits as computed where
+   it was set, so one derived from another (a color-mix of --accent) is set again
+   in each block. Components use the roles only, never raw colours. */
+
+/* ───────────────────────── Candela Light ───────────────────────── */
+
+:root, [data-theme="light"] {
+  color-scheme: light;
+  /* Page and panes. */
+  --canvas: #f3f3f4;
+  --bg: var(--canvas); /* the older name of canvas, used by style.css */
+  --nav: #f3f3f4;
+  --surface-1: #ffffff;
+  --surface-2: #f7f7f8;
+  --surface-3: #ececee;
+  --popover: #ffffff;
+  --scrim: rgb(0 0 0 / 0.35);
+  --hover: rgb(23 24 27 / 0.045);
+  --press: rgb(23 24 27 / 0.08);
+  /* Text and lines. */
+  --text: #17181b;
+  --text-2: #5a5e66;
+  --text-3: #676b73;
+  --line: #e1e2e5;
+  --line-strong: #c8cacf;
+  --focus: #2a5fd6;
+  /* Accent. */
+  --accent: #2a5fd6;
+  --on-accent: #ffffff;
+  --accent-text: #2a5fd6;
+  --accent-soft: rgb(42 95 214 / 0.10);
+  --accent-line: rgb(42 95 214 / 0.45);
+  /* Status. */
+  --ok: #187a4c;
+  --on-ok: #ffffff;
+  --ok-soft: rgb(24 122 76 / 0.09);
+  --ok-line: color-mix(in srgb, var(--ok) 35%, transparent);
+  --warn: #8a5a00;
+  --on-warn: #ffffff;
+  --warn-soft: rgb(138 90 0 / 0.09);
+  --warn-line: color-mix(in srgb, var(--warn) 35%, transparent);
+  --bad: #c0322e;
+  --on-bad: #ffffff;
+  --bad-soft: rgb(192 50 46 / 0.08);
+  --bad-line: color-mix(in srgb, var(--bad) 35%, transparent);
+  /* Charts. */
+  --series-1: #2a5fd6;
+  --series-2: #b6541c;
+  --series-3: #187a4c;
+  --series-4: #b03a7c;
+  --series-5: #0f7d91;
+  --series-6: #7048c8;
+  --series-7: #8a5a00;
+  --series-8: #007ca8;
+  --grid: #e1e2e5;
+  --track: #ececee;
+  /* The Lighting and OSD stages. */
+  --stage: #e9eaec;
+  --stage-grid: #c8cacf;
+  --stage-selection: #2a5fd6;
+  --stage-hover: rgb(42 95 214 / 0.35);
+  --tag-1: #2a5fd6;
+  --tag-2: #b6541c;
+  --tag-3: #187a4c;
+  --tag-4: #b03a7c;
+  --tag-5: #0f7d91;
+  --tag-6: #7048c8;
+  /* Device drawings and LEDs. */
+  --ill-plate: #f5f5f6;
+  --ill-body: #e9eaec;
+  --ill-detail: #c4c7cc;
+  --ill-stroke: #8d9199;
+  --ill-screen: #2a2c30;
+  --ill-diffuser: #f8f8f9;
+  /* Made from the drawing's other colours, in every theme: an opening (and a board under its parts), a metal trim, a chip, gold contacts. */
+  --ill-recess: oklch(from var(--ill-body) calc(l - 0.065) c h);
+  --ill-trim: oklch(from var(--ill-body) calc(l + 0.17) c h);
+  --ill-chip: color-mix(in oklab, var(--ill-detail) 55%, var(--ill-recess));
+  --ill-contact: color-mix(in oklab, #c69a3c 72%, var(--ill-stroke));
+  --led-off: #b3b6bc;
+  --led-rim: rgba(0, 0, 0, 0.30);
+  --led-backdrop: #e9eaec;
+  /* The hue of each kind of reading on cards. */
+  --tile-temperature: #b6541c;
+  --tile-load: #2a5fd6;
+  --tile-fan: #0f7d91;
+  --tile-power: #8a5a00;
+  --tile-clock: #7048c8;
+  --tile-game: #b03a7c;
+  /* Temperatures from cool to hot, at 30, 45, 60, 75 and 90 °C (js/lib/heat.js mixes
+     between them). Measured data, not a theme's to set: the same in every theme
+     of a kind. */
+  --heat-1: #6a9ddb;
+  --heat-2: #549089;
+  --heat-3: #b38222;
+  --heat-4: #b8480f;
+  --heat-5: #780d2d;
+  /* Shadows. */
+  --shadow-pop: 0 8px 24px rgb(17 18 20 / 0.12), 0 0 0 1px var(--line);
+  --shadow-drag: 0 4px 12px rgb(17 18 20 / 0.14);
+  /* Derived from the roles above; a theme may set them too. */
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, var(--text));
+  --accent-press: color-mix(in srgb, var(--accent) 82%, var(--text));
+  --bad-hover: color-mix(in srgb, var(--bad) 90%, var(--text));
+  --line-hover: color-mix(in srgb, var(--line-strong) 70%, var(--text));
+}
+
+/* ───────────────────────── Sizes ───────────────────────── */
+
+:root {
+  --font-text: "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-code: "Cascadia Mono", "Cascadia Code", Consolas, ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --r-4: 4px;
+  --r-6: 6px;
+  --r-8: 8px;
+  --r-12: 12px;
+  --r-round: 999px;
+
+  /* Space, named by size like the radii. */
+  --sp-2: 2px;
+  --sp-4: 4px;
+  --sp-6: 6px;
+  --sp-8: 8px;
+  --sp-10: 10px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-20: 20px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-48: 48px;
+
+  /* Type: whole font shorthands, so size, line height and weight stay together. */
+  --type-caption: 400 12px/16px var(--font-text);
+  --type-small: 400 13px/18px var(--font-text);
+  --type-body: 400 14px/20px var(--font-text);
+  --type-label: 600 14px/20px var(--font-text);
+  --type-subtitle: 600 16px/24px var(--font-display);
+  --type-title: 600 20px/28px var(--font-display);
+  --type-display: 600 28px/36px var(--font-display);
+
+  /* Controls and icons. */
+  --ctl-h: 32px;
+  --ctl-h-sm: 28px;
+  --ctl-h-xs: 24px;
+  --icon: 20px;
+  --icon-sm: 16px;
+  --icon-xs: 14px;
+
+  /* Density (5.4): a row of a list, a table or the navigation; a dashboard cell;
+     the gap between cards. Compact, below, makes these, the controls and the
+     body text smaller. */
+  --row-h: 36px;
+  --cell-h: 84px;
+  --card-gap: 16px;
+
+  /* Layout: the readable length of a line of text (docs/design/ui-plan.md, 5.5:
+     68ch), the smallest useful column. */
+  --measure: 68ch;
+  /* Where a list of names with their buttons stops on a wide window, so a name and its button stay together. */
+  --list-max: 1280px;
+  --col-min: 320px;
+
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-1: 100ms;
+  --dur-2: 160ms;
+  --dur-3: 220ms;
+  --dur-4: 280ms;
+}
+
+/* Compact (Settings › Appearance › More, which marks <html> data-density="compact"):
+   more rows on a screen. Only with a mouse or a touchpad: a touch screen keeps the
+   comfortable sizes whatever the setting, and the kit keeps its controls 44 px
+   targets there (css/kit/). */
+@media not all and (pointer: coarse) {
+  :root[data-density="compact"] {
+    --type-body: 400 13px/18px var(--font-text);
+    --type-label: 600 13px/18px var(--font-text);
+    --ctl-h: 28px;
+    --ctl-h-sm: 24px;
+    --row-h: 30px;
+    --cell-h: 72px;
+    --card-gap: 12px;
+  }
+}
+
+/* On a touch screen a row and every control are 44 px targets (WCAG 2.5.5). */
+@media (pointer: coarse) {
+  :root { --row-h: 44px; --ctl-h: 44px; --ctl-h-sm: 44px; }
+}
+
+/* ───────────────────────── Candela Dark ───────────────────────── */
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #111214;
+    --bg: var(--canvas);
+    --nav: #111214;
+    --surface-1: #17181b;
+    --surface-2: #1e1f23;
+    --surface-3: #26282c;
+    --popover: #26282c;
+    --scrim: rgb(0 0 0 / 0.35);
+    --hover: rgb(236 236 238 / 0.05);
+    --press: rgb(236 236 238 / 0.09);
+    --text: #ececee;
+    --text-2: #a3a6ad;
+    --text-3: #8b8e95;
+    --line: #2a2c31;
+    --line-strong: #3a3d43;
+    --focus: #5b9bff;
+    --accent: #5b9bff;
+    --on-accent: #0f1115;
+    --accent-text: #5b9bff;
+    --accent-soft: rgb(91 155 255 / 0.14);
+    --accent-line: rgb(91 155 255 / 0.5);
+    --ok: #4cc38a;
+    --on-ok: #0f1115;
+    --ok-soft: rgb(76 195 138 / 0.10);
+    --ok-line: color-mix(in srgb, var(--ok) 35%, transparent);
+    --warn: #e2b04a;
+    --on-warn: #0f1115;
+    --warn-soft: rgb(226 176 74 / 0.10);
+    --warn-line: color-mix(in srgb, var(--warn) 35%, transparent);
+    --bad: #f07a76;
+    --on-bad: #0f1115;
+    --bad-soft: rgb(240 122 118 / 0.10);
+    --bad-line: color-mix(in srgb, var(--bad) 35%, transparent);
+    --series-1: #5b9bff;
+    --series-2: #e8935a;
+    --series-3: #4cc38a;
+    --series-4: #e07bb5;
+    --series-5: #a98bf0;
+    --series-6: #4fc1d6;
+    --series-7: #f07a76;
+    --series-8: #e2b04a;
+    --grid: #2a2c31;
+    --track: #26282c;
+    --stage: #0d0e10;
+    --stage-grid: #1e1f23;
+    --stage-selection: #5b9bff;
+    --stage-hover: rgb(91 155 255 / 0.35);
+    --tag-1: #5b9bff;
+    --tag-2: #e8935a;
+    --tag-3: #4cc38a;
+    --tag-4: #e07bb5;
+    --tag-5: #a98bf0;
+    --tag-6: #4fc1d6;
+    --ill-plate: #1b1c20;
+    --ill-body: #232428;
+    --ill-detail: #3a3c42;
+    --ill-stroke: #5a5d64;
+    --ill-screen: #0d0e10;
+    --ill-diffuser: #2d2f34;
+    --ill-recess: oklch(from var(--ill-body) calc(l - 0.065) c h);
+    --ill-trim: oklch(from var(--ill-body) calc(l + 0.17) c h);
+    --ill-chip: color-mix(in oklab, var(--ill-detail) 55%, var(--ill-recess));
+    --ill-contact: color-mix(in oklab, #c69a3c 72%, var(--ill-stroke));
+    --led-off: #4a4d54;
+    --led-rim: rgba(255, 255, 255, 0.16);
+    --led-backdrop: #0d0e10;
+    --tile-temperature: #e8935a;
+    --tile-load: #5b9bff;
+    --tile-fan: #4fc1d6;
+    --tile-power: #e2b04a;
+    --tile-clock: #a98bf0;
+    --tile-game: #e07bb5;
+    --heat-1: #3566a8;
+    --heat-2: #3f8781;
+    --heat-3: #a88a35;
+    --heat-4: #f09440;
+    --heat-5: #ffa59b;
+    --shadow-pop: 0 8px 32px rgb(0 0 0 / 0.45), 0 0 0 1px var(--line);
+    --shadow-drag: 0 6px 16px rgb(0 0 0 / 0.4);
+    --accent-hover: color-mix(in srgb, var(--accent) 90%, var(--text));
+    --accent-press: color-mix(in srgb, var(--accent) 82%, var(--text));
+    --bad-hover: color-mix(in srgb, var(--bad) 90%, var(--text));
+    --line-hover: color-mix(in srgb, var(--line-strong) 70%, var(--text));
+  }
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #111214;
+  --bg: var(--canvas);
+  --nav: #111214;
+  --surface-1: #17181b;
+  --surface-2: #1e1f23;
+  --surface-3: #26282c;
+  --popover: #26282c;
+  --scrim: rgb(0 0 0 / 0.35);
+  --hover: rgb(236 236 238 / 0.05);
+  --press: rgb(236 236 238 / 0.09);
+  --text: #ececee;
+  --text-2: #a3a6ad;
+  --text-3: #8b8e95;
+  --line: #2a2c31;
+  --line-strong: #3a3d43;
+  --focus: #5b9bff;
+  --accent: #5b9bff;
+  --on-accent: #0f1115;
+  --accent-text: #5b9bff;
+  --accent-soft: rgb(91 155 255 / 0.14);
+  --accent-line: rgb(91 155 255 / 0.5);
+  --ok: #4cc38a;
+  --on-ok: #0f1115;
+  --ok-soft: rgb(76 195 138 / 0.10);
+  --ok-line: color-mix(in srgb, var(--ok) 35%, transparent);
+  --warn: #e2b04a;
+  --on-warn: #0f1115;
+  --warn-soft: rgb(226 176 74 / 0.10);
+  --warn-line: color-mix(in srgb, var(--warn) 35%, transparent);
+  --bad: #f07a76;
+  --on-bad: #0f1115;
+  --bad-soft: rgb(240 122 118 / 0.10);
+  --bad-line: color-mix(in srgb, var(--bad) 35%, transparent);
+  --series-1: #5b9bff;
+  --series-2: #e8935a;
+  --series-3: #4cc38a;
+  --series-4: #e07bb5;
+  --series-5: #a98bf0;
+  --series-6: #4fc1d6;
+  --series-7: #f07a76;
+  --series-8: #e2b04a;
+  --grid: #2a2c31;
+  --track: #26282c;
+  --stage: #0d0e10;
+  --stage-grid: #1e1f23;
+  --stage-selection: #5b9bff;
+  --stage-hover: rgb(91 155 255 / 0.35);
+  --tag-1: #5b9bff;
+  --tag-2: #e8935a;
+  --tag-3: #4cc38a;
+  --tag-4: #e07bb5;
+  --tag-5: #a98bf0;
+  --tag-6: #4fc1d6;
+  --ill-plate: #1b1c20;
+  --ill-body: #232428;
+  --ill-detail: #3a3c42;
+  --ill-stroke: #5a5d64;
+  --ill-screen: #0d0e10;
+  --ill-diffuser: #2d2f34;
+  --ill-recess: oklch(from var(--ill-body) calc(l - 0.065) c h);
+  --ill-trim: oklch(from var(--ill-body) calc(l + 0.17) c h);
+  --ill-chip: color-mix(in oklab, var(--ill-detail) 55%, var(--ill-recess));
+  --ill-contact: color-mix(in oklab, #c69a3c 72%, var(--ill-stroke));
+  --led-off: #4a4d54;
+  --led-rim: rgba(255, 255, 255, 0.16);
+  --led-backdrop: #0d0e10;
+  --tile-temperature: #e8935a;
+  --tile-load: #5b9bff;
+  --tile-fan: #4fc1d6;
+  --tile-power: #e2b04a;
+  --tile-clock: #a98bf0;
+  --tile-game: #e07bb5;
+  --heat-1: #3566a8;
+  --heat-2: #3f8781;
+  --heat-3: #a88a35;
+  --heat-4: #f09440;
+  --heat-5: #ffa59b;
+  --shadow-pop: 0 8px 32px rgb(0 0 0 / 0.45), 0 0 0 1px var(--line);
+  --shadow-drag: 0 6px 16px rgb(0 0 0 / 0.4);
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, var(--text));
+  --accent-press: color-mix(in srgb, var(--accent) 82%, var(--text));
+  --bad-hover: color-mix(in srgb, var(--bad) 90%, var(--text));
+  --line-hover: color-mix(in srgb, var(--line-strong) 70%, var(--text));
+}
+
+/* Graphite: the accent becomes ink. */
+:root[data-accent="graphite"], :root[data-accent="graphite"] [data-theme] {
+  --accent: var(--text);
+  --on-accent: var(--bg);
+  --accent-text: var(--text);
+  --accent-soft: var(--hover);
+  --accent-line: var(--line-strong);
+  --focus: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-1: 0ms; --dur-2: 0ms; --dur-3: 0ms; --dur-4: 0ms; }
+}

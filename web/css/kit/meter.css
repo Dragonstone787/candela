@@ -1,0 +1,34 @@
+/* <cd-meter>: used of total, with a bar. A size container one dashboard row
+   high unless `rows` or `fill` says otherwise. The bar's fill is scaled
+   (a transform), so a new value repaints it without laying anything out. */
+
+cd-meter {
+  display: flex; flex-direction: column; gap: var(--sp-4);
+  flex: none; min-width: 0; min-height: 0;
+  overflow: hidden;
+  container: meter / size;
+}
+cd-meter:not([rows]) { block-size: 54px; }
+
+.kit-meter-body { display: grid; gap: var(--sp-6); margin-top: auto; min-width: 0; }
+.kit-meter-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-8); min-width: 0; font-variant-numeric: tabular-nums; }
+.kit-meter-used { min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-meter-pct { flex: none; font-weight: 600; }
+.kit-meter-line > .kit-skeleton { width: 10ch; height: 14px; }
+cd-meter[data-tone="warn"] .kit-meter-pct { color: var(--warn); }
+cd-meter[data-tone="bad"] .kit-meter-pct { color: var(--bad); }
+.kit-meter-bar { position: relative; height: 6px; border-radius: var(--r-round); background: var(--track); overflow: hidden; }
+.kit-meter-fill { position: absolute; inset: 0; border-radius: inherit; background: var(--hue, var(--accent)); transform: scaleX(var(--v, 0)); transform-origin: left center; }
+cd-meter[data-tone="warn"] .kit-meter-fill { background: var(--warn); }
+cd-meter[data-tone="bad"] .kit-meter-fill { background: var(--bad); }
+.kit-meter-sub { min-width: 0; color: var(--text-3); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@container meter (max-height: 70px) {
+  .kit-meter-sub { display: none; }
+}
+
+/* Forced colours: the bar keeps an outline, its fill the text colour. */
+@media (forced-colors: active) {
+  .kit-meter-bar { border: 1px solid; }
+  .kit-meter-fill { background: currentColor; }
+}

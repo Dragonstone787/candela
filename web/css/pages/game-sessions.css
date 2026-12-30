@@ -1,0 +1,96 @@
+/* Game sessions (js/pages/game-sessions.js, sensors-games.js, sensors-session.js):
+   the list in Monitor's sheet and on a game's page, and one session. Numbers in
+   columns, no colour but the graphs' lines and a difference that is better or worse
+   (which its word says too). */
+
+/* Its link in Monitor's header: only the icon where the header has no room for more
+   beside the title (on a phone it has a row of its own). */
+.mon-head > .mon-games-icon { display: none; }
+@media (min-width: 600px) and (max-width: 1239px) {
+  .mon-head > .mon-games-named { display: none; }
+  .mon-head > .mon-games-icon { display: block; }
+}
+
+/* The list: a row a session, a link; its values in columns under their names. */
+.gs { container-type: inline-size; min-width: 0; }
+.gs-cols, .gs-row { display: flex; align-items: center; gap: var(--sp-12); padding-inline: var(--sp-12); }
+.gs-cols { justify-content: space-between; padding-block: var(--sp-4); color: var(--text-3); font: var(--type-caption); }
+.gs-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); overflow: hidden; }
+.gs-list > li + li { border-top: 1px solid var(--line); }
+.gs-row { min-height: 52px; padding-block: var(--sp-6); color: var(--text); text-decoration: none; }
+.gs-row:hover { background: var(--hover); }
+.gs-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.gs-what { display: grid; flex: 1 1 0; min-width: 0; }
+.gs-what > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gs-what > b { font: var(--type-label); }
+.gs-what > small { color: var(--text-2); font: var(--type-small); }
+.gs-what > small[data-on] { color: var(--ok); }
+.gs-vs { display: flex; flex: none; }
+.gs-v { width: 60px; text-align: end; font: var(--type-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gs-cols .gs-v { font: inherit; }
+.gs-v > i { color: var(--text-3); font: var(--type-caption); font-style: normal; }
+/* Its name is over its column; a screen reader hears it in the row. */
+.gs-row .gs-v > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@container (max-width: 539px) {
+  .gs-cols { display: none; }
+  .gs-row { flex-wrap: wrap; row-gap: 2px; }
+  .gs-vs { flex: 1 0 100%; flex-wrap: wrap; gap: 2px var(--sp-8); }
+  .gs-v { width: auto; text-align: start; font: var(--type-small); }
+  .gs-v[data-none] { display: none; }
+  .gs-row .gs-v > small { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--text-3); font: var(--type-caption); }
+  /* "118 fps", and watts need no name: a row's values stay on one line. */
+  .gs-row .gs-v[data-k="fps"] { display: inline-flex; flex-direction: row-reverse; gap: var(--sp-4); align-items: baseline; }
+  .gs-row .gs-v[data-k="power"] > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.gs-more { justify-self: center; }
+/* On a game's page and in its sheet the list has no frame of its own, and narrow its
+   rows go to the edge, so that their values stay on one line. */
+cd-game-sessions .gs-list { border: 0; border-radius: 0; background: none; }
+@container (max-width: 539px) {
+  cd-game-sessions .gs-row { padding-inline: 0; }
+  cd-game-sessions .gs-vs { column-gap: var(--sp-6); }
+}
+
+/* The offer to measure the frame rate: a quiet row. */
+.gs-offer { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2); }
+.gs-offer > cd-button { margin-inline-start: auto; }
+
+/* One session. */
+.gs-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-inline: calc(-1 * var(--sp-8)); }
+.gs-tools { display: flex; gap: var(--sp-4); }
+.gs-head { display: flex; align-items: flex-start; gap: var(--sp-12); }
+.gs-head > div { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.gs-when { display: flex; flex-wrap: wrap; margin: 0; font: var(--type-body); }
+.gs-when > span:not(:last-child)::after { content: '·'; margin-inline: var(--sp-6); color: var(--text-3); }
+.gs-quiet { margin: 0; color: var(--text-2); font: var(--type-small); }
+.gs-heads { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: var(--sp-16) var(--sp-12); margin: 0; }
+.gs-heads > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
+.gs-heads dt { color: var(--text-3); font: var(--type-caption); }
+.gs-heads dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gs-heads b { font: 600 24px/32px var(--font-display); letter-spacing: -0.01em; }
+.gs-heads .unit { color: var(--text-2); font: var(--type-small); }
+.gs-diff { color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.gs-diff > em { font-style: normal; }
+.gs-diff[data-verdict="better"] { color: var(--ok); }
+.gs-diff[data-verdict="worse"] { color: var(--warn); }
+.gs-graphs { display: grid; gap: var(--sp-20); }
+.gs-graph { display: grid; gap: var(--sp-6); min-width: 0; }
+.gs-graph > h3, .gs-table > caption { margin: 0; font: var(--type-label); text-align: start; }
+.gs-graph > cd-graph[rows] { block-size: auto; }
+.gs-graph > cd-graph > .kit-graph-plot { flex: none; block-size: 140px; }
+
+.gs-table { width: 100%; border-collapse: collapse; font: var(--type-small); font-variant-numeric: tabular-nums; }
+.gs-table > caption { padding-bottom: var(--sp-4); }
+.gs-table :is(th, td) { padding: var(--sp-6) var(--sp-4); border-bottom: 1px solid var(--line); text-align: end; vertical-align: baseline; }
+.gs-table :is(th, td):first-child { padding-inline-start: 0; text-align: start; }
+.gs-table :is(th, td):last-child { padding-inline-end: 0; }
+.gs-table thead th { color: var(--text-3); font: var(--type-caption); }
+.gs-table tbody th { color: var(--text-2); font: inherit; }
+.gs-table tbody th > small { color: var(--text-3); font: var(--type-caption); }
+.gs-table .gs-group th { padding-top: var(--sp-16); color: var(--text); font-weight: 600; }
+.gs-table td { white-space: nowrap; }
+.gs-was { color: var(--text-2); }
+@media (max-width: 480px) {
+  /* The word goes under its number. */
+  .gs-table .gs-diff > em { display: block; }
+}

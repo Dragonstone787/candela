@@ -1,0 +1,23 @@
+/* <cd-part-row>: one colour of a theme in the parts editor (web/js/kit/part-row.js).
+   Its swatch is the kit's colour control (colour.css); the row is in the page's
+   colours. Each row is a size container, so it lays itself out by its own width
+   (in a card, a side sheet or a phone's sheet). */
+
+cd-part-row { display: block; min-width: 0; container-type: inline-size; }
+cd-part-row + cd-part-row { border-top: 1px solid var(--line); }
+.kit-part-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center;
+  gap: var(--sp-4) var(--sp-12); padding: var(--sp-8) 0;
+}
+.kit-part-text { display: grid; min-width: 0; }
+.kit-part-name { font: var(--type-label); }
+.kit-part-from { overflow: hidden; color: var(--text-3); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+cd-part-row[changed] .kit-part-from { color: var(--accent-text); }
+.kit-part-value { color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kit-part-marks { display: flex; align-items: center; justify-content: end; gap: var(--sp-6); }
+.kit-part-marks:empty { display: none; }
+/* Narrow: the value and the marks go under the name. */
+@container (max-width: 420px) {
+  .kit-part-row { grid-template-columns: auto minmax(0, 1fr); }
+  .kit-part-value, .kit-part-marks { grid-column: 2; justify-content: start; }
+}

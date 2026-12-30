@@ -1,0 +1,437 @@
+/* Lighting (js/pages/lighting-canvas.js): one canvas in two modes, Effects and
+   Arrange. The stage fills the page under the header, edge to edge, its
+   toolbar on top in one line; a panel docked on its left (the layers, or the
+   devices) with its own scroll; the inspector over the stage's right edge
+   while something is selected; the effect library over the stage between
+   them. Under 1100 px the left panel folds behind a button at the toolbar's
+   start and opens over the stage; on a phone the stage is on top and the
+   panels follow it. Then the parts of the layer editor (editors/layers.js and
+   the files beside it) that Devices shares: the inspector, the event picker,
+   settings in words, palettes, the value editor, the screen's strips, the
+   effect library. Sizes come from the density tokens (10.8), colours are roles. */
+
+/* ─────────────────────────── The page ─────────────────────────── */
+
+/* The canvas reaches the window's bottom: the page leaves no room under it, but for a phone's tab bar. */
+:root:has(.lt-page) cd-app main { padding-bottom: 0; }
+@media (max-width: 599px) { :root:has(.lt-page) cd-app main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); } }
+.lt-page { display: grid; gap: var(--sp-12); min-width: 0; }
+.lt-page .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lt-for[hidden], .lt-library[hidden], .lt-right[hidden] { display: none !important; }
+.lt-notes { display: grid; gap: var(--sp-8); min-width: 0; }
+.lt-notes:not(:has(.lt-for:not([hidden]) > *)) { display: none; }
+.lt-notes-of { display: grid; gap: var(--sp-8); min-width: 0; }
+
+/* One colour (swatches; one click lights everything in it): a row above the
+   canvas on a phone and beside the rail, where the side nav's Quick lighting
+   isn't in view (lighting-effects.js). */
+.fx-colour { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; }
+.fx-colour-label { margin-inline-end: var(--sp-6); color: var(--text-2); font: var(--type-label); }
+.fx-swatch {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: var(--ctl-h-sm); height: var(--ctl-h-sm); padding: 0;
+  border: 1px solid var(--line); border-radius: 50%; background: var(--surface-1); cursor: pointer;
+}
+.fx-swatch > i { width: calc(100% - 6px); height: calc(100% - 6px); border-radius: 50%; background: var(--sw, transparent); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* The accent colour, as in quick lighting (css/shell.css). */
+.fx-swatch-accent > i::after { content: ""; display: block; height: 100%; border-radius: 50%; background: var(--scrim); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.fx-swatch:hover { border-color: var(--line-strong); }
+.fx-swatch:focus-visible, .fx-swatch:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fx-swatch:disabled, .fx-swatch:has(input:disabled) { opacity: 0.5; cursor: default; }
+.fx-swatch-own { border-style: dashed; color: var(--text-2); }
+.fx-swatch-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.fx-swatch-own .i { width: var(--icon-sm); height: var(--icon-sm); pointer-events: none; }
+@media (max-width: 719px) { .fx-colour-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+/* In the page's header: saved or not, undo, redo, the saved looks. */
+.lt-tools { display: flex; align-items: center; gap: var(--sp-2); }
+.lt-tools .save-state { margin-inline-end: var(--sp-8); color: var(--text-2); font: var(--type-small); white-space: nowrap; }
+.lt-tools .save-state:empty { display: none; }
+.lt-tools > cd-menu { margin-inline-start: var(--sp-6); }
+
+/* ─────────────────────────── The canvas ─────────────────────────── */
+
+.lt {
+  --lt-left: 240px; --lt-right: 320px; --lt-bar-h: calc(var(--ctl-h-sm) + var(--sp-12) + 1px);
+  position: relative; display: grid; grid-template-columns: var(--lt-left) minmax(0, 1fr); min-width: 0;
+  height: max(480px, calc(100dvh - var(--lt-top, 200px)));
+  margin-inline: calc(-1 * var(--gutter));
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 2200px) { .lt { --lt-left: 280px; --lt-right: 360px; } }
+
+/* The docked panel on the left: its own scroll. */
+.lt-left { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--surface-1); }
+.lt-left-of { display: flex; flex-direction: column; min-height: 100%; }
+.lt-left .panel { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.lt-left-of > .panel + .panel { border-top: 1px solid var(--line); }
+.lt-left .panel-head { min-height: 40px; padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-12); border-bottom: 0; flex-wrap: nowrap; }
+/* A heading wraps rather than cut short: the panel is narrow, and other languages say it longer. */
+.lt-left .panel-head h2 { flex: 1; min-width: 0; font: var(--type-label); overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 12; text-wrap: balance; }
+.lt-left .panel-head .tools { flex: none; }
+.lt-left .list { padding: 0 var(--sp-4) var(--sp-4); }
+.lt-left .list .item { min-height: var(--row-h); }
+.lt-left .list-empty { display: grid; gap: var(--sp-8); padding: var(--sp-4) var(--sp-8) var(--sp-8); color: var(--text-2); font: var(--type-small); }
+.lt-left .list-empty-tools { display: flex; flex-wrap: wrap; gap: var(--sp-6); }
+/* The layers come first; who follows them is the line right under them, then what happens on events. */
+.lt-left .reactions-panel.is-empty > .list { display: none; }
+.lt-left .reactions-panel.is-empty .panel-head h2 { color: var(--text-2); font-weight: 400; }
+.lt-left-of > .layers-panel + .fx-devices-panel { border-top: 0; }
+.lt-left .fx-follow > summary { padding: var(--sp-10) var(--sp-12); }
+.lt-left .fx-follow-count { font: var(--type-small); font-weight: 600; }
+.lt-left .fx-follow-list { padding: 0 var(--sp-4) var(--sp-4); }
+/* Arrange: the devices and their parts. */
+.lt-devices .tree { padding: 0 var(--sp-4) var(--sp-8); }
+.lt-away { padding: 0 0 var(--sp-8); }
+.lt-away > summary { padding: var(--sp-6) var(--sp-12); color: var(--text-2); font-size: 12px; }
+.lt-devices .panel-h { margin: 0; padding: var(--sp-12) var(--sp-12) var(--sp-6); font: var(--type-label); }
+
+/* The stage and its toolbar. */
+.lt-main { container: ltmain / inline-size; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ill-plate); }
+.lt-bar {
+  display: flex; flex: none; align-items: center; flex-wrap: nowrap; gap: var(--sp-8);
+  height: var(--lt-bar-h); padding: 0 var(--sp-8); overflow-x: auto; scrollbar-width: none;
+  border-bottom: 1px solid var(--line); background: var(--surface-1);
+}
+.lt-bar > * { flex: none; }
+.lt-bar-of { display: flex; align-items: center; gap: var(--sp-8); }
+.lt-bar-end { display: flex; align-items: center; gap: var(--sp-8); margin-inline-start: auto; }
+.lt-tool-group, .lt-zoom { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.lt-bar button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.lt-mode { margin-inline-end: var(--sp-4); }
+.lt-backdrop { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.lt-bar-label { color: var(--text-2); font: var(--type-small); white-space: nowrap; }
+.lt-bar .select { min-width: 0; }
+.lt-panel-btn { display: none; }
+.lt-panel-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--text); }
+
+.lt-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.lt-stage > .stage { height: 100%; }
+/* The whole layout shows: a finger scrolls the page. Zoomed in it moves the view; a device being placed is dragged. */
+.lt-stage > .stage.at-fit { touch-action: pan-y; }
+.lt-stage > .stage.editable .dev-box { touch-action: none; }
+/* On the stage: the empty states, the scale (Arrange), an invitation to the first layer. */
+.lt-over-of { display: contents; }
+.lt-scale { position: absolute; inset-inline-start: var(--sp-12); bottom: var(--sp-12); padding: var(--sp-4) var(--sp-2); border-radius: var(--r-6); background: var(--surface-1); box-shadow: 0 0 0 1px var(--line); pointer-events: none; }
+.lt-invite { display: none; }
+
+/* The inspector: over the stage's right edge, its own scroll, Close at its top corner. */
+.lt-right {
+  position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 3; width: var(--lt-right);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border-inline-start: 1px solid var(--line); background: var(--surface-1);
+}
+.lt-close { position: absolute; top: var(--sp-8); inset-inline-end: var(--sp-8); z-index: 2; }
+.lt-right .insp { min-height: 100%; }
+.lt-right .insp-head { padding: var(--sp-8) var(--sp-8) var(--sp-10) var(--sp-12); }
+.lt-right .insp-head > .insp-effect { flex: 0 0 calc(100% - 36px); }
+.lt-right .insp > :first-child:not(.insp-head), .lt-right .lay-insp > :first-child { padding-inline-end: 44px; }
+/* Arrange: the placement in the same place. */
+.lay-insp { display: grid; gap: var(--sp-10); align-content: start; padding: var(--sp-12); }
+.lay-insp .insp-title { padding-inline-end: 36px; }
+
+/* The effect library: over the stage, between the panels. */
+.lt-library { position: absolute; inset-block: 0; inset-inline-start: 0; inset-inline-end: 0; z-index: 4; display: flex; background: var(--surface-1); }
+.lt.has-right .lt-library { inset-inline-end: var(--lt-right); }
+.lt-library > .fxp { flex: 1; min-width: 0; }
+/* Too little room beside the inspector: the library covers it too while it is open. */
+@container ltmain (max-width: 940px) { .lt.has-right .lt-library { inset-inline-end: 0; } }
+
+/* The left panel folds away: it opens over the stage from the toolbar's button. */
+@media (max-width: 1099px) {
+  .lt { grid-template-columns: minmax(0, 1fr); }
+  .lt-left { position: absolute; inset-block: var(--lt-bar-h) 0; inset-inline-start: 0; z-index: 5; width: min(300px, 85%); display: none; box-shadow: var(--shadow-pop); }
+  .lt.left-open .lt-left { display: block; }
+  .lt-panel-btn { display: inline-grid; }
+  .lt-invite { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .lt-invite > div { display: grid; justify-items: center; gap: var(--sp-10); max-width: 320px; padding: var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); color: var(--text-2); text-align: center; pointer-events: auto; }
+}
+/* A phone: the stage on top, then what is selected, then the panel; the library a sheet over everything. */
+@media (max-width: 719px) {
+  .lt { display: flex; flex-direction: column; height: auto; }
+  .lt-main { order: 1; }
+  .lt-left { order: 2; position: static; display: block; width: auto; max-height: none; border-inline-end: 0; border-top: 1px solid var(--line); box-shadow: none; }
+  .lt-panel-btn, .lt-invite { display: none; }
+  .lt-stage { display: flex; flex-direction: column; overflow: visible; }
+  .lt-stage > .stage { flex: none; height: 55dvh; }
+  .lt-right { position: relative; inset: auto; width: auto; border-inline-start: 0; border-top: 1px solid var(--line); }
+  .lt-library, .lt.has-right .lt-library { position: fixed; inset: 0; z-index: 60; }
+  .lt-bar-label { display: none; }
+  .lt-bar cd-button[icon] :is(button, a) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Manage looks: the saved looks, each with its layers. */
+
+/* The stage: devices take clicks (they show their layers); dimmed ones are veiled on the canvas. */
+.fx-stage .dev-box { pointer-events: auto; cursor: pointer; }
+.fx-stage .dev-box:hover { border-color: var(--accent-line); }
+.fx-stage .dev-box.in-layer { border: 1px solid var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fx-stage .dev-label { pointer-events: auto; cursor: pointer; }
+.fx-stage .dev-label.in-layer { box-shadow: 0 0 0 1px var(--accent); }
+.fx-stage.names-off .dev-label { display: none; }
+.fx-stage-empty { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; padding: var(--sp-24); background: var(--ill-plate); }
+
+.fx-banner { display: block; }
+
+/* Panels in the columns. */
+.fx-devices-panel { padding-bottom: var(--sp-4); }
+.fx-follow > summary { display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; padding: var(--sp-10) var(--sp-16); cursor: pointer; list-style: none; white-space: nowrap; }
+.fx-follow > summary::-webkit-details-marker { display: none; }
+.fx-follow > summary:hover { background: var(--hover); }
+.fx-follow-count { flex: none; font: var(--type-body); font-weight: 600; }
+.fx-follow-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font: var(--type-small); }
+.fx-follow-list { list-style: none; display: grid; gap: var(--sp-2); padding: var(--sp-4); margin: 0; }
+.fx-follow-row { display: flex; align-items: center; gap: var(--sp-10); min-height: var(--row-h); padding: var(--sp-2) var(--sp-8); border-radius: var(--r-6); color: var(--text); text-decoration: none; }
+.fx-follow-row:hover { background: var(--hover); }
+.fx-follow-row .thumb-svg, .fx-follow-row .thumb { width: 32px; height: 26px; flex: none; }
+.fx-follow-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-follow-tag { color: var(--text-3); font: var(--type-caption); white-space: nowrap; }
+.fx-follow-row.skipped .fx-follow-name { color: var(--text-2); }
+.fx-follow-none { padding: var(--sp-12) var(--sp-16); color: var(--text-2); font: var(--type-small); }
+
+/* When something happens: a row per game (its initials, what it does, its looks
+   as a short LED strip: one light per reaction in its colour, dark when off),
+   then the sensors' and other reactions; a game opens in the inspector. */
+.reactions-panel .rx-group { min-height: calc(var(--row-h) + var(--sp-16)); }
+.reactions-panel .rx-group .item-main { align-items: center; }
+.reactions-panel .rx-group .item-sub { white-space: normal; }
+.rx-group.disabled .item-main { opacity: 0.6; }
+.rx-badge {
+  display: grid; place-items: center; flex: none;
+  width: 44px; height: 28px; border-radius: var(--r-4);
+  background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text-2); font: var(--type-caption); font-weight: 600; letter-spacing: 0.02em;
+}
+.rx-strip {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+  justify-self: start; max-width: 100%; margin-top: var(--sp-4); padding: 3px 5px;
+  border-radius: var(--r-round); background: var(--led-backdrop); box-shadow: inset 0 0 0 1px var(--led-rim);
+  forced-color-adjust: none;
+}
+.rx-strip > i { display: block; width: 7px; height: 7px; border-radius: var(--r-round); background: var(--led-off); }
+.rx-strip > i.lit { background: var(--rx-c); box-shadow: 0 0 0 1px var(--rx-c); }
+.rx-strip-more { margin-inline-start: var(--sp-2); color: var(--text-3); font: var(--type-caption); line-height: 7px; }
+
+/* A game (or group) in the inspector: its pack, then a row per event. */
+.rx-view { align-content: start; }
+.rx-pack { display: grid; gap: var(--sp-6); min-width: 0; }
+.rx-pack-label { color: var(--text-2); font: var(--type-label); }
+.rx-packs { display: flex; flex-wrap: nowrap; width: 100%; }
+.rx-packs label { flex: 1 1 auto; }
+.rx-packs label > span { padding: 0 var(--sp-4); font: var(--type-small); }
+@container insp (max-width: 300px) {
+  .rx-packs { display: grid; grid-template-columns: 1fr 1fr; }
+}
+.rx-pack-said { margin: 0; color: var(--text-2); font: var(--type-small); }
+.rx-pack-said.mix { padding: var(--sp-6) var(--sp-10); border-radius: var(--r-6); background: var(--surface-2); color: var(--text); }
+.rx-rows { padding: 0; margin: 0 calc(-1 * var(--sp-8)); }
+.rx-item .item-main { gap: var(--sp-10); }
+.rx-item.is-none .item-main { cursor: default; }
+.rx-item.is-none .item-title { color: var(--text-2); font-weight: 400; }
+.rx-item .item-title, .rx-item .item-sub { white-space: normal; overflow-wrap: anywhere; }
+.rx-foot { display: flex; }
+.rx-rows .rx-item .item-tools { min-width: var(--ctl-h-sm); justify-content: flex-end; }
+.insp-back-bar { padding: var(--sp-6) var(--sp-8) 0; }
+.insp-back {
+  display: inline-flex; align-items: center; gap: var(--sp-4);
+  min-height: var(--ctl-h-sm); padding: 0 var(--sp-8) 0 var(--sp-4);
+  border: 0; border-radius: var(--r-6); background: transparent;
+  color: var(--accent); font: var(--type-small); cursor: pointer;
+}
+.insp-back:hover { background: var(--hover); }
+.insp-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.insp-back .i { width: var(--icon-sm); height: var(--icon-sm); }
+@media (forced-colors: active) {
+  .rx-strip, .rx-badge, .rx-pack-said.mix { border: 1px solid; }
+}
+
+/* ─────────────────────────── The layer editor ─────────────────────────── */
+
+/* Loading: rows and blocks that stand for what comes. */
+.skel-row { height: var(--row-h); margin: var(--sp-2) 0; border-radius: var(--r-6); background: var(--surface-3); opacity: 0.6; }
+.skel-block { height: 72px; border-radius: var(--r-6); background: var(--surface-3); opacity: 0.6; }
+.skel-block.short { height: 36px; }
+@media (prefers-reduced-motion: no-preference) {
+  .skel-row, .skel-block { animation: fx-skel 1.4s ease-in-out infinite alternate; }
+}
+@keyframes fx-skel { from { opacity: 0.35; } to { opacity: 0.7; } }
+
+/* The layers list: the filter of one device, signal events nothing plays. (Speed is the inspector's, under Motion.) */
+/* What wasn't saved, over the layers while nothing is selected. */
+.layers-panel > .lay-unsaved { padding: var(--sp-8) var(--sp-12); }
+.only-bar { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-6) var(--sp-12); border-bottom: 1px solid var(--line); background: var(--accent-soft); font: var(--type-small); }
+.only-bar[hidden] { display: none; }
+.only-bar > :first-child { flex: 1; min-width: 0; }
+.item.orphan .item-title { color: var(--text-2); }
+
+/* The inspector: a head with the layer's name and its effect (the button to the effect picker), sections, labels above narrow fields. */
+.insp { container: insp / inline-size; }
+/* A phone: what is selected scrolls into view below the app's top bar, its heading (and Back) showing. */
+@media (max-width: 719px) { .lt-right .insp { scroll-margin-top: calc(var(--sp-48) + var(--sp-24)); } }
+.insp-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding: var(--sp-10) var(--sp-8) var(--sp-10) var(--sp-12); border-bottom: 1px solid var(--line); }
+.insp-head .tools { display: flex; gap: var(--sp-2); margin-inline-start: auto; }
+.insp-thumb { display: inline-flex; flex: none; }
+.insp-thumb canvas { border-radius: var(--r-4); box-shadow: 0 0 0 1px var(--line); }
+.insp-names { display: grid; flex: 1; min-width: 0; }
+.insp-title { font: var(--type-subtitle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.insp-sub-line { color: var(--text-2); font: var(--type-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The layer's effect, first in the inspector: its moving picture, its name, Choose effect (the library). */
+.insp-effect {
+  display: grid; flex: 1 0 100%; gap: var(--sp-6); min-width: 0; padding: var(--sp-6);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-1); color: var(--text); font: inherit; text-align: start; cursor: pointer;
+}
+.insp-effect:hover { border-color: var(--line-strong); }
+.insp-effect:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.insp-effect .insp-thumb { display: block; }
+.insp-effect .insp-thumb canvas { display: block; width: 100% !important; height: 44px !important; }
+.insp-effect-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); min-width: 0; padding: 0 var(--sp-2); }
+.insp-effect-name { flex: 1 1 auto; min-width: 0; max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.insp-effect-act { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); color: var(--accent); font: var(--type-small); }
+.insp-effect:hover .insp-effect-act { color: var(--accent-hover); }
+.insp-effect-act .i { width: var(--icon-sm); height: var(--icon-sm); }
+.insp-name-row { display: flex; flex: 1 0 100%; align-items: center; gap: var(--sp-8); min-width: 0; }
+.insp-sub { padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.insp-sub h3 { font: var(--type-label); color: var(--text-2); }
+details.more.insp-sec > summary { display: flex; align-items: center; gap: var(--sp-6); min-height: var(--ctl-h); cursor: pointer; list-style: none; }
+details.more.insp-sec > summary::-webkit-details-marker { display: none; }
+details.more.insp-sec > summary .i { width: var(--icon-sm); height: var(--icon-sm); transform: rotate(-90deg); transition: transform var(--dur-1, 0.12s) ease; }
+details.more.insp-sec[open] > summary .i { transform: none; }
+.insp-sec-name { font-weight: 600; }
+.insp-sec-sum { color: var(--text-2); font: var(--type-small); }
+.insp-sync { display: grid; gap: var(--sp-6); padding: var(--sp-10) var(--sp-12); border: 1px solid var(--accent-line); border-radius: var(--r-8); background: var(--accent-soft); font: var(--type-small); }
+.insp-sync-head { display: flex; align-items: center; gap: var(--sp-6); font: var(--type-body); }
+.insp-sync-head .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--accent); }
+/* "When": a button that looks like the kit's select, its words at the start and the chevron at the end. */
+.insp .when-pick { justify-content: space-between; width: 100%; padding: 0 var(--sp-6) 0 10px; border-color: var(--line-strong); font-weight: 400; }
+.insp .when-pick:hover { border-color: var(--line-hover); }
+.insp .when-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.insp .when-pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; }
+.insp .when-pick > .i { flex: none; margin: 0; color: var(--text-3); }
+.insp .ev-details > summary { color: var(--text-2); font: var(--type-small); cursor: pointer; }
+.insp button.link, .edge-quick button.link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration-line: underline; text-underline-offset: 2px; cursor: pointer; }
+@container insp (max-width: 440px) {
+  .form { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4) 0; }
+  .form > .lab { padding-top: var(--sp-8); }
+  .form > .lab:first-child { padding-top: 0; }
+}
+
+/* The event picker (Add reaction, When). */
+.evp-pop { width: min(380px, calc(100vw - 24px)); }
+.evp { display: grid; gap: var(--sp-8); min-width: 0; }
+.evp-title { font: var(--type-label); }
+.evp .search input { width: 100%; }
+.evp .search { display: flex; }
+.evp-list { display: grid; gap: 1px; max-height: min(420px, 55vh); overflow-y: auto; overscroll-behavior: contain; }
+.evp-group { padding: var(--sp-8) var(--sp-6) var(--sp-2); color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.evp-item { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--row-h); padding: var(--sp-4) var(--sp-8); border: 0; border-radius: var(--r-6); background: transparent; color: var(--text); text-align: start; cursor: pointer; }
+.evp-item:hover, .evp-item.active { background: var(--hover); }
+.evp-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.evp-item .i { width: var(--icon-sm); height: var(--icon-sm); flex: none; color: var(--text-2); }
+.evp-text { display: grid; min-width: 0; }
+.evp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evp-detail { color: var(--text-2); font: var(--type-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A setting of an effect in two lines (editors/layers.js, twoLineRow): its name,
+   "?" with its help and its value in words at the end, then the control. The
+   control's own words are copied up there, so they hide below. */
+.form > .lab.lab-two { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-6); }
+.lab-two .lab-word { margin-inline-start: auto; color: var(--text); font-weight: 600; }
+.lab-two .lab-word:empty { display: none; }
+.form > .lab-two + .ctl :is(.fader-words, .pc-word, .pc-scale) { display: none; }
+.form > .lab-two + .ctl .bind-top.own { align-items: center; }
+
+/* Settings in words: speed Calm…Fast, direction as arrows. */
+.pc { display: grid; gap: var(--sp-4); width: 100%; min-width: 0; }
+.pc-top { display: flex; align-items: center; gap: var(--sp-10); }
+.pc-top input[type="range"] { flex: 1; min-width: 0; }
+.pc-word { min-width: 9ch; font-weight: 600; text-align: end; }
+.pc-scale { display: flex; justify-content: space-between; color: var(--text-3); font: var(--type-caption); }
+.pc-reverse { display: flex; align-items: center; gap: var(--sp-8); }
+.pc-custom { display: grid; gap: var(--sp-4); }
+.pc-custom[hidden] { display: none; }
+.pc-direction .seg label > span { min-width: 32px; justify-content: center; }
+
+/* The value editor (a setting driven by a reading): rows with labels beside the fields. */
+.bind-top.own { align-items: flex-start; }
+.bind-top.own > .pc { flex: 1; }
+.bind-grid > .lab { white-space: nowrap; }
+.bind-grid .pair { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; }
+.bind-grid .pair input[type="number"] { width: 72px; }
+.bind-grid .bind-sig { flex-wrap: nowrap; }
+.bind-grid .bind-sig .sig-field { flex: 1; min-width: 0; }
+.bind-grid .bind-sig input { width: 100%; }
+.bind-grid > .bind-now { white-space: normal; }
+.bind-more > summary { color: var(--text-2); font: var(--type-small); cursor: pointer; }
+.bind-more[open] > summary { margin-bottom: var(--sp-8); }
+@container insp (max-width: 440px) {
+  .bind-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2) 0; }
+  .bind-grid > .lab:empty { display: none; }
+  .bind-grid > .lab:not(:first-child) { margin-top: var(--sp-6); }
+}
+
+/* The screen's strips: the drawing first, then one-click buttons, the numbers under Details. */
+.edge-draw { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-12); }
+.edge-draw .edge-preview { width: 240px; }
+.edge-knob { touch-action: none; }
+.edge-knob { cursor: grab; }
+.edge-knob:active { cursor: grabbing; }
+.edge-hint { fill: var(--text-3); font-size: 10px; }
+.edge-legend { list-style: none; display: grid; gap: var(--sp-4); flex: 1 1 160px; margin: 0; padding: 0; font: var(--type-small); }
+.edge-legend[hidden] { display: none; }
+.edge-legend li { display: flex; align-items: baseline; gap: var(--sp-6); }
+.edge-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--accent)); }
+.edge-quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.edge-details > summary { color: var(--text-2); font: var(--type-small); cursor: pointer; }
+.edge-details[open] { display: grid; gap: var(--sp-8); }
+
+/* The effect library (editors/effect-menu.js), the one way to choose an
+   effect: over the Lighting page's stage, or in a wide dialog (Devices, Add
+   layer there). A search and the groups as a filter on top; quiet cards in a
+   grid under them, each with its moving picture, its name, one line and its
+   styles. The effect in use has the accent and a tick, its style the accent too. */
+.fxp { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.fxp.panel { border: 0; border-radius: 0; background: var(--surface-1); }
+.fxp-head { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--lt-bar-h, 48px); padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-16); border-bottom: 1px solid var(--line); }
+.fxp-title { flex: 1; min-width: 0; margin: 0; font: var(--type-subtitle); }
+.fxp-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); padding: var(--sp-10) var(--sp-16); }
+.fxp .search { display: flex; align-items: center; flex: 0 1 260px; min-width: 160px; }
+.fxp .search input { width: 100%; }
+.fxp-cats { display: flex; flex: 1 1 auto; gap: var(--sp-2); min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.fxp-cat { display: inline-flex; flex: none; align-items: center; gap: var(--sp-6); height: var(--ctl-h-sm); padding: 0 var(--sp-10); border: 0; border-radius: var(--r-6); background: transparent; color: var(--text-2); font: var(--type-small); white-space: nowrap; cursor: pointer; }
+.fxp-cat:hover { background: var(--hover); color: var(--text); }
+.fxp-cat[aria-checked="true"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
+.fxp-cat:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fxp-cat-count { color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.fxp-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 var(--sp-16) var(--sp-16); }
+.fxp-body { display: grid; gap: var(--sp-20); min-width: 0; }
+.fxp-group { display: grid; gap: var(--sp-8); min-width: 0; }
+.fxp-group-h { display: flex; align-items: baseline; gap: var(--sp-6); margin: 0; color: var(--text-2); font: var(--type-label); }
+.fxp-count { color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.fxp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 184px), 1fr)); gap: var(--sp-10); }
+.fxp-item { display: grid; align-content: start; min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); }
+.fxp-item:hover { border-color: var(--line-strong); }
+.fxp-item.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.fxp-main { display: grid; grid-template-rows: auto 1fr; gap: var(--sp-8); min-width: 0; padding: 0 0 var(--sp-10); border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.fxp-main:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.fxp-art { position: relative; display: block; }
+.fxp-art canvas { display: block; width: 100% !important; height: auto !important; aspect-ratio: 3 / 1; }
+.fxp-check { position: absolute; top: 6px; inset-inline-end: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.fxp-check .i { width: 16px; height: 16px; stroke-width: 2; }
+.fxp-text { display: grid; align-content: start; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-10); }
+.fxp-name { font-weight: 600; }
+.fxp-desc { color: var(--text-2); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fxp-hint { justify-self: start; margin-top: var(--sp-2); padding: 0 var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-4); color: var(--text-2); font: var(--type-caption); }
+.fxp-styles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-10) var(--sp-10); }
+.fxp-style { display: inline-flex; align-items: center; gap: var(--sp-4); height: 26px; padding: 0 var(--sp-6) 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-4); background: var(--surface-1); color: var(--text-2); font: var(--type-caption); cursor: pointer; }
+.fxp-style:hover { border-color: var(--line-strong); color: var(--text); }
+.fxp-style:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.fxp-style.match { border-color: var(--accent-line); color: var(--text); }
+.fxp-style[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.fxp-swatch { display: inline-flex; }
+.fxp-swatch canvas { width: 22px !important; height: 14px !important; border-radius: 2px; box-shadow: 0 0 0 1px var(--line); }
+.fxp-none { padding: var(--sp-8) 0; }
+/* In a dialog: the dialog scrolls, the library is as tall as it needs, at least most of the window. */
+.fx-dialog .fxp { min-height: min(560px, 70vh); }
+.fx-dialog .fxp-top { padding: 0 0 var(--sp-12); }
+.fx-dialog .fxp-scroll { overflow: visible; padding: 0; }
+

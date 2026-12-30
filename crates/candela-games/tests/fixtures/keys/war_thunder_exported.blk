@@ -1,0 +1,12 @@
+controls{
+  version:i=5
+  basePresetPaths{ default:t="wt/config/hotkeys/hotkey.keyboard_ver1.blk" }
+  hotkeys{
+    // made by hand for a test
+    ID_TACTICAL_MAP{ keyboardKey:i=50; }
+    ID_BAILOUT{}
+  }
+}
+settings{
+  mouseSens:r=1
+}

@@ -1,0 +1,30 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="Custom" MajorVersion="4" MinorVersion="2">
+  <KeyboardLayout>de-DE</KeyboardLayout>
+  <ToggleFlightAssist>
+    <Primary Device="Keyboard" Key="Key_Z" />
+    <Secondary Device="Keyboard" Key="Key_Y" />
+  </ToggleFlightAssist>
+  <CycleNextSubsystem>
+    <Primary Device="Keyboard" Key="Key_ß" />
+    <Secondary Device="Keyboard" Key="Key_ü" />
+  </CycleNextSubsystem>
+  <OrbitLinesToggle>
+    <Primary Device="Keyboard" Key="Key_Acute" />
+    <Secondary Device="Keyboard" Key="Key_Plus" />
+  </OrbitLinesToggle>
+  <GalaxyMapOpen>
+    <Primary Device="Keyboard" Key="Key_LessThan" />
+    <Secondary Device="Keyboard" Key="Key_Minus" />
+  </GalaxyMapOpen>
+  <SystemMapOpen>
+    <Primary Device="Keyboard" Key="Key_Hash">
+      <Modifier Device="Keyboard" Key="Key_RightAlt" />
+    </Primary>
+    <Secondary Device="Keyboard" Key="Key_Circumflex" />
+  </SystemMapOpen>
+  <FocusLeftPanel>
+    <Primary Device="Keyboard" Key="Key_1" />
+    <Secondary Device="{NoDevice}" Key="" />
+  </FocusLeftPanel>
+</Root>

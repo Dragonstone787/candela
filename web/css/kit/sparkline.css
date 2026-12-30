@@ -1,0 +1,14 @@
+/* <cd-sparkline>: one line of recent values, stretched to the element's size.
+   The line keeps its width however the box stretches (non-scaling stroke). */
+
+cd-sparkline { display: block; min-width: 0; height: 24px; color: var(--hue, var(--accent)); }
+cd-sparkline > svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+.kit-spark-line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.kit-spark-area { fill: currentColor; fill-opacity: 0.1; stroke: none; }
+cd-sparkline[tone="warn"] { color: var(--warn); }
+cd-sparkline[tone="bad"] { color: var(--bad); }
+
+/* Forced colours: the line takes the text colour (currentColor), the area goes. */
+@media (forced-colors: active) {
+  .kit-spark-area { fill-opacity: 0; }
+}

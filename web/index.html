@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f3f4" media="(prefers-color-scheme: light)">
+  <meta name="description" content="Candela: lighting, fan control and hardware screens for your PC">
+  <title>Candela</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <script>
+    // A dashboard window's page shows only its picture (js/screen-window.js).
+    if (location.hash.startsWith('#/screen/')) document.documentElement.classList.add('screen-window');
+    {
+      // The ways back from a theme that makes Candela hard to use (docs/guide/appearance.md),
+      // here so they work before anything else loads:
+      // - `?safe` in the address: Candela's own look, not the one remembered below,
+      //   and no theme or theme CSS (js/theme/appearance.js);
+      // - Ctrl+Shift+Alt+R: Candela's own look at once, this browser forgets the theme,
+      //   and the service resets the appearance (back to Candela Light and Dark, like
+      //   Windows, custom CSS off). Where it may not (another computer, or no answer),
+      //   the page opens again in safe mode.
+      const safe = new URLSearchParams(location.search).has('safe');
+      addEventListener('keydown', (e) => {
+        if (!e.ctrlKey || !e.shiftKey || !e.altKey || e.metaKey || e.repeat || (e.code !== 'KeyR' && e.key.toLowerCase() !== 'r')) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const root = document.documentElement;
+        try { localStorage.removeItem('candela.look'); } catch { /* nothing kept */ }
+        document.adoptedStyleSheets = [];
+        root.removeAttribute('style');
+        delete root.dataset.theme;
+        delete root.dataset.accent;
+        for (const m of document.querySelectorAll('meta[name="theme-color"]')) if (m.dataset.own !== undefined) m.content = m.dataset.own;
+        dispatchEvent(new Event('candela-reset-look'));
+        fetch('/api/appearance/reset', { method: 'POST', cache: 'no-store' })
+          .then((r) => { if (!r.ok) throw new Error(String(r.status)); })
+          .catch(() => { if (!safe) location.search = 'safe'; });
+      }, true);
+      // Paint the look this browser remembers before anything loads (js/theme/apply.js
+      // keeps it): a theme's colour roles on <html>, or Candela's own.
+      try {
+        const root = document.documentElement;
+        const look = safe ? null : JSON.parse(localStorage.getItem('candela.look') || 'null');
+        if (safe) {
+          // Candela's own, following the system.
+        } else if (look && look.v === 1) {
+          // By time: light from times[0] until times[1] (minutes after midnight), by this device's clock.
+          const t = look.mode === 'time' && Array.isArray(look.times) ? look.times : null;
+          const now = new Date();
+          const m = now.getHours() * 60 + now.getMinutes();
+          const dark = t ? (t[0] < t[1] ? !(m >= t[0] && m < t[1]) : m >= t[1] && m < t[0])
+            : look.mode === 'dark' || (look.mode !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          const shown = look[dark ? 'dark' : 'light'];
+          if (look.mode === 'light' || look.mode === 'dark') root.dataset.theme = look.mode;
+          else if (t) root.dataset.theme = dark ? 'dark' : 'light';
+          if (shown && shown.roles && typeof shown.roles === 'object') {
+            root.dataset.theme = shown.dark ? 'dark' : 'light';
+            for (const [role, v] of Object.entries(shown.roles)) {
+              // Colours, mixes of roles and shadows only: never a URL or a string.
+              if (/^[a-z0-9-]{1,32}$/.test(role) && typeof v === 'string' && /^[#\w\s().,%/-]{1,200}$/.test(v) && !/url|image|src|expression|attr/i.test(v)) root.style.setProperty('--' + role, v);
+            }
+            const frame = root.style.getPropertyValue('--nav') || root.style.getPropertyValue('--canvas');
+            for (const m of document.querySelectorAll('meta[name="theme-color"]')) if (frame) { m.dataset.own = m.content; m.content = frame; }
+          } else if (shown && shown.graphite) root.dataset.accent = 'graphite';
+        } else {
+          // What versions before themes kept in this browser.
+          const t = JSON.parse(localStorage.getItem('candela.theme') || 'null');
+          if (t === 'light' || t === 'dark') root.dataset.theme = t;
+          if (JSON.parse(localStorage.getItem('candela.accent2') || 'null') === 'graphite') root.dataset.accent = 'graphite';
+        }
+      } catch { /* storage unavailable: Candela's own, following the system */ }
+      // The density (css/tokens.css), kept apart from the look: safe mode and the
+      // reset leave it, as the service's reset does.
+      try {
+        if (localStorage.getItem('candela.density') === 'compact') document.documentElement.dataset.density = 'compact';
+      } catch { /* comfortable */ }
+    }
+  </script>
+  <script>
+    // A file the start needs that didn't come (its script, a module of its graph, a sheet or one
+    // it imports), as when a network comes up while the page loads: the page loads itself again
+    // once the service answers, at most three tries in a row, then says so with a button. Here,
+    // as it must work when no module came; its words too, in every language
+    // (docs/develop/translations.md). js/main.js starts only once `candelaStart` says nothing
+    // was lost; the count goes once all came.
+    {
+      const key = 'candela.reloads';
+      let lost = false;
+      window.candelaStart = new Promise((settled) => addEventListener('load', () => {
+        if (!lost) try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
+        settled(lost);
+      }));
+      const words = {
+        en: ['Candela’s page couldn’t be loaded', 'Load again'],
+        de: ['Die Candela-Seite konnte nicht geladen werden', 'Neu laden'],
+        fr: ['Impossible de charger la page de Candela', 'Recharger'],
+        es: ['No se pudo cargar la página de Candela', 'Volver a cargar'],
+        'pt-BR': ['Não foi possível carregar a página do Candela', 'Carregar de novo'],
+      };
+      const say = () => {
+        const boot = document.getElementById('boot');
+        if (!boot) return addEventListener('DOMContentLoaded', say, { once: true });
+        // The language as js/language.js picks it: the one chosen, else the browser's.
+        let choice = '';
+        try { choice = localStorage.getItem('candela.language') || ''; } catch { /* the browser's */ }
+        const ids = Object.keys(words);
+        const lang = ids.includes(choice) ? choice : [...(navigator.languages || []), 'en'].map((tag) => ids.find((id) => id.toLowerCase() === tag.toLowerCase())
+          || ids.find((id) => id.split('-')[0] === tag.split('-')[0].toLowerCase())).find(Boolean);
+        const text = document.createElement('span');
+        const button = document.createElement('button');
+        [text.textContent, button.textContent] = words[lang];
+        button.type = 'button';
+        button.className = 'btn primary';
+        button.addEventListener('click', () => {
+          try { sessionStorage.removeItem(key); } catch { /* nothing kept */ }
+          location.reload();
+        });
+        boot.lang = lang;
+        boot.classList.add('down');
+        boot.replaceChildren(...boot.querySelectorAll('.boot-dot'), text, button);
+      };
+      document.addEventListener('error', (e) => {
+        const el = e.target;
+        // Candela's own files only: what a browser extension puts in the page isn't the start's.
+        const url = el instanceof HTMLScriptElement ? el.src : el instanceof HTMLLinkElement && el.relList.contains('stylesheet') ? el.href : '';
+        const own = !!url && url.startsWith(`${location.origin}/`);
+        if (!own || el.parentNode !== document.head || document.readyState === 'complete' || lost) return;
+        lost = true;
+        again();
+      }, true);
+      // A try: after a wait, the page loads again if the service answers (one that doesn't would
+      // leave the browser's page instead). Without a count kept, no try: never a loop.
+      const again = () => {
+        let tries = 3;
+        try {
+          tries = Number(sessionStorage.getItem(key)) || 0;
+          if (tries < 3) sessionStorage.setItem(key, String(tries + 1));
+        } catch { tries = 3; }
+        if (tries >= 3) return say();
+        setTimeout(() => fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(() => location.reload(), again), [300, 1000, 3000][tries]);
+      };
+    }
+  </script>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Navigation -->
+      <symbol id="i-home" viewBox="0 0 20 20"><path d="M3.25 9.25 10 3.5l6.75 5.75"/><path d="M5 8v8.25h3.75v-4.5h2.5v4.5H15V8"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 20 20"><path d="M2.75 10.5h3.1l1.9-4.75 3.6 8.75 2.05-4h3.85"/></symbol>
+      <symbol id="i-back" viewBox="0 0 20 20"><path d="M16.25 10H4.5"/><path d="m9 5.25-4.75 4.75L9 14.75"/></symbol>
+      <symbol id="i-devices" viewBox="0 0 20 20"><rect x="2.75" y="2.75" width="6.5" height="6.5" rx="1.5"/><circle cx="14" cy="6" r="3.25"/><rect x="2.75" y="10.75" width="6.5" height="6.5" rx="1.5"/><rect x="10.75" y="10.75" width="6.5" height="6.5" rx="1.5"/></symbol>
+      <symbol id="i-lighting" viewBox="0 0 20 20"><path d="M5.75 11.25V8.5a4.25 4.25 0 0 1 8.5 0v2.75"/><path d="M3.75 11.25h12.5"/><path d="M8 11.25v5.5M12 11.25v3.5"/></symbol>
+      <symbol id="i-fan" viewBox="0 0 20 20"><rect x="2.75" y="2.75" width="14.5" height="14.5" rx="3.25"/><circle cx="10" cy="10" r="1.5"/><path d="M10 8.5c-.4-2.1.5-3.6 2.6-4 .7 1.9-.1 3.4-1.8 4.3"/><path d="M11.4 10.7c2 .7 2.9 2.2 2.4 4.2-2-.2-3-1.5-3.1-3.4"/><path d="M8.7 10.8c-1.5 1.4-3.3 1.6-4.7.2 1.2-1.6 2.9-1.9 4.5-1.1"/></symbol>
+      <symbol id="i-pump" viewBox="0 0 20 20"><rect x="3.75" y="5.25" width="12.5" height="12" rx="2.25"/><rect x="7" y="8.5" width="6" height="5.5" rx=".75"/><path d="M8 5.25V2.75M12 5.25V2.75"/></symbol>
+      <symbol id="i-lcd" viewBox="0 0 20 20"><rect x="2.75" y="3.25" width="14.5" height="11" rx="2"/><path d="M7.5 17.25h5M10 14.25v3"/></symbol>
+      <symbol id="i-sensors" viewBox="0 0 20 20"><path d="M3.6 14.75a7.25 7.25 0 1 1 12.8 0"/><path d="m10 12 3-3.5"/><circle cx="10" cy="12.25" r="1"/></symbol>
+      <symbol id="i-profiles" viewBox="0 0 20 20"><path d="M5.25 3h9.5v14l-4.75-3.25L5.25 17z"/></symbol>
+      <symbol id="i-games" viewBox="0 0 20 20"><path d="M6.5 6h7a3.75 3.75 0 0 1 3.75 3.75v2.6a2.15 2.15 0 0 1-3.95 1.2L12.2 12H7.8l-1.1 1.55a2.15 2.15 0 0 1-3.95-1.2v-2.6A3.75 3.75 0 0 1 6.5 6z"/><path d="M6.75 8.25v2.5M5.5 9.5H8"/><path d="M12.75 9h.01M14.25 10.5h.01"/></symbol>
+      <symbol id="i-audio" viewBox="0 0 20 20"><path d="M3.25 8v4M6.5 5.5v9M10 3.25v13.5M13.5 6v8M16.75 8.25v3.5"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 20 20"><path d="M3.25 6h7.25M14.5 6h2.25M3.25 14h2.25M9.5 14h7.25"/><circle cx="12.5" cy="6" r="2"/><circle cx="7.5" cy="14" r="2"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 20 20"><path d="M3.25 6h7.25M14.5 6h2.25M3.25 14h2.25M9.5 14h7.25"/><circle cx="12.5" cy="6" r="2"/><circle cx="7.5" cy="14" r="2"/></symbol>
+      <symbol id="i-layout" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2"/><rect x="5.5" y="6.5" width="4.25" height="4.25" rx="1"/><path d="M12.25 7.5h2.5M12.25 10.25h2.5M5.5 13.5h9.25"/></symbol>
+      <symbol id="i-adapters" viewBox="0 0 20 20"><path d="M7.5 2.75v3.5M12.5 2.75v3.5"/><path d="M5.25 6.25h9.5v2.5a4.75 4.75 0 0 1-9.5 0z"/><path d="M10 13.5v3.75"/></symbol>
+      <symbol id="i-performance" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2"/><path d="M5.5 12.25h1.75l1.5-3.5 2.25 5 1.75-4.25 1 2.75h.75"/></symbol>
+      <symbol id="i-osd" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="11" rx="2"/><path d="M5.75 6.75h3M5.75 9.25h4.5M7.5 17.25h5"/></symbol>
+      <symbol id="i-capture" viewBox="0 0 20 20"><path d="M7.25 2.75h5.5v4.5h-5.5z"/><path d="M6 7.25h8v3.5a4 4 0 0 1-8 0z"/><path d="M10 14.75v2.5"/><circle cx="15.75" cy="15.75" r="1.5"/></symbol>
+      <!-- Lighting modes -->
+      <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.6 11.4a3.4 3.4 0 0 0 4.8 0l2.5-2.5a3.4 3.4 0 0 0-4.8-4.8l-.9.9"/><path d="M11.4 8.6a3.4 3.4 0 0 0-4.8 0l-2.5 2.5a3.4 3.4 0 0 0 4.8 4.8l.9-.9"/></symbol>
+      <symbol id="i-modules" viewBox="0 0 20 20"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><path d="M14 11.25v5.5M11.25 14h5.5"/></symbol>
+      <symbol id="i-row-h" viewBox="0 0 20 20"><rect x="3" y="7.75" width="14" height="4.5" rx="1"/><path d="M3.5 4.25h13M3.5 15.75h13" opacity=".4"/></symbol>
+      <symbol id="i-row-v" viewBox="0 0 20 20"><rect x="7.75" y="3" width="4.5" height="14" rx="1"/><path d="M4.25 3.5v13M15.75 3.5v13" opacity=".4"/></symbol>
+      <symbol id="i-unlink" viewBox="0 0 20 20"><path d="M11.6 6.4l1.4-1.4a3.4 3.4 0 0 1 4.8 4.8l-1.4 1.4"/><path d="M8.4 13.6L7 15a3.4 3.4 0 0 1-4.8-4.8l1.4-1.4"/><path d="M3.5 3.5l13 13"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 20 20"><path d="M10 3 2.75 6.75 10 10.5l7.25-3.75z"/><path d="m2.75 10.25 7.25 3.75 7.25-3.75"/><path d="m2.75 13.5 7.25 3.75 7.25-3.75"/></symbol>
+      <symbol id="i-chip" viewBox="0 0 20 20"><rect x="5" y="5" width="10" height="10" rx="1.75"/><path d="M8 8h4v4H8z"/><path d="M8 2.75V5M12 2.75V5M8 15v2.25M12 15v2.25M2.75 8H5M2.75 12H5M15 8h2.25M15 12h2.25"/></symbol>
+      <symbol id="i-off" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.75"/></symbol>
+      <symbol id="i-power" viewBox="0 0 20 20"><path d="M10 2.75v6.5"/><path d="M6 5.1a6.5 6.5 0 1 0 8 0"/></symbol>
+      <symbol id="i-identify" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.25"/><circle cx="10" cy="10" r="6.25"/><path d="M10 1.75v2.25M10 16v2.25M1.75 10H4M16 10h2.25"/></symbol>
+      <!-- Kinds -->
+      <symbol id="i-k-cooler" viewBox="0 0 20 20"><rect x="2.75" y="2.75" width="14.5" height="7" rx="1.5"/><circle cx="6.5" cy="6.25" r="2"/><circle cx="13.5" cy="6.25" r="2"/><rect x="7" y="12" width="6" height="5.25" rx="1.25"/></symbol>
+      <symbol id="i-k-gpu" viewBox="0 0 20 20"><rect x="2.25" y="5.5" width="15.5" height="8.5" rx="1.25"/><circle cx="7.5" cy="9.75" r="2.4"/><path d="M12.25 8.25h3M12.25 11.25h3M4.25 14v2.25"/></symbol>
+      <symbol id="i-k-memory" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="8" rx="1"/><path d="M5 13v2.25M8.25 13v2.25M11.75 13v2.25M15 13v2.25M5.25 8h9.5"/></symbol>
+      <symbol id="i-k-strip" viewBox="0 0 20 20"><rect x="2" y="7.75" width="16" height="4.5" rx="2.25"/><path d="M5.5 10h.01M8.5 10h.01M11.5 10h.01M14.5 10h.01"/></symbol>
+      <symbol id="i-k-keyboard" viewBox="0 0 20 20"><rect x="2" y="5.25" width="16" height="9.5" rx="1.5"/><path d="M5 8.25h.01M8 8.25h.01M11 8.25h.01M14 8.25h.01M6.25 11.5h7.5"/></symbol>
+      <symbol id="i-k-mouse" viewBox="0 0 20 20"><rect x="5.5" y="2.75" width="9" height="14.5" rx="4.5"/><path d="M10 5.5v2.5"/></symbol>
+      <symbol id="i-k-pad" viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10" rx="1.75"/><path d="M5 12.5h10"/></symbol>
+      <symbol id="i-k-headset" viewBox="0 0 20 20"><path d="M3.75 12.25v-2.5a6.25 6.25 0 0 1 12.5 0v2.5"/><rect x="2.5" y="11.5" width="3.5" height="5" rx="1.25"/><rect x="14" y="11.5" width="3.5" height="5" rx="1.25"/></symbol>
+      <symbol id="i-k-display" viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="10" rx="1.25"/><path d="M7.5 16.75h5M10 13.5v3.25"/></symbol>
+      <symbol id="i-k-board" viewBox="0 0 20 20"><rect x="3.75" y="3.75" width="12.5" height="12.5" rx="1.5"/><rect x="7.5" y="7.5" width="5" height="5" rx=".5"/><path d="M3.75 8H2M3.75 12H2M18 8h-1.75M18 12h-1.75M8 3.75V2M12 3.75V2M8 18v-1.75M12 18v-1.75"/></symbol>
+      <!-- Actions -->
+      <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4.25v11.5M4.25 10h11.5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 20 20"><path d="m5.5 5.5 9 9M14.5 5.5l-9 9"/></symbol>
+      <symbol id="i-check" viewBox="0 0 20 20"><path d="m4.25 10.5 3.75 3.75 7.75-8.5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 20 20"><path d="M3.75 5.75h12.5M8.25 9v5M11.75 9v5M5.5 5.75l.7 10.1a1 1 0 0 0 1 .9h5.6a1 1 0 0 0 1-.9l.7-10.1M8 5.75V3.5h4v2.25"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 20 20"><rect x="7.25" y="7.25" width="9.5" height="9.5" rx="1.75"/><path d="M12.75 7.25V4.5a1.25 1.25 0 0 0-1.25-1.25h-7A1.25 1.25 0 0 0 3.25 4.5v7a1.25 1.25 0 0 0 1.25 1.25h2.75"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 20 20"><path d="M7.25 3.75H5.5a1.25 1.25 0 0 0-1.25 1.25v11a1.25 1.25 0 0 0 1.25 1.25h9a1.25 1.25 0 0 0 1.25-1.25V5a1.25 1.25 0 0 0-1.25-1.25h-1.75"/><rect x="7.25" y="2.5" width="5.5" height="2.75" rx=".75"/><path d="M7.25 9.75h5.5M7.25 12.75h3.5"/></symbol>
+      <symbol id="i-dup" viewBox="0 0 20 20"><rect x="6.75" y="6.75" width="10" height="10" rx="1.75"/><path d="M13.25 6.75V4.5a1.25 1.25 0 0 0-1.25-1.25H4.5A1.25 1.25 0 0 0 3.25 4.5V12a1.25 1.25 0 0 0 1.25 1.25h2.25M11.75 9.5v4.5M9.5 11.75H14"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 20 20"><path d="M3.5 16.5h3.25l9-9a1.85 1.85 0 0 0-2.6-2.6l-9 9z"/><path d="m11.75 6.25 2.6 2.6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 20 20"><path d="m5.25 12.25 4.75-4.75 4.75 4.75"/></symbol>
+      <symbol id="i-down" viewBox="0 0 20 20"><path d="m5.25 7.75 4.75 4.75 4.75-4.75"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 20 20"><path d="m7.75 5.25 4.75 4.75-4.75 4.75"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 20 20"><path d="M16.25 10a6.25 6.25 0 1 1-1.85-4.45"/><path d="M16.25 3.75v3.75H12.5"/></symbol>
+      <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7.5 12 3.5 8l4-4"/><path d="M3.5 8h8.75a4.5 4.5 0 0 1 0 9H8.5"/></symbol>
+      <symbol id="i-redo" viewBox="0 0 20 20"><path d="m12.5 12 4-4-4-4"/><path d="M16.5 8H7.75a4.5 4.5 0 0 0 0 9h3.75"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 20 20"><path d="M3.75 10a6.25 6.25 0 1 0 1.85-4.45"/><path d="M3.75 3.75V7.5H7.5"/></symbol>
+      <symbol id="i-bolt" viewBox="0 0 20 20"><path d="M11 2.5 4.75 11.25h5L9 17.5l6.25-8.75h-5z"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 20 20"><path d="M10 2.75a5.25 5.25 0 0 0 7.25 7.25 7.25 7.25 0 1 1-7.25-7.25z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.25"/><path d="M10 2.25v1.75M10 16v1.75M4.5 4.5l1.25 1.25M14.25 14.25l1.25 1.25M2.25 10H4M16 10h1.75M4.5 15.5l1.25-1.25M14.25 5.75l1.25-1.25"/></symbol>
+      <symbol id="i-warn" viewBox="0 0 20 20"><path d="M8.6 3.7 2.4 14.6a1.6 1.6 0 0 0 1.4 2.4h12.4a1.6 1.6 0 0 0 1.4-2.4L11.4 3.7a1.6 1.6 0 0 0-2.8 0z"/><path d="M10 8v3.5M10 14.1v.1"/></symbol>
+      <symbol id="i-info" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M10 9.25v4.5M10 6.5v.1"/></symbol>
+      <symbol id="i-grip" viewBox="0 0 20 20"><path d="M7.5 5h.01M12.5 5h.01M7.5 10h.01M12.5 10h.01M7.5 15h.01M12.5 15h.01"/></symbol>
+      <symbol id="i-more" viewBox="0 0 20 20"><path d="M5 10h.01M10 10h.01M15 10h.01"/></symbol>
+      <symbol id="i-browse" viewBox="0 0 20 20"><path d="M3.25 5h3M3.25 10h3M3.25 15h3"/><path d="M9 5h7.75M9 10h7.75M9 15h7.75"/></symbol>
+      <symbol id="i-search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="m13 13 3.75 3.75"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 20 20"><path d="M2.75 5.75A1.25 1.25 0 0 1 4 4.5h3.5l1.75 1.75H16a1.25 1.25 0 0 1 1.25 1.25v7A1.25 1.25 0 0 1 16 15.75H4a1.25 1.25 0 0 1-1.25-1.25z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 20 20"><path d="M6.5 4.5v11l9-5.5z"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 20 20"><path d="M3.25 7.75h3l4-3.5v11.5l-4-3.5h-3z"/><path d="M13.25 7.25a4 4 0 0 1 0 5.5M15.5 5a7 7 0 0 1 0 10"/></symbol>
+      <symbol id="i-volume-low" viewBox="0 0 20 20"><path d="M3.25 7.75h3l4-3.5v11.5l-4-3.5h-3z"/><path d="M13.25 7.25a4 4 0 0 1 0 5.5"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 20 20"><path d="M3.25 7.75h3l4-3.5v11.5l-4-3.5h-3z"/><path d="M13.25 8l4 4M17.25 8l-4 4"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 20 20"><rect x="7.25" y="2.75" width="5.5" height="9" rx="2.75"/><path d="M4.75 9.75a5.25 5.25 0 0 0 10.5 0M10 15v2.25M7.25 17.25h5.5"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 20 20"><path d="M5.25 13.25V8.75a4.75 4.75 0 0 1 9.5 0v4.5l1.5 1.75H3.75z"/><path d="M8.25 17.25h3.5M10 4V2.75"/></symbol>
+      <symbol id="i-music" viewBox="0 0 20 20"><path d="M7.75 14.5V4.75l8.5-1.5v9.5"/><circle cx="5.75" cy="14.5" r="2"/><circle cx="14.25" cy="12.75" r="2"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 20 20"><path d="M7.25 4.75v10.5M12.75 4.75v10.5"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 20 20"><rect x="5.25" y="5.25" width="9.5" height="9.5" rx="1.25"/></symbol>
+      <symbol id="i-step-back" viewBox="0 0 20 20"><path d="M5.25 4.75v10.5"/><path d="M15 5v10l-7.25-5z"/></symbol>
+      <symbol id="i-step-fwd" viewBox="0 0 20 20"><path d="M14.75 4.75v10.5"/><path d="M5 5v10l7.25-5z"/></symbol>
+      <symbol id="i-mirror" viewBox="0 0 20 20"><path d="M10 2.75v14.5" stroke-dasharray="1.8 2"/><path d="M7 6.25 3 10l4 3.75z"/><path d="M13 6.25 17 10l-4 3.75z"/></symbol>
+      <symbol id="i-split" viewBox="0 0 20 20"><rect x="2.25" y="7.5" width="6" height="5" rx="1.25"/><rect x="11.75" y="7.5" width="6" height="5" rx="1.25"/><path d="M10 3.75v1.5M10 8.75v2.5M10 14.75v1.5"/></symbol>
+      <symbol id="i-detach" viewBox="0 0 20 20"><rect x="3" y="3" width="7.5" height="7.5" rx="1.75"/><path d="M13 7h2.5a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 15.5V13"/></symbol>
+      <symbol id="i-rejoin" viewBox="0 0 20 20"><path d="M2.75 10H8.5M11.5 10h5.75"/><path d="m5.75 7 3 3-3 3M14.25 7l-3 3 3 3"/></symbol>
+      <symbol id="i-zoomin" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="m13 13 3.75 3.75M6.75 9h4.5M9 6.75v4.5"/></symbol>
+      <symbol id="i-zoomout" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.25"/><path d="m13 13 3.75 3.75M6.75 9h4.5"/></symbol>
+      <symbol id="i-slow" viewBox="0 0 20 20"><path d="M3.5 14.5a6.5 6.5 0 1 1 13 0"/><path d="M10 14.5 6.5 10.5"/><circle cx="10" cy="14.5" r=".75"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3.25 3.25h6.5l7 7-6.5 6.5-7-7z"/><circle cx="7" cy="7" r="1"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 20 20"><rect x="4.75" y="9" width="10.5" height="7.25" rx="1"/><path d="M7 9V6.25a3 3 0 0 1 6 0V9"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 20 20"><path class="pin-head" d="M7.25 3.25h5.5l-.75 5 2.75 2.5v1.25h-9.5V10.75L8 8.25z"/><path d="M10 12v4.75"/></symbol>
+      <symbol id="i-target" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.25"/><circle cx="10" cy="10" r="2.25"/><path d="M10 1.75v2.5M10 15.75v2.5M1.75 10h2.5M15.75 10h2.5"/></symbol>
+      <symbol id="i-fit" viewBox="0 0 20 20"><path d="M3 7V4a1 1 0 0 1 1-1h3M13 3h3a1 1 0 0 1 1 1v3M17 13v3a1 1 0 0 1-1 1h-3M7 17H4a1 1 0 0 1-1-1v-3"/></symbol>
+      <symbol id="i-balance" viewBox="0 0 20 20"><circle cx="7.5" cy="8" r="4.25"/><circle cx="12.5" cy="8" r="4.25"/><circle cx="10" cy="12.25" r="4.25"/></symbol>
+      <symbol id="i-palette" viewBox="0 0 20 20"><path d="M10 2.75a7.25 7.25 0 0 0 0 14.5c1.1 0 1.6-.75 1.6-1.6 0-1.4-1.1-1.7-1.1-2.8 0-1 .8-1.6 1.8-1.6h1.9a3.6 3.6 0 0 0 3.05-3.45C17.25 5.2 14 2.75 10 2.75z"/><path d="M6.25 9.25h.01M8 6.25h.01M11.75 6h.01M14.25 8.25h.01"/></symbol>
+      <symbol id="i-image" viewBox="0 0 20 20"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="1.75"/><circle cx="7.25" cy="8" r="1.4"/><path d="m3.25 14.5 3.75-3.75 3 3 2-2 4.75 4.75"/></symbol>
+      <symbol id="i-download" viewBox="0 0 20 20"><path d="M10 3.5v9.25"/><path d="m6.25 9 3.75 3.75L13.75 9"/><path d="M3.75 12.5v3a1.25 1.25 0 0 0 1.25 1.25h10a1.25 1.25 0 0 0 1.25-1.25v-3"/></symbol>
+      <symbol id="i-external" viewBox="0 0 20 20"><path d="M11.5 3.75h4.75V8.5"/><path d="M16.25 3.75 9.5 10.5"/><path d="M14.25 11.75v3.5a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-8.5a1 1 0 0 1 1-1h3.5"/></symbol>
+      <symbol id="i-system" viewBox="0 0 20 20"><rect x="5.75" y="2.75" width="8.5" height="14.5" rx="1.5"/><path d="M8.25 6h3.5M8.25 8.75h3.5"/><circle cx="10" cy="13.5" r=".75"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 20 20"><path d="M10 12.75V3.5"/><path d="m6.25 7.25 3.75-3.75 3.75 3.75"/><path d="M3.75 12.5v3a1.25 1.25 0 0 0 1.25 1.25h10a1.25 1.25 0 0 0 1.25-1.25v-3"/></symbol>
+      <symbol id="i-effects" viewBox="0 0 20 20"><path d="M10 3 2.75 6.75 10 10.5l7.25-3.75z"/><path d="m2.75 10.25 7.25 3.75 7.25-3.75"/><path d="m2.75 13.5 7.25 3.75 7.25-3.75"/></symbol>
+      <!-- Sensor kinds -->
+      <symbol id="i-s-temperature" viewBox="0 0 20 20"><path d="M8.25 3.75a1.75 1.75 0 1 1 3.5 0v7.5a3.5 3.5 0 1 1-3.5 0z"/><path d="M10 7.5v6.25"/></symbol>
+      <symbol id="i-s-voltage" viewBox="0 0 20 20"><path d="M11 2.5 4.75 11.25h5L9 17.5l6.25-8.75h-5z"/></symbol>
+      <symbol id="i-s-current" viewBox="0 0 20 20"><path d="M2.5 10c1.7-3.75 3.3-3.75 5 0s3.3 3.75 5 0 3.3-3.75 5 0"/></symbol>
+      <symbol id="i-s-power" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.25"/><path d="M10.75 5.5 7.25 11h2.75l-.75 3.5 3.5-5.5H10z"/></symbol>
+      <symbol id="i-s-clock" viewBox="0 0 20 20"><path d="M2.5 10h3.25l1.85-4.5 3.65 9 1.85-4.5h4.4"/></symbol>
+      <symbol id="i-s-load" viewBox="0 0 20 20"><path d="M4.25 16.5v-5.75M8.25 16.5V5.25M12.25 16.5V9M16.25 16.5V3.5"/></symbol>
+      <symbol id="i-s-data" viewBox="0 0 20 20"><ellipse cx="10" cy="5" rx="5.75" ry="2"/><path d="M4.25 5v10c0 1.1 2.6 2 5.75 2s5.75-.9 5.75-2V5M4.25 10c0 1.1 2.6 2 5.75 2s5.75-.9 5.75-2"/></symbol>
+      <symbol id="i-s-throughput" viewBox="0 0 20 20"><path d="M3.25 7h11.5l-2.6-2.6M16.75 13H5.25l2.6 2.6"/></symbol>
+      <symbol id="i-s-energy" viewBox="0 0 20 20"><rect x="2.5" y="6" width="13" height="8" rx="1.25"/><path d="M17.5 8.75v2.5M5.5 8.75v2.5M8.5 8.75v2.5"/></symbol>
+      <symbol id="i-s-other" viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.5"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <cd-app class="shell" data-part="app">
+    <cd-nav class="shell-side"></cd-nav>
+    <cd-top-bar class="shell-top"></cd-top-bar>
+    <div class="shell-column">
+      <cd-page-header class="shell-header" data-part="page-header"></cd-page-header>
+      <cd-banners class="shell-banners" hidden></cd-banners>
+      <main id="main" tabindex="-1" data-part="page">
+        <div class="boot" id="boot"><span class="boot-dot"></span>Connecting to Candela…</div>
+      </main>
+    </div>
+    <cd-tab-bar class="shell-bottom"></cd-tab-bar>
+  </cd-app>
+
+  <div class="toasts" id="toasts" role="region" aria-label="Notifications" aria-live="polite"></div>
+</body>
+</html>

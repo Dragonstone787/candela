@@ -1,0 +1,19 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.sl_inf_v3_wireless",
+  "name": "UNI FAN SL-INF FLEX",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [122.1, 120],
+  "groups": [
+    {"name": "Hub ring", "shape": "ring", "count": 8, "center": [61.05, 60], "radius": 20.4, "led_mm": 3.5},
+    {"name": "Top inner edge", "shape": "line", "count": 10, "from": [13.05, 19.2], "to": [109.05, 19.2], "led_mm": 3.5},
+    {"name": "Top outer edge", "shape": "line", "count": 8, "from": [13.05, 7.2], "to": [109.05, 7.2], "led_mm": 3.5},
+    {"name": "Bottom inner edge", "shape": "line", "count": 10, "from": [13.05, 100.8], "to": [109.05, 100.8], "led_mm": 3.5},
+    {"name": "Bottom outer edge", "shape": "line", "count": 8, "from": [13.05, 112.8], "to": [109.05, 112.8], "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:43", "lianli_wireless:44", "lianli_wireless:45", "lianli_wireless:46", "lianli_wireless:47", "lianli_wireless:48", "lianli_wireless:49", "lianli_wireless:50"],
+  "description": "Lian Li's UNI FAN SL-INF FLEX on the L-Wireless controller (fan types 45, 46, 49 and 50; the SL-INF LCD FLEX is 43, 44, 47 and 48): 44 LEDs, a hub ring of 8, then rows of 10 and 8 along the top inner and outer edges, and the same at the bottom. Guesses: which way round the fans run with the receiver on the left or right, the positions and the frame, copied from Candela's SL-INF Wireless component.",
+  "author": "Candela",
+  "version": 2
+}

@@ -1,0 +1,60 @@
+{
+  "provider": {
+    "name": "Counter-Strike: Global Offensive",
+    "appid": 730,
+    "version": 14082,
+    "steamid": "76561198012345678",
+    "timestamp": 1765130000
+  },
+  "map": {
+    "mode": "competitive",
+    "name": "de_dust2",
+    "phase": "live",
+    "round": 5,
+    "team_ct": {
+      "score": 3,
+      "consecutive_round_losses": 0,
+      "timeouts_remaining": 1,
+      "matches_won_this_series": 0
+    },
+    "team_t": {
+      "score": 2,
+      "consecutive_round_losses": 1,
+      "timeouts_remaining": 1,
+      "matches_won_this_series": 0
+    },
+    "num_matches_to_win_series": 0
+  },
+  "round": {
+    "phase": "freezetime"
+  },
+  "player": {
+    "steamid": "76561198012345678",
+    "name": "candela_fan",
+    "observer_slot": 1,
+    "team": "CT",
+    "activity": "playing",
+    "state": {
+      "health": 100,
+      "armor": 100,
+      "helmet": true,
+      "flashed": 0,
+      "smoked": 0,
+      "burning": 0,
+      "money": 5650,
+      "round_kills": 0,
+      "round_killhs": 0,
+      "equip_value": 4700
+    },
+    "match_stats": {
+      "kills": 4,
+      "assists": 1,
+      "deaths": 3,
+      "mvps": 1,
+      "score": 9
+    }
+  },
+  "auth": {
+    "token": "candela"
+  }
+}

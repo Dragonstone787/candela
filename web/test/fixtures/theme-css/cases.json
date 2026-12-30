@@ -1,0 +1,225 @@
+{
+ "//": "Theme CSS cases: values that load a file (the page checks each declaration), sheets that load one, and where a } closes nothing (null: nowhere). The service (crates/candela-daemon/src/themes/css.rs) checks sheets and braces, the page (web/js/theme/css.js) all three; both must agree.",
+ "values": [
+  [
+   "url(\"https://example.com/a\")",
+   true
+  ],
+  [
+   "url(\"/api/thing\")",
+   true
+  ],
+  [
+   "image-set(\"https://example.com/a\" 1x)",
+   true
+  ],
+  [
+   "-webkit-image-set(url(a.png) 1x)",
+   true
+  ],
+  [
+   "u\\72l(https://example.com/a)",
+   true
+  ],
+  [
+   "url(\" data:/../../probe\")",
+   true
+  ],
+  [
+   "url(\"data:image/png;base64,AA\")",
+   false
+  ],
+  [
+   "url( 'data:image/svg+xml,<svg/>')",
+   false
+  ],
+  [
+   "url(#mask)",
+   false
+  ],
+  [
+   "\"url('data:\" url(\"https://evil.example/a\") \"'\"",
+   true
+  ],
+  [
+   "/* \" */ url(https://evil.example/a) /* \" */",
+   true
+  ],
+  [
+   "/* \\ */ red",
+   true
+  ],
+  [
+   "src(\"x.png\")",
+   true
+  ],
+  [
+   "\"src(\" \"image-set(\" 'url(https://x)'",
+   false
+  ],
+  [
+   "\"\\\\\" red",
+   false
+  ],
+  [
+   "var(--theme-background-image) center / cover no-repeat",
+   false
+  ],
+  [
+   "rgb(1 2 3)",
+   false
+  ],
+  [
+   "attr(data-x)",
+   false
+  ]
+ ],
+ "sheets": [
+  [
+   "[data-chat-header]::after { content: \"@import\"; }",
+   false
+  ],
+  [
+   "@import \"x.css\";",
+   true
+  ],
+  [
+   "@IMPORT url(x.css);",
+   true
+  ],
+  [
+   ".a\\\" {} @import \"x.css\"; .b\\\" {}",
+   true
+  ],
+  [
+   ".a { background: url(https://example.invalid/x.png); }",
+   true
+  ],
+  [
+   "[data-part=\"nav\"] { opacity: .9 }",
+   false
+  ],
+  [
+   "a { background: url(data:image/png;base64,AA) }",
+   false
+  ],
+  [
+   "a { mask: url(#m) }",
+   false
+  ],
+  [
+   "a { background: url( \"https://x\" ) }",
+   true
+  ],
+  [
+   "a { cursor: URL(x.cur), auto }",
+   true
+  ],
+  [
+   "a { content: \"url(https://x)\" }",
+   false
+  ],
+  [
+   "/* url(https://x) */ a { color: red }",
+   false
+  ],
+  [
+   "/* unclosed url(https://x)",
+   true
+  ],
+  [
+   "a { background: image-set(\"a.png\" 1x) }",
+   true
+  ],
+  [
+   "@font-face { font-family: x; src: local(Arial) }",
+   false
+  ],
+  [
+   "@font-face { font-family: x; src: url(x.woff) }",
+   true
+  ],
+  [
+   "a { b: src(\"x\") }",
+   true
+  ],
+  [
+   "a { --x: xsrc(1) }",
+   false
+  ],
+  [
+   "a { background: url(data:x) url(https://y) }",
+   true
+  ],
+  [
+   "[data-part=\"app\"] { background: var(--theme-background-image) center / cover }",
+   false
+  ]
+ ],
+ "braces": [
+  [
+   "a { color: red }",
+   null
+  ],
+  [
+   "a { color: red } }",
+   17
+  ],
+  [
+   "}",
+   0
+  ],
+  [
+   "a { content: \"}\" }",
+   null
+  ],
+  [
+   "a { content: '}' } }",
+   19
+  ],
+  [
+   "a { /* } */ }",
+   null
+  ],
+  [
+   "/* } ",
+   null
+  ],
+  [
+   "a { b: f(}) }",
+   null
+  ],
+  [
+   "a[title=}] {}",
+   null
+  ],
+  [
+   "a { background: url(}) }",
+   null
+  ],
+  [
+   "a { background: url(\"}\") }",
+   null
+  ],
+  [
+   "a { \\} }",
+   null
+  ],
+  [
+   "@media (min-width: 1px) { a { } } }",
+   34
+  ],
+  [
+   "a { b: c",
+   null
+  ],
+  [
+   "a { b: \"unended\n} }",
+   18
+  ],
+  [
+   "xurl(it's) } x {}",
+   null
+  ]
+ ]
+}

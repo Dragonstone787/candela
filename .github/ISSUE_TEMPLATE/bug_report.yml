@@ -1,0 +1,65 @@
+name: Bug report
+description: Something in Candela doesn't work.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security hole? Please [report it privately](https://github.com/Dragonstone787/candela/blob/main/SECURITY.md) instead.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead? If it's about a device, name it as the Devices page does.
+      placeholder: |
+        1. On the Lighting page I chose Rainbow for the whole PC
+        2. The fans on port 2 of the UNI HUB stayed white
+        I expected the rainbow on every fan.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Candela version
+      description: You find it under Settings › Updates, or with `candela --version`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux
+        - macOS
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install Candela?
+      options:
+        - Candela-Setup.exe, for me only
+        - Candela-Setup.exe, for all users
+        - The Windows zip, with `candela install`
+        - The Linux zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Problem report
+      description: |
+        This helps the most. If you can make the bug happen again, turn on **Debug log** under Settings › Expert first.
+        Then click **Problem report** there, copy the text and paste it here. `candela report` in a terminal prints the same.
+        The report has your devices with their errors, the settings, other lighting programs that are running and the log.
+        Passwords, addresses, serial numbers and names are left out, but please read it before you post it, and untick what you don't want to send.
+      render: text

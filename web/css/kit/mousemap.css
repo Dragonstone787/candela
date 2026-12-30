@@ -1,0 +1,88 @@
+/* <cd-mousemap> (kit/mousemap.js): a mouse from above, nose up, in the keymap's style.
+   Every shape is placed in a box of 180 × 270 units, which kit/mousemap.js has; a unit
+   (--m) is a pixel, a little more on a touch screen where it can be picked. It doesn't
+   grow with the room there is. A part is a plain box to hit, and its shape in it. */
+
+cd-mousemap { display: block; flex: none; }
+.kit-mousemap { --m: 1px; position: relative; width: calc(var(--m) * 180); height: calc(var(--m) * 270); }
+.kit-mousemap-body { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.kit-mousemap-body > path { fill: var(--surface-1); stroke: var(--line-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+.kit-mousemap-button {
+  --part-under: var(--surface-2); --part-line: var(--line-strong); --part-fill: none; --part-wash: 1; --part-wide: 1;
+  position: absolute; left: calc(var(--m) * var(--x)); top: calc(var(--m) * var(--y)); width: calc(var(--m) * var(--w)); height: calc(var(--m) * var(--h));
+  display: grid; place-items: center; box-sizing: border-box; padding: 0; border: 0; background: none; color: var(--text); font: var(--type-caption);
+}
+/* A part that can't be picked: drawn for orientation, as the keymap's keys that can't. */
+.kit-mousemap-button.other[data-tone="plain"] { --part-under: none; }
+.kit-mousemap-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+/* What hides the body's line under it, and over that its colour, which may let it through, and its own line. */
+.kit-mousemap-shape > path { fill: var(--part-under); }
+.kit-mousemap-shape > path + path {
+  fill: var(--part-fill); fill-opacity: var(--part-wash); stroke: var(--part-line); stroke-width: var(--part-wide); stroke-linejoin: round; vector-effect: non-scaling-stroke;
+}
+.kit-mousemap-button > :not(.kit-mousemap-shape) { position: relative; }
+.kit-mousemap-turn { display: grid; color: var(--text-3); }
+.kit-mousemap-turn > .i { width: 12px; height: 12px; }
+.WheelUp > .kit-mousemap-turn { rotate: -90deg; }
+.WheelDown > .kit-mousemap-turn { rotate: 90deg; }
+
+button.kit-mousemap-button { cursor: pointer; }
+/* A finger hits beside the narrow ones too: the wheel's press and the side buttons
+   sideways, its turns also away from the wheel, never over it. */
+button.kit-mousemap-button:is(.MouseMiddle, .MouseForward, .MouseBack)::before { content: ""; position: absolute; inset: 0 calc(var(--m) * -10); }
+button.kit-mousemap-button.WheelUp::before { content: ""; position: absolute; inset: calc(var(--m) * -18) calc(var(--m) * -10) calc(var(--m) * -3); }
+button.kit-mousemap-button.WheelDown::before { content: ""; position: absolute; inset: calc(var(--m) * -3) calc(var(--m) * -10) calc(var(--m) * -18); }
+/* Where the left and right buttons can be picked too (a game's mouse), the wheel and its
+   turns don't reach over them sideways: a click beside the wheel is on the button there. */
+button.kit-mousemap-button.MouseLeft ~ button.kit-mousemap-button:is(.MouseMiddle, .WheelUp, .WheelDown)::before { left: 0; right: 0; }
+button.kit-mousemap-button:hover:not(:disabled) { --part-line: var(--line-hover); }
+button.kit-mousemap-button:focus-visible { z-index: 1; outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; border-radius: calc(var(--m) * 6); }
+button.kit-mousemap-button:disabled { cursor: default; }
+.kit-mousemap-button > .i { width: 14px; height: 14px; }
+.kit-mousemap-button:is(.MouseForward, .MouseBack) > .i { width: 12px; height: 12px; }
+.kit-mousemap-button:is(.WheelUp, .WheelDown) > .i { width: 11px; height: 11px; }
+.kit-mousemap-mark { font-weight: 600; line-height: 1; }
+/* It also has one of Candela's hotkeys: a small dot at its nose end, which shows without
+   colour too (the keymap's corner; a round part has no corner to fill). */
+.kit-mousemap-button > .kit-mousemap-corner {
+  position: absolute;
+  top: calc(var(--m) * 5); left: 50%; width: 5px; height: 5px; margin-left: -2.5px;
+  border-radius: 50%; background: var(--text-2);
+}
+
+.kit-mousemap-button[data-tone="faint"] { color: var(--text-3); }
+/* A part with something to do: a wider line, so it shows without colour too. */
+.kit-mousemap-button[data-tone="marked"] { --part-line: var(--accent); --part-fill: var(--accent-soft); --part-wide: 2; }
+.kit-mousemap-button[data-tone="warn"] { --part-line: var(--warn); --part-wide: 2; }
+/* A marked part in a colour of the theme's set (a game's group of actions): its line,
+   and a light wash of it over its own background, under what stands on it. */
+.kit-mousemap-button[data-color="1"] { --kit-part-colour: var(--series-1); }
+.kit-mousemap-button[data-color="2"] { --kit-part-colour: var(--series-2); }
+.kit-mousemap-button[data-color="3"] { --kit-part-colour: var(--series-3); }
+.kit-mousemap-button[data-color="4"] { --kit-part-colour: var(--series-4); }
+.kit-mousemap-button[data-color="5"] { --kit-part-colour: var(--series-5); }
+.kit-mousemap-button[data-color="6"] { --kit-part-colour: var(--series-6); }
+.kit-mousemap-button[data-color="7"] { --kit-part-colour: var(--series-7); }
+.kit-mousemap-button[data-color="8"] { --kit-part-colour: var(--series-8); }
+.kit-mousemap-button[data-tone="marked"][data-color] { --part-line: var(--kit-part-colour); --part-fill: var(--kit-part-colour); --part-wash: 0.16; }
+/* The part that is picked, as the keymap's key. */
+.kit-mousemap-button:is([aria-pressed="true"], [aria-pressed="true"][data-tone][data-color]) { --part-line: var(--accent); --part-fill: var(--accent); --part-wash: 1; color: var(--on-accent); }
+.kit-mousemap-button[aria-pressed="true"] > .kit-mousemap-turn { color: inherit; }
+.kit-mousemap-button[aria-pressed="true"] > .kit-mousemap-corner { background: currentcolor; }
+
+/* Bigger for a finger, where it can be picked. With the left and right buttons to pick
+   too, each of the three side by side gets a third of the mouse's width: the wheel and
+   its turns reach that far (45 px with a marked part's wider line), and the two buttons
+   outwards, beyond the body, so a finger on the middle of what shows of one is well
+   inside it. */
+@media (pointer: coarse) {
+  cd-mousemap:not([disabled]) > .kit-mousemap { --m: 1.3px; }
+  button.kit-mousemap-button.MouseLeft ~ button.kit-mousemap-button.MouseMiddle::before { left: calc(var(--m) * -8); right: calc(var(--m) * -8); }
+  button.kit-mousemap-button.MouseLeft ~ button.kit-mousemap-button:is(.WheelUp, .WheelDown)::before { left: calc(var(--m) * -7); right: calc(var(--m) * -7); }
+  button.kit-mousemap-button.MouseLeft::before { content: ""; position: absolute; inset: 0 0 0 calc(var(--m) * -18); }
+  button.kit-mousemap-button.MouseRight::before { content: ""; position: absolute; inset: 0 calc(var(--m) * -18) 0 0; }
+}
+@media (forced-colors: active) {
+  .kit-mousemap-button[aria-pressed="true"] { forced-color-adjust: none; }
+}

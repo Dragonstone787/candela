@@ -1,0 +1,10 @@
+[package]
+name = "candela-sdk"
+description = "What a manufacturer's module for Candela is written with"
+version = "2.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# A project of its own, not one of Candela's crates.
+[workspace]

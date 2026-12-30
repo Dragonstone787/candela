@@ -1,0 +1,148 @@
+# The macOS builds, on one Apple silicon runner (macos-15) for both processors:
+# clippy for aarch64-apple-darwin and x86_64-apple-darwin, the tests (natively on
+# aarch64), then, unless only checking, the packages (scripts/package-macos.sh:
+# candela-macos-arm64.zip and candela-macos-x64.zip), a smoke test of each, and
+# the artifact `candela-macos` with both zips and their VERSION file.
+#
+# macOS can only be built on a Mac (Apple's SDK licence), and only a few of those
+# runners work for one account at a time, so: started by hand (Actions → macOS → Run
+# workflow, or `gh workflow run macos.yml --ref <branch>`), by the release workflow,
+# or by CI when asked (its "macOS" input, checks only); one runner for both targets;
+# the dependencies cached. Each step runs even after one before it failed, so one run
+# shows every problem.
+#
+# For a release built locally, scripts/fetch-macos.sh downloads the artifact into
+# dist/macos/ (only of a run that succeeded as a whole, for the release's commit:
+# the artifact is uploaded for looking at even when a check before it failed),
+# and scripts/package-release.sh adds it (docs/develop/releasing.md).
+name: macOS
+
+on:
+  workflow_call:
+    inputs:
+      package:
+        description: Build the packages too (else clippy and tests only)
+        type: boolean
+        default: true
+      version:
+        description: The version to build instead of Cargo.toml's (a nightly's)
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      package:
+        description: Build the packages too (else clippy and tests only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  # macOS 11 and later, on both processors (as scripts/package-macos.sh builds).
+  MACOSX_DEPLOYMENT_TARGET: "11.0"
+
+jobs:
+  macos:
+    name: macOS (Apple silicon and Intel)
+    runs-on: macos-15
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rust-toolchain.toml's version, with both macOS targets (aarch64 is the
+      # runner's own).
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install --no-self-update
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      # A nightly's version, as the release job sets it (BSD sed needs a suffix).
+      - name: Version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sed -i.bak "1,/^version = \".*\"/s//version = \"$VERSION\"/" Cargo.toml
+          rm Cargo.toml.bak
+          cargo update --workspace
+          grep -m1 '^version' Cargo.toml
+
+      - name: Cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: macos
+
+      - name: Clippy (Apple silicon)
+        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+
+      - name: Clippy (Intel)
+        if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --all-targets --locked --target x86_64-apple-darwin -- -D warnings
+
+      - name: Tests (Apple silicon)
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Packages
+        id: packages
+        if: ${{ !cancelled() && inputs.package }}
+        run: sh scripts/package-macos.sh
+
+      # Each package's service starts with a settings file of its own, serves its
+      # status and the website, and stops. The Intel one runs through Rosetta when
+      # the runner has it, else only its architecture is checked.
+      - name: Smoke test
+        id: smoke
+        if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
+        run: |
+          set -eu
+          smoke() {
+            zip=$1; port=$2; run=${3:-}
+            dir=$(mktemp -d)
+            unzip -q "dist/macos/$zip" -d "$dir"
+            ls -l "$dir/candela"
+            $run "$dir/candela/candela" --version
+            $run "$dir/candela/candela" --config "$dir/config.json" --bind "127.0.0.1:$port" > "$dir/out.log" 2>&1 &
+            pid=$!
+            ok=false
+            for _ in $(seq 1 60); do
+              if curl -fsS "http://127.0.0.1:$port/api/status" > "$dir/status.json" 2>/dev/null; then ok=true; break; fi
+              sleep 0.5
+            done
+            if ! $ok; then cat "$dir/out.log"; kill "$pid" 2>/dev/null || true; echo "::error::$zip: the service didn't answer"; return 1; fi
+            head -c 600 "$dir/status.json"; echo
+            grep -q '"version"' "$dir/status.json"
+            grep -q '"platform":"macos"' "$dir/status.json" || grep -q '"platform": "macos"' "$dir/status.json"
+            curl -fsS "http://127.0.0.1:$port/" | grep -qi '<html'
+            kill -TERM "$pid"
+            wait "$pid" || true
+            cat "$dir/out.log" | tail -n 20
+            rm -rf "$dir"
+          }
+          smoke candela-macos-arm64.zip 7801
+          dir=$(mktemp -d)
+          unzip -q dist/macos/candela-macos-x64.zip -d "$dir"
+          file "$dir/candela/candela" | tee /dev/stderr | grep -q x86_64
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            smoke candela-macos-x64.zip 7802 "arch -x86_64"
+          else
+            echo "No Rosetta on this runner: the Intel build was checked for its architecture only."
+          fi
+
+      - name: Upload
+        if: ${{ !cancelled() && steps.smoke.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candela-macos
+          path: |
+            dist/macos/candela-macos-arm64.zip
+            dist/macos/candela-macos-x64.zip
+            dist/macos/VERSION
+          if-no-files-found: error
+          retention-days: 30

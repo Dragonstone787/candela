@@ -1,0 +1,20 @@
+{
+  "format": "candela.maker/2",
+  "maker": "@maker@",
+  "name": "@company@",
+  "version": "0.1.0",
+  "about": "@product@ in Candela.",
+  "products": [
+    {
+      "id": "@id@",
+      "name": "@product@",
+      "kind": "controller",
+      "usb": [{ "vid": "@vid@", "pid": "@pid@" }],
+      "module": "@module@.wasm",
+      "messages": [
+        { "report": "output", "starts": "00 80", "length": 65, "about": "asks for the firmware version" },
+        { "report": "output", "starts": "00 A0", "length": 65, "about": "colours of up to 20 LEDs" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+/* <cd-timeline>: marks for what happened on a strip of time, the cursor of the
+   graphs it is synced with, and the times at its ends. The cursor moves by a
+   custom property (--kit-tl-cursor, 0 to 1), set without rendering again. */
+
+cd-timeline { display: grid; gap: var(--sp-2); min-width: 0; }
+.kit-tl-track { position: relative; height: 28px; min-width: 0; }
+.kit-tl-line { position: absolute; left: 0; right: 0; top: 13px; height: 2px; border-radius: 1px; background: var(--track); }
+.kit-tl-cursor { position: absolute; top: 2px; bottom: 2px; left: calc(var(--kit-tl-cursor, 0) * 100%); display: none; width: 1px; background: var(--text-2); }
+cd-timeline[data-cursor] .kit-tl-cursor { display: block; }
+
+/* A mark: a dot in a 24 px target, in the colour of its tone. */
+.kit-tl-mark {
+  position: absolute; top: 2px; left: calc(var(--x, 0) * 100%); translate: -50% 0;
+  width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--r-round);
+  background: transparent; cursor: pointer;
+}
+.kit-tl-mark::before { content: ""; position: absolute; inset: 7px; border-radius: var(--r-round); background: var(--text-2); box-shadow: 0 0 0 2px var(--surface-1); }
+.kit-tl-mark[data-tone="warn"]::before { background: var(--warn); }
+.kit-tl-mark[data-tone="bad"]::before { background: var(--bad); }
+.kit-tl-mark:hover::before { inset: 5px; }
+
+/* The label of the mark pointed at, kept inside the strip at its ends. */
+.kit-tl-label {
+  position: absolute; bottom: 100%; left: calc(var(--x, 0) * 100%); z-index: 1;
+  translate: calc(var(--x, 0) * -100%) -2px;
+  padding: var(--sp-2) var(--sp-6);
+  background: var(--popover); border: 1px solid var(--line); border-radius: var(--r-4); box-shadow: var(--shadow-pop);
+  color: var(--text); font: var(--type-caption); white-space: nowrap; pointer-events: none;
+}
+.kit-tl-none { position: absolute; left: 50%; top: 14px; translate: -50% -50%; padding: 0 var(--sp-8); background: var(--surface-1); color: var(--text-3); font: var(--type-caption); white-space: nowrap; }
+.kit-tl-axis { display: flex; justify-content: space-between; gap: var(--sp-8); margin: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+
+/* Forced colours: backgrounds go, so the marks and the cursor keep an outline. */
+@media (forced-colors: active) {
+  .kit-tl-mark::before, .kit-tl-cursor { border: 1px solid; }
+}

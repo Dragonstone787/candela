@@ -1,0 +1,70 @@
+/* <cd-tabs> (kit/tabs.js). Its look is .page-tabs (style.css and kit.css); the
+   kit's tabs keep one line that scrolls sideways when they don't fit, between a
+   ‹ and a ›, and have 44 px targets on a touch screen.
+   look="line": a line of words over a rule, the chosen one underlined in the
+   accent, as the page header's tabs (css/shell.css, .shell-tabs). */
+
+/* A block, so its margin in a page head (kit.css) counts; the line's own
+   margin from style.css would come on top of it. */
+cd-tabs { display: block; min-width: 0; }
+cd-tabs .page-tabs {
+  margin-top: 0;
+  flex-wrap: nowrap; max-width: 100%;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+}
+/* Inside the scrolling line, so the ring isn't cut off at its edges. */
+cd-tabs .page-tabs :is(a, [role="tab"]):focus-visible { outline-offset: -2px; }
+cd-tabs .page-tabs :is(a, [role="tab"]) { flex: none; }
+
+/* The line between a ‹ and a ›, there while it scrolls (kit/tabs.js): a mouse
+   scrolls the line with them. One at an end that hides nothing is dimmed. */
+cd-tabs .kit-tabs { display: flex; align-items: stretch; min-width: 0; }
+cd-tabs .kit-tabs > .page-tabs { flex: 0 1 auto; min-width: 0; }
+.kit-tabs-step {
+  flex: none; display: grid; place-items: center; width: 28px;
+  border-radius: var(--r-4); color: var(--text-2); cursor: pointer;
+}
+.kit-tabs-step[hidden] { display: none; }
+.kit-tabs-step:hover { background: var(--hover); color: var(--text); }
+.kit-tabs-step[data-off] { opacity: 0.35; cursor: default; pointer-events: none; }
+.kit-tabs-step .i { width: var(--icon-sm); height: var(--icon-sm); }
+.kit-tabs-step[data-step="left"] .i { scale: -1 1; }
+
+/* A group starts: room and a thin rule before its first tab. */
+cd-tabs .page-tabs > [data-sep] { position: relative; margin-inline-start: var(--sp-8); }
+cd-tabs .page-tabs > [data-sep]::before {
+  content: ""; position: absolute; inset-inline-start: calc(-1 * var(--sp-8) + 1px); top: 50%;
+  width: 1px; height: 16px; translate: 0 -50%; background: var(--line-strong); pointer-events: none;
+}
+
+/* ─── look="line" ─── */
+/* The rule runs the whole width, under the ‹ and › too: a bar over what the tabs show. */
+cd-tabs[look="line"] .kit-tabs { border-bottom: 1px solid var(--line); }
+cd-tabs[look="line"] .page-tabs {
+  display: flex; flex: 1 1 auto; gap: var(--sp-4);
+  width: auto; margin: 0; padding: 0;
+  border: 0; border-radius: 0;
+  background: transparent; scrollbar-width: none;
+}
+cd-tabs[look="line"] .page-tabs > :is(a, [role="tab"]) {
+  position: relative;
+  display: flex; align-items: center; gap: var(--sp-6); height: 38px; padding: 0 var(--sp-10);
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--text-2); font: inherit; font-weight: 500; white-space: nowrap; text-decoration: none;
+  cursor: pointer;
+}
+cd-tabs[look="line"] .page-tabs > :is(a, [role="tab"]):hover { color: var(--text); }
+cd-tabs[look="line"] .page-tabs > :is(a[aria-current="page"], [aria-selected="true"]) { background: transparent; box-shadow: none; color: var(--text); font-weight: 600; }
+cd-tabs[look="line"] .page-tabs > :is(a[aria-current="page"], [aria-selected="true"])::after {
+  content: ""; position: absolute; left: var(--sp-8); right: var(--sp-8); bottom: 0;
+  height: 2px; border-radius: 2px; background: var(--accent);
+}
+cd-tabs[look="line"] .page-tabs > :is(a[aria-disabled="true"], [role="tab"]:disabled) { opacity: 0.45; cursor: not-allowed; }
+
+@media (pointer: coarse) {
+  cd-tabs .page-tabs :is(a, [role="tab"]) { height: 44px; }
+  cd-tabs[look="line"] .page-tabs > :is(a, [role="tab"]) { height: 44px; }
+}
+@media (forced-colors: active) {
+  cd-tabs[look="line"] .page-tabs > :is(a[aria-current="page"], [aria-selected="true"]) { outline: 2px solid currentcolor; outline-offset: -2px; }
+}

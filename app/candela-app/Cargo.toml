@@ -1,0 +1,81 @@
+[package]
+name = "candela-app"
+description = "Candela's Windows tray app: a notification-area icon and a window with the control website"
+# Not the release version: build.rs takes that from the workspace's Cargo.toml.
+version = "0.0.0"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# Outside the main workspace (its root Cargo.toml excludes this folder), so the
+# WebView2 and tray crates never enter the Linux build or the workspace's Cargo.lock.
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Checking the service's proof of its instance file's secret (HMAC-SHA256,
+# instance_file.rs); the version WebView2's wry already builds.
+sha2 = { version = "0.11", default-features = false }
+
+# The window (tao + wry on WebView2), the tray icon and the Win32 calls exist only
+# on Windows; elsewhere the program just says so.
+[target.'cfg(windows)'.dependencies]
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
+# What wry leaves out of WebView2 (`win/webview.rs`); wry's own version of it.
+webview2-com = "0.39"
+windows = { version = "0.62", features = [
+    # Windows notifications for alerts (`win/notify.rs`): toasts, their XML and
+    # their click.
+    "Data_Xml_Dom",
+    "Foundation",
+    "UI_Notifications",
+    "Win32_Foundation",
+    # Windows' own language, for while the service hasn't said the website's
+    # (`language.rs`).
+    "Win32_Globalization",
+    # The dashboard windows (`win/dashboard.rs`): whether something hides them, their
+    # paint (and a value drawn as the tray icon, `win/tray_value.rs`), and Windows' own
+    # JPEG decoder.
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    # This account's security identifier, to tell its login task from another's,
+    # and who may change Candela's folder (`elevation.rs`).
+    "Win32_Security_Authorization",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    # DLLs from System32 and the app's folder only; Windows' own programs from
+    # System32; starting a program through Explorer (`elevation.rs`).
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    # Displays off, and the PC locked: the dashboard windows rest.
+    "Win32_System_Power",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    # What a dashboard window says, for screen readers.
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+# The icon, manifest and version information (windres for the GNU target).
+embed-resource = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

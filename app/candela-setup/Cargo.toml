@@ -1,0 +1,61 @@
+[package]
+name = "candela-setup"
+description = "Candela's Windows installer (Candela-Setup.exe) and the uninstaller it leaves in the program folder"
+# Not the release version: build.rs takes that from the workspace's Cargo.toml.
+version = "0.0.0"
+license = "Apache-2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# Outside the main workspace (its root Cargo.toml excludes this folder), like the
+# tray app, so the Windows-only crates never enter the Linux build.
+#
+# One program, two builds (scripts/build-windows.sh --setup makes both):
+# - without a package it is the uninstaller (`uninstall.exe` in the program folder);
+# - with CANDELA_SETUP_PAYLOAD (candela-windows-x64.zip) and
+#   CANDELA_SETUP_UNINSTALLER (the first build) embedded, it is Candela-Setup.exe.
+
+[dependencies]
+# The embedded package: the same zip the updater installs.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Reading the instance file and checking the service's proof before the local
+# token goes to it (the service's own instance_file.rs, as the tray app does).
+serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Gdi",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemInformation",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Controls",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[build-dependencies]
+# The icon, manifest and version information (windres for the GNU target).
+embed-resource = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

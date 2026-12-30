@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Candela</title>
+<style>
+  /* The app writes the window's background, whether it is dark and the language into
+     <html>, and the words in braces. */
+  .light { color-scheme: light; --text: #17181b; --text-2: #5a5e66; --dot: #676b73; --bad: #c0322e; --accent: #2a5fd6; --on-accent: #fff; }
+  .dark { color-scheme: dark; --text: #ececee; --text-2: #a3a6ad; --dot: #8b8e95; --bad: #f07a76; --accent: #5b9bff; --on-accent: #0f1115; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center; background: var(--bg); color: var(--text);
+    font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; cursor: default;
+  }
+  main { max-width: 34rem; padding: 24px; }
+  .state { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dot); flex: none; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  .failed .dot { background: var(--bad); animation: none; }
+  .failed .title { color: var(--text); font-weight: 600; }
+  .detail { margin: 10px 0 0 20px; color: var(--text-2); white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  button {
+    margin: 16px 0 0 20px; padding: 6px 16px; border: 0; border-radius: 6px; font: inherit; font-weight: 600;
+    background: var(--accent); color: var(--on-accent); cursor: pointer;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main id="box">
+  <div class="state"><span class="dot" aria-hidden="true"></span><span class="title" id="title" role="status">{starting}</span></div>
+  <div class="detail" id="detail" hidden></div>
+  <button type="button" id="retry" hidden>{again}</button>
+</main>
+<script>
+  // candelaState('busy' | 'failed', title, detail); the app writes a failure in
+  // place of the initial-state comment below.
+  const STARTING = document.getElementById('title').textContent;
+  function candelaState(kind, title, detail) {
+    const box = document.getElementById('box');
+    box.classList.toggle('failed', kind === 'failed');
+    document.getElementById('title').textContent = title;
+    const d = document.getElementById('detail');
+    d.textContent = detail || '';
+    d.hidden = !detail;
+    const retry = document.getElementById('retry');
+    retry.hidden = kind !== 'failed';
+    if (kind === 'failed') retry.focus();
+  }
+  document.getElementById('retry').addEventListener('click', () => {
+    candelaState('busy', STARTING, '');
+    window.ipc.postMessage('retry');
+  });
+  /*initial-state*/
+</script>
+</body>
+</html>

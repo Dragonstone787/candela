@@ -1,0 +1,112 @@
+# Fuzz targets for the parsers that read untrusted input, for cargo-fuzz
+# (libFuzzer; needs a nightly toolchain). From the repository root:
+#
+#   cargo install cargo-fuzz
+#   cargo +nightly fuzz list
+#   cargo +nightly fuzz run chroma_datagram -- -max_total_time=600
+#
+# A crash is saved under fuzz/artifacts/<target>/; replay it with
+# `cargo +nightly fuzz run <target> <file>`. libFuzzer stops at 2 GB of memory
+# (-rss_limit_mb), which counts as a finding too.
+#
+# This is a workspace of its own, outside the main one: `cargo test --workspace`
+# and `cargo clippy --workspace` never build it.
+
+[package]
+name = "candela-fuzz"
+version = "0.0.0"
+license = "Apache-2.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+candela-capture = { path = "../crates/candela-capture" }
+candela-core = { path = "../crates/candela-core" }
+candela-games = { path = "../crates/candela-games" }
+# Its parsers are private; the `fuzzing` feature exposes them to these targets.
+candela-openrgb = { path = "../crates/candela-openrgb", features = ["fuzzing"] }
+serde_json = "1"
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+# What an OpenRGB server sends: packet headers.
+[[bin]]
+name = "openrgb_header"
+path = "fuzz_targets/openrgb_header.rs"
+test = false
+doc = false
+bench = false
+
+# What an OpenRGB server sends: controller descriptions, in every protocol version.
+[[bin]]
+name = "openrgb_controller_data"
+path = "fuzz_targets/openrgb_controller_data.rs"
+test = false
+doc = false
+bench = false
+
+# UDP datagrams to the game libraries' port (Candela's libraries in games).
+[[bin]]
+name = "chroma_datagram"
+path = "fuzz_targets/chroma_datagram.rs"
+test = false
+doc = false
+bench = false
+
+# What a game with Corsair's SDK sends on its pipe: messages, and the requests in them.
+[[bin]]
+name = "corsair_requests"
+path = "fuzz_targets/corsair_requests.rs"
+test = false
+doc = false
+bench = false
+
+# Adapter definitions (files and PUT /api/adapters/{id}).
+[[bin]]
+name = "adapter_definition"
+path = "fuzz_targets/adapter_definition.rs"
+test = false
+doc = false
+bench = false
+
+# Scenes (settings, profiles, PUT /api/scene) loaded into the engine and rendered.
+[[bin]]
+name = "scene_json"
+path = "fuzz_targets/scene_json.rs"
+test = false
+doc = false
+bench = false
+
+# Games' key files (War Thunder, Star Citizen, Elite Dangerous, Minecraft,
+# Factorio), as the Keyboard page's Games tab reads them; and games' descriptions.
+[[bin]]
+name = "game_keys"
+path = "fuzz_targets/game_keys.rs"
+test = false
+doc = false
+bench = false
+
+# pcap files made by other tools (POST /api/capture/import), and the stream a
+# live USBPcap capture reads.
+[[bin]]
+name = "pcap_file"
+path = "fuzz_targets/pcap_file.rs"
+test = false
+doc = false
+bench = false
+
+# pcapng files made by other tools (POST /api/capture/import).
+[[bin]]
+name = "pcapng_file"
+path = "fuzz_targets/pcapng_file.rs"
+test = false
+doc = false
+bench = false

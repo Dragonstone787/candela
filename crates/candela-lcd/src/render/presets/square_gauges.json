@@ -1,0 +1,33 @@
+{
+  "name": "Two gauges",
+  "background": { "type": "linear_gradient", "angle": 160,
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/58" } ] },
+  "groups": [ { "name": "CPU" }, { "name": "GPU" } ],
+  "elements": [
+    { "type": "rect", "group": "CPU", "rect": [0.03, 0.03, 0.455, 0.57], "fill": "text/4", "corner": 0.04 },
+    { "type": "rect", "group": "GPU", "rect": [0.515, 0.03, 0.455, 0.57], "fill": "text/4", "corner": 0.04 },
+    { "type": "rect", "rect": [0.03, 0.63, 0.94, 0.34], "fill": "text/4", "corner": 0.04 },
+    { "type": "ring", "group": "CPU", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.2575, 0.28],
+      "radius": 0.19, "thickness": 0.042, "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.6, "color": "secondary" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.2575, 0.265], "size": 0.14, "unit": "°" },
+    { "type": "text", "text": "CPU", "pos": [0.2575, 0.535], "size": 0.062, "color": "label" },
+    { "type": "ring", "group": "GPU", "value": "gpu.temp", "min": 25, "max": 90, "center": [0.7425, 0.28],
+      "radius": 0.19, "thickness": 0.042, "gradient": true,
+      "colors": [ { "pos": 0, "color": "good" }, { "pos": 0.6, "color": "warn" },
+                  { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.7425, 0.265], "size": 0.14, "unit": "°" },
+    { "type": "text", "text": "GPU", "pos": [0.7425, 0.535], "size": 0.062, "color": "label" },
+    { "type": "text", "text": "CPU LOAD", "pos": [0.07, 0.7], "size": 0.056, "align": "left",
+      "color": "label" },
+    { "type": "text", "group": "CPU", "text": "{cpu.load}%", "pos": [0.93, 0.7], "size": 0.056, "align": "right" },
+    { "type": "bar", "group": "CPU", "value": "cpu.load", "rect": [0.07, 0.74, 0.86, 0.042], "gradient": true,
+      "colors": [ { "pos": 0, "color": "accent" }, { "pos": 1, "color": "secondary" } ] },
+    { "type": "text", "text": "GPU LOAD", "pos": [0.07, 0.84], "size": 0.056, "align": "left",
+      "color": "label" },
+    { "type": "text", "group": "GPU", "text": "{gpu.load}%", "pos": [0.93, 0.84], "size": 0.056, "align": "right" },
+    { "type": "bar", "group": "GPU", "value": "gpu.load", "rect": [0.07, 0.88, 0.86, 0.042], "gradient": true,
+      "colors": [ { "pos": 0, "color": "good" }, { "pos": 1, "color": "warn" } ] }
+  ]
+}

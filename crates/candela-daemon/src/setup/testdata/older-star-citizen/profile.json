@@ -1,0 +1,130 @@
+{
+  "auto_profiles": [],
+  "exported_by": "Candela 0.2.0-beta.10",
+  "fan_curves": [],
+  "fans": {},
+  "format": 2,
+  "gpu": {},
+  "holds": [
+    "lighting: 2 layers"
+  ],
+  "kind": "candela-profile",
+  "name": "Default",
+  "names": {
+    "devices": {},
+    "gpu_presets": {}
+  },
+  "scene": {
+    "devices": {},
+    "layers": [
+      {
+        "blend": "normal",
+        "devices": null,
+        "effect": {
+          "angle": 0.0,
+          "center_x": 0.5,
+          "center_y": 0.5,
+          "flow": 0.0,
+          "palette": "rainbow",
+          "saturation": 1.0,
+          "scale": 1.0,
+          "shape": "straight",
+          "softness": 1.0,
+          "speed": 0.15000000596046448,
+          "type": "rainbow_wave"
+        },
+        "enabled": true,
+        "name": "Rainbow",
+        "opacity": 1.0,
+        "zones": null
+      },
+      {
+        "blend": "normal",
+        "devices": null,
+        "effect": {
+          "color": "#2f7bff",
+          "type": "solid"
+        },
+        "enabled": true,
+        "name": "Shield",
+        "opacity": {
+          "fallback": null,
+          "input": [
+            0.0,
+            1.0
+          ],
+          "output": [
+            0.0,
+            1.0
+          ],
+          "signal": "sc.shield",
+          "smoothing": 0.0
+        },
+        "zones": null
+      }
+    ],
+    "reactions": [
+      {
+        "devices": null,
+        "effect": {
+          "color": "#ff0000",
+          "duration_ms": 900,
+          "type": "flash"
+        },
+        "enabled": true,
+        "event": "sc.hit",
+        "scale_by_value": true
+      },
+      {
+        "devices": null,
+        "effect": {
+          "color": "#ff3c00",
+          "duration_ms": 1000,
+          "hz": 2.0,
+          "type": "strobe"
+        },
+        "enabled": true,
+        "event": "sc.missile",
+        "hold": "sc.missile",
+        "scale_by_value": false
+      },
+      {
+        "devices": null,
+        "effect": {
+          "color": "#ff0000",
+          "count": 2,
+          "period_ms": 1200,
+          "type": "pulse"
+        },
+        "enabled": true,
+        "event": "sc.downed",
+        "scale_by_value": false
+      },
+      {
+        "devices": null,
+        "effect": {
+          "color": "#ff0000",
+          "count": 3,
+          "period_ms": 800,
+          "type": "pulse"
+        },
+        "enabled": true,
+        "event": "sc.died",
+        "scale_by_value": false
+      },
+      {
+        "devices": null,
+        "effect": {
+          "angle": 0.0,
+          "color": "#2f7bff",
+          "duration_ms": 1500,
+          "type": "sweep",
+          "width": 0.30000001192092896
+        },
+        "enabled": true,
+        "event": "sc.quantum_jump",
+        "scale_by_value": false
+      }
+    ]
+  }
+}

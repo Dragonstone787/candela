@@ -1,0 +1,3744 @@
+{
+ "status": {
+  "cards": [
+   {
+    "device": "Demo NVIDIA GPU",
+    "id": "demo:gpu0",
+    "limits": {
+     "core_c": 87.0,
+     "hotspot_c": 100.0,
+     "memory_c": 100.0
+    },
+    "matched": "by its UUID",
+    "name": "Demo NVIDIA GPU",
+    "reading": {
+     "at_ms": 1797521016712,
+     "clock_mhz": 2407.0,
+     "hotspot_c": null,
+     "load_pct": 3.0,
+     "mem_clock_mhz": 14001.0,
+     "mem_temp_c": 46.0,
+     "power_w": 96.7,
+     "temp_c": 41.0,
+     "voltage_mv": 890.0
+    },
+    "running": false,
+    "testable": true,
+    "vendor": "nvidia",
+    "voltage": true,
+    "why_not": null
+   },
+   {
+    "device": null,
+    "id": "demo:gpu1",
+    "limits": {
+     "core_c": 90.0,
+     "hotspot_c": 105.0,
+     "memory_c": 100.0
+    },
+    "matched": null,
+    "name": "Demo AMD GPU",
+    "reading": {
+     "at_ms": 1797521016712,
+     "clock_mhz": 2970.0,
+     "hotspot_c": 47.0,
+     "load_pct": 2.0,
+     "mem_clock_mhz": 2518.0,
+     "mem_temp_c": 52.0,
+     "power_w": 64.2,
+     "temp_c": 38.0,
+     "voltage_mv": 680.0
+    },
+    "running": false,
+    "testable": false,
+    "vendor": "amd",
+    "voltage": true,
+    "why_not": "no Vulkan device matches this card for sure (its bus address isn't reported), so it isn't tested"
+   }
+  ],
+  "demo": true,
+  "folder": "/home/you/.config/candela/gpu-test",
+  "installed": true,
+  "live": null,
+  "presets": [
+   {
+    "id": "quick",
+    "name": "Quick",
+    "seconds": 286,
+    "steps": [
+     {
+      "kind": "warm_up",
+      "name": "Warm-up",
+      "seconds": 20
+     },
+     {
+      "kind": "frames_60",
+      "name": "Game at 60 fps",
+      "seconds": 30
+     },
+     {
+      "kind": "frames_144",
+      "name": "Game at 144 fps",
+      "seconds": 25
+     },
+     {
+      "kind": "frames_240",
+      "name": "Game at 240 fps",
+      "seconds": 25
+     },
+     {
+      "kind": "medium",
+      "name": "Medium load",
+      "seconds": 30
+     },
+     {
+      "kind": "spikes",
+      "name": "Sudden spikes",
+      "seconds": 30
+     },
+     {
+      "kind": "burst_after_idle",
+      "name": "Bursts after idle",
+      "seconds": 36
+     },
+     {
+      "kind": "loading",
+      "name": "Loading screens",
+      "seconds": 40
+     },
+     {
+      "kind": "heavy",
+      "name": "Heavy load",
+      "seconds": 30
+     },
+     {
+      "kind": "memory",
+      "name": "Memory traffic",
+      "seconds": 20
+     }
+    ]
+   },
+   {
+    "id": "thorough",
+    "name": "Thorough",
+    "seconds": 1650,
+    "steps": [
+     {
+      "kind": "warm_up",
+      "name": "Warm-up",
+      "seconds": 60
+     },
+     {
+      "kind": "frames_60",
+      "name": "Game at 60 fps",
+      "seconds": 180
+     },
+     {
+      "kind": "frames_144",
+      "name": "Game at 144 fps",
+      "seconds": 150
+     },
+     {
+      "kind": "frames_240",
+      "name": "Game at 240 fps",
+      "seconds": 150
+     },
+     {
+      "kind": "medium",
+      "name": "Medium load",
+      "seconds": 180
+     },
+     {
+      "kind": "spikes",
+      "name": "Sudden spikes",
+      "seconds": 150
+     },
+     {
+      "kind": "ramp",
+      "name": "Partial-load ramp",
+      "seconds": 90
+     },
+     {
+      "kind": "burst_after_idle",
+      "name": "Bursts after idle",
+      "seconds": 150
+     },
+     {
+      "kind": "loading",
+      "name": "Loading screens",
+      "seconds": 180
+     },
+     {
+      "kind": "heavy",
+      "name": "Heavy load",
+      "seconds": 180
+     },
+     {
+      "kind": "memory",
+      "name": "Memory traffic",
+      "seconds": 120
+     },
+     {
+      "kind": "cold_start",
+      "name": "Cold start",
+      "seconds": 60
+     }
+    ]
+   }
+  ],
+  "steps": [
+   {
+    "about": "Full load, so the card is warm and its clocks have settled before the other steps.",
+    "kind": "warm_up",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Warm-up",
+    "seconds": 30
+   },
+   {
+    "about": "One frame of work every 16.7 ms, more in some frames and less in others, with now and then a heavy frame, like a game capped at 60 fps.",
+    "kind": "frames_60",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Game at 60 fps",
+    "seconds": 60
+   },
+   {
+    "about": "Frames every 6.9 ms with work that changes from frame to frame, like a game at 144 fps.",
+    "kind": "frames_144",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Game at 144 fps",
+    "seconds": 60
+   },
+   {
+    "about": "Short frames every 4.2 ms, like a fast shooter at 240 fps.",
+    "kind": "frames_240",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Game at 240 fps",
+    "seconds": 60
+   },
+   {
+    "about": "40 to 60 % load, where cards often boost highest.",
+    "kind": "medium",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Medium load",
+    "seconds": 60
+   },
+   {
+    "about": "Short full-load spikes after pauses, then longer pulses between full and light load.",
+    "kind": "spikes",
+    "max_seconds": 900,
+    "min_seconds": 15,
+    "name": "Sudden spikes",
+    "seconds": 60
+   },
+   {
+    "about": "Part of the chip, then more of it, then all: errors can show while only part of the chip draws current.",
+    "kind": "ramp",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Partial-load ramp",
+    "seconds": 60
+   },
+   {
+    "about": "15 s idle so the card drops to its low clocks, then a sudden burst, which runs at the top clocks for a moment.",
+    "kind": "burst_after_idle",
+    "max_seconds": 900,
+    "min_seconds": 19,
+    "name": "Bursts after idle",
+    "seconds": 72
+   },
+   {
+    "about": "Play, then pause as on a loading screen, long enough for the card to drop its clocks, then play again; memory is read back after each pause.",
+    "kind": "loading",
+    "max_seconds": 900,
+    "min_seconds": 25,
+    "name": "Loading screens",
+    "seconds": 90
+   },
+   {
+    "about": "Steady full load with memory traffic.",
+    "kind": "heavy",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Heavy load",
+    "seconds": 60
+   },
+   {
+    "about": "The test's video memory written and read back over and over, with frames that read memory between.",
+    "kind": "memory",
+    "max_seconds": 900,
+    "min_seconds": 5,
+    "name": "Memory traffic",
+    "seconds": 60
+   },
+   {
+    "about": "The load stops so the card cools down, then starts light and goes to full: a cool card runs higher clocks.",
+    "kind": "cold_start",
+    "max_seconds": 900,
+    "min_seconds": 35,
+    "name": "Cold start",
+    "seconds": 45
+   }
+  ],
+  "vulkan": {
+   "available": true,
+   "problem": null
+  },
+  "watcher": {
+   "on": true,
+   "reading": true,
+   "sources": [
+    {
+     "name": "Kernel log",
+     "problem": "the kernel log is restricted to administrators on this system (kernel.dmesg_restrict)",
+     "reading": false,
+     "source": "kernel_log"
+    },
+    {
+     "name": "Kernel messages in the system journal",
+     "reading": true,
+     "source": "journal"
+    },
+    {
+     "name": "NVIDIA driver error events",
+     "reading": true,
+     "source": "nvml_xid"
+    },
+    {
+     "name": "Graphics device events",
+     "reading": true,
+     "source": "uevent"
+    }
+   ]
+  },
+  "writes_nothing": "The test runs its own work on the card and reads the card's sensors. It changes nothing on the card: no clock, voltage, power limit or fan, and no driver setting."
+ },
+ "runs": {
+  "runs": [
+   {
+    "card_id": "demo:gpu0",
+    "card_name": "Demo NVIDIA GPU",
+    "clock_span": [
+     210.0,
+     1965.0
+    ],
+    "covered_s": 291.0,
+    "ended_ms": 1797427690815,
+    "errors": 0,
+    "id": "20261216-132324-815",
+    "passed": 10,
+    "preset": "quick",
+    "reason": null,
+    "started_ms": 1797427404815,
+    "state": "pass",
+    "step": null,
+    "steps": 10,
+    "voltage": true
+   }
+  ]
+ },
+ "run": {
+  "boot": null,
+  "card_id": "demo:gpu0",
+  "card_name": "Demo NVIDIA GPU",
+  "coverage": [
+   {
+    "busy_seconds": 0.0,
+    "clock_mhz": 210.0,
+    "errors": 0,
+    "max_temp_c": 64.3,
+    "samples": 111,
+    "seconds": 56.0,
+    "volt_mv": 675.0
+   },
+   {
+    "busy_seconds": 15.5,
+    "clock_mhz": 1875.0,
+    "errors": 0,
+    "max_temp_c": 71.7,
+    "samples": 30,
+    "seconds": 15.5,
+    "volt_mv": 887.5
+   },
+   {
+    "busy_seconds": 9.5,
+    "clock_mhz": 1875.0,
+    "errors": 0,
+    "max_temp_c": 71.6,
+    "samples": 21,
+    "seconds": 10.5,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 72.0,
+    "clock_mhz": 1890.0,
+    "errors": 0,
+    "max_temp_c": 71.5,
+    "samples": 160,
+    "seconds": 81.5,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 44.5,
+    "clock_mhz": 1905.0,
+    "errors": 0,
+    "max_temp_c": 69.7,
+    "samples": 105,
+    "seconds": 53.5,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 4.0,
+    "clock_mhz": 1920.0,
+    "errors": 0,
+    "max_temp_c": 64.9,
+    "samples": 9,
+    "seconds": 4.5,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 15.5,
+    "clock_mhz": 1920.0,
+    "errors": 0,
+    "max_temp_c": 64.9,
+    "samples": 43,
+    "seconds": 21.5,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 35.5,
+    "clock_mhz": 1935.0,
+    "errors": 0,
+    "max_temp_c": 59.8,
+    "samples": 69,
+    "seconds": 35.5,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 7.0,
+    "clock_mhz": 1950.0,
+    "errors": 0,
+    "max_temp_c": 54.3,
+    "samples": 13,
+    "seconds": 7.0,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 5.5,
+    "clock_mhz": 1950.0,
+    "errors": 0,
+    "max_temp_c": 54.8,
+    "samples": 11,
+    "seconds": 5.5,
+    "volt_mv": 925.0
+   }
+  ],
+  "device": null,
+  "ended_ms": 1797427690815,
+  "errors_text": "errors",
+  "id": "20261216-132324-815",
+  "matched": "uuid",
+  "notes": [],
+  "preset": "quick",
+  "reason": null,
+  "seed": 7,
+  "settings": {},
+  "started_ms": 1797427404815,
+  "state": "pass",
+  "steps": [
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 3.0,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 64.6,
+      "samples": 6,
+      "seconds": 3.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 4.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.2,
+      "samples": 8,
+      "seconds": 4.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 8.5,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 59.8,
+      "samples": 16,
+      "seconds": 8.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 2.0,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 53.9,
+      "samples": 4,
+      "seconds": 2.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 3.0,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 54.5,
+      "samples": 6,
+      "seconds": 3.0,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 6400,
+    "ended_ms": 1797427424815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "warm_up",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 20,
+    "start": null,
+    "started_ms": 1797427404815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 67.0,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 10.5,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 67.0,
+      "samples": 22,
+      "seconds": 11.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 14.5,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 67.0,
+      "samples": 29,
+      "seconds": 15.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 2.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.9,
+      "samples": 4,
+      "seconds": 2.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 1.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.9,
+      "samples": 3,
+      "seconds": 1.5,
+      "volt_mv": 912.5
+     }
+    ],
+    "dispatches": 7600,
+    "ended_ms": 1797427454815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "frames_60",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": 1797427424815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 68.5,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 21.0,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 69.1,
+      "samples": 41,
+      "seconds": 21.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 3.5,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 68.9,
+      "samples": 7,
+      "seconds": 3.5,
+      "volt_mv": 900.0
+     }
+    ],
+    "dispatches": 7000,
+    "ended_ms": 1797427479815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "frames_144",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 25,
+    "start": null,
+    "started_ms": 1797427454815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 68.6,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 887.5
+     },
+     {
+      "busy_seconds": 2.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 69.6,
+      "samples": 5,
+      "seconds": 2.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 19.0,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 69.8,
+      "samples": 37,
+      "seconds": 19.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 3.5,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 69.7,
+      "samples": 7,
+      "seconds": 3.5,
+      "volt_mv": 900.0
+     }
+    ],
+    "dispatches": 7000,
+    "ended_ms": 1797427504815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "frames_240",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 25,
+    "start": null,
+    "started_ms": 1797427479815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 66.0,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 887.5
+     },
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 67.4,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 9.5,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 68.2,
+      "samples": 33,
+      "seconds": 17.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 7.5,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 65.0,
+      "samples": 24,
+      "seconds": 12.0,
+      "volt_mv": 900.0
+     }
+    ],
+    "dispatches": 7600,
+    "ended_ms": 1797427534815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "medium",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": 1797427504815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 210.0,
+      "errors": 0,
+      "max_temp_c": 60.1,
+      "samples": 10,
+      "seconds": 5.0,
+      "volt_mv": 675.0
+     },
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 65.0,
+      "samples": 3,
+      "seconds": 1.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 6.0,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 65.3,
+      "samples": 19,
+      "seconds": 10.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 62.9,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 2.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.0,
+      "samples": 15,
+      "seconds": 7.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 5.0,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 59.5,
+      "samples": 10,
+      "seconds": 5.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 52.9,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 7600,
+    "ended_ms": 1797427564815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "spikes",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": 1797427534815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 210.0,
+      "errors": 0,
+      "max_temp_c": 64.3,
+      "samples": 59,
+      "seconds": 30.0,
+      "volt_mv": 675.0
+     },
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 50.5,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 45.7,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 3.5,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 54.2,
+      "samples": 7,
+      "seconds": 3.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 53.7,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 51.2,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 8320,
+    "ended_ms": 1797427600815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "burst_after_idle",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 36,
+    "start": null,
+    "started_ms": 1797427564815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 210.0,
+      "errors": 0,
+      "max_temp_c": 57.8,
+      "samples": 42,
+      "seconds": 21.0,
+      "volt_mv": 675.0
+     },
+     {
+      "busy_seconds": 3.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 58.0,
+      "samples": 7,
+      "seconds": 3.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 13.0,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 58.3,
+      "samples": 25,
+      "seconds": 13.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 2.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 54.3,
+      "samples": 5,
+      "seconds": 2.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 54.8,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 8800,
+    "ended_ms": 1797427640815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "loading",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 40,
+    "start": null,
+    "started_ms": 1797427600815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 71.7,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 887.5
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 71.0,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 9.5,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 71.5,
+      "samples": 19,
+      "seconds": 9.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 6.5,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 68.8,
+      "samples": 13,
+      "seconds": 6.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 1.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 63.8,
+      "samples": 2,
+      "seconds": 1.0,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 4.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.9,
+      "samples": 9,
+      "seconds": 4.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 5.5,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 59.7,
+      "samples": 11,
+      "seconds": 5.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 1.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 52.6,
+      "samples": 2,
+      "seconds": 1.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 50.6,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 7600,
+    "ended_ms": 1797427670815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "heavy",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": 1797427640815,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 60.0,
+    "coverage": [
+     {
+      "busy_seconds": 13.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 71.7,
+      "samples": 26,
+      "seconds": 13.5,
+      "volt_mv": 887.5
+     },
+     {
+      "busy_seconds": 4.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 71.6,
+      "samples": 9,
+      "seconds": 4.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 2.5,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 71.3,
+      "samples": 5,
+      "seconds": 2.5,
+      "volt_mv": 900.0
+     }
+    ],
+    "dispatches": 6400,
+    "ended_ms": 1797427690815,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "memory",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 20,
+    "start": null,
+    "started_ms": 1797427670815,
+    "state": "pass"
+   }
+  ],
+  "summary": {
+   "card_id": "demo:gpu0",
+   "card_name": "Demo NVIDIA GPU",
+   "clock_span": [
+    210.0,
+    1965.0
+   ],
+   "covered_s": 291.0,
+   "ended_ms": 1797427690815,
+   "errors": 0,
+   "id": "20261216-132324-815",
+   "passed": 10,
+   "preset": "quick",
+   "reason": null,
+   "started_ms": 1797427404815,
+   "state": "pass",
+   "step": null,
+   "steps": 10,
+   "voltage": true
+  },
+  "vendor": "nvidia",
+  "voltage": true
+ },
+ "crashes": {
+  "crashes": [
+   {
+    "at_ms": 1797510204816,
+    "card_id": "demo:gpu0",
+    "card_name": "Demo NVIDIA GPU",
+    "event": {
+     "kind": "nvidia_xid",
+     "pci": {
+      "bus": 1,
+      "device": 0,
+      "domain": 0,
+      "function": null
+     },
+     "pid": 4242,
+     "process": "aces",
+     "xid": 79
+    },
+    "game": "War Thunder",
+    "id": "20261217-122324-816",
+    "last": {
+     "at_ms": 1797510204816,
+     "clock_mhz": 1783.0,
+     "hotspot_c": null,
+     "load_pct": 92.0,
+     "mem_clock_mhz": 9751.0,
+     "mem_temp_c": 86.0,
+     "power_w": 328.0,
+     "temp_c": 72.0,
+     "voltage_mv": 875.0
+    },
+    "readings": [
+     {
+      "at_ms": 1797510193816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510194816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510195816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510196816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510197816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510198816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510199816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510200816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510201816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510202816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510203816,
+      "clock_mhz": 1888.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 893.0
+     },
+     {
+      "at_ms": 1797510204816,
+      "clock_mhz": 1783.0,
+      "hotspot_c": null,
+      "load_pct": 92.0,
+      "mem_clock_mhz": 9751.0,
+      "mem_temp_c": 86.0,
+      "power_w": 328.0,
+      "temp_c": 72.0,
+      "voltage_mv": 875.0
+     }
+    ],
+    "source": "kernel log",
+    "summary": "Crashed at 1,783 MHz, 875 mV, 72 °C, 328 W while War Thunder ran: NVIDIA Xid 79 on 01:00: the GPU has fallen off the bus",
+    "test": null,
+    "text": "NVRM: Xid (PCI:0000:01:00): 79, pid=4242, name=aces, GPU has fallen off the bus."
+   }
+  ],
+  "watcher": {
+   "on": true,
+   "reading": true,
+   "sources": [
+    {
+     "name": "Kernel log",
+     "problem": "the kernel log is restricted to administrators on this system (kernel.dmesg_restrict)",
+     "reading": false,
+     "source": "kernel_log"
+    },
+    {
+     "name": "Kernel messages in the system journal",
+     "reading": true,
+     "source": "journal"
+    },
+    {
+     "name": "NVIDIA driver error events",
+     "reading": true,
+     "source": "nvml_xid"
+    },
+    {
+     "name": "Graphics device events",
+     "reading": true,
+     "source": "uevent"
+    }
+   ]
+  }
+ },
+ "running": {
+  "live": {
+   "busy": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100
+   ],
+   "busy_t": 0.03275757499999976,
+   "card_id": "demo:gpu0",
+   "card_name": "Demo NVIDIA GPU",
+   "coverage": [
+    {
+     "busy_seconds": 0.0,
+     "clock_mhz": 210.0,
+     "errors": 0,
+     "max_temp_c": 41.0,
+     "samples": 1,
+     "seconds": 1.0,
+     "volt_mv": 675.0
+    },
+    {
+     "busy_seconds": 1.0,
+     "clock_mhz": 1920.0,
+     "errors": 0,
+     "max_temp_c": 56.3,
+     "samples": 2,
+     "seconds": 1.0,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 6.1,
+     "clock_mhz": 1935.0,
+     "errors": 0,
+     "max_temp_c": 57.4,
+     "samples": 12,
+     "seconds": 6.1,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 1.5,
+     "clock_mhz": 1950.0,
+     "errors": 0,
+     "max_temp_c": 52.1,
+     "samples": 3,
+     "seconds": 1.5,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 2.1,
+     "clock_mhz": 1950.0,
+     "errors": 0,
+     "max_temp_c": 50.7,
+     "samples": 4,
+     "seconds": 2.1,
+     "volt_mv": 925.0
+    },
+    {
+     "busy_seconds": 0.5,
+     "clock_mhz": 1965.0,
+     "errors": 0,
+     "max_temp_c": 42.8,
+     "samples": 1,
+     "seconds": 0.5,
+     "volt_mv": 925.0
+    },
+    {
+     "busy_seconds": 0.5,
+     "clock_mhz": 1980.0,
+     "errors": 0,
+     "max_temp_c": 41.9,
+     "samples": 1,
+     "seconds": 0.5,
+     "volt_mv": 925.0
+    }
+   ],
+   "device": "Demo NVIDIA GPU",
+   "dispatches": 2975,
+   "errors": 0,
+   "limits": {
+    "core_c": 87.0,
+    "hotspot_c": 100.0,
+    "memory_c": 100.0
+   },
+   "matched": "uuid",
+   "phase": "frames",
+   "preset": "quick",
+   "reading": {
+    "at_ms": 1797521028437,
+    "clock_mhz": 1941.0,
+    "hotspot_c": null,
+    "load_pct": 100.0,
+    "mem_clock_mhz": 9751.0,
+    "mem_temp_c": 71.0,
+    "power_w": 354.0,
+    "temp_c": 57.4,
+    "voltage_mv": 920.0
+   },
+   "run_elapsed_s": 11.932757575,
+   "run_id": "20261217-152336-755",
+   "state": "running",
+   "step": 0,
+   "step_elapsed_s": 11.932718963,
+   "steps": [
+    {
+     "kind": "warm_up",
+     "name": "Warm-up",
+     "seconds": 20,
+     "state": "running"
+    },
+    {
+     "kind": "frames_60",
+     "name": "Game at 60 fps",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "frames_144",
+     "name": "Game at 144 fps",
+     "seconds": 25,
+     "state": "waiting"
+    },
+    {
+     "kind": "frames_240",
+     "name": "Game at 240 fps",
+     "seconds": 25,
+     "state": "waiting"
+    },
+    {
+     "kind": "medium",
+     "name": "Medium load",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "spikes",
+     "name": "Sudden spikes",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "burst_after_idle",
+     "name": "Bursts after idle",
+     "seconds": 36,
+     "state": "waiting"
+    },
+    {
+     "kind": "loading",
+     "name": "Loading screens",
+     "seconds": 40,
+     "state": "waiting"
+    },
+    {
+     "kind": "heavy",
+     "name": "Heavy load",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "memory",
+     "name": "Memory traffic",
+     "seconds": 20,
+     "state": "waiting"
+    }
+   ],
+   "stopping": false,
+   "total_s": 286,
+   "trace": [
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 0.0
+    },
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 0.0
+    },
+    {
+     "clock_mhz": 1988.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 0.5
+    },
+    {
+     "clock_mhz": 1972.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 1.0
+    },
+    {
+     "clock_mhz": 1951.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 1.5
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 2.0
+    },
+    {
+     "clock_mhz": 1956.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 2.5
+    },
+    {
+     "clock_mhz": 1951.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 3.0
+    },
+    {
+     "clock_mhz": 1958.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 3.5
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 4.0
+    },
+    {
+     "clock_mhz": 1957.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 4.6
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 5.1
+    },
+    {
+     "clock_mhz": 1948.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 5.6
+    },
+    {
+     "clock_mhz": 1957.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 6.1
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 6.6
+    },
+    {
+     "clock_mhz": 1954.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 7.1
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 7.6
+    },
+    {
+     "clock_mhz": 1942.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 8.1
+    },
+    {
+     "clock_mhz": 1947.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 8.6
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 9.1
+    },
+    {
+     "clock_mhz": 1925.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 9.6
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 10.2
+    },
+    {
+     "clock_mhz": 1933.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 10.7
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 11.2
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 11.7
+    }
+   ],
+   "voltage": true
+  }
+ },
+ "failed": {
+  "live": {
+   "busy": [
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    100,
+    61,
+    58,
+    70,
+    75,
+    75,
+    75,
+    77,
+    80,
+    76,
+    78,
+    75,
+    79,
+    82,
+    83,
+    84,
+    81,
+    83,
+    79,
+    100,
+    82,
+    80,
+    78,
+    100,
+    100,
+    82,
+    80,
+    84,
+    82,
+    83,
+    82,
+    81,
+    81,
+    79,
+    82,
+    82,
+    78,
+    75,
+    91,
+    70,
+    70,
+    66,
+    64,
+    65,
+    61,
+    62,
+    62,
+    59,
+    60,
+    69,
+    100,
+    69,
+    71,
+    64,
+    72,
+    82,
+    80,
+    77,
+    75,
+    77,
+    79,
+    80,
+    77,
+    81,
+    100,
+    81,
+    74,
+    52,
+    54,
+    54,
+    56,
+    52,
+    56,
+    53,
+    53,
+    57,
+    55,
+    57,
+    52,
+    57,
+    60,
+    59,
+    86,
+    62,
+    69,
+    64,
+    67,
+    69,
+    73,
+    95,
+    73,
+    74,
+    76,
+    77,
+    70,
+    67,
+    67,
+    91,
+    65,
+    91,
+    62,
+    63,
+    67,
+    63,
+    89,
+    67,
+    66,
+    67,
+    73,
+    91,
+    66,
+    65,
+    58,
+    67,
+    100,
+    64,
+    64,
+    63,
+    67,
+    65,
+    64,
+    58,
+    85,
+    58,
+    53,
+    51,
+    52,
+    50,
+    49,
+    49,
+    53,
+    79,
+    52,
+    48,
+    48,
+    47,
+    44,
+    41,
+    71,
+    88,
+    63,
+    44,
+    49,
+    49,
+    50,
+    86,
+    60,
+    58,
+    52,
+    77,
+    42,
+    40,
+    41,
+    41,
+    41,
+    46,
+    44,
+    44,
+    41,
+    48,
+    56,
+    39,
+    36,
+    37,
+    40,
+    39,
+    37,
+    96,
+    72,
+    36,
+    68,
+    37,
+    37,
+    37,
+    37,
+    40,
+    39,
+    42,
+    70,
+    45,
+    43,
+    52,
+    98,
+    82,
+    61,
+    58,
+    68,
+    79,
+    62,
+    64,
+    44,
+    74,
+    49,
+    72,
+    62,
+    67,
+    68,
+    67,
+    68,
+    68,
+    66,
+    94,
+    71,
+    68,
+    66,
+    65,
+    60,
+    68,
+    65,
+    66,
+    72,
+    92,
+    70,
+    66,
+    73,
+    70,
+    74,
+    79,
+    84,
+    79,
+    81,
+    83,
+    81,
+    77,
+    77,
+    77,
+    82,
+    80,
+    81,
+    82,
+    99,
+    78,
+    96,
+    77,
+    74,
+    78,
+    70,
+    69,
+    97,
+    99,
+    72,
+    71,
+    80,
+    91,
+    76,
+    73,
+    76,
+    94,
+    70,
+    65,
+    65,
+    65,
+    60,
+    61,
+    63,
+    65,
+    65,
+    45,
+    37,
+    37,
+    68,
+    37,
+    40,
+    38,
+    70,
+    40,
+    43,
+    48,
+    45,
+    47,
+    43,
+    44,
+    54,
+    64,
+    47,
+    50,
+    78,
+    51,
+    49,
+    46,
+    45,
+    51,
+    67,
+    43,
+    69,
+    48,
+    45,
+    45,
+    48,
+    52,
+    82,
+    55,
+    55,
+    59,
+    61,
+    88,
+    64,
+    60,
+    62,
+    66,
+    68
+   ],
+   "busy_t": 0.05005549900000261,
+   "card_id": "demo:gpu0",
+   "card_name": "Demo NVIDIA GPU",
+   "coverage": [
+    {
+     "busy_seconds": 0.0,
+     "clock_mhz": 210.0,
+     "errors": 0,
+     "max_temp_c": 64.4,
+     "samples": 2,
+     "seconds": 2.0,
+     "volt_mv": 675.0
+    },
+    {
+     "busy_seconds": 0.5,
+     "clock_mhz": 1875.0,
+     "errors": 0,
+     "max_temp_c": 65.2,
+     "samples": 1,
+     "seconds": 0.5,
+     "volt_mv": 887.5
+    },
+    {
+     "busy_seconds": 2.1,
+     "clock_mhz": 1875.0,
+     "errors": 0,
+     "max_temp_c": 65.5,
+     "samples": 4,
+     "seconds": 2.1,
+     "volt_mv": 900.0
+    },
+    {
+     "busy_seconds": 12.1,
+     "clock_mhz": 1890.0,
+     "errors": 0,
+     "max_temp_c": 65.6,
+     "samples": 27,
+     "seconds": 13.6,
+     "volt_mv": 900.0
+    },
+    {
+     "busy_seconds": 13.3,
+     "clock_mhz": 1905.0,
+     "errors": 1,
+     "max_temp_c": 65.6,
+     "samples": 29,
+     "seconds": 14.8,
+     "volt_mv": 900.0
+    },
+    {
+     "busy_seconds": 1.0,
+     "clock_mhz": 1920.0,
+     "errors": 0,
+     "max_temp_c": 64.9,
+     "samples": 2,
+     "seconds": 1.0,
+     "volt_mv": 900.0
+    },
+    {
+     "busy_seconds": 4.6,
+     "clock_mhz": 1920.0,
+     "errors": 0,
+     "max_temp_c": 64.6,
+     "samples": 9,
+     "seconds": 4.6,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 8.1,
+     "clock_mhz": 1935.0,
+     "errors": 0,
+     "max_temp_c": 59.8,
+     "samples": 16,
+     "seconds": 8.1,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 2.0,
+     "clock_mhz": 1950.0,
+     "errors": 0,
+     "max_temp_c": 64.4,
+     "samples": 4,
+     "seconds": 2.0,
+     "volt_mv": 912.5
+    },
+    {
+     "busy_seconds": 2.1,
+     "clock_mhz": 1950.0,
+     "errors": 0,
+     "max_temp_c": 50.7,
+     "samples": 4,
+     "seconds": 2.1,
+     "volt_mv": 925.0
+    },
+    {
+     "busy_seconds": 0.5,
+     "clock_mhz": 1965.0,
+     "errors": 0,
+     "max_temp_c": 42.8,
+     "samples": 1,
+     "seconds": 0.5,
+     "volt_mv": 925.0
+    },
+    {
+     "busy_seconds": 0.5,
+     "clock_mhz": 1980.0,
+     "errors": 0,
+     "max_temp_c": 41.9,
+     "samples": 1,
+     "seconds": 0.5,
+     "volt_mv": 925.0
+    }
+   ],
+   "device": "Demo NVIDIA GPU",
+   "dispatches": 4822,
+   "errors": 1,
+   "errors_text": "1 wrong result",
+   "limits": {
+    "core_c": 87.0,
+    "hotspot_c": 100.0,
+    "memory_c": 100.0
+   },
+   "matched": "uuid",
+   "phase": "cooling down",
+   "preset": "quick",
+   "reading": {
+    "at_ms": 1797521066805,
+    "clock_mhz": 210.0,
+    "hotspot_c": null,
+    "load_pct": 0.0,
+    "mem_clock_mhz": 405.0,
+    "mem_temp_c": 78.0,
+    "power_w": 24.0,
+    "temp_c": 63.8,
+    "voltage_mv": 681.0
+   },
+   "result": "Game at 60 fps failed: 1 wrong result",
+   "run_elapsed_s": 50.050121601,
+   "run_id": "20261217-152336-755",
+   "state": "cooling",
+   "step": null,
+   "step_elapsed_s": 30.012552147,
+   "steps": [
+    {
+     "kind": "warm_up",
+     "name": "Warm-up",
+     "seconds": 20,
+     "state": "pass"
+    },
+    {
+     "kind": "frames_60",
+     "name": "Game at 60 fps",
+     "reason": "1 wrong result",
+     "seconds": 30,
+     "state": "fail"
+    },
+    {
+     "kind": "frames_144",
+     "name": "Game at 144 fps",
+     "seconds": 25,
+     "state": "waiting"
+    },
+    {
+     "kind": "frames_240",
+     "name": "Game at 240 fps",
+     "seconds": 25,
+     "state": "waiting"
+    },
+    {
+     "kind": "medium",
+     "name": "Medium load",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "spikes",
+     "name": "Sudden spikes",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "burst_after_idle",
+     "name": "Bursts after idle",
+     "seconds": 36,
+     "state": "waiting"
+    },
+    {
+     "kind": "loading",
+     "name": "Loading screens",
+     "seconds": 40,
+     "state": "waiting"
+    },
+    {
+     "kind": "heavy",
+     "name": "Heavy load",
+     "seconds": 30,
+     "state": "waiting"
+    },
+    {
+     "kind": "memory",
+     "name": "Memory traffic",
+     "seconds": 20,
+     "state": "waiting"
+    }
+   ],
+   "stopping": false,
+   "total_s": 286,
+   "trace": [
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 0.0
+    },
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 0.0
+    },
+    {
+     "clock_mhz": 1988.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 0.5
+    },
+    {
+     "clock_mhz": 1972.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 1.0
+    },
+    {
+     "clock_mhz": 1951.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 1.5
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 2.0
+    },
+    {
+     "clock_mhz": 1956.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 2.5
+    },
+    {
+     "clock_mhz": 1951.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 3.0
+    },
+    {
+     "clock_mhz": 1958.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 3.5
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 4.0
+    },
+    {
+     "clock_mhz": 1957.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 4.6
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 5.1
+    },
+    {
+     "clock_mhz": 1948.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 5.6
+    },
+    {
+     "clock_mhz": 1957.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 6.1
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 6.6
+    },
+    {
+     "clock_mhz": 1954.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 7.1
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 7.6
+    },
+    {
+     "clock_mhz": 1942.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 8.1
+    },
+    {
+     "clock_mhz": 1947.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 8.6
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 9.1
+    },
+    {
+     "clock_mhz": 1925.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 9.6
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 10.2
+    },
+    {
+     "clock_mhz": 1933.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 10.7
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 11.2
+    },
+    {
+     "clock_mhz": 1941.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 11.7
+    },
+    {
+     "clock_mhz": 1945.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 12.2
+    },
+    {
+     "clock_mhz": 1944.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 12.7
+    },
+    {
+     "clock_mhz": 1929.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 13.2
+    },
+    {
+     "clock_mhz": 1935.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 13.7
+    },
+    {
+     "clock_mhz": 1937.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 14.2
+    },
+    {
+     "clock_mhz": 1915.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 14.7
+    },
+    {
+     "clock_mhz": 1910.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 15.2
+    },
+    {
+     "clock_mhz": 1913.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 15.7
+    },
+    {
+     "clock_mhz": 1929.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 16.2
+    },
+    {
+     "clock_mhz": 1920.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 16.8
+    },
+    {
+     "clock_mhz": 1916.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 17.3
+    },
+    {
+     "clock_mhz": 1917.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 17.8
+    },
+    {
+     "clock_mhz": 1925.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 18.3
+    },
+    {
+     "clock_mhz": 1912.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 18.8
+    },
+    {
+     "clock_mhz": 1926.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 19.3
+    },
+    {
+     "clock_mhz": 1918.0,
+     "load_pct": 100.0,
+     "power_w": 354.0,
+     "t": 19.8
+    },
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 20.0
+    },
+    {
+     "clock_mhz": 1951.0,
+     "load_pct": 69.0,
+     "power_w": 251.0,
+     "t": 20.5
+    },
+    {
+     "clock_mhz": 1926.0,
+     "load_pct": 74.0,
+     "power_w": 268.0,
+     "t": 21.0
+    },
+    {
+     "clock_mhz": 1925.0,
+     "load_pct": 80.0,
+     "power_w": 286.0,
+     "t": 21.5
+    },
+    {
+     "clock_mhz": 1913.0,
+     "load_pct": 83.0,
+     "power_w": 299.0,
+     "t": 22.0
+    },
+    {
+     "clock_mhz": 1909.0,
+     "load_pct": 86.0,
+     "power_w": 309.0,
+     "t": 22.6
+    },
+    {
+     "clock_mhz": 1893.0,
+     "load_pct": 85.0,
+     "power_w": 305.0,
+     "t": 23.1
+    },
+    {
+     "clock_mhz": 1894.0,
+     "load_pct": 81.0,
+     "power_w": 292.0,
+     "t": 23.6
+    },
+    {
+     "clock_mhz": 1894.0,
+     "load_pct": 77.0,
+     "power_w": 280.0,
+     "t": 24.1
+    },
+    {
+     "clock_mhz": 1889.0,
+     "load_pct": 69.0,
+     "power_w": 251.0,
+     "t": 24.6
+    },
+    {
+     "clock_mhz": 1901.0,
+     "load_pct": 67.0,
+     "power_w": 245.0,
+     "t": 25.1
+    },
+    {
+     "clock_mhz": 1900.0,
+     "load_pct": 73.0,
+     "power_w": 263.0,
+     "t": 25.6
+    },
+    {
+     "clock_mhz": 1895.0,
+     "load_pct": 76.0,
+     "power_w": 274.0,
+     "t": 26.1
+    },
+    {
+     "clock_mhz": 1905.0,
+     "load_pct": 78.0,
+     "power_w": 280.0,
+     "t": 26.6
+    },
+    {
+     "clock_mhz": 1891.0,
+     "load_pct": 66.0,
+     "power_w": 242.0,
+     "t": 27.1
+    },
+    {
+     "clock_mhz": 1885.0,
+     "load_pct": 55.0,
+     "power_w": 204.0,
+     "t": 27.7
+    },
+    {
+     "clock_mhz": 1898.0,
+     "load_pct": 59.0,
+     "power_w": 218.0,
+     "t": 28.2
+    },
+    {
+     "clock_mhz": 1886.0,
+     "load_pct": 64.0,
+     "power_w": 237.0,
+     "t": 28.7
+    },
+    {
+     "clock_mhz": 1893.0,
+     "load_pct": 72.0,
+     "power_w": 262.0,
+     "t": 29.2
+    },
+    {
+     "clock_mhz": 1904.0,
+     "load_pct": 76.0,
+     "power_w": 276.0,
+     "t": 29.7
+    },
+    {
+     "clock_mhz": 1898.0,
+     "load_pct": 72.0,
+     "power_w": 262.0,
+     "t": 30.2
+    },
+    {
+     "clock_mhz": 1897.0,
+     "load_pct": 70.0,
+     "power_w": 255.0,
+     "t": 30.7
+    },
+    {
+     "clock_mhz": 1892.0,
+     "load_pct": 70.0,
+     "power_w": 256.0,
+     "t": 31.2
+    },
+    {
+     "clock_mhz": 1894.0,
+     "load_pct": 71.0,
+     "power_w": 258.0,
+     "t": 31.7
+    },
+    {
+     "clock_mhz": 1894.0,
+     "load_pct": 70.0,
+     "power_w": 254.0,
+     "t": 32.2
+    },
+    {
+     "clock_mhz": 1886.0,
+     "load_pct": 58.0,
+     "power_w": 217.0,
+     "t": 32.7
+    },
+    {
+     "clock_mhz": 1896.0,
+     "load_pct": 54.0,
+     "power_w": 201.0,
+     "t": 33.2
+    },
+    {
+     "clock_mhz": 1883.0,
+     "load_pct": 53.0,
+     "power_w": 199.0,
+     "t": 33.7
+    },
+    {
+     "clock_mhz": 1890.0,
+     "load_pct": 54.0,
+     "power_w": 203.0,
+     "t": 34.3
+    },
+    {
+     "clock_mhz": 1900.0,
+     "load_pct": 60.0,
+     "power_w": 222.0,
+     "t": 34.8
+    },
+    {
+     "clock_mhz": 1908.0,
+     "load_pct": 55.0,
+     "power_w": 205.0,
+     "t": 35.3
+    },
+    {
+     "clock_mhz": 1898.0,
+     "load_pct": 46.0,
+     "power_w": 175.0,
+     "t": 35.8
+    },
+    {
+     "clock_mhz": 1911.0,
+     "load_pct": 43.0,
+     "power_w": 166.0,
+     "t": 36.3
+    },
+    {
+     "clock_mhz": 1910.0,
+     "load_pct": 50.0,
+     "power_w": 189.0,
+     "t": 36.8
+    },
+    {
+     "clock_mhz": 1914.0,
+     "load_pct": 50.0,
+     "power_w": 189.0,
+     "t": 37.3
+    },
+    {
+     "clock_mhz": 1909.0,
+     "load_pct": 44.0,
+     "power_w": 170.0,
+     "t": 37.8
+    },
+    {
+     "clock_mhz": 1908.0,
+     "load_pct": 55.0,
+     "power_w": 205.0,
+     "t": 38.3
+    },
+    {
+     "clock_mhz": 1915.0,
+     "load_pct": 67.0,
+     "power_w": 244.0,
+     "t": 38.9
+    },
+    {
+     "clock_mhz": 1903.0,
+     "load_pct": 63.0,
+     "power_w": 232.0,
+     "t": 39.4
+    },
+    {
+     "clock_mhz": 1900.0,
+     "load_pct": 64.0,
+     "power_w": 235.0,
+     "t": 39.9
+    },
+    {
+     "clock_mhz": 1919.0,
+     "load_pct": 70.0,
+     "power_w": 257.0,
+     "t": 40.4
+    },
+    {
+     "clock_mhz": 1911.0,
+     "load_pct": 69.0,
+     "power_w": 252.0,
+     "t": 40.9
+    },
+    {
+     "clock_mhz": 1912.0,
+     "load_pct": 70.0,
+     "power_w": 254.0,
+     "t": 41.4
+    },
+    {
+     "clock_mhz": 1904.0,
+     "load_pct": 76.0,
+     "power_w": 275.0,
+     "t": 41.9
+    },
+    {
+     "clock_mhz": 1916.0,
+     "load_pct": 79.0,
+     "power_w": 284.0,
+     "t": 42.4
+    },
+    {
+     "clock_mhz": 1921.0,
+     "load_pct": 80.0,
+     "power_w": 288.0,
+     "t": 42.9
+    },
+    {
+     "clock_mhz": 1914.0,
+     "load_pct": 83.0,
+     "power_w": 296.0,
+     "t": 43.4
+    },
+    {
+     "clock_mhz": 1912.0,
+     "load_pct": 84.0,
+     "power_w": 300.0,
+     "t": 43.9
+    },
+    {
+     "clock_mhz": 1912.0,
+     "load_pct": 80.0,
+     "power_w": 289.0,
+     "t": 44.4
+    },
+    {
+     "clock_mhz": 1918.0,
+     "load_pct": 76.0,
+     "power_w": 275.0,
+     "t": 45.0
+    },
+    {
+     "clock_mhz": 1920.0,
+     "load_pct": 68.0,
+     "power_w": 249.0,
+     "t": 45.5
+    },
+    {
+     "clock_mhz": 1911.0,
+     "load_pct": 57.0,
+     "power_w": 211.0,
+     "t": 46.0
+    },
+    {
+     "clock_mhz": 1911.0,
+     "load_pct": 48.0,
+     "power_w": 182.0,
+     "t": 46.5
+    },
+    {
+     "clock_mhz": 1900.0,
+     "load_pct": 45.0,
+     "power_w": 173.0,
+     "t": 47.0
+    },
+    {
+     "clock_mhz": 1895.0,
+     "load_pct": 49.0,
+     "power_w": 184.0,
+     "t": 47.5
+    },
+    {
+     "clock_mhz": 1901.0,
+     "load_pct": 53.0,
+     "power_w": 198.0,
+     "t": 48.0
+    },
+    {
+     "clock_mhz": 1915.0,
+     "load_pct": 55.0,
+     "power_w": 205.0,
+     "t": 48.5
+    },
+    {
+     "clock_mhz": 1902.0,
+     "load_pct": 55.0,
+     "power_w": 205.0,
+     "t": 49.0
+    },
+    {
+     "clock_mhz": 1902.0,
+     "load_pct": 59.0,
+     "power_w": 219.0,
+     "t": 49.5
+    },
+    {
+     "clock_mhz": 1908.0,
+     "load_pct": 64.0,
+     "power_w": 235.0,
+     "t": 50.0
+    },
+    {
+     "clock_mhz": 210.0,
+     "load_pct": 0.0,
+     "power_w": 24.0,
+     "t": 50.1
+    }
+   ],
+   "voltage": true
+  }
+ },
+ "runs_after": {
+  "runs": [
+   {
+    "card_id": "demo:gpu0",
+    "card_name": "Demo NVIDIA GPU",
+    "clock_span": [
+     210.0,
+     1995.0
+    ],
+    "covered_s": 51.8,
+    "ended_ms": 1797521066805,
+    "errors": 1,
+    "id": "20261217-152336-755",
+    "passed": 1,
+    "preset": "quick",
+    "reason": "Game at 60 fps failed: 1 wrong result",
+    "started_ms": 1797521016755,
+    "state": "fail",
+    "step": null,
+    "steps": 10,
+    "voltage": true
+   },
+   {
+    "card_id": "demo:gpu0",
+    "card_name": "Demo NVIDIA GPU",
+    "clock_span": [
+     210.0,
+     1965.0
+    ],
+    "covered_s": 291.0,
+    "ended_ms": 1797427690815,
+    "errors": 0,
+    "id": "20261216-132324-815",
+    "passed": 10,
+    "preset": "quick",
+    "reason": null,
+    "started_ms": 1797427404815,
+    "state": "pass",
+    "step": null,
+    "steps": 10,
+    "voltage": true
+   }
+  ]
+ },
+ "run_failed": {
+  "boot": "{\"id\":\"00000000-0000-4000-8000-000000000001\",\"started_ms\":1796461768336}",
+  "card_id": "demo:gpu0",
+  "card_name": "Demo NVIDIA GPU",
+  "coverage": [
+   {
+    "busy_seconds": 0.0,
+    "clock_mhz": 210.0,
+    "errors": 0,
+    "max_temp_c": 64.4,
+    "samples": 2,
+    "seconds": 2.0,
+    "volt_mv": 675.0
+   },
+   {
+    "busy_seconds": 0.5,
+    "clock_mhz": 1875.0,
+    "errors": 0,
+    "max_temp_c": 65.2,
+    "samples": 1,
+    "seconds": 0.5,
+    "volt_mv": 887.5
+   },
+   {
+    "busy_seconds": 2.1,
+    "clock_mhz": 1875.0,
+    "errors": 0,
+    "max_temp_c": 65.5,
+    "samples": 4,
+    "seconds": 2.1,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 12.1,
+    "clock_mhz": 1890.0,
+    "errors": 0,
+    "max_temp_c": 65.6,
+    "samples": 27,
+    "seconds": 13.6,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 13.3,
+    "clock_mhz": 1905.0,
+    "errors": 1,
+    "max_temp_c": 65.6,
+    "samples": 29,
+    "seconds": 14.8,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 1.0,
+    "clock_mhz": 1920.0,
+    "errors": 0,
+    "max_temp_c": 64.9,
+    "samples": 2,
+    "seconds": 1.0,
+    "volt_mv": 900.0
+   },
+   {
+    "busy_seconds": 4.6,
+    "clock_mhz": 1920.0,
+    "errors": 0,
+    "max_temp_c": 64.6,
+    "samples": 9,
+    "seconds": 4.6,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 8.1,
+    "clock_mhz": 1935.0,
+    "errors": 0,
+    "max_temp_c": 59.8,
+    "samples": 16,
+    "seconds": 8.1,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 2.0,
+    "clock_mhz": 1950.0,
+    "errors": 0,
+    "max_temp_c": 64.4,
+    "samples": 4,
+    "seconds": 2.0,
+    "volt_mv": 912.5
+   },
+   {
+    "busy_seconds": 2.1,
+    "clock_mhz": 1950.0,
+    "errors": 0,
+    "max_temp_c": 50.7,
+    "samples": 4,
+    "seconds": 2.1,
+    "volt_mv": 925.0
+   },
+   {
+    "busy_seconds": 0.5,
+    "clock_mhz": 1965.0,
+    "errors": 0,
+    "max_temp_c": 42.8,
+    "samples": 1,
+    "seconds": 0.5,
+    "volt_mv": 925.0
+   },
+   {
+    "busy_seconds": 0.5,
+    "clock_mhz": 1980.0,
+    "errors": 0,
+    "max_temp_c": 41.9,
+    "samples": 1,
+    "seconds": 0.5,
+    "volt_mv": 925.0
+   }
+  ],
+  "device": {
+   "api_version": "1.4.312",
+   "budget_ext": true,
+   "device_id": 8708,
+   "driver_id": 4,
+   "driver_info": "demo",
+   "driver_name": "NVIDIA",
+   "fault_ext": true,
+   "index": 0,
+   "kind": "discrete",
+   "luid": null,
+   "name": "Demo NVIDIA GPU",
+   "pci": {
+    "bus": 1,
+    "device": 0,
+    "domain": 0,
+    "function": 0
+   },
+   "uuid": "a1b2c3d4585b4c8f2b97d0a1c3e5f701",
+   "vendor_id": 4318
+  },
+  "ended_ms": 1797521066805,
+  "errors_text": "1 wrong result",
+  "id": "20261217-152336-755",
+  "matched": "uuid",
+  "notes": [
+   "Load: 65536 jobs of 2048 steps per dispatch, 4.1 ms each (22.5 ms while reading memory); 1024 MiB of memory checked"
+  ],
+  "preset": "quick",
+  "reason": "Game at 60 fps failed: 1 wrong result",
+  "seed": 1797521016755,
+  "settings": {},
+  "started_ms": 1797521016755,
+  "state": "fail",
+  "steps": [
+   {
+    "busy_pct": 100.0,
+    "coverage": [
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 210.0,
+      "errors": 0,
+      "max_temp_c": 41.0,
+      "samples": 1,
+      "seconds": 1.0,
+      "volt_mv": 675.0
+     },
+     {
+      "busy_seconds": 3.6,
+      "clock_mhz": 1905.0,
+      "errors": 0,
+      "max_temp_c": 64.3,
+      "samples": 7,
+      "seconds": 3.6,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 62.0,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 3.0,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 63.9,
+      "samples": 6,
+      "seconds": 3.0,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 8.1,
+      "clock_mhz": 1935.0,
+      "errors": 0,
+      "max_temp_c": 59.8,
+      "samples": 16,
+      "seconds": 8.1,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 1.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 52.1,
+      "samples": 3,
+      "seconds": 1.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 2.1,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 50.7,
+      "samples": 4,
+      "seconds": 2.1,
+      "volt_mv": 925.0
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1965.0,
+      "errors": 0,
+      "max_temp_c": 42.8,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 925.0
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1980.0,
+      "errors": 0,
+      "max_temp_c": 41.9,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 925.0
+     }
+    ],
+    "dispatches": 5000,
+    "ended_ms": 1797521036792,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "warm_up",
+    "max_power_w": 354.0,
+    "max_temp_c": 64.3,
+    "reason": null,
+    "seconds": 20,
+    "start": {
+     "at_ms": 1797521016755,
+     "clock_mhz": 210.0,
+     "hotspot_c": null,
+     "load_pct": 0.0,
+     "mem_clock_mhz": 405.0,
+     "mem_temp_c": 55.0,
+     "power_w": 24.0,
+     "temp_c": 41.0,
+     "voltage_mv": 681.0
+    },
+    "started_ms": 1797521016755,
+    "state": "pass"
+   },
+   {
+    "busy_pct": 65.7,
+    "coverage": [
+     {
+      "busy_seconds": 0.0,
+      "clock_mhz": 210.0,
+      "errors": 0,
+      "max_temp_c": 64.4,
+      "samples": 1,
+      "seconds": 1.0,
+      "volt_mv": 675.0
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 65.2,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 887.5
+     },
+     {
+      "busy_seconds": 2.1,
+      "clock_mhz": 1875.0,
+      "errors": 0,
+      "max_temp_c": 65.5,
+      "samples": 4,
+      "seconds": 2.1,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 12.1,
+      "clock_mhz": 1890.0,
+      "errors": 0,
+      "max_temp_c": 65.6,
+      "samples": 27,
+      "seconds": 13.6,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 9.7,
+      "clock_mhz": 1905.0,
+      "errors": 1,
+      "max_temp_c": 65.6,
+      "samples": 22,
+      "seconds": 11.2,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.9,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 900.0
+     },
+     {
+      "busy_seconds": 1.5,
+      "clock_mhz": 1920.0,
+      "errors": 0,
+      "max_temp_c": 64.6,
+      "samples": 3,
+      "seconds": 1.5,
+      "volt_mv": 912.5
+     },
+     {
+      "busy_seconds": 0.5,
+      "clock_mhz": 1950.0,
+      "errors": 0,
+      "max_temp_c": 64.4,
+      "samples": 1,
+      "seconds": 0.5,
+      "volt_mv": 912.5
+     }
+    ],
+    "dispatches": 4822,
+    "ended_ms": 1797521066805,
+    "errors": {
+     "bits": 512,
+     "copies_differ": 1,
+     "first": "job 18433 copy 1 word 0: 5a3c91e7, should be 5a3c93e7",
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 1
+    },
+    "events": [],
+    "kind": "frames_60",
+    "max_power_w": 309.0,
+    "max_temp_c": 65.6,
+    "reason": "1 wrong result",
+    "seconds": 30,
+    "start": {
+     "at_ms": 1797521036792,
+     "clock_mhz": 210.0,
+     "hotspot_c": null,
+     "load_pct": 0.0,
+     "mem_clock_mhz": 405.0,
+     "mem_temp_c": 78.0,
+     "power_w": 24.0,
+     "temp_c": 64.4,
+     "voltage_mv": 681.0
+    },
+    "started_ms": 1797521036792,
+    "state": "fail"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "frames_144",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 25,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "frames_240",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 25,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "medium",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "spikes",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "burst_after_idle",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 36,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "loading",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 40,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "heavy",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 30,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   },
+   {
+    "busy_pct": null,
+    "coverage": [],
+    "dispatches": 0,
+    "ended_ms": null,
+    "errors": {
+     "bits": 0,
+     "copies_differ": 0,
+     "memory_words": 0,
+     "reference": 0,
+     "wrong_words": 0
+    },
+    "events": [],
+    "kind": "memory",
+    "max_power_w": null,
+    "max_temp_c": null,
+    "reason": null,
+    "seconds": 20,
+    "start": null,
+    "started_ms": null,
+    "state": "waiting"
+   }
+  ],
+  "summary": {
+   "card_id": "demo:gpu0",
+   "card_name": "Demo NVIDIA GPU",
+   "clock_span": [
+    210.0,
+    1995.0
+   ],
+   "covered_s": 51.8,
+   "ended_ms": 1797521066805,
+   "errors": 1,
+   "id": "20261217-152336-755",
+   "passed": 1,
+   "preset": "quick",
+   "reason": "Game at 60 fps failed: 1 wrong result",
+   "started_ms": 1797521016755,
+   "state": "fail",
+   "step": null,
+   "steps": 10,
+   "voltage": true
+  },
+  "vendor": "nvidia",
+  "voltage": true
+ },
+ "_about": "The demo service's answers (candela --demo, the GPU stability test module installed): GET /api/gpu-test, runs, a run, crashes, the live view of a Quick run while it ran and after the demo's wrong result ended it, and that run. A test of the service (crates/candela-daemon/src/web/tests/gpu_test.rs) checks these have the service's fields."
+}

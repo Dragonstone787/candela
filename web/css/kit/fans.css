@@ -1,0 +1,328 @@
+/* <cd-fans>: a row per fan or pump: its icon and name, its speed, and a bar of
+   its duty with the number. The bar is scaled (a transform), so new values
+   repaint it without laying anything out. A stopped one is in trouble's
+   colour; one that is off is dimmed. */
+
+cd-fans { display: flex; flex-direction: column; gap: var(--sp-8); min-width: 0; container-type: inline-size; }
+cd-fans[fill] { overflow: hidden auto; }
+.kit-fans { display: grid; gap: var(--sp-2); min-width: 0; }
+.kit-fan {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(72px, 112px); align-items: center;
+  column-gap: var(--sp-12); min-height: 28px; font: var(--type-small); font-variant-numeric: tabular-nums;
+}
+.kit-fan-name { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.kit-fan-icon { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--hue, var(--accent)); }
+.kit-fan-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-fan-rpm { justify-self: end; font-weight: 600; white-space: nowrap; }
+.kit-fan-duty { display: grid; grid-template-columns: minmax(0, 1fr) 4ch; align-items: center; gap: var(--sp-6); color: var(--text-2); font: var(--type-caption); }
+.kit-fan-pct { text-align: right; white-space: nowrap; }
+.kit-fan-bar { position: relative; height: 4px; overflow: hidden; border-radius: var(--r-round); background: var(--track); }
+.kit-fan-bar > i { position: absolute; inset: 0; border-radius: inherit; background: var(--hue, var(--accent)); transform: scaleX(var(--v, 0)); transform-origin: left center; }
+.kit-fan[data-tone="bad"] :is(.kit-fan-rpm, .kit-fan-icon) { color: var(--bad); }
+.kit-fan[data-tone="bad"] .kit-fan-bar > i { background: var(--bad); }
+.kit-fan[data-off] :is(.kit-fan-rpm, .kit-fan-label) { color: var(--text-3); font-weight: 400; }
+.kit-fans[data-no-duty] .kit-fan { grid-template-columns: minmax(0, 1fr) auto; }
+.kit-fans[data-no-duty] .kit-fan-duty { display: none; }
+.kit-fan-group { display: grid; gap: var(--sp-2); align-content: start; min-width: 0; }
+.kit-fan-group + .kit-fan-group { margin-top: var(--sp-6); }
+.kit-fan-group-name { min-width: 0; overflow: hidden; color: var(--text-2); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.kit-fans-loading { margin: 0; }
+.kit-fans-loading > .kit-skeleton { width: 100%; height: 56px; }
+
+/* Narrow: the duty's bar goes, its number stays. */
+@container (max-width: 240px) {
+  .kit-fans:not([data-no-duty]) .kit-fan { grid-template-columns: minmax(0, 1fr) auto 4ch; }
+  .kit-fan-duty { grid-template-columns: 4ch; }
+  .kit-fan-bar { display: none; }
+}
+
+@media (forced-colors: active) {
+  .kit-fan-bar { border: 1px solid; }
+  .kit-fan-bar > i { background: currentColor; }
+}
+
+/* <cd-channel-row>: a channel as a row of a board. The columns (name, speed,
+   duty, the last minutes, mode, what it runs on) are the same in every row of
+   a `.kit-ch-board`, so channels compare down the page; `.kit-ch-cols` names
+   them. Numbers sit in columns of fixed width in tabular figures, and the
+   duty's bar is scaled (a transform): new readings move nothing. The row open
+   has a quiet fill and the accent at its edge; one in trouble its tone's
+   colour at that edge, on its icon and on its status. A narrower board drops
+   the bar; a phone's lays a row out in two lines. */
+
+.kit-ch-board {
+  --kit-ch-cols: minmax(176px, 1.4fr) 92px 132px minmax(72px, 1fr) 156px minmax(208px, 3fr);
+  --kit-ch-gap: var(--sp-16);
+  container: ch-board / inline-size;
+}
+cd-channel-row { display: block; min-width: 0; }
+.kit-ch-row, .kit-ch-cols {
+  display: grid; grid-template-columns: var(--kit-ch-cols); column-gap: var(--kit-ch-gap); align-items: center; min-width: 0;
+}
+.kit-ch-row {
+  min-height: 52px; padding: var(--sp-4) var(--sp-16) var(--sp-4) var(--sp-4);
+  font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-1) var(--ease);
+}
+.kit-ch-row:hover { background: var(--hover); }
+cd-channel-row[open] .kit-ch-row { background: var(--surface-2); box-shadow: inset 2px 0 0 var(--accent); }
+cd-channel-row[data-tone="warn"] .kit-ch-row { box-shadow: inset 3px 0 0 var(--warn); }
+cd-channel-row[data-tone="bad"] .kit-ch-row { box-shadow: inset 3px 0 0 var(--bad); }
+.kit-ch-cols { padding: 0 var(--sp-16) 0 var(--sp-4); color: var(--text-3); font: var(--type-caption); }
+/* A heading longer than its column takes a second line. */
+.kit-ch-cols { align-items: last baseline; }
+.kit-ch-cols > span { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+/* The names' column starts where the names do, after the chevron and the icon. */
+.kit-ch-cols > span:first-child { padding-inline-start: calc(var(--sp-8) + 2 * var(--icon-sm) + 2 * var(--sp-8)); }
+.kit-ch-cols > span:nth-child(2) { justify-content: flex-end; }
+
+.kit-ch-name {
+  display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: 44px; padding: var(--sp-4) var(--sp-8);
+  border: 0; border-radius: var(--r-6); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.kit-ch-name:focus-visible { outline-offset: -2px; }
+.kit-ch-chev { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); transition: transform var(--dur-2) var(--ease); }
+cd-channel-row[open] .kit-ch-chev { transform: rotate(90deg); color: var(--text); }
+.kit-ch-kind { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
+.kit-ch-text { display: grid; min-width: 0; }
+.kit-ch-heading { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-ch-desc, .kit-ch-status { color: var(--text-3); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-ch-status { font-weight: 600; }
+cd-channel-row[locked] .kit-ch-heading { color: var(--text-2); font-weight: 500; }
+cd-channel-row[data-tone="bad"] :is(.kit-ch-kind, .kit-ch-status, .kit-ch-rpm b) { color: var(--bad); }
+cd-channel-row[data-tone="warn"] :is(.kit-ch-kind, .kit-ch-status) { color: var(--warn); }
+
+.kit-ch-rpm { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-4); white-space: nowrap; }
+.kit-ch-rpm b { font: var(--type-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kit-ch-unit { color: var(--text-3); font: var(--type-caption); }
+.kit-ch-none { color: var(--text-3); }
+.kit-ch-duty { display: grid; grid-template-columns: minmax(0, 1fr) 5ch; align-items: center; gap: var(--sp-8); color: var(--text-2); font: var(--type-small); }
+.kit-ch-duty > .kit-ch-none { grid-column: 1 / -1; text-align: right; }
+.kit-ch-pct { text-align: right; white-space: nowrap; }
+.kit-ch-bar { position: relative; height: 4px; overflow: hidden; border-radius: var(--r-round); background: var(--track); }
+.kit-ch-bar > i { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform: scaleX(var(--v, 0)); transform-origin: left center; transition: transform var(--dur-2) var(--ease); }
+cd-channel-row[data-tone="bad"] .kit-ch-bar > i { background: var(--bad); }
+.kit-ch-spark { height: 22px; color: var(--text-3); }
+cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
+.kit-ch-mode, .kit-ch-follows { display: grid; min-width: 0; }
+.kit-ch-mode cd-select { display: block; min-width: 0; }
+.kit-ch-mode select { width: 100%; }
+.kit-ch-follows { font: var(--type-small); }
+
+/* A narrower board: the duty keeps its number (its column is as wide as its heading in
+   the longest language), the line of the last minutes gets small. */
+@container ch-board (width < 980px) {
+  .kit-ch-row, .kit-ch-cols { --kit-ch-cols: minmax(150px, 1fr) 84px 60px 72px 136px minmax(110px, 1fr); --kit-ch-gap: var(--sp-12); }
+  .kit-ch-duty { grid-template-columns: 5ch; }
+  .kit-ch-bar { display: none; }
+}
+/* A phone: each row in two lines, its name and speed over its mode and what it runs on. */
+@container ch-board (width < 620px) {
+  .kit-ch-cols { display: none; }
+  .kit-ch-row {
+    grid-template-columns: 136px minmax(0, 1fr) auto; grid-template-areas: "name name rpm" "mode follows follows";
+    row-gap: var(--sp-4); padding-block: var(--sp-6) var(--sp-8);
+  }
+  .kit-ch-name { grid-area: name; }
+  .kit-ch-rpm { grid-area: rpm; }
+  .kit-ch-mode { grid-area: mode; padding-inline-start: var(--sp-8); }
+  .kit-ch-follows { grid-area: follows; }
+  .kit-ch-duty, .kit-ch-spark { display: none; }
+}
+
+@media (forced-colors: active) {
+  cd-channel-row[open] .kit-ch-row { outline: 2px solid; outline-offset: -2px; }
+  .kit-ch-bar { border: 1px solid; }
+  .kit-ch-bar > i { background: currentColor; }
+}
+
+/* ─── The Cooling page's layout (pages/fans.js) ───
+   Here and not in css/pages/ because a new sheet needs a line in the service's
+   list of files. Over the tabs' content, a strip: the cooling profile with a
+   line of what it means now, the temperatures, the fan safety's state. Fans
+   and pumps: the board, a group per device, a row per channel; the row open
+   has its graph and settings under it. Curves: the list beside the one open
+   (<cd-split>). The fan safety: a form in a dialog. */
+
+:is(cd-cooling-fans, cd-cooling-curves) { display: grid; gap: var(--sp-20); align-content: start; min-width: 0; }
+.cool-loading { margin: 0; color: var(--text-2); }
+.cool-settings { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: 0; padding: 0; border: 0; }
+.cool-quiet { color: var(--text-3); }
+.cool-bad { color: var(--bad); }
+
+.cool-strip {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-24); min-width: 0; margin-bottom: var(--sp-20);
+  padding: var(--sp-10) var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1);
+}
+.cool-profile {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "label choice" "now now"; align-items: center; gap: var(--sp-4) var(--sp-12);
+  flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; border: 0;
+}
+.cool-profile-label { grid-area: label; display: inline-flex; align-items: center; gap: var(--sp-6); font: var(--type-label); font-weight: 600; white-space: nowrap; }
+.cool-profile > cd-segmented { grid-area: choice; justify-self: start; min-width: 0; max-width: 100%; }
+.cool-profile-now { grid-area: now; margin: 0; color: var(--text-2); font: var(--type-caption); }
+.cool-temps { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-20); margin: 0; font: var(--type-small); }
+.cool-temps > div { display: flex; align-items: baseline; gap: var(--sp-6); }
+.cool-temps dt { color: var(--text-2); }
+.cool-temps dd { min-width: 7ch; margin: 0; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cool-temps dd b { color: var(--text); font: var(--type-label); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cool-safety-btn {
+  display: inline-flex; align-items: center; gap: var(--sp-6); min-height: var(--ctl-h-sm); padding: 0 var(--sp-6) 0 var(--sp-10);
+  border: 1px solid var(--line); border-radius: var(--r-6); background: transparent; color: var(--text); font: var(--type-small); white-space: nowrap; cursor: pointer;
+}
+.cool-safety-btn:hover { border-color: var(--line-strong); background: var(--hover); }
+.cool-safety-btn > .i { flex: none; width: var(--icon-sm); height: var(--icon-sm); }
+.cool-safety-btn[data-tone="ok"] > .i:first-child { color: var(--ok); }
+.cool-safety-btn[data-tone="warn"] > .i:first-child { color: var(--warn); }
+.cool-safety-btn[data-tone="bad"] { border-color: var(--bad-line); color: var(--bad); }
+.cool-safety-btn > .cool-safety-go { color: var(--text-3); }
+.cool-profile-running { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); flex-basis: 100%; margin: 0; color: var(--text-2); font: var(--type-small); }
+/* The icon stays beside its words where they wrap. */
+.cool-profile-running > .i + span { max-width: calc(100% - var(--sp-32)); }
+/* A phone: the choice of profile under its name, across the strip. */
+.cool-strip { container: cool-strip / inline-size; }
+@container cool-strip (width < 520px) {
+  .cool-profile { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "choice" "now"; }
+  .cool-profile > cd-segmented { justify-self: stretch; }
+}
+
+/* The board. */
+.cool-board { display: grid; gap: var(--sp-20); min-width: 0; }
+.cool-board > .kit-ch-cols { margin-bottom: calc(-1 * var(--sp-12)); }
+.cool-group { display: grid; gap: var(--sp-8); min-width: 0; }
+.cool-group-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-16); min-width: 0; }
+.cool-group-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-8); margin: 0; font: var(--type-label); font-weight: 600; }
+.cool-group-name a { display: inline-flex; align-items: center; gap: var(--sp-8); min-width: 0; color: var(--text); text-decoration: none; }
+.cool-group-name a:hover { text-decoration-line: underline; }
+.cool-group-name .i { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
+.cool-group-kind { color: var(--text-3); font: var(--type-caption); }
+.cool-locked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0; color: var(--text-2); font: var(--type-small); }
+.cool-locked-tag { padding: 0 var(--sp-6); border: 1px solid var(--line-strong); border-radius: var(--r-4); font: var(--type-caption); font-weight: 600; white-space: nowrap; }
+.cool-locked-why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.cool-locked-msg:empty { display: none; }
+.cool-rows { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); overflow: clip; }
+.cool-item { min-width: 0; scroll-margin-block: var(--sp-16); }
+.cool-item + .cool-item { border-top: 1px solid var(--line); }
+.cool-mode-text { padding-inline-start: var(--sp-8); color: var(--text-2); font: var(--type-small); }
+.cool-runs { display: flex; align-items: baseline; gap: var(--sp-10); min-width: 0; }
+.cool-what { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cool-curve-link { color: var(--accent-text); font-weight: 600; text-decoration: none; }
+.cool-curve-link:hover { text-decoration-line: underline; }
+/* Several curves: the one that sets the speed now, among the others. */
+.cool-several { color: var(--text-3); }
+.cool-rest { font-weight: 400; }
+.cool-rest.cool-curve-link { color: var(--text-2); font-weight: 400; }
+.cool-src { display: inline-flex; align-items: baseline; gap: var(--sp-4); min-width: 0; color: var(--text-2); white-space: nowrap; }
+.cool-src-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cool-src > b { flex: none; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cool-unit { flex: none; color: var(--text-3); font: var(--type-caption); }
+.cool-by { color: var(--accent-text); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A row open: its last ten minutes across, its settings under them, indented to the names. */
+.cool-panel {
+  display: grid; gap: var(--sp-16); min-width: 0;
+  padding: var(--sp-12) var(--sp-20) var(--sp-20) calc(var(--sp-4) + var(--sp-8) + var(--icon-sm) + var(--sp-8));
+  border-top: 1px solid var(--line); background: var(--surface-2);
+}
+.cool-trend { min-width: 0; }
+/* On a wide window what opens stops where a device's settings do (css/pages/devices.css), so the graphs and the
+   curve keep a shape that can be read. */
+.cool-panel > * { max-inline-size: var(--dv-detail-max); }
+.cool-slot { min-width: 0; }
+.cool-slot > .fan-detail { grid-template-columns: minmax(0, 1fr); min-width: 0; padding: 0; border: 0; background: none; animation: none; }
+.cool-panel .preset-card { background: var(--surface-1); }
+.fan-detail .ctl { flex-wrap: wrap; }
+.fan-detail .ctl > select { min-width: 0; max-width: 100%; }
+/* The fixed speed, with its unit's choice beside it where there is one. */
+.fan-detail .ctl > .fader { flex: 1 1 200px; min-width: 0; }
+.fan-detail .ctl > .fader ~ .seg { flex: none; }
+@container ch-board (width < 620px) {
+  .cool-panel { padding-inline: var(--sp-12); }
+}
+/* One channel's settings: a line above them while the running profile sets
+   it (the choice itself is in Advanced), "Mode" and its choice where its row
+   has none, what the mode needs, and Advanced with a line of what it holds. */
+.fan-detail > .fan-by-profile { display: block; padding: 0; border: 0; }
+.fan-detail > .fan-by-profile:empty { display: none; }
+.fan-by-profile .note-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); }
+.fan-mode-head { display: flex; align-items: center; gap: var(--sp-6); margin-bottom: calc(-1 * var(--sp-6)); }
+.fan-mode-head > h3 { margin: 0; font: var(--type-label); font-weight: 600; }
+.fan-profile-line[hidden] { display: none; }
+.fan-detail > .fan-main:empty { display: none; }
+.fan-idle { display: grid; gap: var(--sp-10); max-width: 46rem; }
+.fan-idle > p { margin: 0; color: var(--text-2); }
+.fan-idle > .fan-idle-ask { display: flex; align-items: center; gap: var(--sp-4); color: var(--text); font: var(--type-small); }
+.fan-idle-quick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.fan-idle-quick .glyph { margin-inline-end: var(--sp-6); fill: none; stroke: currentColor; stroke-width: 1.5; opacity: 0.8; }
+.fan-curve-link { font: var(--type-small); }
+.sensor-chip > .fan-curve-link { color: inherit; }
+.ctl > [data-role="curve-now"]:empty { display: none; }
+/* In Advanced: the ranges of speeds to skip, and what a test run measured. */
+.fan-skips { gap: var(--sp-6) var(--sp-12); }
+.fan-skip { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.fan-measured { font-variant-numeric: tabular-nums; }
+.fan-adv > summary { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.fan-adv-line { min-width: 0; overflow: hidden; color: var(--text-3); font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.fan-adv[open] .fan-adv-line { display: none; }
+
+/* Curves: the list (each curve with its glyph, its sensors and who follows
+   it) beside the one open, the list staying in view while a long one
+   scrolls. */
+.cool-list { display: grid; gap: var(--sp-20); align-content: start; min-width: 0; }
+.cool-list > cd-button { justify-self: start; }
+.cool-curves-top { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.cool-curves-text { margin: 0; color: var(--text-2); font: var(--type-small); max-width: var(--measure); }
+.cool-list .glyph { display: block; fill: none; stroke: currentColor; stroke-width: 1.5; }
+@container split (width >= 768px) {
+  cd-split.cool-split[showing] > .cool-list {
+    position: sticky; top: var(--sp-16);
+    max-height: calc(100dvh - var(--sp-32)); overflow-y: auto; overscroll-behavior: contain;
+    /* Room for the focus rings of the rows. */
+    padding: var(--sp-2); margin: calc(-1 * var(--sp-2));
+  }
+}
+.cool-detail { display: grid; gap: var(--sp-20); align-content: start; min-width: 0; max-inline-size: var(--dv-detail-max); }
+.cool-detail[hidden] { display: none; }
+.cool-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-12) var(--sp-32); min-width: 0; padding-bottom: var(--sp-16); border-bottom: 1px solid var(--line); }
+.cool-head-text { display: grid; gap: var(--sp-4); justify-items: start; min-width: 0; }
+.cool-head-text h2 { margin: 0; font: var(--type-title); overflow-wrap: anywhere; }
+.cool-head-sub { margin: 0; color: var(--text-2); font: var(--type-small); }
+.cool-head-sub a { color: inherit; }
+.cool-slot > .shared-curve { padding-top: 0; }
+
+/* The fan safety, in its dialog: two parts, each a heading (with a "?" for
+   what it does) and its settings rows. */
+cd-cooling-safety { display: grid; gap: var(--sp-24); min-width: 0; }
+.cool-safety { display: grid; gap: var(--sp-8); min-width: 0; }
+.cool-safety > h3, .cool-safety > .kit-section-title { margin: 0; padding-inline: var(--sp-16); }
+.cool-safety h3 { margin: 0; font: var(--type-label); font-weight: 600; }
+
+/* "Test fans…" (pages/fan-test.js): which ones, a row each with why one can't
+   be, then the run: how far it is, the temperatures it watches, and each
+   one's state or result. */
+.fan-test { display: grid; gap: var(--sp-16); min-width: 0; }
+.fan-test :is(ul, p, h3) { margin: 0; padding: 0; list-style: none; }
+.fan-test-lead { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); min-height: 24px; color: var(--text-2); }
+.fan-test-group { display: grid; gap: var(--sp-4); min-width: 0; }
+.fan-test-group > h3 { color: var(--text-2); font: var(--type-small); }
+.fan-test :is(.fan-test-group, .fan-test-list) li {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-16); min-width: 0; padding-block: var(--sp-4);
+}
+/* (A tick box's baseline isn't its label's.) */
+.fan-test .fan-test-group li { align-items: center; }
+/* (Always there, for screen readers to hear what comes into it.) */
+.fan-test-end { display: grid; gap: var(--sp-8); }
+.fan-test-end:empty { position: absolute; }
+.fan-test-list { display: grid; }
+.fan-test-list > li + li { border-top: 1px solid var(--line); }
+.fan-test .fan-test-list > li { padding-block: var(--sp-8); }
+.fan-test-state { color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.fan-test-list > [data-state="done"] > .fan-test-state { color: var(--text); }
+.fan-test-list > [data-state="failed"] > .fan-test-state { color: var(--warn); }
+.fan-test-list > [data-state="running"] > .fan-test-name { font-weight: 600; }
+.fan-test-device { color: var(--text-3); font: var(--type-caption); }
+.fan-test-temps { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
+
+/* On a touch screen a device's name and a curve's reach over the room around them. */
+@media (pointer: coarse) {
+  .cool-group-name a, .kit-ch-row a { position: relative; margin-block: calc(-1 * var(--sp-12) - 1px); padding-block: calc(var(--sp-12) + 1px); }
+}

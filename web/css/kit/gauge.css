@@ -1,0 +1,46 @@
+/* <cd-gauge>: a reading on a 240° arc. A size container like <cd-stat>: `rows`
+   dashboard rows high, or filling a dashboard card with `fill`. The dial
+   takes what the head and the line under it leave, and the number in it grows
+   with the dial. Colours: the track role, the kind's hue, warn and bad. */
+
+cd-gauge {
+  display: flex; flex-direction: column; gap: var(--sp-4);
+  flex: none; min-width: 0; min-height: 0;
+  overflow: hidden;
+  container: gauge / size;
+}
+
+/* One cell the size of the dial, so the arc scales to fit it both ways. */
+.kit-gauge-dial { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; container: dial / size; }
+.kit-gauge-dial > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.kit-gauge-track { fill: none; stroke: var(--track); stroke-width: 8; stroke-linecap: round; }
+.kit-gauge-value { fill: none; stroke: var(--hue, var(--accent)); stroke-width: 8; stroke-linecap: round; }
+cd-gauge[data-tone="warn"] .kit-gauge-value { stroke: var(--warn); }
+cd-gauge[data-tone="bad"] .kit-gauge-value { stroke: var(--bad); }
+.kit-gauge-tick { stroke: var(--text-3); stroke-width: 2; stroke-linecap: round; }
+.kit-gauge-tick.warn { stroke: var(--warn); }
+.kit-gauge-tick.bad { stroke: var(--bad); }
+
+/* The number sits in the middle of the arc, as big as the dial allows. */
+.kit-gauge-read {
+  position: absolute; inset: 0;
+  display: flex; align-items: baseline; justify-content: center; align-content: center; flex-wrap: wrap; gap: 0 var(--sp-2);
+  padding-top: 6cqmin;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
+.kit-gauge-num { font: 600 clamp(16px, 19cqmin, 48px)/1.1 var(--font-display); letter-spacing: -0.01em; }
+.kit-gauge-num.kit-skeleton { width: 3ch; height: 0.9em; }
+.kit-gauge-unit { font: 500 clamp(11px, 8cqmin, 18px)/1.2 var(--font-text); color: var(--text-2); }
+cd-gauge[data-tone="warn"] .kit-gauge-num { color: var(--warn); }
+cd-gauge[data-tone="bad"] .kit-gauge-num { color: var(--bad); }
+.kit-gauge-sub { min-width: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@container gauge (max-height: 110px) {
+  .kit-gauge-sub { display: none; }
+}
+
+/* Forced colours: the arc in the text colour, its track faint. */
+@media (forced-colors: active) {
+  .kit-gauge-value { stroke: currentColor; }
+  .kit-gauge-track { stroke: currentColor; stroke-opacity: 0.3; }
+}

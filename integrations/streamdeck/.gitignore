@@ -1,0 +1,6 @@
+node_modules/
+# Built by `npm run build`.
+com.candela.sdPlugin/bin/
+com.candela.sdPlugin/logs/
+# Made by `npm run pack`.
+*.streamDeckPlugin

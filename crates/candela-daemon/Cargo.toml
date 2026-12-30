@@ -1,0 +1,188 @@
+[package]
+name = "candela-daemon"
+description = "The Candela service: drives devices, renders effects and serves the control website"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "candela"
+path = "src/main.rs"
+
+# Starts `candela` without a console window (used for login autostart on Windows).
+[[bin]]
+name = "candelaw"
+path = "src/bin/candelaw.rs"
+
+[dependencies]
+# Local timestamps for the game log.
+time = { version = "0.3", features = ["local-offset"] }
+# Finding and ending other lighting programs' processes.
+sysinfo.workspace = true
+candela-core.workspace = true
+candela-drivers.workspace = true
+candela-openrgb.workspace = true
+candela-net.workspace = true
+candela-sensors.workspace = true
+candela-games.workspace = true
+candela-screen.workspace = true
+candela-audio.workspace = true
+candela-smbus.workspace = true
+candela-lcd.workspace = true
+candela-gpu.workspace = true
+candela-osd.workspace = true
+# Device capture (the "Device capture" module, capture.rs).
+candela-capture.workspace = true
+# The GPU stability test (the "GPU stability test" module, gpu_test.rs).
+candela-gputest.workspace = true
+# Windows keyboard layouts as files (the "Keyboard layouts" module, keyboard.rs).
+candela-kbd.workspace = true
+candela-displays.workspace = true
+# Manufacturers' own packages (makers.rs).
+candela-maker.workspace = true
+# The audio effects' settings and their host files (the "Audio effects" module,
+# micfx.rs): the types only, without the effects themselves (no features).
+candela-micfx.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tokio.workspace = true
+axum.workspace = true
+hidapi.workspace = true
+dirs.workspace = true
+# What looks private in a problem report (already built for the game adapters).
+regex = "1.13"
+# Listing USB devices: the Modules page's hardware search, and on Windows which
+# driver the devices that need WinUSB have (Settings → This PC). Already built for
+# the drivers.
+nusb = "0.2"
+# Flash-image uploads arrive as base64 RGBA (already built for axum).
+base64 = "0.23"
+# Where in the configuration file a part fails to load (already built for axum).
+serde_path_to_error = "0.1"
+# The LAN pairing code and the instance file's secret (already built for axum's
+# WebSocket keys).
+getrandom = "0.4"
+# Updates: HTTPS to GitHub (rustls with ring; ureq brings the web PKI roots), the
+# package's SHA-256, and its zip. SHA-256 also makes the proof of the instance
+# file's secret in /api/status (HMAC, instance_file.rs).
+ureq.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Home Assistant over MQTT with TLS: the web's root certificates for rustls
+# (already built for ureq).
+webpki-roots = "1"
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Answers packed for other computers (web/pack.rs; already built for zip).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# Checksums of the sensor history's records (already built for zip).
+crc32fast = "1"
+# Reading CoolerControl's config.toml for the fan curve import (already built
+# for embed-resource, with the same features).
+toml = "1"
+# Signed releases: the minisign signature of a release's SHA256SUMS, checked
+# against the key in release-signing.pub (verification only, no dependencies).
+minisign-verify = "0.3"
+# The signature of the packs this PC exports (already built for rustls).
+ring = "0.17"
+
+# Login autostart and the Start-menu shortcut (COM shell links, ShellExecute), and
+# what Settings → This PC reads (the registry, the login task, the token and the
+# account's security identifier).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    # A language's number by its name (`keyboard/win.rs`).
+    "Win32_Globalization",
+    # Game icons from the games' own programs (`game_icons.rs`).
+    "Win32_Graphics_Gdi",
+    # The capture-effects plugin's check that it processes (`micfx_host/win.rs`):
+    # the same parts candela-audio already builds.
+    "Win32_Media_Audio",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    # Store apps' startup tasks: their package's folder (`vendor_startup/win.rs`).
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    # CPU per thread and memory for Settings → Expert, Diagnostics (`threads.rs`).
+    "Win32_System_Diagnostics_ToolHelp",
+    # DLLs from System32 only (`elevation.rs`).
+    "Win32_System_LibraryLoader",
+    "Win32_System_Ole",
+    # Whose end of a pipe it is (`chroma/corsair/win.rs`).
+    "Win32_System_Pipes",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Services",
+    "Win32_System_Shutdown",
+    # Which desktop gets the input: the lock screen has its own (`hotkeys/win.rs`).
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_TaskScheduler",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    # Global hotkeys (`hotkeys/win.rs`).
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Installing a dependency with its maker's own installer (system/official_win.rs):
+# the folder's access list, the open file, Windows' signature check (WinVerifyTrust
+# and the signer's name) and starting it (ShellExecuteExW needs the Registry part
+# for one of its fields). The windows-sys the drivers already use: no new crate.
+# The device tree (a graphics card's bridges and slot number, `gpu_slots.rs`):
+# the two parts candela-drivers already turns on.
+windows-sys = { version = "0.101", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_Properties",
+    # A hung Corsair hub's USB port reset (`usb_reset/win.rs`).
+    "Win32_Devices_Usb",
+    "Win32_System_IO",
+    "Win32_Foundation",
+    # This PC's network adapters and their addresses (`tailscale.rs`).
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# The network interfaces and their addresses (`tailscale.rs`); already built for
+# the drivers.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+
+# The Windows icon and version resource of candela.exe and candelaw.exe (build.rs).
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+# For calling the router in-process in tests (already built for axum).
+tower = { version = "0.5", default-features = false, features = ["util"] }
+# Signing test releases with a key made for the test, with ring (minisign hashes
+# with BLAKE2b).
+blake2 = "0.11"
+# Signing and writing test packages of manufacturers (makers/tests.rs).
+candela-maker = { workspace = true, features = ["kit"] }
+wat = "1"

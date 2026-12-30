@@ -1,0 +1,86 @@
+version:i=7
+content{
+  machineId:t="made-up-for-a-test"
+  controls{
+    version:i=5
+    appliedFallbacksVer:i=3
+    basePresetPaths{
+      default:t="config/hotkeys/hotkey.keyboard_shooter_ver3.blk"
+    }
+    hotkeys{
+      ID_BAILOUT{
+        keyboardKey:i=36
+      }
+
+      ID_ROCKETS{
+        keyboardKey:i=29
+        keyboardKey:i=19
+      }
+
+      ID_ROCKETS{
+        mouseButton:i=3
+      }
+
+      ID_ROCKETS{
+        joyButton:i=4
+      }
+
+      ID_HELP{}
+      ID_FLAPS{
+        keyboardKey:i=33
+        keyboardKey:i=34
+      }
+
+      ID_GEAR{}
+      ID_GEAR{
+        keyboardKey:i=34
+      }
+
+      ID_SCREENSHOT{
+        keyboardKey:i=999
+      }
+
+      ID_FIRE_GM{
+        mouseButton:i=0
+        activationType:i=1
+      }
+
+      ID_SOMETHING_NEW_SHIP{
+        keyboardKey:i=210
+      }
+
+      ID_PTT{
+        joyButton:i=40
+      }
+    }
+    axes{
+      throttle{
+        axisId:i=12
+        innerDeadzone:r=0.05
+      }
+
+      ailerons{
+        inverse:b=yes
+      }
+    }
+    params{
+      useMouseAim:b=yes
+    }
+    deviceMapping{
+      joystick{
+        devId:t="044F:0402"
+        name:t="Made-up Stick"
+        buttonsOffset:i=0
+        buttonsCount:i=32
+        axesOffset:i=0
+        axesCount:i=8
+      }
+    }
+  }
+  settings{
+    mouseSens:r=1.2
+  }
+  gui_options{
+    hud:i=1
+  }
+}

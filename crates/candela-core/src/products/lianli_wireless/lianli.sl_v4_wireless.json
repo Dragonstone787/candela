@@ -1,0 +1,16 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.sl_v4_wireless",
+  "name": "UNI FAN SL FLEX",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Inner edge", "shape": "line", "count": 13, "from": [12, 16.8], "to": [108, 16.8], "led_mm": 3.5},
+    {"name": "Outer edge", "shape": "line", "count": 13, "from": [12, 6], "to": [108, 6], "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:59", "lianli_wireless:60", "lianli_wireless:61", "lianli_wireless:62"],
+  "description": "Lian Li's UNI FAN SL FLEX on the L-Wireless controller (fan types 59 to 62): 26 LEDs in two rows of 13, the inner and the outer edge, each from left to right. The fan most likely shows them on its top and its bottom edge alike; they are drawn at the top. Guesses: that a fan takes 26 colours, the positions (evenly spaced) and the size, drawn as a 120 mm square.",
+  "author": "Candela",
+  "version": 2
+}

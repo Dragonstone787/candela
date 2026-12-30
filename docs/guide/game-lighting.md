@@ -1,0 +1,47 @@
+# Game lighting: Razer, Corsair, Logitech, Alienware
+
+Some games light keyboards and mice themselves, but only through the program of Razer, Corsair, Logitech or Alienware.
+On Windows, Candela can take that program's place, and then the game lights all your devices, whatever their brand.
+
+1. Open **Games** and click **Game lighting**.
+2. Turn on the kinds your games use. If you don't know, start with **Razer Chroma**.
+3. For Razer, Logitech and Alienware, open **Apps, libraries and test…** and click **Install** next to the kind. Candela
+   needs administrator rights for this and offers to restart with them.
+4. Click **Show the test pattern** there. Your devices should show a rainbow with W, A, S and D in white.
+5. Start the game. If it has a setting for lighting or Chroma, turn it on.
+
+When the game closes, your own lighting comes back.
+
+| Kind | Which games |
+|---|---|
+| Razer Chroma | Those that load Razer's library directly, and apps that use its web interface |
+| Corsair iCUE | Those with Corsair's older library, such as Diablo IV. Close iCUE, there is nothing to install. |
+| Logitech G | Those that bring Logitech's loader as a file, mostly made with Unity or Unreal |
+| Alienware LightFX | Mostly from about 2009 to 2017. They light areas, not keys. |
+
+SteelSeries GameSense isn't supported yet. Only Razer Chroma has been tried with real games, the other three with test
+programs.
+
+Many Chroma games since 2019 and some Logitech games only accept the maker's signed library, and Candela can't light
+those. If the test pattern works but the game stays dark, that is usually why.
+
+## Before you install a library
+
+The libraries run inside the games that load them, and some anti-cheat systems don't like files they don't know. Such a
+game may stay dark or not start until you click **Remove**. If you play something with strict anti-cheat, don't install
+them.
+
+While Candela's Logitech library is installed, G HUB gets no lighting from games. **Remove** puts everything back as it
+was.
+
+If you want this for a single Chroma game only, skip **Install**. Copy `candela-chroma64.dll` from Candela's folder into
+the game's folder instead and rename it to `RzChromaSDK64.dll`. For a 32-bit game, copy `candela-chroma32.dll` and
+rename it to `RzChromaSDK.dll`.
+
+## Keep an app or a device out of it
+
+Wallpaper and music programs can send lighting too. **Apps, libraries and test…** lists every app that has done so, with
+a **Block** button. Look there too if the lighting stays after you've closed a game.
+
+To leave out a device, turn off **Game effects** on its **Settings** tab. If a game uses several kinds at once, the one
+highest in the **Game lighting** menu wins, and you can change their order by dragging them.

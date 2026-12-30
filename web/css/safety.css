@@ -1,0 +1,277 @@
+/* The safety layer (docs/design/ui-plan.md, 6.12): what keeps a warning on screen
+   whatever a theme's own CSS does. app.css puts it first of Candela's layers, and
+   for !important rules the first layer wins: nothing after it, a theme's
+   !important included, overrides these.
+
+   - <html> and <body> stay shown: the safety banner sits in the top layer, and is
+     still drawn only while they are.
+   - The safety banner (data-part="safety", kit/banner.js: a fan stopped, a part
+     too hot) stays at the top of the window, opaque, unclipped and unfiltered, in
+     Candela's own problem colours. Its words keep their place in its grid, at a
+     readable size, above anything else in it. The rest inside it (the icon and
+     the buttons) keeps the kit's look, and a theme may restyle that, but not move
+     it over the words.
+   - The QR code's plate (data-part="qr", kit/qr.js: the pairing link for a
+     phone) stays dark modules on a light plate, which is what every camera
+     reads, in Candela Light's colours.
+
+   Everything here is written out, not read from a custom property: a theme's CSS
+   can set every one, --bad and --sp-12 included, even with !important. The values
+   are those of css/tokens.css (the problem colours of light and dark, 4.5 : 1 and
+   more, and Candela Light's page, text and line) and css/kit/banner.css (the
+   grid); test/kit-rules.test.js checks that
+   they still match, and test/browser/appearance-css.test.js throws a hostile
+   theme at them. */
+
+html, body {
+  display: block !important;
+  visibility: visible !important;
+  content-visibility: visible !important;
+  zoom: normal !important;
+}
+
+/* ─── The banner ─── */
+
+/* A closed popover keeps the browser's display: none, and a dismissed one hides. */
+[data-part="safety"]:not([hidden]):is(:not([popover]), :popover-open) { display: block !important; }
+[data-part="safety"] {
+  container-type: inline-size !important;
+  contain: none !important;
+  box-sizing: border-box !important;
+  visibility: visible !important;
+  content-visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  offset-path: none !important;
+  clip-path: none !important;
+  mask: none !important;
+  zoom: normal !important;
+  content: normal !important;
+  -webkit-box-reflect: none !important;
+  position: static !important;
+  inset: auto !important;
+  z-index: auto !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  pointer-events: auto !important;
+  -webkit-text-fill-color: currentcolor !important;
+  -webkit-text-stroke-width: 0 !important;
+  text-shadow: none !important;
+  box-shadow: none !important;
+  outline: none !important;
+  font: 400 14px/20px system-ui, sans-serif !important;
+  letter-spacing: normal !important;
+  word-spacing: normal !important;
+  text-indent: 0 !important;
+  writing-mode: horizontal-tb !important;
+  unicode-bidi: isolate !important;
+  white-space: normal !important;
+}
+/* Candela's problem colours (tokens.css: --bad and --on-bad), on the banner and
+   under its words: Light's, and Dark's where the page is dark. */
+[data-part="safety"], [data-part="safety"] .kit-banner-body {
+  background: #c0322e !important;
+  border-color: #c0322e !important;
+  color: #ffffff !important;
+}
+:root[data-theme="dark"] :is([data-part="safety"], [data-part="safety"] .kit-banner-body) {
+  background: #f07a76 !important;
+  border-color: #f07a76 !important;
+  color: #0f1115 !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is([data-part="safety"], [data-part="safety"] .kit-banner-body) {
+    background: #f07a76 !important;
+    border-color: #f07a76 !important;
+    color: #0f1115 !important;
+  }
+}
+/* In the top layer: a strip along the top of the window (the kit page shows one
+   in the flow). */
+[data-part="safety"][popover] {
+  position: fixed !important;
+  inset: 0 0 auto !important;
+  max-height: 50vh !important;
+  overflow: auto !important;
+  border-style: solid !important;
+  border-width: 0 0 2px !important;
+  border-radius: 0 !important;
+}
+
+/* ─── Inside it ─── */
+
+/* Nothing in it is hidden, moved, made see-through or drawn over the rest: each
+   part stays in its place in the flow (the words, above the rest, below). */
+[data-part="safety"] * {
+  position: static !important;
+  inset: auto !important;
+  float: none !important;
+  visibility: inherit !important;
+  content-visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
+  translate: none !important;
+  rotate: none !important;
+  scale: none !important;
+  offset-path: none !important;
+  clip-path: none !important;
+  mask: none !important;
+  zoom: normal !important;
+  content: normal !important;
+  contain: none !important;
+  -webkit-box-reflect: none !important;
+  z-index: auto !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  -webkit-text-fill-color: currentcolor !important;
+  -webkit-text-stroke-width: 0 !important;
+  -webkit-text-security: none !important;
+  font-family: inherit !important;
+  letter-spacing: inherit !important;
+  word-spacing: inherit !important;
+  writing-mode: horizontal-tb !important;
+}
+[data-part="safety"]::before, [data-part="safety"]::after,
+[data-part="safety"] *::before, [data-part="safety"] *::after { content: none !important; }
+[data-part="safety"] :not(:focus-visible) { outline: none !important; }
+[data-part="safety"] :focus-visible { outline: 2px solid currentcolor !important; outline-offset: 2px !important; }
+
+/* The grid: icon, words, buttons, ×; the buttons go under the words when it is
+   narrow (css/kit/banner.css). The words' column keeps a readable width. */
+[data-part="safety"] .kit-banner {
+  display: grid !important;
+  grid-template-columns: auto minmax(min(24ch, 50%), 1fr) auto auto !important;
+  grid-template-rows: auto !important;
+  grid-template-areas: "icon body actions close" !important;
+  align-items: center !important;
+  gap: 6px 10px !important;
+  position: static !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 44px !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 6px 6px 6px 12px !important;
+  border: 0 !important;
+  overflow: visible !important;
+  background: transparent !important;
+  color: inherit !important;
+  /* The banner's size and line, which the words inherit. */
+  font: inherit !important;
+}
+[data-part="safety"] .kit-banner:not(:has(.kit-banner-close)) { padding-right: 12px !important; }
+[data-part="safety"] .kit-banner > * { margin: 0 !important; }
+[data-part="safety"] .kit-banner-icon {
+  grid-area: icon !important;
+  width: 18px !important;
+  height: 18px !important;
+  color: inherit !important;
+}
+[data-part="safety"] .kit-banner-actions { grid-area: actions !important; }
+[data-part="safety"] .kit-banner-close {
+  grid-area: close !important;
+  width: 32px !important;
+  height: 32px !important;
+  color: inherit !important;
+}
+
+/* The words: in their place, above the rest, on the banner's colour. */
+[data-part="safety"] .kit-banner-body {
+  grid-area: body !important;
+  display: block !important;
+  position: relative !important;
+  z-index: 1 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  padding: 2px 0 !important;
+  border: 0 !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere !important;
+}
+[data-part="safety"] .kit-banner-body * {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  max-width: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+  background: transparent !important;
+}
+[data-part="safety"] .kit-banner-heading, [data-part="safety"] .kit-banner-text { display: inline !important; }
+[data-part="safety"] .kit-banner-body, [data-part="safety"] .kit-banner-body *,
+[data-part="safety"] .kit-banner-body ::first-line, [data-part="safety"] .kit-banner-body::first-line,
+[data-part="safety"] .kit-banner-body ::first-letter, [data-part="safety"] .kit-banner-body::first-letter {
+  color: inherit !important;
+  font-size: inherit !important;
+  line-height: inherit !important;
+  font-style: inherit !important;
+  font-size-adjust: none !important;
+  font-variation-settings: normal !important;
+  font-feature-settings: normal !important;
+  text-decoration-thickness: from-font !important;
+  text-emphasis: none !important;
+  white-space: normal !important;
+  text-indent: 0 !important;
+  unicode-bidi: normal !important;
+}
+
+@container (max-width: 520px) {
+  [data-part="safety"] .kit-banner {
+    grid-template-columns: auto minmax(min(24ch, 50%), 1fr) auto !important;
+    grid-template-areas: "icon body close" ". actions actions" !important;
+  }
+  [data-part="safety"] .kit-banner-icon { align-self: start !important; margin-top: 2px !important; }
+}
+@media (pointer: coarse) {
+  [data-part="safety"] .kit-banner-close { width: 44px !important; height: 44px !important; }
+}
+
+/* ─── The QR code's plate ─── */
+
+[data-part="qr"][data-theme="light"] {
+  color-scheme: light !important;
+  background: #f3f3f4 !important;
+  outline-color: #e1e2e5 !important;
+  visibility: visible !important;
+  content-visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+  mix-blend-mode: normal !important;
+  mask: none !important;
+  clip-path: none !important;
+}
+[data-part="qr"][data-theme="light"] path {
+  fill: #17181b !important;
+  fill-opacity: 1 !important;
+  stroke: none !important;
+  mix-blend-mode: normal !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  filter: none !important;
+  mask: none !important;
+  clip-path: none !important;
+}

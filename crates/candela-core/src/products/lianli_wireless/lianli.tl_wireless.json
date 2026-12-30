@@ -1,0 +1,20 @@
+{
+  "format": "candela.component/1",
+  "id": "lianli.tl_wireless",
+  "name": "UNI FAN TL Wireless",
+  "vendor": "Lian Li",
+  "kind": "fan",
+  "size_mm": [120, 120],
+  "groups": [
+    {"name": "Top left corner", "shape": "line", "count": 4, "from": [8.4, 32.4], "to": [32.4, 8.4], "led_mm": 3.5},
+    {"name": "Top edge", "shape": "line", "count": 6, "from": [41.6, 8.4], "to": [87.6, 8.4], "led_mm": 3.5},
+    {"name": "Top right corner", "shape": "line", "count": 3, "from": [95.6, 16.4], "to": [111.6, 32.4], "led_mm": 3.5},
+    {"name": "Bottom left corner", "shape": "line", "count": 4, "from": [8.4, 87.6], "to": [32.4, 111.6], "led_mm": 3.5},
+    {"name": "Bottom edge", "shape": "line", "count": 6, "from": [41.6, 111.6], "to": [87.6, 111.6], "led_mm": 3.5},
+    {"name": "Bottom right corner", "shape": "line", "count": 3, "from": [95.6, 103.6], "to": [111.6, 87.6], "led_mm": 3.5}
+  ],
+  "fits": ["lianli_wireless:27", "lianli_wireless:28", "lianli_wireless:29", "lianli_wireless:30", "lianli_wireless:31", "lianli_wireless:32", "lianli_wireless:33", "lianli_wireless:34", "lianli_wireless:35"],
+  "description": "Lian Li's UNI FAN TL Wireless on the L-Wireless controller (fan types 28 to 31; the LCD model is 27 and 32 to 35). 26 LEDs: a light bar along the top and one along the bottom, 13 LEDs each from left to right, bent down at both corners. The fan types, the LED count and the order come from lian-li-linux (github.com/sgtaziz/lian-li-linux, MIT). Guesses: the positions (from lian-li-linux's preview drawing) and the size, drawn as the 120 mm fan (the 140 mm one reports the same types).",
+  "author": "Candela",
+  "version": 1
+}

@@ -1,0 +1,850 @@
+{
+  "_about": "What `candela --demo` answered to GET /api/gpu-tune (times fixed, lists shortened), for the Performance page's browser test; crates/candela-daemon/src/web/tests/gpu_tune.rs checks the service still answers every field.",
+  "found": {
+    "cards": [
+      {
+        "goals": [
+          {
+            "about": "The same clocks at lower voltage: the same speed for less power and heat.",
+            "available": true,
+            "id": "efficient",
+            "name": "Efficient",
+            "note": null,
+            "why_not": null
+          },
+          {
+            "about": "The most work per watt: a lower top clock where that saves much more power than it costs speed.",
+            "available": true,
+            "id": "balanced",
+            "name": "Balanced",
+            "note": null,
+            "why_not": null
+          },
+          {
+            "about": "The highest core and memory clocks that pass the tests at the card's stock voltage.",
+            "available": true,
+            "id": "faster",
+            "name": "Faster",
+            "note": null,
+            "why_not": null
+          }
+        ],
+        "id": "demo:gpu0",
+        "latest": [
+          {
+            "apply": {
+              "core_clock_max_mhz": 1950.0,
+              "core_offset_mhz": 90.0,
+              "mem_offset_mhz": 0.0
+            },
+            "card_id": "demo:gpu0",
+            "card_name": "Demo NVIDIA GPU",
+            "ceiling_mv": 923.0,
+            "confirmed": true,
+            "ended_ms": 1797501500000,
+            "gain": {
+              "game_power_w": -20.7,
+              "memory_pct": null,
+              "nothing": false,
+              "power_w": -20.7,
+              "speed_pct": 0.0,
+              "text": "Full load: the same speed, 21 W less; a game at 60 fps: 21 W less."
+            },
+            "game_minutes": null,
+            "goal": "efficient",
+            "goal_name": "Efficient",
+            "id": "20261217-100000-000",
+            "reason": null,
+            "result": "core clock offset +90 MHz, core clock limit 1950 MHz",
+            "started_ms": 1797500000000,
+            "state": "found",
+            "tried": 5,
+            "volt_stop": null,
+            "voltage_note": "Every reading with tuned values on the card was held against what it used at stock: at most 923 mV (4 readings), with 6 mV of tolerance."
+          }
+        ],
+        "name": "Demo NVIDIA GPU",
+        "proposal": null,
+        "running": false,
+        "supported": true,
+        "test_why_not": null,
+        "testable": true,
+        "voltage": {
+          "note": "The clock offsets Candela uses don't change voltages: the offset moves the clocks along the card's own voltage curve and the clock limit only caps them. During a search and a test every reading is also held against the highest voltage the card used at stock.",
+          "readable": true,
+          "watched": false
+        },
+        "why_not": null
+      },
+      {
+        "goals": [
+          {
+            "about": "The same clocks at lower voltage: the same speed for less power and heat.",
+            "available": false,
+            "id": "efficient",
+            "name": "Efficient",
+            "why_not": null
+          },
+          {
+            "about": "The most work per watt: a lower top clock where that saves much more power than it costs speed.",
+            "available": false,
+            "id": "balanced",
+            "name": "Balanced",
+            "why_not": null
+          },
+          {
+            "about": "The highest core and memory clocks that pass the tests at the card's stock voltage.",
+            "available": false,
+            "id": "faster",
+            "name": "Faster",
+            "why_not": null
+          }
+        ],
+        "id": "demo:gpu1",
+        "latest": [],
+        "name": "Demo AMD GPU",
+        "proposal": null,
+        "running": false,
+        "supported": false,
+        "test_why_not": "no Vulkan device matches this card for sure (its bus address isn't reported), so it isn't tested",
+        "testable": false,
+        "why_not": "AMD tuning is experimental (written from the vendor's documentation, not yet tried on a real card): turn on experimental drivers on the Modules page to change it"
+      }
+    ],
+    "demo": true,
+    "game": {
+      "folder": "Steam/steamapps/common/Quake II RTX",
+      "found": true,
+      "name": "Quake II RTX",
+      "starts_game": false
+    },
+    "live": {
+      "busy": [],
+      "busy_t": 0.0,
+      "card_id": "demo:gpu0",
+      "card_name": "Demo NVIDIA GPU",
+      "coverage": [
+        {
+          "busy_seconds": 1.0,
+          "clock_mhz": 1950.0,
+          "errors": 1,
+          "max_temp_c": 60.0,
+          "samples": 1,
+          "seconds": 1.0,
+          "volt_mv": 875.0
+        },
+        {
+          "busy_seconds": 3.0,
+          "clock_mhz": 1950.0,
+          "errors": 0,
+          "max_temp_c": 60.0,
+          "samples": 3,
+          "seconds": 3.0,
+          "volt_mv": 887.5
+        },
+        {
+          "busy_seconds": 6.0,
+          "clock_mhz": 1950.0,
+          "errors": 0,
+          "max_temp_c": 60.0,
+          "samples": 6,
+          "seconds": 6.0,
+          "volt_mv": 900.0
+        },
+        {
+          "busy_seconds": 4.0,
+          "clock_mhz": 1950.0,
+          "errors": 0,
+          "max_temp_c": 60.0,
+          "samples": 4,
+          "seconds": 4.0,
+          "volt_mv": 912.5
+        }
+      ],
+      "device": "Demo NVIDIA GPU",
+      "dispatches": 0,
+      "errors": 1,
+      "errors_text": "1 wrong result",
+      "limits": {
+        "core_c": 84.0,
+        "hotspot_c": 95.0,
+        "memory_c": 96.0
+      },
+      "matched": "uuid",
+      "phase": "cooling down",
+      "preset": null,
+      "reading": {
+        "at_ms": 1797501500000,
+        "clock_mhz": 1950.0,
+        "hotspot_c": null,
+        "load_pct": 100.0,
+        "mem_clock_mhz": null,
+        "mem_temp_c": null,
+        "power_w": 279.3,
+        "temp_c": 60.0,
+        "voltage_mv": 890.6
+      },
+      "result": "Found core clock offset +90 MHz, core clock limit 1950 MHz. Full load: the same speed, 21 W less; a game at 60 fps: 21 W less.",
+      "run_elapsed_s": 144.0,
+      "run_id": "20261217-100000-000",
+      "state": "done",
+      "step": null,
+      "step_elapsed_s": 0.0,
+      "steps": [
+        {
+          "kind": "warm_up",
+          "label": "stock",
+          "name": "Warm-up",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "heavy",
+          "label": "stock",
+          "name": "Heavy load",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "memory",
+          "label": "stock",
+          "name": "Memory traffic",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "frames_60",
+          "label": "stock",
+          "name": "Game at 60 fps",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "frames_144",
+          "label": "core clock offset +30 MHz, core clock limit 1950 MHz",
+          "name": "Game at 144 fps",
+          "seconds": 5,
+          "state": "pass"
+        }
+      ],
+      "stopping": false,
+      "total_s": 144,
+      "trace": [
+        {
+          "clock_mhz": 1950.0,
+          "load_pct": 100.0,
+          "power_w": 300.0,
+          "t": 0.0
+        },
+        {
+          "clock_mhz": 1950.0,
+          "load_pct": 100.0,
+          "power_w": 300.0,
+          "t": 0.0
+        }
+      ],
+      "tune": {
+        "apply": {
+          "core_clock_max_mhz": 1950.0,
+          "core_offset_mhz": 90.0,
+          "mem_offset_mhz": 0.0
+        },
+        "baseline": {
+          "clock_mhz": 1950.0,
+          "game_power_w": 300.0,
+          "mem_gbps": 936.0,
+          "power_w": 300.0,
+          "voltage_mv": 923.0,
+          "work_per_s": 1000.0
+        },
+        "confirmed": true,
+        "doing": "",
+        "gain": {
+          "game_power_w": -20.69209053806128,
+          "memory_pct": null,
+          "nothing": false,
+          "power_w": -20.69209053806128,
+          "speed_pct": 0.0,
+          "text": "Full load: the same speed, 21 W less; a game at 60 fps: 21 W less."
+        },
+        "goal": "efficient",
+        "goal_name": "Efficient",
+        "record_id": "20261217-100000-000",
+        "result": "core clock offset +90 MHz, core clock limit 1950 MHz",
+        "stage": "done",
+        "state": "found",
+        "tried": [
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 30.0,
+            "values": "core clock offset +30 MHz, core clock limit 1950 MHz"
+          },
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 60.0,
+            "values": "core clock offset +60 MHz, core clock limit 1950 MHz"
+          },
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 90.0,
+            "values": "core clock offset +90 MHz, core clock limit 1950 MHz"
+          },
+          {
+            "held": false,
+            "setting": "core_offset",
+            "value": 120.0,
+            "values": "core clock offset +120 MHz, core clock limit 1950 MHz",
+            "why": "1 wrong result"
+          },
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 105.0,
+            "values": "core clock offset +105 MHz, core clock limit 1950 MHz"
+          }
+        ],
+        "values": "stock"
+      },
+      "voltage": true
+    },
+    "game_running": null,
+    "max_game_minutes": 30,
+    "rules": [
+      "Never more voltage than stock; power, current and temperature limits, fans and firmware are never touched.",
+      "Clocks only within the range the driver reports; \"Efficient\" and \"Balanced\" never above the card's stock top clock.",
+      "Every value is read back after it is written; a value the card doesn't hold puts stock back and stops.",
+      "Readings that make no sense, a card that gets too hot or goes away, or a stop put stock back and end the search.",
+      "Nothing is saved on the card: the result goes on it only when you apply it and keep it.",
+      "After a crash during the search Candela starts on stock values."
+    ],
+    "start_note": null,
+    "tests": [
+      {
+        "id": "quick",
+        "name": "Quick",
+        "seconds": 286,
+        "steps": [
+          {
+            "kind": "warm_up",
+            "name": "Warm-up",
+            "seconds": 20
+          },
+          {
+            "kind": "frames_60",
+            "name": "Game at 60 fps",
+            "seconds": 30
+          },
+          {
+            "kind": "frames_144",
+            "name": "Game at 144 fps",
+            "seconds": 25
+          },
+          {
+            "kind": "frames_240",
+            "name": "Game at 240 fps",
+            "seconds": 25
+          },
+          {
+            "kind": "medium",
+            "name": "Medium load",
+            "seconds": 30
+          },
+          {
+            "kind": "spikes",
+            "name": "Sudden spikes",
+            "seconds": 30
+          },
+          {
+            "kind": "burst_after_idle",
+            "name": "Bursts after idle",
+            "seconds": 36
+          },
+          {
+            "kind": "loading",
+            "name": "Loading screens",
+            "seconds": 40
+          },
+          {
+            "kind": "heavy",
+            "name": "Heavy load",
+            "seconds": 30
+          },
+          {
+            "kind": "memory",
+            "name": "Memory traffic",
+            "seconds": 20
+          }
+        ]
+      },
+      {
+        "id": "thorough",
+        "name": "Thorough",
+        "seconds": 1650,
+        "steps": [
+          {
+            "kind": "warm_up",
+            "name": "Warm-up",
+            "seconds": 60
+          },
+          {
+            "kind": "frames_60",
+            "name": "Game at 60 fps",
+            "seconds": 180
+          },
+          {
+            "kind": "frames_144",
+            "name": "Game at 144 fps",
+            "seconds": 150
+          },
+          {
+            "kind": "frames_240",
+            "name": "Game at 240 fps",
+            "seconds": 150
+          },
+          {
+            "kind": "medium",
+            "name": "Medium load",
+            "seconds": 180
+          },
+          {
+            "kind": "spikes",
+            "name": "Sudden spikes",
+            "seconds": 150
+          },
+          {
+            "kind": "ramp",
+            "name": "Partial-load ramp",
+            "seconds": 90
+          },
+          {
+            "kind": "burst_after_idle",
+            "name": "Bursts after idle",
+            "seconds": 150
+          },
+          {
+            "kind": "loading",
+            "name": "Loading screens",
+            "seconds": 180
+          },
+          {
+            "kind": "heavy",
+            "name": "Heavy load",
+            "seconds": 180
+          },
+          {
+            "kind": "memory",
+            "name": "Memory traffic",
+            "seconds": 120
+          },
+          {
+            "kind": "cold_start",
+            "name": "Cold start",
+            "seconds": 60
+          }
+        ]
+      }
+    ]
+  },
+  "running": {
+    "cards": [
+      {
+        "goals": [
+          {
+            "about": "The same clocks at lower voltage: the same speed for less power and heat.",
+            "available": true,
+            "id": "efficient",
+            "name": "Efficient",
+            "why_not": null
+          },
+          {
+            "about": "The most work per watt: a lower top clock where that saves much more power than it costs speed.",
+            "available": true,
+            "id": "balanced",
+            "name": "Balanced",
+            "why_not": null
+          },
+          {
+            "about": "The highest core and memory clocks that pass the tests at the card's stock voltage.",
+            "available": true,
+            "id": "faster",
+            "name": "Faster",
+            "why_not": null
+          }
+        ],
+        "id": "demo:gpu0",
+        "latest": [
+          {
+            "apply": {
+              "core_clock_max_mhz": 1950.0,
+              "core_offset_mhz": 90.0,
+              "mem_offset_mhz": 0.0
+            },
+            "card_id": "demo:gpu0",
+            "card_name": "Demo NVIDIA GPU",
+            "confirmed": true,
+            "ended_ms": 1797501500000,
+            "gain": {
+              "game_power_w": -20.7,
+              "memory_pct": null,
+              "nothing": false,
+              "power_w": -20.7,
+              "speed_pct": 0.0,
+              "text": "Full load: the same speed, 21 W less; a game at 60 fps: 21 W less."
+            },
+            "game_minutes": null,
+            "goal": "efficient",
+            "goal_name": "Efficient",
+            "id": "20261217-100000-000",
+            "reason": null,
+            "result": "core clock offset +90 MHz, core clock limit 1950 MHz",
+            "started_ms": 1797500000000,
+            "state": "found",
+            "tried": 5
+          }
+        ],
+        "name": "Demo NVIDIA GPU",
+        "proposal": null,
+        "running": true,
+        "supported": true,
+        "test_why_not": null,
+        "testable": true,
+        "why_not": null
+      },
+      {
+        "goals": [
+          {
+            "about": "The same clocks at lower voltage: the same speed for less power and heat.",
+            "available": false,
+            "id": "efficient",
+            "name": "Efficient",
+            "why_not": null
+          },
+          {
+            "about": "The most work per watt: a lower top clock where that saves much more power than it costs speed.",
+            "available": false,
+            "id": "balanced",
+            "name": "Balanced",
+            "why_not": null
+          },
+          {
+            "about": "The highest core and memory clocks that pass the tests at the card's stock voltage.",
+            "available": false,
+            "id": "faster",
+            "name": "Faster",
+            "why_not": null
+          }
+        ],
+        "id": "demo:gpu1",
+        "latest": [],
+        "name": "Demo AMD GPU",
+        "proposal": null,
+        "running": false,
+        "supported": false,
+        "test_why_not": "no Vulkan device matches this card for sure (its bus address isn't reported), so it isn't tested",
+        "testable": false,
+        "why_not": "AMD tuning is experimental (written from the vendor's documentation, not yet tried on a real card): turn on experimental drivers on the Modules page to change it"
+      }
+    ],
+    "demo": true,
+    "game": {
+      "folder": "Steam/steamapps/common/Quake II RTX",
+      "found": true,
+      "name": "Quake II RTX",
+      "starts_game": false
+    },
+    "live": {
+      "busy": [
+        100,
+        100,
+        100,
+        100,
+        100
+      ],
+      "busy_t": 0.0,
+      "card_id": "demo:gpu0",
+      "card_name": "Demo NVIDIA GPU",
+      "coverage": [
+        {
+          "busy_seconds": 0.0,
+          "clock_mhz": 210.0,
+          "errors": 0,
+          "max_temp_c": 41.0,
+          "samples": 1,
+          "seconds": 1.0,
+          "volt_mv": 675.0
+        },
+        {
+          "busy_seconds": 0.5,
+          "clock_mhz": 1980.0,
+          "errors": 0,
+          "max_temp_c": 41.9,
+          "samples": 1,
+          "seconds": 0.5,
+          "volt_mv": 925.0
+        }
+      ],
+      "device": "Demo NVIDIA GPU",
+      "dispatches": 125,
+      "errors": 0,
+      "limits": {
+        "core_c": 84.0,
+        "hotspot_c": 95.0,
+        "memory_c": 96.0
+      },
+      "matched": "uuid",
+      "phase": "frames",
+      "preset": null,
+      "reading": {
+        "at_ms": 1797504000000,
+        "clock_mhz": 1987.0,
+        "hotspot_c": null,
+        "load_pct": 100.0,
+        "mem_clock_mhz": 9751.0,
+        "mem_temp_c": 56.0,
+        "power_w": 354.0,
+        "temp_c": 41.9,
+        "voltage_mv": 936.0
+      },
+      "run_elapsed_s": 62.5,
+      "run_id": "20261217-110000-000",
+      "state": "running",
+      "step": 2,
+      "step_elapsed_s": 2.5,
+      "steps": [
+        {
+          "kind": "warm_up",
+          "label": "stock",
+          "name": "Warm-up",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "heavy",
+          "label": "stock",
+          "name": "Heavy load",
+          "seconds": 5,
+          "state": "pass"
+        },
+        {
+          "kind": "frames_144",
+          "label": "core clock offset +90 MHz",
+          "name": "Game at 144 fps",
+          "seconds": 5,
+          "state": "running"
+        }
+      ],
+      "stopping": false,
+      "total_s": 80,
+      "trace": [
+        {
+          "clock_mhz": 210.0,
+          "load_pct": 0.0,
+          "power_w": 24.0,
+          "t": 0.0
+        },
+        {
+          "clock_mhz": 210.0,
+          "load_pct": 0.0,
+          "power_w": 24.0,
+          "t": 0.0
+        },
+        {
+          "clock_mhz": 1987.0,
+          "load_pct": 100.0,
+          "power_w": 354.0,
+          "t": 0.5
+        }
+      ],
+      "tune": {
+        "apply": {},
+        "baseline": {
+          "clock_mhz": 1950.0,
+          "game_power_w": 300.0,
+          "mem_gbps": 936.0,
+          "power_w": 300.0,
+          "voltage_mv": 923.0,
+          "work_per_s": 1000.0
+        },
+        "confirmed": false,
+        "doing": "Trying core clock offset +90 MHz",
+        "gain": null,
+        "goal": "faster",
+        "goal_name": "Faster",
+        "record_id": "20261217-110000-000",
+        "result": null,
+        "stage": "search",
+        "state": "running",
+        "tried": [
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 30.0,
+            "values": "core clock offset +30 MHz"
+          },
+          {
+            "held": true,
+            "setting": "core_offset",
+            "value": 60.0,
+            "values": "core clock offset +60 MHz"
+          }
+        ],
+        "values": "core clock offset +90 MHz"
+      },
+      "voltage": true
+    },
+    "game_running": null,
+    "max_game_minutes": 30,
+    "rules": [
+      "Never more voltage than stock; power, current and temperature limits, fans and firmware are never touched.",
+      "Clocks only within the range the driver reports; \"Efficient\" and \"Balanced\" never above the card's stock top clock.",
+      "Every value is read back after it is written; a value the card doesn't hold puts stock back and stops.",
+      "Readings that make no sense, a card that gets too hot or goes away, or a stop put stock back and end the search.",
+      "Nothing is saved on the card: the result goes on it only when you apply it and keep it.",
+      "After a crash during the search Candela starts on stock values."
+    ],
+    "start_note": null,
+    "tests": [
+      {
+        "id": "quick",
+        "name": "Quick",
+        "seconds": 286,
+        "steps": [
+          {
+            "kind": "warm_up",
+            "name": "Warm-up",
+            "seconds": 20
+          },
+          {
+            "kind": "frames_60",
+            "name": "Game at 60 fps",
+            "seconds": 30
+          },
+          {
+            "kind": "frames_144",
+            "name": "Game at 144 fps",
+            "seconds": 25
+          },
+          {
+            "kind": "frames_240",
+            "name": "Game at 240 fps",
+            "seconds": 25
+          },
+          {
+            "kind": "medium",
+            "name": "Medium load",
+            "seconds": 30
+          },
+          {
+            "kind": "spikes",
+            "name": "Sudden spikes",
+            "seconds": 30
+          },
+          {
+            "kind": "burst_after_idle",
+            "name": "Bursts after idle",
+            "seconds": 36
+          },
+          {
+            "kind": "loading",
+            "name": "Loading screens",
+            "seconds": 40
+          },
+          {
+            "kind": "heavy",
+            "name": "Heavy load",
+            "seconds": 30
+          },
+          {
+            "kind": "memory",
+            "name": "Memory traffic",
+            "seconds": 20
+          }
+        ]
+      },
+      {
+        "id": "thorough",
+        "name": "Thorough",
+        "seconds": 1650,
+        "steps": [
+          {
+            "kind": "warm_up",
+            "name": "Warm-up",
+            "seconds": 60
+          },
+          {
+            "kind": "frames_60",
+            "name": "Game at 60 fps",
+            "seconds": 180
+          },
+          {
+            "kind": "frames_144",
+            "name": "Game at 144 fps",
+            "seconds": 150
+          },
+          {
+            "kind": "frames_240",
+            "name": "Game at 240 fps",
+            "seconds": 150
+          },
+          {
+            "kind": "medium",
+            "name": "Medium load",
+            "seconds": 180
+          },
+          {
+            "kind": "spikes",
+            "name": "Sudden spikes",
+            "seconds": 150
+          },
+          {
+            "kind": "ramp",
+            "name": "Partial-load ramp",
+            "seconds": 90
+          },
+          {
+            "kind": "burst_after_idle",
+            "name": "Bursts after idle",
+            "seconds": 150
+          },
+          {
+            "kind": "loading",
+            "name": "Loading screens",
+            "seconds": 180
+          },
+          {
+            "kind": "heavy",
+            "name": "Heavy load",
+            "seconds": 180
+          },
+          {
+            "kind": "memory",
+            "name": "Memory traffic",
+            "seconds": 120
+          },
+          {
+            "kind": "cold_start",
+            "name": "Cold start",
+            "seconds": 60
+          }
+        ]
+      }
+    ]
+  },
+  "proposal": {
+    "record_id": "20261217-100000-000",
+    "crash_id": "20261217-120000-000",
+    "at_ms": 1797507000000,
+    "setting": "core_offset",
+    "from": 90.0,
+    "to": 60.0,
+    "apply": {
+      "core_clock_max_mhz": 1950.0,
+      "core_offset_mhz": 60.0,
+      "mem_offset_mhz": 0.0
+    },
+    "text": "The card crashed at 1950 MHz, 900 mV while the \"Efficient\" values were applied (the graphics driver stopped responding). Lower the core clock offset from +90 MHz to +60 MHz?"
+  }
+}

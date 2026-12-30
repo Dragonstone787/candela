@@ -1,0 +1,14 @@
+/* <cd-tooltip> (kit/tooltip.js): a short label in the top layer, by its control. */
+
+cd-tooltip { display: contents; }
+
+.kit-pop.kit-tip {
+  min-width: 0; max-width: min(280px, calc(100vw - 16px));
+  padding: var(--sp-4) var(--sp-8);
+  border-radius: var(--r-4);
+  font: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+/* A sample of one, shown, on the kit page. */
+.kit-pop.kit-tip.kit-tip-sample { position: relative; display: inline-block; justify-self: start; }

@@ -1,0 +1,64 @@
+/* <cd-eq> (js/kit/eq.js): a parametric equaliser's editor. The curve with its
+   handles, the line of keys under it, then each band's fields in columns that
+   wrap (one under the other in a narrow window), and "Add band". */
+
+cd-eq { display: block; min-width: 0; container-type: inline-size; }
+.eq { display: grid; gap: var(--sp-10); min-width: 0; }
+
+.eq-graph { min-width: 0; }
+.eq-svg {
+  display: block; width: 100%; height: 220px;
+  border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1);
+  user-select: none;
+}
+.eq-grid line { stroke: var(--line); stroke-width: 1; }
+.eq-grid line.eq-zero { stroke: var(--line-strong); }
+.eq-axis { fill: var(--text-3); font-size: 11px; font-variant-numeric: tabular-nums; }
+.eq-area { fill: var(--accent); fill-opacity: 0.12; }
+.eq-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.eq-own { fill: none; stroke: var(--text-2); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.eq-off :is(.eq-line, .eq-area) { opacity: 0.4; }
+.eq-off .eq-line { stroke: var(--text-2); }
+.eq-off .eq-area { fill: var(--text-2); }
+
+/* A finger on a handle drags it; anywhere else on the curve the page scrolls. */
+.eq-handle { cursor: grab; outline: none; touch-action: none; }
+.eq-handle.dragging { cursor: grabbing; }
+.eq-hit { fill: transparent; }
+.eq-dot { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2; }
+.eq-num { fill: var(--text); font-size: 10px; font-weight: 600; pointer-events: none; }
+.eq-handle.sel .eq-dot { fill: var(--accent); }
+.eq-handle.sel .eq-num { fill: var(--on-accent); }
+.eq-handle.off .eq-dot { stroke: var(--text-3); stroke-dasharray: 3 2; }
+.eq-handle.off.sel .eq-dot { fill: var(--text-3); }
+.eq-handle:focus-visible .eq-dot { stroke: var(--focus); stroke-width: 3; }
+cd-eq[disabled] .eq-handle { cursor: default; }
+
+.eq-keys { margin: 0; max-width: var(--measure); color: var(--text-2); font: var(--type-caption); }
+.eq-none { margin: 0; color: var(--text-2); font: var(--type-small); }
+
+/* The bands: two or three columns where there is room, one under the other narrow. */
+.eq-bands {
+  display: grid; gap: var(--sp-10); min-width: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+}
+.eq-band {
+  display: grid; gap: var(--sp-8); align-content: start; min-width: 0;
+  padding: var(--sp-10) var(--sp-12);
+  border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1);
+}
+.eq-band.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.eq-band.off :is(.eq-band-values) { opacity: 0.6; }
+.eq-band-head { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
+.eq-band-num {
+  display: inline-grid; place-items: center; flex: none;
+  width: 22px; height: 22px; border-radius: var(--r-round);
+  background: var(--surface-3); color: var(--text); font: var(--type-caption); font-weight: 600;
+}
+.eq-band.sel .eq-band-num { background: var(--accent); color: var(--on-accent); }
+.eq-band-head > .eq-type { flex: 1 1 auto; min-width: 0; }
+.eq-band-head > .eq-remove { flex: none; margin-inline-start: auto; }
+.eq-band-values { display: grid; gap: var(--sp-6); min-width: 0; }
+
+.eq-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); }
+.eq-count { color: var(--text-2); font: var(--type-caption); }

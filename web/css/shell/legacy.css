@@ -1,0 +1,21 @@
+/* The pages not yet on the kit (style.css), in the frame like every other page
+   (docs/design/ui-plan.md, 5.3 and 5.5): as wide as the page area, from its
+   left edge, with the frame's gutters. Their own widths go (1280 px, 1440 px,
+   1680 px, centred); a template's own limit (the settings form's column) is
+   the kit's. This sheet is in the shell layer, so it wins over
+   style.css whatever its selectors. Each rule goes when its page moves to the
+   kit. */
+
+/* Every page: no width of its own, no centring. */
+.page { max-width: none; margin: 0; }
+
+/* The content starts the same distance under the header on every page: an
+   empty box kept for messages to come (a page's notes) takes no gap until it
+   has some, and a tab's tools no longer tuck up under tabs in the page's own
+   head (the tabs are in the header now). An empty live region stays where
+   screen readers listen, only out of the way: hidden, what comes into it
+   wouldn't be read out. The same for one among the page's actions (On-screen
+   display's "Saved"), which the header shows. */
+.page > :is(div, section):empty:not([aria-live], [role="status"], [role="alert"]) { display: none; }
+:is(.page > :is(div, section), cd-page-header .page-actions > *):empty:is([aria-live], [role="status"], [role="alert"]) { position: absolute; }
+.page > .tab-tools { margin-top: 0; }

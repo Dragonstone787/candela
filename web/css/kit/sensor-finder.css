@@ -1,0 +1,72 @@
+/* <cd-sensor-finder>: beside a board's thermal map (below it, on a phone,
+   with the board held in view above), the steps to find which board
+   temperature is which sensor chip: the spot to warm, named large, and how;
+   then the word that rose most, large, with the others as a small ranked list
+   under the button that places it. Quiet: a hairline frame on the card's
+   second surface; the map stays the bold part. */
+
+cd-sensor-finder { display: block; min-width: 0; }
+
+.kit-finder {
+  display: grid; gap: var(--sp-12); min-width: 0;
+  padding: var(--sp-16); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-2);
+}
+.kit-finder-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-block: calc(-1 * var(--sp-4)); }
+.kit-finder-head h4 { margin: 0; font: var(--type-subtitle); }
+.kit-finder p { margin: 0; }
+.kit-finder-intro { color: var(--text-2); font: var(--type-small); }
+
+/* The spot to warm: chosen from the list or on the board, then named large. */
+.kit-finder-choose { display: grid; gap: var(--sp-4); }
+.kit-finder-hint { color: var(--text-3); font: var(--type-caption); }
+.kit-finder-target { display: grid; gap: var(--sp-2); padding-inline-start: var(--sp-12); border-inline-start: 3px solid var(--accent); }
+.kit-finder-su { font: var(--type-title); font-variant-numeric: tabular-nums; }
+.kit-finder-place { color: var(--text-2); font: var(--type-small); }
+.kit-finder-had { color: var(--text); }
+
+.kit-finder-steps { display: grid; gap: var(--sp-6); margin: 0; padding-inline-start: var(--sp-20); font: var(--type-body); }
+.kit-finder-steps li::marker { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.kit-finder-act, .kit-finder-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.kit-finder-foot { gap: var(--sp-4) var(--sp-8); }
+.kit-finder-alt summary { color: var(--text-2); font: var(--type-small); cursor: pointer; }
+.kit-finder-alt summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-4); }
+.kit-finder-alt p { margin-block-start: var(--sp-4); }
+.kit-finder-foot { padding-block-start: var(--sp-8); border-block-start: 1px solid var(--line); color: var(--text-2); font: var(--type-caption); }
+.kit-finder-count { flex: 1 0 100%; }
+.kit-finder-note { padding: var(--sp-8) var(--sp-12); border-radius: var(--r-6); background: var(--surface-1); font: var(--type-small); }
+.kit-finder-error { color: var(--bad); }
+.kit-finder-time { color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* The word that rose most: its number and rise large, its name and values under. */
+.kit-finder-lead {
+  display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 var(--sp-12);
+  font-variant-numeric: tabular-nums;
+}
+.kit-finder-lead-w { font: 600 36px/40px var(--font-display); }
+.kit-finder-lead-d { font: 600 28px/36px var(--font-display); color: var(--accent); }
+.kit-finder-lead[data-state="close"] .kit-finder-lead-d { color: var(--warn); }
+.kit-finder-lead-n { grid-column: 1 / -1; color: var(--text-2); font: var(--type-small); }
+.kit-finder-verdict { color: var(--text-2); font: var(--type-small); }
+.kit-finder-verdict[data-state="close"] { color: var(--warn); font-weight: 600; }
+.kit-finder-verdict[data-state="none"] { color: var(--text); font: var(--type-body); }
+
+/* The other words, ranked: number, rise, a short bar; two columns where there's room. */
+.kit-finder-rises {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr)); gap: var(--sp-4) var(--sp-16);
+  margin: 0; padding: 0; list-style: none; color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums;
+}
+.kit-finder-rises li { display: grid; grid-template-columns: 2.4em auto minmax(24px, 1fr); align-items: center; gap: var(--sp-8); min-width: 0; }
+.kit-finder-w { color: var(--text); font-weight: 600; }
+.kit-finder-d { white-space: nowrap; }
+.kit-finder-bar { display: block; block-size: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.kit-finder-bar i { display: block; block-size: 100%; inline-size: calc(var(--v, 0) * 100%); background: var(--text-3); }
+
+/* Narrow: a little less padding. */
+@container gpu-map (max-width: 480px) {
+  .kit-finder { padding: var(--sp-12); }
+}
+
+@media (forced-colors: active) {
+  .kit-finder-bar i { background: currentcolor; }
+  .kit-finder-target { border-inline-start-color: currentcolor; }
+}

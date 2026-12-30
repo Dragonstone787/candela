@@ -1,0 +1,30 @@
+# The documentation as a website, made by mdBook: scripts/build-docs.sh builds it.
+# The pages are written for GitHub first; everything here works without mdBook too.
+[book]
+title = "Candela"
+description = "Lights, fans, screens and graphics card tuning: how to use Candela, and how to extend it"
+language = "en"
+src = "."
+
+[build]
+build-dir = "../target/docs"
+create-missing = false
+
+# Links that leave docs/ go to GitHub, and Mermaid pictures get their place.
+[preprocessor.github]
+command = "python3 ../scripts/mdbook-github.py"
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/Dragonstone787/candela"
+edit-url-template = "https://github.com/Dragonstone787/candela/edit/main/docs/{path}"
+no-section-label = true
+additional-js = ["assets/diagrams.js"]
+
+[output.html.print]
+enable = false
+
+[output.html.fold]
+enable = true
+level = 0

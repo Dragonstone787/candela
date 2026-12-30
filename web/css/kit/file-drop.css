@@ -1,0 +1,38 @@
+/* <cd-file-drop> (kit/file-drop.js): a zone to drop a file on, which is also the
+   button that opens one. */
+
+cd-file-drop { display: grid; gap: var(--sp-6); min-width: 0; }
+
+.kit-drop {
+  display: grid; justify-items: center; align-content: center; gap: var(--sp-4);
+  width: 100%; min-height: 112px; padding: var(--sp-16) var(--sp-20);
+  border: 1px dashed var(--line-strong); border-radius: var(--r-8);
+  background: transparent; color: var(--text-2);
+  font: var(--type-body); text-align: center;
+  cursor: pointer;
+}
+.kit-drop > .i { width: 24px; height: 24px; color: var(--text-3); }
+.kit-drop-title { color: var(--text); font: var(--type-label); overflow-wrap: anywhere; }
+.kit-drop-hint { max-width: var(--measure); color: var(--text-2); font: var(--type-caption); }
+.kit-drop:hover:not(:disabled) { border-color: var(--line-hover); background: var(--hover); }
+.kit-drop:active:not(:disabled) { background: var(--press); }
+.kit-drop:disabled { opacity: 0.5; cursor: not-allowed; }
+.kit-drop[aria-invalid="true"] { border-color: var(--bad-line); }
+
+/* While files are dragged: where they go, ready, or wrong. */
+cd-file-drop[drag="window"] .kit-drop { border-color: var(--accent-line); background: var(--accent-soft); }
+cd-file-drop[drag="over"] .kit-drop { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+cd-file-drop[drag="over"] .kit-drop > .i { color: var(--accent); }
+cd-file-drop[drag="wrong"] .kit-drop { border-style: solid; border-color: var(--bad-line); background: var(--bad-soft); }
+cd-file-drop[drag="wrong"] .kit-drop > .i, cd-file-drop[drag="wrong"] .kit-drop-title { color: var(--bad); }
+
+.kit-drop-files { display: grid; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.kit-drop-files > li { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; color: var(--text); font: var(--type-small); }
+.kit-drop-files > li > .i { width: 16px; height: 16px; flex: none; color: var(--ok); }
+.kit-drop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kit-drop-size { flex: none; color: var(--text-3); }
+.kit-drop-told:empty { display: contents; }
+
+@media (forced-colors: active) {
+  cd-file-drop[drag="over"] .kit-drop, cd-file-drop[drag="wrong"] .kit-drop { border-width: 2px; }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "candela-logiled"
+description = "Candela's stand-in for Logitech's LED Illumination SDK library: games load it and their lighting goes to the Candela service"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# The DLL games load (cdylib; built for Windows by scripts/build-windows.sh) and an
+# rlib for the tests. std only: it runs inside games.
+[lib]
+name = "candela_logiled"
+crate-type = ["cdylib", "rlib"]
+
+# The version numbers in the Windows file, which Logitech's loaders may read
+# (build.rs).
+[build-dependencies]
+embed-resource = "3"
+
+# Its key table is checked against the engine's.
+[dev-dependencies]
+candela-core.workspace = true

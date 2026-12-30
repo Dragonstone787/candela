@@ -1,0 +1,4 @@
+{ "timestamp":"3312-12-07T19:20:00Z", "event":"Fileheader", "part":1, "language":"English/UK", "Odyssey":true, "gameversion":"4.0.0.1904", "build":"r307255/r0 " }
+{ "timestamp":"3312-12-07T19:20:31Z", "event":"LoadGame", "FID":"F0000000", "Commander":"Candela", "Ship":"Krait_MkII", "ShipID":12, "GameMode":"Open", "Credits":28437612, "Loan":0 }
+{ "timestamp":"3312-12-07T19:20:33Z", "event":"Location", "Docked":true, "StationName":"Jameson Memorial", "StarSystem":"Shinrarta Dezhra", "SystemAddress":3932277478106 }
+{ "timestamp":"3312-12-07T19:20:40Z", "event":"Bounty", "Target":"python", "Target_Localised":"Python", "TotalReward":512000, "VictimFaction":"Old Raiders" }

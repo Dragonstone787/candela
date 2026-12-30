@@ -1,0 +1,24 @@
+[package]
+name = "candela-openrgb"
+description = "OpenRGB SDK client: drive any device OpenRGB supports from Candela"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+
+[features]
+# Entry points for the fuzz targets in `fuzz/` (the parsers are private otherwise).
+fuzzing = []
+
+[dev-dependencies]
+# Property tests of the parsers that read untrusted input (no fork or timeout
+# features: nothing runs in a child process).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# The shared parts setup takes its value as JSON.
+serde_json.workspace = true

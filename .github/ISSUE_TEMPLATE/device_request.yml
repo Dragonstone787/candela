@@ -1,0 +1,85 @@
+name: Device request
+description: Ask for a device that Candela can't control yet, or not completely.
+labels: [device]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We write a driver from what the maker's own app sends to the device. If you own the device, a recording of that
+        is the biggest help you can give us. You don't have to understand it, and it takes about fifteen minutes.
+
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The maker and the exact model, as on the box.
+      placeholder: Lian Li UNI FAN TL Wireless 120
+    validations:
+      required: true
+
+  - type: input
+    id: ids
+    attributes:
+      label: USB ids
+      description: |
+        The vendor and product id, as `VID:PID`. `candela probe` in a terminal lists them. You can also find them in the
+        Windows Device Manager (the device › Details › Hardware Ids, `VID_0416&PID_8040`) or with `lsusb` on Linux.
+        If there are several, for example for a receiver and its device, give us all of them.
+      placeholder: "0416:8040"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of device
+      options:
+        - Fans or a fan/lighting controller
+        - AIO cooler or pump
+        - Memory (RAM)
+        - Graphics card
+        - Motherboard
+        - Keyboard
+        - Mouse or mouse pad
+        - Headset
+        - LED strip
+        - LCD screen
+        - Sensor (power, temperature)
+        - Other
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: wanted
+    attributes:
+      label: What should Candela do with it?
+      options:
+        - label: Lighting
+        - label: Fan or pump speed
+        - label: Its screen
+        - label: Read its sensors
+        - label: Change settings the device keeps (DPI, polling rate…)
+
+  - type: input
+    id: app
+    attributes:
+      label: The maker's app
+      description: Which program controls the device today, and in which version?
+      placeholder: L-Connect 3, version 2.1.29
+
+  - type: textarea
+    id: capture
+    attributes:
+      label: Recording
+      description: |
+        Install **Device capture** on Candela's Modules page and follow [these steps](https://github.com/Dragonstone787/candela/blob/main/docs/develop/devices/capturing.md).
+        Then drag the `.candela-capture.json` file into this box. A `.pcapng` from Wireshark works too.
+        Candela only records the devices you pick and leaves out keys and mouse movement. Some keyboards also send keys on their maker's channel: Candela keeps only its length unless you tick "Keep the keyboard's answers", so leave that off while you type.
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: |
+        For example links to the product page, a manual or other projects that support the device, or photos of its LEDs.
+        If Candela already controls part of it, please add the problem report too (Settings › Expert › Problem report).

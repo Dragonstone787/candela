@@ -1,0 +1,608 @@
+/* Audio (pages/audio.js): one overview of rows. Without the Audio effects
+   module a line about it over the page; then the two facts (You hear on, Your
+   voice), Programs, Stream and Other devices, their rows sharing one set of
+   columns (name, level, Me, Stream, state, end) so the levels, the sliders and
+   their numbers line up down the page, in tabular figures. A device's settings
+   open in place (under the facts, or under its row): its effects (the chain
+   of stages and the editor of the one chosen, pages/audio/effects.js), the
+   test recording, who hears it, Wave Link's card and the lights' switch. Game
+   profiles and Lighting and screens open in a panel at the side (Settings'
+   cards, settings/parts.js). Me and Stream keep their own colour all over the
+   page: --mx-me and --mx-stream. */
+
+/* The page stops here on a wide window; its header and the module's banner end with it, so their buttons stay
+   beside what they are for (as on Devices). */
+:root { --au-max: 1680px; }
+cd-page-header:has(.au-header-actions) { padding-inline-end: max(var(--gutter), calc(100% - var(--gutter) - var(--au-max))); }
+
+/* Without the Audio effects module: one slim banner over the page, "?" and Install at its end. */
+.audio-module-line {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6) var(--sp-10); min-width: 0; max-inline-size: var(--au-max);
+  padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-12); border: 1px solid var(--accent-line); border-radius: var(--r-8);
+  background: var(--accent-soft); font: var(--type-small);
+}
+.audio-module-text { flex: 1 1 200px; min-width: 0; }
+.audio-module-line > .audio-device-icon { color: var(--accent-text); }
+
+/* A chip: green for good, amber for a warning, red for a failure. */
+.audio-chip {
+  display: inline-flex; align-items: center; gap: var(--sp-6);
+  min-height: 22px; padding: 0 var(--sp-8);
+  border: 1px solid var(--line); border-radius: var(--r-round); background: var(--surface-2);
+  color: var(--text-2); font: var(--type-caption); white-space: nowrap;
+}
+.audio-chip.ok { border-color: var(--ok-line); background: var(--ok-soft); color: var(--text); }
+.audio-chip.warn { border-color: var(--warn-line); background: var(--warn-soft); color: var(--text); }
+.audio-chip.bad { border-color: var(--bad-line); background: var(--bad-soft); color: var(--text); }
+.audio-device-icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+
+/* A live level, and a still one where none is measured: only its bar moves (transform). */
+.audio-level { display: block; height: 6px; border-radius: var(--r-round); background: var(--track); overflow: hidden; }
+.audio-level > span { display: block; height: 100%; background: var(--accent); transform-origin: left center; transform: scaleX(0); }
+.audio-level.off { opacity: 0.4; }
+@media (prefers-reduced-motion: no-preference) {
+  /* On a layer of its own it glides without the page being styled and painted at
+     every step (eight levels a second, each gliding for most of the time to the next). */
+  .audio-level[role="meter"] > span { transition: transform 0.1s linear; will-change: transform; }
+}
+
+/* ─── The overview ─── */
+
+.au-page {
+  --mx-me: var(--series-1); --mx-stream: var(--series-4);
+  --au-cols: minmax(0, 1.35fr) minmax(56px, 120px) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 120px) var(--ctl-h-sm);
+  --au-gap: var(--sp-16);
+  container: au / inline-size;
+  display: grid; gap: var(--sp-24); min-width: 0; max-inline-size: var(--au-max);
+}
+.au-header-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.au-hint { margin: 0; font: var(--type-small); }
+ul.au-hint { padding-left: var(--sp-20); }
+
+/* The two facts, side by side; the settings of the one open span both, under
+   them, joined to it as a tab is to its page. */
+.au-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); min-width: 0; align-items: start; }
+.au-fact {
+  display: grid; align-content: start; gap: var(--sp-6); min-width: 0; padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface-1); cursor: pointer;
+}
+.au-fact.empty { cursor: default; }
+.au-fact.empty > p { margin: 0; font: var(--type-small); }
+.au-fact:not(.empty, .open):hover { border-color: var(--line-strong); }
+.au-fact-key { margin: 0; color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.au-fact-head { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: var(--ctl-h); }
+.au-fact-icon { flex: none; width: 20px; height: 20px; color: var(--text-2); }
+.au-fact-name { flex: 1 1 auto; min-width: 0; overflow: hidden; font: var(--type-subtitle); text-overflow: ellipsis; white-space: nowrap; }
+.au-fact-head > :is(cd-button, .au-open) { flex: none; }
+/* Without the space of the buttons’ own edges, for the device’s name. */
+.au-fact-head > .au-measure-one { margin-inline: calc(-1 * var(--sp-6)); }
+.au-fact-head > .au-open { margin-inline-end: calc(-1 * var(--sp-8)); }
+.au-measure-one > :is(a, button) { min-inline-size: 7.5em; justify-content: center; }
+.au-fact-meter { display: flex; align-items: center; min-height: var(--sp-12); }
+.au-fact-meter > .audio-level { flex: 1 1 auto; }
+.au-fact.heard .audio-level > span { background: var(--mx-me); }
+.au-fact-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; min-height: 22px; font: var(--type-small); }
+.au-fact-item { color: var(--text-2); white-space: nowrap; }
+/* The button that mends what the effects' words say (Unmute, Use on this device,
+   Renew): in the line's height, so the fact doesn't grow when it comes. */
+.au-fact-line > .au-fx-act { margin-block: calc((22px - var(--ctl-h-sm)) / 2); }
+.au-fact-panel { grid-column: 1 / -1; grid-row: 2; min-width: 0; margin-top: calc(-1 * var(--sp-12) - 1px); }
+.au-facts:is(.open-heard, .open-voice) > .au-fact.open {
+  position: relative; z-index: 1; margin-bottom: -1px; padding-bottom: calc(var(--sp-12) + var(--sp-12) + 1px);
+  border-color: var(--line-strong); border-bottom-color: transparent; border-end-start-radius: 0; border-end-end-radius: 0;
+  background: var(--surface-2); cursor: default;
+}
+.au-fact-panel > .au-panel { border: 1px solid var(--line-strong); border-radius: var(--r-12); background: var(--surface-2); }
+.au-facts.open-heard > .au-fact-panel > .au-panel { border-start-start-radius: 0; }
+.au-facts.open-voice > .au-fact-panel > .au-panel { border-start-end-radius: 0; }
+
+/* The button to a device's settings: its chevron turns while they are open. */
+.au-open > .i { transition: transform var(--dur-1) var(--ease); transform: rotate(90deg); }
+.au-open[aria-expanded="true"] > .i { transform: rotate(-90deg); }
+
+/* The sections, their heads and their rows. */
+.au-section { display: grid; gap: var(--sp-8); min-width: 0; }
+.au-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-6) var(--sp-16); min-height: var(--ctl-h); padding-inline: var(--sp-12) var(--sp-8); }
+.au-head > h2 { margin: 0; font: var(--type-subtitle); }
+.au-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-6) var(--sp-12); min-width: 0; }
+/* The names of the rows' columns, over the list, in the rows' columns. */
+.au-cols {
+  display: grid; grid-template-columns: var(--au-cols); column-gap: var(--au-gap);
+  margin-bottom: calc(-1 * var(--sp-4)); padding-inline: calc(var(--sp-12) + 1px) calc(var(--sp-8) + 1px);
+}
+.au-col { min-width: 0; overflow: hidden; color: var(--text-2); font: var(--type-caption); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.au-col.au-level { grid-column: 2; }
+.au-col.me { color: var(--mx-me); }
+.au-col.stream { color: var(--mx-stream); }
+.au-col:is(.au-me, .au-stream) { padding-inline-start: calc(var(--ctl-h-sm) + var(--sp-6)); }
+
+.au-list {
+  display: grid; min-width: 0; margin: 0; padding: 0; list-style: none;
+  border: 1px solid var(--line); border-radius: var(--r-12); background: var(--surface-1); overflow: clip;
+}
+.au-list > li + li { border-top: 1px solid var(--line); }
+.au-row {
+  display: grid; grid-template-columns: var(--au-cols); align-items: center; column-gap: var(--au-gap);
+  min-width: 0; min-height: 52px; padding: var(--sp-6) var(--sp-8) var(--sp-6) var(--sp-12);
+}
+.au-list > .au-row:hover { background: var(--hover); }
+.au-list > .au-row.gone > :not(.au-end) { opacity: 0.7; }
+.au-list.compact > .au-row { min-height: 44px; }
+.au-dev { cursor: pointer; }
+.au-dev.open { background: var(--surface-2); }
+.au-list > .au-dev.open:hover { background: var(--surface-2); }
+.au-sub { padding: var(--sp-8) var(--sp-12) var(--sp-2); }
+.au-sub > h3 { margin: 0; color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.au-list > .au-sub + li { border-top: 0; }
+
+.au-name { display: flex; align-items: center; gap: var(--sp-10); min-width: 0; }
+.au-text { display: grid; flex: 1 1 auto; min-width: 0; }
+.au-title { min-width: 0; overflow: hidden; font: var(--type-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.au-text > small { min-width: 0; overflow: hidden; font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.au-line { display: flex; min-width: 0; }
+.au-line > .settings-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A device's name takes a second line before it is cut short. */
+.au-dev .au-title { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.au-level { min-width: 0; }
+.au-level > .audio-level { width: 100%; }
+.au-level > .audio-level.stream > span { background: var(--mx-stream); }
+.au-me, .au-stream { min-width: 0; }
+/* The state's chips from its start, a line high, so one coming or going moves none other. */
+.au-state { display: flex; justify-content: flex-start; align-items: center; gap: var(--sp-4); min-width: 0; min-height: 22px; overflow: hidden; }
+.au-state > * { flex: none; }
+.au-state > .audio-chip { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.au-end { display: flex; justify-content: flex-end; min-width: 0; }
+.au-dev-state { grid-column: 3 / 6; min-width: 0; overflow: hidden; font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.au-none {
+  display: block; min-width: 0; padding-inline-start: calc(var(--ctl-h-sm) + var(--sp-6));
+  overflow: hidden; color: var(--text-3); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap;
+}
+.au-stream > .au-add { margin-inline-start: calc(var(--ctl-h-sm) + var(--sp-6) - var(--sp-8)); }
+.au-note { display: block; }
+
+/* A picture: the program's icon, its initials, or a device's glyph. */
+.mx-avatar {
+  display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; overflow: hidden;
+  border-radius: var(--r-6); background: var(--surface-2); color: var(--text-2); font: var(--type-caption); font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.mx-avatar > .i { width: var(--icon-sm); height: var(--icon-sm); }
+.mx-avatar > img { width: 100%; height: 100%; object-fit: cover; }
+.mx-avatar.stream { color: var(--mx-stream); }
+/* The initials behind an icon show only when it doesn't load. */
+.mx-avatar-letters { display: none; }
+.mx-avatar > img[hidden] + .mx-avatar-letters { display: inline; }
+/* A program's tag. */
+.mx-tag {
+  --tag: var(--text-2); display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 18px; padding: 0 var(--sp-6);
+  border-radius: var(--r-round); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text); font: var(--type-caption); font-weight: 600; white-space: nowrap;
+}
+.mx-tag::before { content: ""; width: 6px; height: 6px; border-radius: var(--r-round); background: var(--tag); }
+.mx-tag.game { --tag: var(--tag-2); }
+.mx-tag.chat { --tag: var(--tag-3); }
+.mx-tag.music { --tag: var(--tag-6); }
+
+/* A fader lying down: its mute, the slider in its colour, its number always shown. */
+.au-fader { display: grid; grid-template-columns: var(--ctl-h-sm) minmax(0, 1fr); align-items: center; gap: var(--sp-6); min-width: 0; }
+.au-fader.me { --track-fill: var(--mx-me); }
+.au-fader.stream { --track-fill: var(--mx-stream); }
+.au-fader.muted cd-slider { opacity: 0.45; }
+.au-mute > button { width: var(--ctl-h-sm); padding: 0; justify-content: center; }
+/* Mute is a toggle: pressed, it shows as on. */
+.au-mute > button[aria-pressed="true"] { background: var(--bad-soft); color: var(--bad); box-shadow: inset 0 0 0 1px var(--bad-line); }
+.au-slider { min-width: 0; }
+.au-slider .fader { gap: var(--sp-6); }
+.au-slider .fader input[type="range"] { min-width: 32px; }
+.au-slider .fader input.num {
+  width: 44px; height: var(--ctl-h-xs); padding: 0 2px 0 4px; text-align: end;
+  border-color: transparent; background: transparent; font-variant-numeric: tabular-nums; -moz-appearance: textfield;
+}
+.au-slider .fader input.num::-webkit-inner-spin-button { display: none; }
+.au-slider .fader input.num:is(:hover, :focus) { border-color: var(--line-strong); background: var(--surface-1); }
+.au-slider .fader .unit { min-width: 1ch; }
+.mx-menu > cd-button > button { width: var(--ctl-h-sm); padding: 0; justify-content: center; }
+
+/* The Stream row: the microphone it goes out of and through what, each a
+   choice under its name; through what takes the state's column too. */
+.au-field { display: grid; gap: 2px; min-width: 0; }
+.au-key { color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.au-field > cd-select { min-width: 0; }
+.au-through { grid-column: 4 / 6; }
+.au-stream-row .au-title { display: flex; align-items: center; gap: var(--sp-8); }
+.au-stream-row .au-text > small, .au-stream-row .au-line > .settings-state { white-space: normal; }
+.au-stream-row .au-line > .settings-state { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* The stream mix's state line shows only for a problem; the name keeps room for the title and two
+   caption lines (18px + 2 × 16px), from the top, so nothing moves as the line comes and goes. */
+.au-stream-row .au-text { --au-state-lines: 2; align-content: start; min-height: calc(18px + var(--au-state-lines) * 16px); }
+.au-stream-row .au-line { min-height: calc(var(--au-state-lines) * 16px); }
+.au-stream-row > .au-end { grid-column: -2 / -1; }
+
+/* The window to add a channel. */
+.mx-add { display: grid; gap: var(--sp-16); min-width: 0; margin-top: var(--sp-12); }
+.mx-add-group { display: grid; gap: var(--sp-4); min-width: 0; }
+.mx-add-group > h3 { margin: 0; font: var(--type-label); }
+.mx-add-group > p { margin: 0; font: var(--type-small); }
+.mx-add-list { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.mx-add-list > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12);
+  min-height: var(--row-h); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-6);
+}
+.mx-add-list > li:hover { background: var(--hover); }
+.mx-add-text { display: grid; min-width: 0; }
+.mx-add-text > span { overflow-wrap: anywhere; }
+.mx-add-text > small { font: var(--type-caption); overflow-wrap: anywhere; }
+
+/* ChatMix: its switch in the Programs head; while on, a slim bar under it:
+   Game ⟷ Chat, the shares, where the value comes from, the dial. */
+.cm-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6) var(--sp-12); min-width: 0;
+  padding: var(--sp-6) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); font: var(--type-small);
+}
+.cm-balance { display: flex; align-items: center; gap: var(--sp-8); flex: 1 1 240px; min-width: 0; }
+.cm-balance > cd-slider { flex: 1 1 auto; min-width: 0; }
+/* Quieter music's fits in one line on a phone. */
+#set-quiet-music > .cm-balance { flex-basis: 160px; }
+.cm-balance .fader { --track-fill: var(--text-2); }
+.cm-end { flex: none; font: var(--type-caption); font-weight: 600; }
+.cm-end.game { color: var(--tag-2); }
+.cm-end.chat { color: var(--tag-3); }
+.cm-shares { color: var(--text-2); font: var(--type-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cm-dial { display: inline-flex; align-items: center; gap: var(--sp-6); color: var(--text-2); font: var(--type-caption); }
+.cm-problems { display: grid; gap: var(--sp-2); }
+/* ChatMix's number field as a bubble: hidden until its slider is hovered or focused. */
+.mx-bubble { position: relative; }
+.mx-bubble .num-wrap {
+  position: absolute; z-index: 2; right: 0; top: 50%; transform: translate(0, -50%); padding: var(--sp-2); border-radius: var(--r-6);
+  background: var(--popover); box-shadow: var(--shadow-pop);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-1) var(--ease);
+}
+.mx-bubble input.num { width: 52px; height: var(--ctl-h-xs); }
+.mx-bubble:is(:hover, :focus-within) .num-wrap { opacity: 1; pointer-events: auto; }
+.ap-heard-extra { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.ap-heard-extra a.audio-chip { color: var(--text); text-decoration: none; }
+.ap-heard-extra a.audio-chip:hover { background: var(--hover); }
+.ap-heard-extra .audio-device-icon { width: 14px; height: 14px; }
+
+/* ─── A device's settings, open in place ───
+   Its effects, then Set up by measuring; beside them (from a panel 900 px
+   wide) the test recording, who hears it, Wave Link, the headset and the
+   lights' switch, in two columns of their own from 1400 px. */
+.au-open-panel { background: var(--surface-2); }
+.au-panel { container: au-panel / inline-size; min-width: 0; padding: var(--sp-12) var(--sp-16) var(--sp-16); }
+.au-panel-body { display: grid; gap: var(--card-gap); min-width: 0; }
+.au-panel-main, .au-panel-side { display: grid; align-content: start; gap: var(--card-gap); min-width: 0; }
+@container au-panel (width >= 900px) {
+  .au-panel-body.with-side { grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); align-items: start; }
+}
+@container au-panel (width >= 1400px) {
+  .au-panel-body.with-side { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+  .au-panel-side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+#set-afx .afx-window { padding: var(--sp-12) var(--sp-16) var(--sp-16); }
+.audio-mode { flex: none; }
+/* How loud a microphone's sound arrives and its Clip lamp, at the effects'
+   head: each in a place of its own width, so nothing moves while the sound
+   comes in. */
+.audio-meter { display: inline-flex; align-items: center; gap: var(--sp-6) var(--sp-10); min-width: 0; margin-inline-end: var(--sp-8); }
+.audio-peak { flex: none; display: inline-flex; align-items: baseline; gap: var(--sp-6); color: var(--text-2); font: var(--type-caption); }
+.audio-peak-value { min-inline-size: 7.5ch; color: var(--text); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.audio-clip { flex: none; display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-3); font: var(--type-caption); font-weight: 600; }
+.audio-clip-lamp { width: 8px; height: 8px; border-radius: var(--r-round); background: var(--track); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.audio-clip.on { color: var(--bad); }
+.audio-clip.on .audio-clip-lamp { background: var(--bad); box-shadow: none; }
+.audio-meter > cd-help { flex: none; margin-inline-start: calc(-1 * var(--sp-6)); }
+
+/* The side panels: Game profiles, Lighting and screens. */
+.au-sheet-body { display: grid; gap: var(--card-gap); min-width: 0; }
+.au-sheet-body .settings-cards { grid-template-columns: minmax(0, 1fr); }
+
+/* Narrower: the level's column shrinks, the columns' notes go. */
+@container au (width < 1000px) {
+  /* The page is the container: its children take the narrower columns. */
+  .au-page > * { --au-cols: minmax(0, 1fr) 64px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 84px) var(--ctl-h-sm); --au-gap: var(--sp-12); }
+  .au-slider .fader input.num { width: 36px; }
+  .au-stream > .au-add { margin-inline-start: 0; }
+  .au-stream-row .au-title { flex-wrap: wrap; row-gap: 2px; }
+  .au-stream-row .au-line > .settings-state { -webkit-line-clamp: 3; }
+  .au-stream-row .au-text { --au-state-lines: 3; }
+}
+/* A narrow window: the facts one above the other (a fact's settings right
+   under it), and each row's parts on lines of their own: the name with its
+   ⋯ or chevron, the level, Me and Stream side by side, the state. */
+@container au (width < 720px) {
+  .au-facts { grid-template-columns: minmax(0, 1fr); }
+  .au-facts > .au-fact-panel { grid-row: auto; }
+  .au-facts.open-heard > .au-fact.voice { order: 1; margin-top: var(--sp-12); }
+  .au-facts:is(.open-heard, .open-voice) > .au-fact-panel > .au-panel { border-start-start-radius: 0; border-start-end-radius: 0; }
+  .au-fact-name { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .au-fact-head { flex-wrap: wrap; }
+  .au-fact-name { flex: 1 1 60%; }
+  .au-fact-head > :is(.au-measure-one, .au-open) { margin-inline: 0; }
+  /* No room on the line: the device's settings have the same button. */
+  .au-fact-line > .au-fx-act { display: none; }
+  .au-page > * { --au-cols: minmax(0, 1fr) minmax(0, 1fr) var(--ctl-h-sm); }
+  .au-row { row-gap: var(--sp-6); padding-block: var(--sp-8); }
+  .au-row > .au-name { grid-column: 1 / -2; }
+  .au-row > .au-end { grid-column: -2 / -1; grid-row: 1; }
+  .au-row > .au-level { grid-column: 1 / -1; }
+  .au-row > .au-me { grid-column: 1 / 2; }
+  .au-row > :is(.au-stream, .au-through) { grid-column: 2 / -1; }
+  .au-row > .au-state { grid-column: 1 / -1; justify-content: flex-start; }
+  .au-row > .au-state:empty { display: none; }
+  .au-row > .au-dev-state { grid-column: 1 / -1; }
+  .au-cols { display: none; }
+  .au-panel { padding: var(--sp-8); }
+}
+@container au (width < 440px) {
+  .au-row > :is(.au-me, .au-stream, .au-through) { grid-column: 1 / -1; }
+}
+@media (pointer: coarse) {
+  .au-mute > button { width: 44px; min-height: 44px; }
+  .au-slider .fader input.num { width: 44px; height: 44px; }
+  .audio-source > .kit-check { min-height: 44px; }
+}
+
+/* ─── Game profiles (pages/audio/profiles.js) ───
+   The table: the program, its four choices and Remove; the row that applies
+   marked. Where the card is narrow each row stands as a block, each choice
+   under its column's name. */
+.gp-body { display: grid; gap: var(--sp-12); min-width: 0; padding: var(--sp-12) var(--sp-16) var(--sp-16); container-type: inline-size; }
+.gp-body > p, .gp-body .settings-card-text { margin: 0; padding: 0; }
+.gp-table-wrap { min-width: 0; }
+.gp-table { width: 100%; border-collapse: collapse; font: var(--type-small); }
+.gp-table :is(th, td) { padding: var(--sp-6) var(--sp-8); border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+.gp-table thead th { color: var(--text-2); font-weight: 600; }
+.gp-table tbody th { font-weight: 400; }
+.gp-table cd-select { display: block; min-width: 120px; }
+.gp-program { display: grid; justify-items: start; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.gp-program > small { font: var(--type-caption); }
+.gp-table tr.gp-active > * { background: var(--accent-soft); }
+.gp-table tr[data-row="*"] > * { border-top: 1px solid var(--line-strong); }
+.gp-remove { width: 1%; }
+.gp-other-row { display: flex; align-items: flex-start; gap: var(--sp-8); min-width: 0; }
+.gp-other-row > cd-input { flex: 1 1 auto; min-width: 0; }
+@container (max-width: 720px) {
+  .gp-table, .gp-table tbody { display: block; }
+  .gp-table thead { display: none; }
+  .gp-table tr {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-6) var(--sp-10);
+    padding: var(--sp-10) var(--sp-8); border-bottom: 1px solid var(--line);
+  }
+  .gp-table tr[data-row="*"] { border-top: 1px solid var(--line-strong); }
+  .gp-table tr[data-row="*"] > * { border-top: 0; }
+  .gp-table :is(th, td) { display: grid; gap: 2px; padding: 0; border: 0; }
+  .gp-table tbody th { grid-column: 1 / -1; }
+  .gp-table td[data-label]::before { content: attr(data-label); color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+  .gp-table .gp-remove { grid-column: 1 / -1; width: auto; justify-items: end; }
+  .gp-table tr.gp-active { background: var(--accent-soft); }
+  .gp-table tr.gp-active > * { background: none; }
+}
+
+/* ─── A device's linked headset in its card, and a microphone's noise
+   removal: its strength under its editor (pages/audio/extras.js, noise.js) ─── */
+.audio-linked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-10); min-width: 0; margin: 0; color: var(--text-2); font: var(--type-small); }
+.audio-linked a { color: var(--text); font-weight: 600; }
+.audio-hardware { display: grid; justify-items: start; gap: var(--sp-10); padding: var(--sp-12) var(--sp-16) var(--sp-16); }
+.audio-hardware > p { margin: 0; padding: 0; }
+.nz-strength { display: grid; justify-items: start; gap: var(--sp-6); min-width: 0; margin-top: var(--sp-10); }
+.nz-label { color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.nz-strength > small { font: var(--type-caption); }
+/* A microphone's test recording (pages/audio/test.js): Record with "to
+   compare" beside it, one line that says what it does, then This take and Last
+   take, each a row of the same height whether it has a take or not: Play, the
+   waveform with its playhead (moved, never laid out again), and the choice of
+   With effects or Effects off; Play on and Delete at the foot. */
+.tk { display: grid; gap: var(--sp-10); min-width: 0; padding: var(--sp-12) var(--sp-16) var(--sp-16); container-type: inline-size; }
+.tk-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8) var(--sp-12); min-width: 0; }
+.tk-compare { flex: 1 1 auto; min-width: 0; font: var(--type-small); }
+.tk-compare.off { color: var(--text-3); }
+.tk-record { flex: none; }
+.tk-record > :is(a, button) { min-inline-size: 8.5em; justify-content: center; }
+.tk-line { display: block; min-height: 1lh; margin: 0; overflow: hidden; font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.tk-line.settings-warn::before { display: none; }
+.tk-sets { display: grid; gap: var(--sp-8); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.tk-set { display: grid; gap: var(--sp-4); min-width: 0; padding: var(--sp-8); border-radius: var(--r-8); background: var(--surface-2); }
+.tk-set-line > b { flex: none; white-space: nowrap; }
+.tk-set-line { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; min-height: 1lh; font: var(--type-small); }
+.tk-set-line > small { min-width: 0; overflow: hidden; font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+.tk-set-line > .tk-peak { flex: none; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.tk-set-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8); min-width: 0; }
+.tk-wave {
+  position: relative; height: 36px; min-width: 0; overflow: hidden; container-type: inline-size;
+  border-radius: var(--r-6); background: var(--surface-1); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+}
+.tk-set.tk-none .tk-wave { cursor: default; }
+.tk-svg { position: absolute; inset: 4px 0; width: 100%; height: calc(100% - 8px); fill: var(--text-3); }
+.tk-wave.playing .tk-svg { fill: var(--accent); }
+.tk-set[data-take="effects_off"] .tk-wave.playing .tk-svg { fill: var(--text-2); }
+.tk-playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--text); transform: translateX(0); pointer-events: none; }
+.tk-progress { position: absolute; inset: 0; background: var(--accent-soft); transform-origin: left center; transform: scaleX(var(--p, 0)); }
+.tk-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-8); }
+@container (width < 400px) {
+  .tk-head { flex-wrap: wrap; }
+  .tk-set-row { grid-template-columns: auto minmax(0, 1fr); }
+  .tk-set-row > .tk-variants { grid-column: 1 / -1; }
+}
+
+/* Who hears this: the programs recording from the microphone, in a list of a
+   fixed height (it scrolls past four rows), so nothing under it moves as
+   programs start and stop recording. */
+.wh { padding: var(--sp-12) var(--sp-16) var(--sp-16); min-width: 0; }
+.wh-muted { margin-bottom: var(--sp-8); font: var(--type-caption); }
+.wh-list {
+  display: flex; flex-direction: column; gap: var(--sp-6); block-size: calc(4 * 52px + 3 * var(--sp-6));
+  min-width: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; overscroll-behavior: contain;
+}
+.wh-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8);
+  flex: none; min-height: 52px; min-width: 0; padding: var(--sp-6) var(--sp-8); border-radius: var(--r-8); background: var(--surface-2);
+}
+.wh-text { display: grid; min-width: 0; }
+.wh-name { overflow: hidden; font: var(--type-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wh-name > span { font-weight: 400; }
+.wh-text > small { display: -webkit-box; overflow: hidden; font: var(--type-caption); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.wh-chip { flex: none; }
+.wh-sep { flex: none; padding-top: var(--sp-4); font: var(--type-caption); }
+.wh-empty { display: grid; flex: 1 1 auto; place-items: center; padding: var(--sp-12); font: var(--type-small); text-align: center; }
+.wh-hint {
+  display: flex; flex: none; align-items: center; gap: var(--sp-8); padding: var(--sp-8);
+  border: 1px solid var(--line); border-radius: var(--r-8); font: var(--type-caption);
+}
+.wh-hint > small { flex: 1 1 auto; min-width: 0; }
+.wh-hint > cd-button { flex: none; }
+
+/* Set up by measuring: the line, the bar (quiet, then voice), the four rows and
+   the buttons each have their place from the start, so nothing moves or
+   changes size while it measures or when the result comes. */
+.ms { display: grid; gap: var(--sp-10); min-width: 0; padding: var(--sp-12) var(--sp-16) var(--sp-16); }
+.ms > .ms-line { display: block; min-height: 1lh; margin: 0; overflow: hidden; font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+.ms > .ms-line::before { display: none; }
+.ms-bar { position: relative; display: grid; grid-template-columns: 2fr 3fr; gap: 2px; block-size: 6px; overflow: hidden; border-radius: var(--r-round); }
+.ms-bar > :is(.ms-quiet, .ms-voice) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.ms-progress { position: absolute; inset: 0; background: var(--accent); opacity: 0.6; transform-origin: left center; transform: scaleX(var(--p, 0)); }
+.ms-rows { display: grid; gap: var(--sp-6); min-width: 0; margin: 0; }
+.ms-row { display: grid; grid-template-columns: minmax(7em, 11em) minmax(0, 1fr); gap: var(--sp-12); min-width: 0; font: var(--type-small); }
+.ms-row > dt { color: var(--text-2); }
+.ms-row > dd { block-size: 1lh; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-row[data-key="gain"] > dd { display: -webkit-box; block-size: 2lh; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ms > .ms-verdict { display: -webkit-box; block-size: 2lh; margin: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ms > .ms-verdict::before { display: none; }
+.ms-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); }
+.ms-actions { display: flex; gap: var(--sp-8); }
+.ms-go > :is(a, button) { min-inline-size: 9em; justify-content: center; }
+
+/* The noise removal's state: one line, always there, the whole of it as its title. */
+/* Its words never size the row (contain): the row's width stays whatever it says. */
+.afx-health { display: flex; min-height: 1lh; overflow: hidden; font: var(--type-small); white-space: nowrap; contain: inline-size; }
+.afx-health > span[aria-hidden] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.afx-health.bad { color: var(--bad); }
+.afx-health.bad::before { background: var(--bad); }
+.afx-health.ok::before { background: var(--ok); }
+.afx-health.warn::before { background: var(--warn); }
+
+/* ─── Lighting and screens' panel: the sources, a tick, the name and its level each ─── */
+
+.audio-lighting .settings-cards { --grid-gap: var(--card-gap); }
+.audio-sources { display: grid; gap: var(--sp-2); min-width: 0; margin: 0; padding: 0; list-style: none; }
+.audio-source {
+  display: grid; grid-template-columns: minmax(0, 1fr) clamp(64px, 30%, 160px); align-items: center; gap: var(--sp-12);
+  min-height: var(--row-h); padding: var(--sp-4) var(--sp-8); border-radius: var(--r-6);
+}
+.audio-source:hover { background: var(--hover); }
+.audio-source > .kit-check { min-width: 0; }
+.audio-source-text { display: grid; min-width: 0; }
+.audio-source-text > span { overflow-wrap: anywhere; }
+.audio-source-text > small { font: var(--type-caption); }
+.audio-source.gone .audio-source-text > span { color: var(--text-3); }
+
+/* ─── Wave Link (pages/audio/wavelink.js), in a Wave microphone's settings ───
+   The re-arm's lines, and the effects by input and channel: a grid (effects as
+   rows, inputs and channels as columns, each column's Re-arm and all on / all
+   off above), or a list of each channel's and input's effects where the card
+   is narrow. */
+.wl-effects { display: grid; gap: var(--sp-8); min-width: 0; }
+.wl-groups { display: grid; gap: var(--sp-16); min-width: 0; }
+.wl-group { display: grid; gap: var(--sp-2); min-width: 0; }
+.wl-head { display: flex; align-items: baseline; gap: var(--sp-8); min-width: 0; }
+.wl-head > h3 { margin: 0; font: var(--type-label); overflow-wrap: anywhere; }
+.wl-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); padding: var(--sp-2) 0 var(--sp-4); }
+.wl-tool { display: inline-flex; align-items: center; gap: var(--sp-8); min-height: var(--ctl-h-sm); color: var(--text-2); font: var(--type-small); cursor: pointer; }
+.wl-effect { display: grid; gap: var(--sp-2); min-width: 0; }
+.wl-effect > .switch-row { min-height: var(--ctl-h-sm); }
+.wl-note { margin: 0; color: var(--text-2); font: var(--type-caption); }
+.wl-note.warn { color: var(--warn); }
+:is(.wl-note, .wl-notes) cd-button { margin-inline-start: var(--sp-4); vertical-align: baseline; }
+input.wl-check { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.wl-grid-wrap { max-width: 100%; overflow-x: auto; }
+.wl-grid { border-collapse: collapse; font: var(--type-small); }
+.wl-grid :is(th, td) { padding: var(--sp-6) var(--sp-10); border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.wl-grid thead th { min-width: 64px; max-width: 160px; color: var(--text-2); font-weight: 600; vertical-align: bottom; overflow-wrap: anywhere; }
+.wl-grid thead .wl-over { color: var(--text); }
+.wl-grid colgroup + colgroup { border-left: 1px solid var(--line); }
+/* The effects' names stay in view while a wide grid scrolls. */
+.wl-grid :is(th[scope="row"], .wl-corner) {
+  position: sticky; left: 0; z-index: 1;
+  min-width: 120px; max-width: 220px; text-align: left; overflow-wrap: anywhere;
+  background: var(--surface-1);
+}
+.wl-grid th[scope="row"] { color: var(--text); font-weight: 400; }
+.wl-grid .wl-tools-rows th[scope="row"] { color: var(--text-2); font: var(--type-caption); font-weight: 600; }
+.wl-grid .wl-tools-rows tr:last-child > * { border-bottom-color: var(--line-strong); }
+.wl-grid tbody:last-child tr:last-child > * { border-bottom: 0; }
+.wl-cell { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.wl-own { max-width: 96px; color: var(--text-2); font: var(--type-caption); overflow-wrap: anywhere; text-align: left; }
+.wl-mark { min-width: 14px; color: var(--text-2); font: var(--type-caption); font-weight: 600; line-height: 1; cursor: help; }
+.wl-mark.warn { color: var(--warn); }
+.wl-notes { display: grid; gap: var(--sp-4); margin: 0; padding-left: var(--sp-20); color: var(--text-2); font: var(--type-small); }
+
+/* ─── A device's effects (pages/audio/effects.js) ───
+   The status line, the plugin's row, the switch and the preset; then the
+   chain, each stage a button in the order it runs (the one chosen marked, one
+   that is off greyed), wrapping where it doesn't fit; under it the editor of
+   the stage chosen, its values under its row, the equaliser's editor the row
+   wide. */
+.afx-window { display: grid; gap: var(--sp-12); min-width: 0; container-type: inline-size; }
+.afx-window > p { margin: 0; }
+.afx-rows { display: grid; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-8); overflow: clip; }
+.afx-values { display: grid; gap: var(--sp-8); min-width: 0; }
+.afx-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); }
+.afx-plugin { display: grid; gap: var(--sp-6); min-width: 0; }
+.afx-saved { display: grid; gap: var(--sp-8); margin: 0; padding: 0; list-style: none; }
+.afx-saved > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); min-width: 0; }
+.afx-saved-name { min-width: 0; overflow-wrap: anywhere; }
+.afx-plugin > p { margin: 0; max-width: var(--measure); font: var(--type-small); }
+
+.afx-chain { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; }
+.afx-chain-io { color: var(--text-3); font: var(--type-caption); font-weight: 600; }
+.afx-chain-arrow { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
+.afx-stage {
+  display: grid; gap: 1px; min-height: var(--ctl-h); padding: var(--sp-4) var(--sp-10);
+  border: 1px solid var(--line-strong); border-radius: var(--r-6); background: var(--surface-1);
+  color: var(--text); font: var(--type-small); text-align: left; cursor: pointer;
+}
+.afx-stage:hover { background: var(--hover); }
+.afx-stage[aria-pressed="true"] { border-color: var(--accent-line); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.afx-stage-name { font-weight: 600; }
+.afx-stage-value { color: var(--text-2); font: var(--type-caption); }
+.afx-stage.off .afx-stage-name { color: var(--text-2); }
+.afx-stage.off .afx-stage-value { color: var(--text-3); }
+.afx-stage.bad { border-color: var(--bad-line); }
+.afx-stage.bad .afx-stage-value { color: var(--bad); }
+/* Simple: the plugin in one line (its "?" says the rest, its button when one is
+   needed), then the rows: on or off, the preset, the volume, noise removal. */
+.afx-plugin-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6) var(--sp-10); min-width: 0; font: var(--type-small); }
+.afx-plugin-text { flex: 1 1 220px; min-width: 0; }
+/* A block, so a line too long for the place ends in … (a flex box only cuts it). */
+.afx-plugin-text > .settings-state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.afx-plugin-text > .settings-state::before { display: inline-block; margin-inline-end: var(--sp-6); }
+.afx-volume { display: block; min-width: 0; }
+.afx-auto { flex: none; }
+/* Auto and the gain it runs now: the readout keeps its size whatever it says (and while Auto is off, hidden in its place). */
+.afx-auto-line { display: inline-flex; align-items: center; gap: var(--sp-12); min-width: 0; }
+.afx-gain-now { flex: none; display: inline-flex; align-items: baseline; gap: var(--sp-6); color: var(--text-2); font: var(--type-caption); }
+.afx-gain-now.off { visibility: hidden; }
+.afx-gain-now-value { min-inline-size: 7.5ch; color: var(--text); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+/* Who sets the effects now: one line, always there, cut with "…" (its whole as its title). */
+.afx-in-charge { display: flex; min-height: 1lh; margin: 0; overflow: hidden; color: var(--text-2); font: var(--type-small); white-space: nowrap; contain: inline-size; }
+.afx-in-charge-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.afx-in-charge.profile { color: var(--text); font-weight: 600; }
+.afx-in-charge::before { content: ""; flex: none; align-self: center; width: 6px; height: 6px; margin-inline-end: var(--sp-6); border-radius: var(--r-round); background: var(--text-3); }
+.afx-in-charge.profile::before { background: var(--accent); }
+/* The noise removal's model and exact reduction, under Advanced. */
+.afx-advanced { min-width: 0; margin-top: var(--sp-8); }
+.afx-advanced > summary { width: max-content; color: var(--text-2); font: var(--type-small); font-weight: 600; cursor: pointer; }
+.afx-advanced > summary:hover { color: var(--text); }
+.afx-advanced > .afx-values { margin-top: var(--sp-8); padding-inline-start: var(--sp-12); border-inline-start: 2px solid var(--line); }
+.afx-editor { min-width: 0; border: 1px solid var(--line); border-radius: var(--r-8); overflow: clip; }
+@media (pointer: coarse) {
+  .afx-stage { min-height: 44px; }
+}
+
+/* Import from other programs (pages/audio-import.js): each item's table. */
+.imp-lines { width: calc(100% - var(--sp-24)); border-collapse: collapse; font: var(--type-small); }
+.imp-lines th { text-align: start; color: var(--text-3); font-weight: 600; }
+.imp-lines th, .imp-lines td { padding: var(--sp-4) var(--sp-8) var(--sp-4) 0; vertical-align: top; }
+.imp-lines td { overflow-wrap: anywhere; }
+.imp-lines tr + tr td { border-top: 1px solid var(--line); }
+.imp-lines tr[data-quality="left_out"] td:nth-child(2) { color: var(--text-3); }

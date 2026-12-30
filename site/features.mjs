@@ -1,0 +1,86 @@
+// What the program can do, one page of the site for each: site/pages/feature.mjs makes them, the front page lists them.
+// `tabs`: a place in the program (its address after #/, or `effects` for the list of all effects), its name, and what to do
+// there. `facts`: what the picture doesn't tell. `limit`: what it can't do, or needs. `guide`: the pages of docs/guide about it.
+// Every sentence here is said in the guide too: when one changes there, it changes here.
+export const FEATURES = [
+  {
+    id: 'lighting', name: 'Lighting', line: 'One effect across all devices, or one for each',
+    lead: 'Run one effect across all your devices, or give each of them its own.',
+    tabs: [['lighting', 'Layers', 'Click a layer on the left, then change its colours and speed on the right. Upper layers cover the ones below.'], ['effects', 'All effects', 'These are all the effects there are. Click one and the devices play it.'], ['lighting/layout', 'Arrange', 'Drag the devices to where they really stand, so that a wave passes them in the right order.'], ['devices/virtual%3Ahub/lighting', 'A single device', 'Choose whether this hub joins in, has its own light or stays dark.']],
+    facts: [['Reacts to things', 'Lights can follow your music, the picture on the screen, a temperature or what happens in a game.'], ['Down to one LED', 'A layer can cover a single key or just a piece of a strip.'], ['Lamps join in', 'WLED, Govee, Nanoleaf and Hue lights on your network follow the same effect.'], ['Keep what you like', 'Save a look under a name, or give it to somebody as a file.']],
+    limit: "Wireless fans, memory and graphics cards can't change their colours as often as USB devices, so fast effects look stepped on them.",
+    guide: ['lighting', 'effects-and-reactions', 'network-lights', 'game-lighting'],
+  },
+  {
+    id: 'cooling', name: 'Cooling', line: 'Fan curves, pumps, and full speed in an emergency',
+    lead: 'Fans and pumps follow your temperatures. When something goes wrong, they go to full speed.',
+    tabs: [['cooling', 'Fans and pumps', 'Pick a profile for everything at the top, or choose a mode for each fan.'], ['cooling/curves', 'Curves', 'Drag the points. One curve can run several fans and follow two sensors.'], ['cooling/safety', 'Safety', 'At these temperatures everything runs at full speed, whatever the curves say.']],
+    facts: [['A sensor fails', 'Fans on a curve with no sensor left go to full speed; a curve on two follows the other one meanwhile. A pump that stands still goes to full speed too.'], ['Candela crashes', "A second small process gives the motherboard and the graphics card their fans back and runs the others at full speed. A few devices can't be rescued like this yet."], ['Quiet radiators', "Radiator fans can follow the coolant, so they don't rev up every time you open a program."], ['A fan hums', 'Leave out the speeds at which it does. The fan then passes through them quickly.']],
+    limit: 'On Windows, fans on the motherboard need PawnIO and administrator rights.',
+    guide: ['cooling', 'fan-curves', 'alerts'],
+  },
+  {
+    id: 'graphics-card', name: 'Graphics card', line: 'Undervolting, clocks, a stability test and a benchmark',
+    lead: 'Let Candela look for an undervolt, or set clocks, power and temperature yourself.',
+    tabs: [['performance', 'Tune automatically', 'Candela tries one value after another, tests each and keeps the last good one less a margin.'], ['performance/demo%3Agpu0/manual', 'Set by hand', "Move a slider and click Apply. If you don't click Keep, the old values come back."], ['performance/demo%3Agpu0/presets', 'Presets', 'Save values under a name, for one game or for every day.'], ['performance/demo%3Agpu0/bench', 'Benchmark', 'Run it before and after a change to see what it brought. It takes a minute and a half.']],
+    facts: [['Back to stock', 'Nothing on the card changes until you click Apply, and one click puts everything back.'], ['Stability test', 'It works the card as hard as a game does and checks every result, so it can find an error before a game crashes.'], ['Where it gets hot', 'For cards like the ROG Astral RTX 5090, a picture of the card shows what each sensor measures.'], ['The power plug', 'ROG Astral RTX 5080 and 5090 cards and a WireView Pro II measure every pin, and an alert tells you when one carries too much.']],
+    limit: "Changing values needs administrator rights. AMD cards are experimental, and Intel cards can't be tuned. A value that goes too far can freeze the PC, so save your work first.",
+    guide: ['graphics-card', 'graphics-card-by-hand', 'stability-test', 'benchmark'],
+  },
+  {
+    id: 'screens', name: 'Screens', line: 'Dashboards on the cooler, the case or a spare monitor',
+    lead: "Put temperatures, the song that's playing or your own picture on the small screens in your PC.",
+    tabs: [['devices/virtual%3Aaio/screen', 'On the cooler', 'Choose a layout and look at the live picture beside it.'], ['devices/virtual%3Amotherboard/screen', 'On the motherboard', 'Some boards have a screen of their own.']],
+    facts: [['Any value', 'Click a value and type what you want to see there instead.'], ['Your pictures', "PNG, JPEG and animated GIF work, videos don't."], ['A spare monitor', 'A dashboard window makes it one more screen, and comes back there when Candela starts.'], ['Give them away', 'Screens, their pictures and your lighting looks fit into one file for somebody else.']],
+    limit: "None of the screen drivers has been tried on a real screen yet, so they're all experimental.",
+    guide: ['screens', 'design-a-screen', 'winusb'],
+  },
+  {
+    id: 'on-screen-display', name: 'On-screen display', line: 'Frame rate and temperatures over your game',
+    lead: 'See the frame rate, temperatures and more while you play.',
+    tabs: [['osd', 'On-screen display', 'Drag the display around in the preview, add values on the right, or click Show on screen.']],
+    facts: [['It leaves the game alone', "The display is a window on top that lets your clicks through. Candela doesn't change the game or read its memory."], ['Colours that warn', 'A value can turn red when it gets too high.'], ['More than numbers', 'Add the song, the volume or your notifications as layers of their own.'], ['Only where you want it', 'Hide it on the desktop, or leave out single programs.']],
+    limit: 'It works on Windows, in games that run borderless or in a window. For the frame rate it needs administrator rights or RivaTuner Statistics Server.',
+    guide: ['on-screen-display'],
+  },
+  {
+    id: 'sound', name: 'Sound', line: 'Noise removal, equaliser, volume for each program',
+    lead: 'Clean up your microphone, and set how loud each program is.',
+    tabs: [['audio', 'Volumes', 'Every program that plays sound has its own slider.'], ['audio/devices/demo-in-mic', 'Microphone', 'Choose a preset, or change the noise removal and the equaliser yourself.'], ['audio/lighting', 'For the lights', 'Choose what the lights and screens listen to.']],
+    facts: [['In every program', 'Discord and your games get the cleaned-up voice too, with nothing to set there.'], ['Game and chat', 'One slider goes between the two. Music can fade down while somebody talks.'], ['Another sound for each game', 'Headphones, microphone and output can change with the game.'], ['For streamers', 'Your viewers can hear something else than you do.']],
+    limit: 'All of it works on Windows only. Effects for headphones and speakers are still experimental.',
+    guide: ['audio', 'stream-sound'],
+  },
+  {
+    id: 'keys', name: 'Keys and buttons', line: 'Hotkeys on keys, mice, sticks and gamepads',
+    lead: 'Make hotkeys with your keyboard, mouse, stick or gamepad, and change what a key does.',
+    tabs: [['keyboard', 'Hotkeys', 'Click New hotkey, or click a key in the drawing.'], ['keyboard/keys', 'Change a key', 'Caps Lock can become Esc, for example. The keyboard remembers it, on another PC too.'], ['keyboard/games', "A game's keys", 'See which keys a game uses and which are still free.']],
+    facts: [['What a hotkey can do', 'Turn off the lights, run a profile, change the volume, mute the microphone, dim your monitors or press another key.'], ['Hold to talk', 'The microphone is open only while you hold the button.'], ['Stream Deck', 'Its keys and knobs can be hotkeys while Candela shows a dashboard on it.'], ['A letter is missing', 'Add a keyboard layout to Windows that has it.']],
+    limit: 'Hotkeys work on Windows. Changing keys is experimental and works with Keychron and Lemokey keyboards.',
+    guide: ['hotkeys', 'change-keys', 'game-keys'],
+  },
+  {
+    id: 'monitor', name: 'Monitor and alerts', line: 'Every reading, 30 days back, and a warning in time',
+    lead: 'See every reading of your PC, now and up to 30 days back, and get a warning when something is wrong.',
+    tabs: [['monitor', 'Readings', 'Point at a graph, and all the others show the same moment.'], ['monitor/games', 'Game sessions', 'How long you played, how hot the PC got and how much power it took.'], ['monitor/alerts', 'Alerts', 'These come with Candela. You can change them and add your own.']],
+    facts: [['It records by itself', 'You get every second of the last 24 hours, and one value a minute for 30 days.'], ['Shut down when it overheats', 'When a pump stops or the graphics card or coolant gets too hot, an alert can do that for you. You then have 60 seconds to stop it.'], ['Did it help?', 'Candela puts a session next to the last one of the same game, so you see what a new driver or an undervolt did.'], ['Your own readings', 'Calculate one from others, such as coolant minus room temperature, and let a fan follow it.']],
+    limit: 'On Windows, the temperature of the processor needs PawnIO and administrator rights.',
+    guide: ['monitor', 'alerts'],
+  },
+  {
+    id: 'games', name: 'Games and profiles', line: "Lights that flash when you're hit, a setup for each game",
+    lead: 'Let the lights react to your game, and give each game its own setup.',
+    tabs: [['games', 'Your games', 'Candela finds the games on your PC. Those at the top can tell the lights what happens.'], ['games/wt', 'When things happen', 'Choose a pack, or click Try it next to an event.'], ['profiles', 'Profiles', 'A profile holds your lights and, if you want, fans, graphics card, monitors and mouse. A rule can start it with a game.']],
+    facts: [['Games that join in', 'Counter-Strike 2, War Thunder, Forza, Minecraft and others tell Candela when you score or get hit.'], ['Anti-cheat', "Candela reads only what a game publishes itself, never the game's memory. Mods and libraries that you install yourself are the exception."], ['Programs that start with it', 'TrackIR can open with War Thunder, for example, and close with it again.'], ['Your game is missing', 'If it publishes its data, you can connect it with one JSON file.']],
+    limit: 'Most games need one setting changed before they tell Candela anything.',
+    guide: ['games', 'profiles', 'game-lighting'],
+  },
+  {
+    id: 'phone', name: 'Phone and smart home', line: 'At home, on the road, or from Home Assistant', phone: true,
+    lead: 'Open Candela on your phone, or let Home Assistant dim your PC together with the lamps.',
+    tabs: [['home', 'Home', 'This is what your phone shows. Try it.'], ['lighting', 'Lighting', 'Pick a colour at the top, or change an effect.'], ['profiles', 'Profiles', 'Switch to another profile from the sofa.'], ['monitor', 'Monitor', "Check the temperatures while you're away."]],
+    facts: [['Pair it once', "Scan the code on the PC with your phone's camera. It stays paired for a year."], ['What a phone may do', 'It can change lights and run profiles. Fans, the graphics card and the settings can only be changed on the PC itself.'], ['On the road', "With Tailscale the connection is encrypted, and you don't have to open a port on your router."], ['Home Assistant', 'Your PC appears there as a light, with its profiles and temperatures.'], ['A PC without a screen', 'Candela also runs on a Linux server, and you open it from another computer.']],
+    limit: "At home the connection isn't encrypted, so only use it in a network you trust.",
+    guide: ['other-computers', 'home-assistant', 'server'],
+  },
+];

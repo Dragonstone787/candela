@@ -1,0 +1,101 @@
+/* <cd-setting-row> (kit/setting-row.js): one setting of a settings card, its
+   text on the left and its control on the right, the control under the text
+   when the row is narrower than 476 px (docs/design/ui-plan.md 5.3). Rows sit
+   in a card without padding (`flush`), a line between them. */
+
+cd-setting-row {
+  /* The text keeps 16rem whatever the control's width (a field with a status
+     line, a long choice); the control takes the rest, up to its own width. */
+  display: grid; grid-template-columns: minmax(min(100%, 16rem), 1fr) minmax(0, max-content); align-items: center;
+  gap: var(--sp-8) var(--sp-16);
+  /* 56 px; Compact makes it smaller with --row-h, a touch screen bigger. */
+  min-width: 0; min-height: calc(var(--row-h) + var(--sp-20));
+  padding: var(--sp-10) var(--sp-16);
+  scroll-margin-block: var(--sp-48);
+}
+cd-setting-row + cd-setting-row { border-top: 1px solid var(--line); }
+cd-setting-row:focus { outline: none; }
+cd-setting-row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.kit-setrow-text { display: grid; gap: var(--sp-2); align-content: center; min-width: 0; max-width: 40rem; }
+.kit-setrow-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); min-width: 0; font-weight: 500; }
+.kit-setrow-title cd-help { margin-left: calc(var(--sp-4) - var(--sp-8)); }
+.kit-setrow-desc { color: var(--text-2); font: var(--type-caption); }
+.kit-setrow-locked, .kit-setrow-state { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; font: var(--type-caption); color: var(--text-3); }
+:is(.kit-setrow-locked, .kit-setrow-state) .i { flex: none; width: var(--icon-xs); height: var(--icon-xs); }
+.kit-setrow-state.saved { color: var(--ok); }
+.kit-setrow-state.failed { align-items: flex-start; color: var(--bad); }
+.kit-setrow-state.failed .i { margin-top: 1px; }
+.kit-setrow-state.note { color: var(--text-2); }
+
+.kit-setrow-ctl { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; }
+.kit-setrow-ctl > * { max-width: 100%; }
+.kit-setrow-ctl > cd-slider { width: 280px; }
+
+.kit-setrow-below { grid-column: 1 / -1; display: grid; gap: var(--sp-8); min-width: 0; }
+
+.kit-setrow-apply {
+  grid-column: 1 / -1;
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--sp-8) var(--sp-16);
+  min-width: 0; padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-12);
+  border: 1px solid var(--accent-line); border-radius: var(--r-6); background: var(--accent-soft);
+}
+.kit-setrow-apply > p { flex: 1 1 240px; min-width: 0; font: var(--type-caption); color: var(--text); }
+.kit-setrow-btns { display: flex; align-items: center; gap: var(--sp-6); }
+
+cd-setting-row[stack] { grid-template-columns: minmax(0, 1fr); }
+cd-setting-row[stack] > .kit-setrow-ctl { justify-content: flex-start; }
+
+@container (width < 476px) {
+  cd-setting-row { grid-template-columns: minmax(0, 1fr); }
+  cd-setting-row > .kit-setrow-ctl { justify-content: flex-start; }
+  cd-setting-row > .kit-setrow-ctl > cd-slider { width: 100%; }
+}
+
+/* Opened by a link to it: marked, fading out. */
+cd-setting-row[highlight] { animation: kit-setrow-mark 2.4s var(--ease-exit) both; }
+@keyframes kit-setrow-mark {
+  0%, 60% { background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
+  100% { background-color: transparent; box-shadow: inset 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  cd-setting-row[highlight] { animation: none; background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
+}
+
+@media (forced-colors: active) {
+  cd-setting-row[highlight] { outline: 2px solid; outline-offset: -2px; }
+}
+
+/* ─── dense: one line of a board (kit/setting-row.js) ───
+   The name in a column of its own, the control right after it, 38 px with its
+   line (Compact makes it smaller, a touch screen bigger). What it says once it is
+   saved sits at its end, over nothing that moves; what went wrong gets a line. */
+cd-setting-row[dense] {
+  --ctl-h: 28px;
+  position: relative;
+  grid-template-columns: 212px minmax(0, 1fr); gap: 0 var(--sp-12);
+  min-height: calc(var(--row-h) + 2px); padding: 3px var(--sp-12) 3px var(--sp-16);
+}
+cd-setting-row[dense] > .kit-setrow-text { display: contents; }
+cd-setting-row[dense] .kit-setrow-title { flex-wrap: nowrap; font: var(--type-body); }
+cd-setting-row[dense] .kit-setrow-title > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+cd-setting-row[dense] .kit-setrow-title > :is(cd-help, .kit-setrow-locked) { flex: none; }
+cd-setting-row[dense] .kit-setrow-locked > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+cd-setting-row[dense] > .kit-setrow-ctl { grid-column: 2; grid-row: 1; justify-content: flex-start; flex-wrap: nowrap; }
+cd-setting-row[dense] > .kit-setrow-ctl > * { flex: none; min-width: 0; }
+cd-setting-row[dense] > .kit-setrow-ctl > :is(cd-slider, .grow) { flex: 1 1 0; width: auto; }
+cd-setting-row[dense] :is(.kit-box, select, .kit-hotkey-key) { font: var(--type-small); }
+cd-setting-row[dense] .grow :is(.kit-input, .kit-select, select) { width: 100%; min-width: 0; }
+cd-setting-row[dense] :is(.kit-setrow-desc, .kit-setrow-state:is(.failed, .note)) { grid-column: 2; padding-bottom: var(--sp-4); }
+cd-setting-row[dense] .kit-setrow-state:is(.saving, .saved) {
+  position: absolute; z-index: 1; right: var(--sp-8); top: 50%; translate: 0 -50%;
+  padding: var(--sp-2) var(--sp-6); border-radius: var(--r-4); background: var(--surface-1);
+}
+cd-setting-row[dense] > .kit-setrow-below { padding: var(--sp-4) 0 var(--sp-8); }
+.kit-setrow-waits { position: absolute; left: 6px; top: 50%; width: 5px; height: 5px; margin-top: -2px; border-radius: var(--r-round); background: var(--accent); }
+
+@container (width < 440px) {
+  cd-setting-row[dense] { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); padding-block: var(--sp-8); }
+  cd-setting-row[dense] > .kit-setrow-ctl { grid-row: auto; }
+  cd-setting-row[dense] > .kit-setrow-ctl, cd-setting-row[dense] :is(.kit-setrow-desc, .kit-setrow-state:is(.failed, .note)) { grid-column: 1; }
+}

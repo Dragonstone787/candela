@@ -1,0 +1,39 @@
+[package]
+name = "candela-net"
+description = "Lights on the network for Candela: WLED (DDP and E1.31), Govee, Nanoleaf, Philips Hue, Elgato, LIFX, Twinkly, Yeelight and WiZ"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+candela-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# The lights' HTTP APIs (WLED, Nanoleaf, Elgato, Twinkly); already built for updates and the game
+# integrations.
+ureq.workspace = true
+# Listening for the answers to a search the user starts (mDNS on port 5353, Govee
+# on 4002) next to other programs that listen there too, and the options of Yeelight's
+# connections; already built for tokio.
+socket2 = { version = "0.6", features = ["all"] }
+# Govee's per-segment colours and Twinkly's session token travel as base64; already built for axum.
+base64 = "0.23"
+# Philips Hue's bridge: its HTTPS certificate is checked against Signify's own
+# roots (or the one the user paired with), never the web's; already built for
+# ureq and the updates.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# Philips Hue's Entertainment stream: DTLS 1.2 with a pre-shared key. Pure Rust and
+# sans-I/O (it runs on the light's own thread, no async runtime), its crypto
+# through ring like rustls.
+rtc-dtls = { version = "0.21.3", default-features = false, features = ["crypto-ring"] }
+
+[dev-dependencies]
+# Property tests of the parsers that read what lights and the network send (no
+# fork or timeout features: nothing runs in a child process).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# Certificates for the stand-in Hue bridge's HTTPS, made while the tests run;
+# already built for rtc-dtls.
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }

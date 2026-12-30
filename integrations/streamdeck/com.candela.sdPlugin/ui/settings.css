@@ -1,0 +1,106 @@
+/* The settings of a Candela key, in the Stream Deck app's own look: its dark
+   panel, labels on the left, controls on the right. */
+:root {
+  color-scheme: dark;
+  --bg: #2d2d2d;
+  --text: #d8d8d8;
+  --text-2: #9a9a9a;
+  --field: #3d3d3d;
+  --field-hover: #464646;
+  --line: #4a4a4a;
+  --accent: #5b8cff;
+  --good: #4cc38a;
+  --warn: #e0a63b;
+  --bad: #ef6b6b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 10px 12px 14px 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/16px "Segoe UI", system-ui, sans-serif;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+
+.row > label {
+  justify-self: end;
+  color: var(--text-2);
+  text-align: right;
+}
+
+select, input[type="text"], button {
+  width: 100%;
+  height: 26px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  padding: 0 8px;
+}
+
+select:hover, input[type="text"]:hover, button:hover { background: var(--field-hover); }
+select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+input::placeholder { color: #7c7c7c; }
+
+.range { display: flex; align-items: center; gap: 8px; }
+.range input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.range output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+
+.note {
+  margin: 0 0 8px 106px;
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 15px;
+}
+.note.error { color: var(--bad); }
+
+.address { display: flex; gap: 6px; }
+.address input { flex: 1; min-width: 0; }
+.address button { width: auto; flex: none; padding: 0 12px; cursor: pointer; }
+
+.connection {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.connection summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 106px;
+  min-height: 24px;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+.connection summary::-webkit-details-marker { display: none; }
+.connection[open] summary { margin-bottom: 8px; }
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.dot.good { background: var(--good); }
+.dot.warn { background: var(--warn); }
+
+[hidden] { display: none !important; }

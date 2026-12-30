@@ -1,0 +1,12 @@
+/target
+*.json.tmp
+/dist
+.wrangler/
+/target-app
+/app/candela-app/target
+/app/candela-setup/target
+/target-win
+/target-setup
+*.pid
+*.conflict
+__pycache__/

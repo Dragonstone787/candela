@@ -1,0 +1,31 @@
+[package]
+name = "candela-gputest"
+description = "Candela's GPU stability test, stage 1: a self-checking Vulkan compute load in game-like patterns, where the card was while it ran, and the driver resets the system logs record. Writes nothing to the card."
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# The Vulkan loader, opened at run time (no link-time Vulkan dependency: Candela
+# starts and works without a Vulkan driver). Already built for candela-smbus.
+libloading = "0.8"
+
+# Linux: /dev/kmsg and the DRM uevents (already built for the capture and games
+# crates); NVML's Xid events, which NVML offers on Linux only (already built for
+# candela-gpu).
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+nvml-wrapper.workspace = true
+
+# Windows: the System event log (query only), from the windows-sys version the
+# drivers already use.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_EventLog",
+] }

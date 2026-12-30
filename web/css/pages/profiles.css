@@ -1,0 +1,217 @@
+/* Profiles (pages/profiles.js, profile-look.js; ui-plan 8.9): a grid of equal
+   profile tiles, the running one first; the automatic rules as rows of one height
+   under it; a profile's side sheet. The profiles' own colours come in through
+   --swatch (set from script); everything else is roles. */
+
+cd-profiles-page { display: contents; }
+.pf-grid-sec, .pf-rules-sec { display: grid; gap: var(--sp-10); min-width: 0; max-inline-size: var(--list-max); }
+.pf-rules-sec { scroll-margin-top: var(--sp-16); }
+
+/* The sheet is beside the page, not over it (as on Games): the page leaves it its width. */
+.page-profiles.pf-sheet-open { padding-inline-end: 344px; }
+@media (max-width: 899px) { .page-profiles.pf-sheet-open { padding-inline-end: 0; } }
+@media (min-width: 900px) { body:has(.page-profiles.pf-sheet-open) cd-page-header { padding-inline-end: calc(var(--gutter) + 344px); } }
+/* The toasts (an Undo) stand beside the sheet, not under it. */
+@media (min-width: 600px) {
+  body:has(.page-profiles.pf-sheet-open) #toasts { right: 376px; }
+  body:has(.page-profiles.pf-sheet-open cd-sheet[size="full"]) #toasts { right: min(736px, 50vw); }
+}
+
+.pf-sec-head { display: flex; align-items: center; gap: var(--sp-6); min-height: 32px; }
+.pf-sec-head h2 { margin: 0; font: var(--type-subtitle); }
+.pf-count { color: var(--text-3); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.pf-sec-tools { margin-inline-start: auto; display: flex; gap: var(--sp-8); }
+.pfs-none, .pfs-faint { color: var(--text-3); }
+.pfs-none { margin: 0; font: var(--type-small); }
+
+/* A profile's colours: its layers as bands, top layer first. */
+.pf-band { flex: 1 1 0; min-height: 0; background: var(--swatch, var(--led-off)); }
+.pf-band-none { background: var(--led-backdrop); }
+.pf-sw-wait { background: var(--surface-3); }
+
+/* ── Tiles: one size, whatever they say. ── */
+.pf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr)); gap: var(--sp-8); }
+.pf-tile {
+  position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: 40px 26px;
+  gap: var(--sp-8) var(--sp-12); height: 98px; padding: var(--sp-10) var(--sp-12) var(--sp-8); box-sizing: border-box; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); color: var(--text); cursor: pointer;
+}
+.pf-tile:hover { background: var(--surface-2); border-color: var(--line-strong); }
+.pf-tile.is-running { border-color: var(--ok-line); }
+.pf-tile.is-open { border-color: var(--accent-line); background: var(--accent-soft); }
+.pf-tile-link { position: absolute; inset: -1px; border-radius: inherit; outline: none; }
+.pf-tile-link:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+.pf-tile > :not(.pf-tile-link) { pointer-events: none; }
+.pf-tile > .pf-tile-act, .pf-tile .pf-slot { pointer-events: auto; }
+.pf-sw { display: flex; flex-direction: column; width: 40px; height: 40px; overflow: hidden; border-radius: var(--r-6); border: 1px solid var(--line); background: var(--led-backdrop); box-sizing: border-box; }
+.pf-tile-text { grid-column: 2 / 4; grid-row: 1; display: grid; grid-template-rows: 20px 18px; align-content: center; gap: 2px; min-width: 0; }
+/* The name leaves Run its place; the layer names below go the whole width. */
+.pf-tile-line { display: flex; align-items: center; min-width: 0; padding-inline-end: calc(72px + var(--sp-8)); }
+.pf-tile-name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.pf-tile-sub { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-3); }
+.pf-choice { color: var(--text-2); font-weight: 600; margin-inline-end: var(--sp-6); }
+/* Run, or Running in the same place and of the same width. */
+.pf-tile-act { grid-column: 3; grid-row: 1; position: relative; z-index: 1; align-self: start; display: flex; justify-content: flex-end; min-width: 72px; }
+.pf-run > .btn { height: 24px; min-height: 24px; padding-inline: var(--sp-8); }
+.pf-running { display: inline-flex; align-items: center; height: 24px; color: var(--ok); font: 600 12px/1 var(--font-text); }
+.pf-running::before, .pf-dot { content: ""; display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+.pf-running::before { margin-inline-end: 6px; }
+.pf-dot { margin-inline-start: 6px; vertical-align: 0.05em; }
+
+/* What it sets, in four fixed places: layers, fan channels, cards, what chooses it. */
+.pf-slots {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 44px 44px 44px minmax(0, 1fr); align-items: center; gap: var(--sp-4);
+  padding-top: var(--sp-6); border-top: 1px solid var(--line); min-width: 0;
+}
+.pf-slot { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; height: 20px; color: var(--text); font: var(--type-caption); font-variant-numeric: tabular-nums; cursor: default; }
+.pf-slot .i { flex: none; width: 14px; height: 14px; color: var(--text-2); }
+.pf-slot > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pf-slot.is-none, .pf-slot.is-none .i { color: var(--text-3); }
+.pf-slot.is-none .i { opacity: 0.6; }
+.pf-slot-rule { justify-self: stretch; }
+.pf-slot-rule.is-now, .pf-slot-rule.is-now .i { color: var(--ok); }
+.pf-slot-rule.is-off > span { text-decoration-line: line-through; color: var(--text-3); }
+
+.pf-empty { display: flex; align-items: center; min-height: 44px; padding: 0 var(--sp-16); border: 1px dashed var(--line-strong); border-radius: var(--r-8); color: var(--text-3); font: var(--type-small); }
+.pf-now, .pf-held { display: inline-flex; align-items: center; height: 20px; padding: 0 var(--sp-6); border-radius: var(--r-4); font: 600 12px/1 var(--font-text); white-space: nowrap; }
+.pf-now { background: var(--ok-soft); color: var(--ok); }
+.pf-held { background: var(--surface-3); color: var(--text-2); }
+
+/* ── The rules: rows of one height; the open one's editor under it. ── */
+.pfr-list { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: var(--r-8); overflow: hidden; container-type: inline-size; }
+.pfr-item { position: relative; }
+.pfr-item + .pfr-item { border-top: 1px solid var(--line); }
+/* Where a dragged rule would go. */
+.pfr-item.drop-before::before, .pfr-item.drop-after::after { content: ""; position: absolute; inset-inline: 0; height: 2px; background: var(--accent); z-index: 2; }
+.pfr-item.drop-before::before { top: -1px; }
+.pfr-item.drop-after::after { bottom: -1px; }
+.pfr {
+  display: grid; grid-template-columns: 52px 40px minmax(0, 1fr) 64px 40px var(--ctl-h); align-items: center; gap: var(--sp-8);
+  height: 44px; padding: 0 var(--sp-8) 0 var(--sp-4); background: var(--surface-1);
+}
+.pfr:hover, .pfr.is-open { background: var(--surface-2); }
+.pfr.is-drag { opacity: 0.5; }
+.pfr.off .pfr-main, .pfr.off .pfr-pause { opacity: 0.5; }
+.pfr.is-now { box-shadow: inset 3px 0 0 var(--ok); }
+.pfr.is-bad { box-shadow: inset 3px 0 0 var(--warn); }
+.pfr-grip {
+  display: inline-flex; align-items: center; gap: 2px; height: 32px; margin: 0; padding: 0 var(--sp-4); border: 0; border-radius: var(--r-4);
+  background: none; color: var(--text-3); cursor: grab; touch-action: none;
+}
+.pfr-grip:hover { color: var(--text-2); background: var(--hover); }
+.pfr-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pfr-grip .i { width: 14px; height: 14px; }
+.pfr-no { min-width: 1.4em; text-align: end; font: 600 13px/1 var(--font-text); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.pfr-main {
+  display: grid; grid-template-columns: minmax(0, 21rem) minmax(0, 12rem) minmax(8rem, 1fr); align-items: center; gap: var(--sp-16);
+  height: 36px; min-width: 0; margin: 0; padding: 0 var(--sp-8); border: 0; border-radius: var(--r-4); background: none; color: var(--text); font: var(--type-small); text-align: start; cursor: pointer;
+}
+.pfr-main:hover { background: var(--hover); }
+.pfr-main:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pfr-main > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pfr-proc { font-family: var(--font-code); font-size: 12.5px; }
+.pfr-waits { font-size: 13px; }
+.pfr-time-text { font-variant-numeric: tabular-nums; }
+.pfr-to { display: inline-flex; align-items: center; gap: var(--sp-6); }
+.pfr-to > .i { flex: none; width: 12px; height: 12px; color: var(--text-3); }
+.pfr-sw-box { display: inline-flex; flex: none; }
+.pfr-sw { display: flex; flex-direction: column; width: 16px; height: 16px; overflow: hidden; border-radius: 3px; border: 1px solid var(--line); background: var(--led-backdrop); box-sizing: border-box; }
+.pfr-prof { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.pfr-prof.is-bad { color: var(--bad); }
+.pfr-mark { display: flex; justify-content: center; }
+.pfr-bad { display: inline-grid; place-items: center; color: var(--warn); }
+.pfr-bad .i { width: 16px; height: 16px; }
+.pfr-pause { display: inline-flex; align-items: center; gap: 2px; color: var(--text-2); font: var(--type-caption); }
+.pfr-pause .i { width: 14px; height: 14px; }
+
+.pfr-editor {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--sp-8) var(--sp-12);
+  padding: var(--sp-12) var(--sp-16) var(--sp-12) 100px; background: var(--surface-2); border-top: 1px solid var(--line);
+}
+.pfr-label { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-2); font: var(--type-small); }
+.pfr-field { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6) var(--sp-8); min-width: 0; }
+.pfr-field cd-input.pf-proc { width: 240px; }
+.pfr-field cd-select { min-width: 200px; }
+.pfr-time { width: 130px; }
+.pfr-days .chip, .pfr-pause .chip, .pfr-while .chip, .pfr-game.chip { height: 26px; padding: 0 var(--sp-8); }
+.pfr-editor-end { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+
+@container (width < 640px) {
+  /* A phone gives the mark only the room it takes. */
+  .pfr { grid-template-columns: 44px 40px minmax(0, 1fr) auto var(--ctl-h); height: 56px; }
+  .pfr-pause { display: none; }
+  /* The program over the time and the profile. */
+  .pfr-main { grid-template-columns: minmax(0, max-content) minmax(5.5rem, 1fr); grid-template-rows: 18px 18px; height: 48px; gap: 2px var(--sp-8); }
+  .pfr-waits { grid-column: 1 / -1; }
+  .pfr-editor { grid-template-columns: minmax(0, 1fr); padding: var(--sp-12); }
+  .pfr-field cd-input.pf-proc { flex: 1 1 160px; width: auto; }
+}
+
+/* ── The sheet ── */
+.pfs { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.pfs-top { display: grid; gap: var(--sp-10); padding-bottom: var(--sp-12); }
+.pfs-strip { display: flex; flex-direction: column; height: 36px; overflow: hidden; border-radius: var(--r-6); border: 1px solid var(--line); background: var(--led-backdrop); }
+.pfs-look { display: block; min-width: 0; }
+.pfs-look .pf-stage-box { height: 168px; }
+.pfs-state { display: flex; align-items: center; gap: var(--sp-6); min-height: 28px; }
+.pfs-state-text { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); font: var(--type-small); }
+.pfs-state-text.run { color: var(--ok); font-weight: 600; }
+.pfs-state-text.run::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 6px; border-radius: 50%; background: var(--ok); vertical-align: 0.05em; }
+.pfs-part { display: grid; gap: var(--sp-6); padding: var(--sp-10) 0 var(--sp-12); border-top: 1px solid var(--line); }
+.pfs-head { display: flex; align-items: center; gap: var(--sp-4); min-height: 28px; }
+.pfs-head h3 { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.pfs-tools { display: inline-flex; align-items: center; gap: var(--sp-6); margin-inline-start: auto; }
+.pf-go > .btn { height: 26px; min-height: 26px; }
+.pfs-layers, .pfs-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.pfs-layers li { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: var(--sp-8); min-height: 22px; font: var(--type-small); }
+.pfs-layers li.off { color: var(--text-3); }
+.pfs-layers li.off .pfs-chip { opacity: 0.4; }
+.pfs-chip { width: 28px; height: 16px; border-radius: var(--r-4); border: 1px solid var(--line); background: var(--swatch, var(--led-off)); box-sizing: border-box; }
+.pfs-layer-name, .pfs-layer-line { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pfs-layer-line { color: var(--text-2); font: var(--type-caption); }
+.pfs-kv { display: grid; gap: var(--sp-4); margin: 0; font: var(--type-small); }
+.pfs-kv > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--sp-12); align-items: center; min-height: 22px; }
+.pfs-kv dt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-2); }
+.pfs-kv dd { margin: 0; display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.pfs-kv .is-absent dt { color: var(--text-3); }
+.pfs-displays > div { grid-template-columns: minmax(0, 1fr) auto; }
+.pfs-displays dd { flex-wrap: wrap; justify-content: flex-end; }
+/* A monitor's name on a line of its own: its three choices take the whole width. */
+[data-part="displays"] > .pfs-displays { gap: var(--sp-10); }
+[data-part="displays"] > .pfs-displays > div { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+[data-part="displays"] > .pfs-displays dd { justify-content: flex-start; }
+.pfs-dev { color: var(--text-3); }
+cd-profile-devices { display: contents; }
+.pfs-mouse { display: grid; gap: var(--sp-4); }
+.pfs-mouse + .pfs-mouse { margin-top: var(--sp-8); }
+.pfs-mouse-name { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; color: var(--text-3); font: var(--type-caption); }
+.pfs-mouse-name > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pfs-ok { display: inline-grid; color: var(--ok); }
+.pfs-ok .i { width: 14px; height: 14px; }
+.pfs-rule { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-8); width: 100%; min-height: 28px; margin: 0; padding: 0 var(--sp-6); border: 0; border-radius: var(--r-4); background: none; color: var(--text); font: var(--type-small); text-align: start; cursor: pointer; }
+.pfs-rule:hover { background: var(--hover); }
+.pfs-rule:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.pfs-rules li.off .pfs-rule-what { color: var(--text-3); }
+.pfs-rule-no { color: var(--text-3); font-variant-numeric: tabular-nums; text-align: end; }
+.pfs-rule-what { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pfs-manage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding-top: var(--sp-12); border-top: 1px solid var(--line); }
+/* Delete keeps its reason beside it. */
+.pfs-delete { display: inline-flex; align-items: center; gap: var(--sp-4); margin-inline-start: auto; }
+
+/* The running profile's look: the devices where they sit, lit as they are now (the Lighting page's stage). */
+.pf-stage-box { position: relative; height: clamp(200px, 38vh, 360px); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-8); background: var(--ill-plate); }
+.pf-stage-box .stage { height: 100%; touch-action: auto; }
+/* A picture here, not the Lighting page's picker (its rule is in a later layer). */
+.pf-stage-box .dev-box, .pf-stage-box .dev-label { pointer-events: none !important; cursor: default !important; }
+.pf-stage-empty { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--sp-16); text-align: center; color: var(--text-3); font: var(--type-small); }
+
+@media (pointer: coarse) {
+  .pf-tile { height: 110px; }
+  .pf-run > .btn { min-height: 44px; }
+  .pfr-grip { min-width: 44px; min-height: 44px; justify-content: center; }
+}
+@media (forced-colors: active) {
+  .pf-tile.is-open { outline: 2px solid; outline-offset: -2px; }
+  /* The drop line keeps its colour: a forced background would hide it. */
+  .pfr-item.drop-before::before, .pfr-item.drop-after::after { forced-color-adjust: none; }
+}

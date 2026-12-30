@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9bfeb99a5252d21831775009dd8554a6cd45064487a9f2aa2fccecbaf66745a0 # shrinks to scene = Object {"devices": Object {"strip": Object {"layers": Array [Object {"blend": String("normal"), "effect": Object {"color": String("#ff7800"), "type": String("solid")}, "enabled": Bool(false), "name": String(""), "opacity": Object {"input": Array [Number(0.0), Number(0.0)], "output": Array [Number(1e+39), Number(0.0)], "signal": String("cpu.temp"), "smoothing": Number(0.0)}}], "over_linked": Bool(false)}}, "layers": Array [], "reactions": Array []}
+cc d31e2fe531d66278769cd683859dd4fc524ef0442bd0b4bf6915520e7fb302c8 # shrinks to scene = Object {"devices": Object {"strip": Object {"layers": Array [Object {"blend": String("normal"), "effect": Object {"color": String("#ff7800"), "type": String("solid")}, "enabled": Bool(false), "name": String(""), "opacity": Number(0.0)}], "over_linked": Bool(false)}}, "layers": Array [], "reactions": Array []}

@@ -1,0 +1,78 @@
+/* Settings › Appearance (web/js/pages/settings/appearance.js): its cards and rows
+   are the Settings page's board (css/pages/settings.css); here are the themes. */
+
+/* The side sheets' contents that are elements of their own (js/pages/settings/theme-import.js and theme-parts.js). */
+cd-theme-import, cd-theme-parts { display: block; min-width: 0; }
+
+/* ─── Themes: a tile each, all of one size, its halves as orbs ─── */
+
+cd-theme-gallery {
+  display: grid; gap: var(--sp-8); min-width: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+}
+.ap-theme {
+  position: relative;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "orbs pick more"; align-items: center;
+  box-sizing: border-box; height: 52px; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1);
+}
+.ap-theme:hover:not(:has(.ap-theme-pick:disabled)) { border-color: var(--line-hover); }
+.ap-theme[data-used] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.ap-theme:has(.ap-theme-pick:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* A theme alone has the room of a pair, so the names line up. */
+.ap-orbs { grid-area: orbs; display: flex; align-items: center; gap: var(--sp-6); box-sizing: border-box; width: 70px; padding-left: var(--sp-10); }
+.ap-orb {
+  position: relative; z-index: 1;
+  display: block; flex: none; width: 26px; height: 26px; margin: 0; padding: 0;
+  border: 0; border-radius: var(--r-round);
+  background: transparent; color: inherit;
+  box-shadow: 0 0 0 1px var(--line);
+}
+button.ap-orb { cursor: pointer; }
+/* A theme alone: its orb is a picture, and a click on it picks the card. */
+span.ap-orb { pointer-events: none; }
+button.ap-orb:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--line-hover); }
+button.ap-orb:disabled { cursor: not-allowed; }
+button.ap-orb:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+/* The half in use: a ring in the accent, the page's colour between. */
+.ap-orb.on { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 3px var(--accent); }
+.ap-orb-art { display: block; width: 100%; height: 100%; border-radius: var(--r-round); overflow: hidden; }
+.ap-orb-empty { background: var(--surface-3); }
+/* The name picks the whole theme, and so does any click on the card: the
+   button reaches over it, under the orbs and the menu. */
+.ap-theme-pick {
+  grid-area: pick; display: grid; min-width: 0; margin: 0; padding: 0 0 0 var(--sp-10);
+  border: 0; background: transparent; color: var(--text);
+  text-align: start; cursor: pointer;
+}
+.ap-theme-pick::after { content: ""; position: absolute; inset: 0; border-radius: var(--r-8); }
+.ap-theme-pick:disabled { cursor: not-allowed; }
+.ap-theme-pick:focus-visible { outline: none; }
+.ap-theme-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-small); font-weight: 600; }
+.ap-theme-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font: var(--type-caption); }
+/* <cd-menu> has no box of its own: its button is what lies over the pick. */
+.ap-theme-more > .ap-icon-btn { grid-area: more; position: relative; z-index: 1; margin-right: var(--sp-4); }
+.ap-icon-btn {
+  display: grid; place-items: center; width: 24px; height: 28px; margin: 0; padding: 0;
+  border: 0; border-radius: var(--r-6);
+  background: transparent; color: var(--text-3);
+  cursor: pointer;
+}
+.ap-icon-btn .i { width: 16px; height: 16px; }
+.ap-icon-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.ap-icon-btn:active:not(:disabled) { background: var(--press); }
+.ap-icon-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+/* On a touch screen every button is a 44 px target. */
+@media (pointer: coarse) {
+  .ap-icon-btn { width: 44px; height: 44px; }
+  .ap-orbs { gap: var(--sp-20); width: 112px; }
+  .ap-orb::after { content: ""; position: absolute; inset: -9px; }
+}
+
+@media (forced-colors: active) {
+  .ap-theme[data-used] { outline: 2px solid; outline-offset: -2px; }
+  .ap-orb.on { outline: 2px solid; outline-offset: 2px; }
+}

@@ -1,0 +1,45 @@
+/* <cd-run-charts> (kit/run-charts.js): a run's power over time with the card's
+   limit, and small charts for clock, temperature and the highest pin current.
+   Each line in its reading's own colour, as the live side has it; over the power
+   a band says what was on the card, in <cd-clock-chart>'s colours. */
+
+cd-run-charts { display: block; min-width: 0; container: run-charts / inline-size; }
+
+.kit-rc { display: grid; gap: var(--sp-8); min-width: 0; border-radius: var(--r-4); cursor: crosshair; }
+.kit-rc-none { display: grid; place-items: center; min-block-size: 96px; border: 1px dashed var(--line); border-radius: var(--r-6); color: var(--text-3); font: var(--type-small); }
+.kit-rc-panel { min-width: 0; }
+.kit-rc-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-6); margin: 0; color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
+.kit-rc-head b { color: var(--text); font-weight: 600; }
+.kit-rc-head b[data-tone="warn"] { color: var(--warn); }
+.kit-rc-head small { color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.kit-rc-plot { position: relative; block-size: 72px; min-width: 0; }
+.kit-rc-plot[data-wide] { block-size: 132px; }
+.kit-rc-svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.kit-rc-small { display: grid; align-items: end; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-12) var(--sp-20); min-width: 0; }
+
+.kit-rc-svg { --kit-rc-ink: var(--text-2); }
+.kit-rc-svg[data-kind="power"] { --kit-rc-ink: var(--tile-power); }
+.kit-rc-svg[data-kind="clock"] { --kit-rc-ink: var(--tile-clock); }
+.kit-rc-svg[data-kind="temperature"] { --kit-rc-ink: var(--tile-temperature); }
+.kit-rc-svg[data-kind="pin"] { --kit-rc-ink: var(--accent); }
+.kit-rc-grid line { stroke: var(--grid); stroke-width: 1px; shape-rendering: crispedges; }
+.kit-rc-grid text { fill: var(--text-2); font: var(--type-caption); font-variant-numeric: tabular-nums; text-anchor: middle; }
+.kit-rc-grid text[data-anchor="end"] { text-anchor: end; }
+.kit-rc-line { fill: none; stroke: var(--kit-rc-ink); stroke-width: 1.75px; stroke-linejoin: round; stroke-linecap: round; }
+.kit-rc-limit { stroke: var(--text-2); stroke-width: 1.25px; stroke-dasharray: 6 4; }
+.kit-rc-cut { stroke: var(--line-strong); stroke-width: 1px; shape-rendering: crispedges; }
+.kit-rc-band { fill: var(--accent); }
+.kit-rc-band:is([data-look="stock"], [data-look="stopped"]) { fill: var(--text-3); }
+.kit-rc-band[data-look="held"] { fill: var(--ok); }
+.kit-rc-band[data-look="failed"] { fill: var(--bad); }
+.kit-rc-text { fill: var(--text-2); font: var(--type-caption); }
+.kit-rc-cursor { stroke: var(--text-2); stroke-width: 1px; shape-rendering: crispedges; }
+.kit-rc-dot { fill: var(--kit-rc-ink); stroke: var(--surface-1); stroke-width: 2px; }
+
+/* What is being read: always there, so nothing moves under the pointer. */
+.kit-rc-where { margin: 0; min-block-size: 16px; color: var(--text-2); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+
+@media (forced-colors: active) {
+  .kit-rc-line { stroke: currentcolor; }
+  .kit-rc-band { fill: currentcolor; }
+}

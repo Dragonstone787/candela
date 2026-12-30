@@ -1,0 +1,86 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["app/candela-app", "app/candela-setup"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+candela-core = { path = "crates/candela-core" }
+candela-drivers = { path = "crates/candela-drivers" }
+candela-openrgb = { path = "crates/candela-openrgb" }
+candela-sensors = { path = "crates/candela-sensors" }
+candela-games = { path = "crates/candela-games" }
+candela-screen = { path = "crates/candela-screen" }
+candela-lcd = { path = "crates/candela-lcd" }
+candela-smbus = { path = "crates/candela-smbus" }
+candela-audio = { path = "crates/candela-audio" }
+candela-gpu = { path = "crates/candela-gpu" }
+candela-osd = { path = "crates/candela-osd" }
+candela-capture = { path = "crates/candela-capture" }
+candela-gputest = { path = "crates/candela-gputest" }
+candela-net = { path = "crates/candela-net" }
+candela-micfx = { path = "crates/candela-micfx" }
+candela-kbd = { path = "crates/candela-kbd" }
+candela-maker = { path = "crates/candela-maker" }
+candela-displays = { path = "crates/candela-displays" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Pure-Rust HID backends on Linux (hidraw) and Windows: no C compiler or libudev needed.
+# On macOS hidapi's IOKit backend (C, built with the Xcode tools), opening devices
+# shared as on the other systems: macOS would otherwise seize each one for Candela.
+hidapi = { version = "2.6", default-features = false, features = ["linux-native-basic-udev", "windows-native", "macos-shared-device"] }
+serialport = { version = "4.10", default-features = false }
+# HTTPS through rustls with the ring provider (the service installs it as the
+# process default), so no C++ toolchain or CMake is needed for aws-lc.
+ureq = { version = "3.6", default-features = false, features = ["json", "rustls-no-provider", "rustls-webpki-roots"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal", "fs", "io-util"] }
+axum = { version = "0.8", features = ["ws"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "component"] }
+nvml-wrapper = "0.13"
+# Its raw types, for the field-value call with a scope (candela-gpu nvml_fields).
+nvml-wrapper-sys = "0.10"
+dirs = "7"
+
+# Keep debug builds usable: the LCD renderer's drawing and JPEG encoding are
+# 20-60x slower unoptimised.
+# Debug builds only run tests and checks (releases have a profile of their own), so they
+# keep little debug information: line numbers for our own code, none for the
+# dependencies. That is most of a debug build's size.
+[profile.dev]
+debug = "line-tables-only"
+[profile.dev.package."*"]
+debug = false
+
+[profile.dev.package.tiny-skia]
+opt-level = 3
+[profile.dev.package.jpeg-encoder]
+opt-level = 3
+# The microphone effects' noise removers, for candela-micfx's own tests (nothing
+# else builds them): DeepFilterNet's model runs in tract and RNNoise in
+# nnnoiseless, whose matrix products and FFTs crawl unoptimised.
+[profile.dev.package.tract-linalg]
+opt-level = 3
+[profile.dev.package.tract-core]
+opt-level = 3
+[profile.dev.package.tract-data]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3
+[profile.dev.package.nnnoiseless]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

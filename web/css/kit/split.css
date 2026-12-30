@@ -1,0 +1,35 @@
+/* <cd-split> (kit/layout.js): a list and its detail, side by side where both
+   fit, the list above the detail where not. With `showing` the page says
+   which one a narrow split shows: below 768 px of its own width (what a page
+   gets in a 900 px window with the rail, plan 5.3) one of them at a time, the
+   detail under a back button; from 768 px both, the list 280 to 340 px wide.
+   The back bar is the split's own first child, so the page's two are counted
+   without it. */
+
+cd-split {
+  container: split / inline-size;
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-24); min-width: 0;
+}
+cd-split > :nth-child(1 of :not(.kit-split-back)) { flex: 1 1 var(--split-list, var(--col-min)); min-width: 0; container-type: inline-size; }
+cd-split > :nth-child(2 of :not(.kit-split-back)) { flex: 999 1 0; min-width: min(100%, var(--split-detail, 480px)); container-type: inline-size; }
+
+.kit-split-back { display: none; }
+/* The chevron points back. */
+.kit-split-back .i { rotate: 180deg; }
+
+@container split (width >= 768px) {
+  cd-split[showing] { flex-wrap: nowrap; }
+  cd-split[showing] > :nth-child(1 of :not(.kit-split-back)) { flex: 0 0 clamp(var(--split-list, 280px), 25%, 340px); }
+  cd-split[showing] > :nth-child(2 of :not(.kit-split-back)) { min-width: 0; }
+}
+
+@container split (width < 768px) {
+  cd-split[showing="list"] > :nth-child(2 of :not(.kit-split-back)),
+  cd-split[showing="detail"] > :nth-child(1 of :not(.kit-split-back)) { display: none; }
+  cd-split[showing] > :nth-child(2 of :not(.kit-split-back)) { flex-basis: 100%; min-width: 0; }
+  cd-split[showing="detail"] > .kit-split-back {
+    display: flex; flex: 1 0 100%;
+    /* Closer to its detail than the split's gap. */
+    margin-bottom: calc(var(--sp-8) - var(--sp-24));
+  }
+}

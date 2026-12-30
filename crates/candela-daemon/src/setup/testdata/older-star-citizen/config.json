@@ -1,0 +1,958 @@
+{
+  "version": 7,
+  "bind": "127.0.0.1:7733",
+  "tailscale": false,
+  "fps": 60.0,
+  "brightness": 1.0,
+  "demo": false,
+  "hid": true,
+  "experimental_drivers": false,
+  "modules": [
+    "asus_ene_gpu",
+    "asus_aura_gpu",
+    "gigabyte_gpu",
+    "evga_gpu",
+    "galax_gpu",
+    "palit_gpu",
+    "asrock_gpu",
+    "pny_gpu",
+    "msi_gpu",
+    "colorful_gpu",
+    "zotac_gpu",
+    "powercolor_gpu",
+    "sapphire_gpu",
+    "nvidia_illumination",
+    "corsair_dram",
+    "star_citizen"
+  ],
+  "tray_icon": true,
+  "startup": {
+    "open_window": false,
+    "delay_s": 0
+  },
+  "openrgb": [],
+  "devices": {
+    "virtual:aio": {
+      "enabled": true,
+      "name": null,
+      "placement": {
+        "x": 30.0,
+        "y": 3.0,
+        "w": 22.5,
+        "h": 13.940625,
+        "rotation": 0.0,
+        "mirror": false
+      },
+      "drawing_mm": [
+        360.0,
+        223.05
+      ],
+      "parts": [
+        {
+          "zone": 0,
+          "start": 0,
+          "count": null,
+          "name": "",
+          "link": "socket-5-1028003",
+          "x": 35.62031,
+          "y": 22.654688,
+          "w": 4.509375,
+          "h": 4.565625,
+          "rotation": 0.0,
+          "mirror": false
+        }
+      ],
+      "pump_placed": true,
+      "zone_sizes": {},
+      "calibration": {
+        "brightness": 1.0,
+        "balance": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "reactions": true,
+      "options": {}
+    },
+    "virtual:hub": {
+      "enabled": true,
+      "name": null,
+      "placement": {
+        "x": 3.0,
+        "y": 3.0,
+        "w": 22.89375,
+        "h": 25.5,
+        "rotation": 0.0,
+        "mirror": false
+      },
+      "drawing_mm": [
+        366.3,
+        408.0
+      ],
+      "parts": [
+        {
+          "zone": 0,
+          "zones": 3,
+          "start": 0,
+          "count": null,
+          "name": "Port 1",
+          "group": "Port 1",
+          "x": 3.0,
+          "y": 3.0000007,
+          "w": 22.89375,
+          "h": 7.5000005,
+          "rotation": 0.0,
+          "mirror": false
+        },
+        {
+          "zone": 3,
+          "zones": 3,
+          "start": 0,
+          "count": null,
+          "name": "Port 2",
+          "group": "Port 2",
+          "x": 3.0,
+          "y": 12.0,
+          "w": 22.89375,
+          "h": 7.5000005,
+          "rotation": 0.0,
+          "mirror": false
+        },
+        {
+          "zone": 6,
+          "start": 0,
+          "count": null,
+          "name": "Port 3",
+          "group": "Port 3",
+          "x": 3.0000002,
+          "y": 21.0,
+          "w": 7.63125,
+          "h": 7.4999995,
+          "rotation": 0.0,
+          "mirror": false
+        }
+      ],
+      "zone_sizes": {},
+      "calibration": {
+        "brightness": 1.0,
+        "balance": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "reactions": true,
+      "options": {}
+    },
+    "virtual:motherboard": {
+      "enabled": true,
+      "name": null,
+      "placement": {
+        "x": 30.0,
+        "y": 20.0,
+        "w": 17.3125,
+        "h": 19.0625,
+        "rotation": 0.0,
+        "mirror": false
+      },
+      "drawing_mm": [
+        277.0,
+        305.0
+      ],
+      "parts": [],
+      "link": "socket-5-1028003",
+      "zone_sizes": {},
+      "calibration": {
+        "brightness": 1.0,
+        "balance": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "reactions": true,
+      "options": {}
+    }
+  },
+  "lcds": {
+    "virtual_lcd:aio": {
+      "enabled": true,
+      "mode": null,
+      "layout": {
+        "elements": [
+          {
+            "pos": [
+              0.5,
+              0.4
+            ],
+            "size": 0.2,
+            "type": "value",
+            "value": "sc.shield"
+          },
+          {
+            "pos": [
+              0.5,
+              0.7
+            ],
+            "size": 0.2,
+            "type": "value",
+            "value": "cpu.temp"
+          }
+        ],
+        "name": "Ship"
+      },
+      "fps": null,
+      "zoom": null,
+      "text_size": null,
+      "brightness": null,
+      "wallpaper": 0,
+      "animation": 0,
+      "flash_slot": 0,
+      "hw_monitor": {
+        "layout": null,
+        "theme": null,
+        "slots": null
+      },
+      "options": {}
+    }
+  },
+  "active_profile": "Default",
+  "profile_fade_ms": 400,
+  "profiles": {
+    "Default": {
+      "layers": [
+        {
+          "name": "Rainbow",
+          "enabled": true,
+          "effect": {
+            "type": "rainbow_wave",
+            "speed": 0.15,
+            "scale": 1.0,
+            "angle": 0.0,
+            "saturation": 1.0,
+            "shape": "straight",
+            "center_x": 0.5,
+            "center_y": 0.5,
+            "softness": 1.0,
+            "palette": "rainbow",
+            "flow": 0.0
+          },
+          "blend": "normal",
+          "opacity": 1.0,
+          "devices": null,
+          "zones": null
+        },
+        {
+          "name": "Shield",
+          "enabled": true,
+          "effect": {
+            "type": "solid",
+            "color": "#2f7bff"
+          },
+          "blend": "normal",
+          "opacity": {
+            "signal": "sc.shield",
+            "input": [
+              0.0,
+              1.0
+            ],
+            "output": [
+              0.0,
+              1.0
+            ],
+            "smoothing": 0.0,
+            "fallback": null
+          },
+          "devices": null,
+          "zones": null
+        }
+      ],
+      "reactions": [
+        {
+          "enabled": true,
+          "event": "sc.hit",
+          "effect": {
+            "type": "flash",
+            "color": "#ff0000",
+            "duration_ms": 900
+          },
+          "devices": null,
+          "scale_by_value": true
+        },
+        {
+          "enabled": true,
+          "event": "sc.missile",
+          "effect": {
+            "type": "strobe",
+            "color": "#ff3c00",
+            "duration_ms": 1000,
+            "hz": 2.0
+          },
+          "devices": null,
+          "scale_by_value": false,
+          "hold": "sc.missile"
+        },
+        {
+          "enabled": true,
+          "event": "sc.downed",
+          "effect": {
+            "type": "pulse",
+            "color": "#ff0000",
+            "count": 2,
+            "period_ms": 1200
+          },
+          "devices": null,
+          "scale_by_value": false
+        },
+        {
+          "enabled": true,
+          "event": "sc.died",
+          "effect": {
+            "type": "pulse",
+            "color": "#ff0000",
+            "count": 3,
+            "period_ms": 800
+          },
+          "devices": null,
+          "scale_by_value": false
+        },
+        {
+          "enabled": true,
+          "event": "sc.quantum_jump",
+          "effect": {
+            "type": "sweep",
+            "color": "#2f7bff",
+            "duration_ms": 1500,
+            "angle": 0.0,
+            "width": 0.3
+          },
+          "devices": null,
+          "scale_by_value": false
+        }
+      ],
+      "devices": {}
+    }
+  },
+  "sensors": {
+    "hwmon": false,
+    "nvml": true,
+    "gpu_counters": true,
+    "system": true,
+    "hwinfo": true,
+    "pawnio_cpu": true,
+    "lhm_url": null,
+    "wireview": true,
+    "wireview_port": null,
+    "asus_power": true,
+    "superio": true,
+    "drives": true,
+    "network": true
+  },
+  "gpu": {
+    "apply_at_start": false
+  },
+  "games": {
+    "war_thunder": {
+      "enabled": true,
+      "url": "http://127.0.0.1:8111",
+      "player_name": null,
+      "find_name_in_logs": false,
+      "game_logs": null,
+      "hud_patterns": [],
+      "overspeed_warning": 0.95,
+      "overg_warning": 0.9
+    },
+    "star_citizen": {
+      "enabled": true,
+      "notice_accepted": true,
+      "port": 2943,
+      "passphrase": "Abc123xyz"
+    },
+    "adapters": true,
+    "auto_profiles": [],
+    "chroma": {
+      "enabled": false,
+      "blocked": []
+    },
+    "logitech": {
+      "enabled": false
+    },
+    "corsair": {
+      "enabled": false
+    },
+    "lightfx": {
+      "enabled": false
+    },
+    "lighting": {
+      "order": [
+        "razer",
+        "corsair",
+        "logitech",
+        "lightfx"
+      ]
+    },
+    "companions": []
+  },
+  "thresholds": [
+    {
+      "enabled": true,
+      "signal": "sc.shield",
+      "above": 0.4,
+      "hysteresis": 0.0,
+      "event": "shield_up"
+    },
+    {
+      "enabled": true,
+      "signal": "cpu.temp",
+      "above": 80.0,
+      "hysteresis": 2.0,
+      "event": "cpu_hot"
+    }
+  ],
+  "calculated_sensors": [
+    {
+      "id": "shields",
+      "name": "Shields",
+      "kind": "max",
+      "inputs": [
+        "sc.shield",
+        "cpu.temp"
+      ],
+      "offset": 0.0,
+      "window_s": 30.0
+    }
+  ],
+  "alerts": [
+    {
+      "id": "a1",
+      "name": "A fan or pump stopped",
+      "enabled": true,
+      "when": "stalled",
+      "signal": "",
+      "limit": 0.0,
+      "for_s": 5.0,
+      "hysteresis": 2.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a2",
+      "name": "Critical temperature",
+      "enabled": true,
+      "when": "critical",
+      "signal": "",
+      "limit": 0.0,
+      "for_s": 0.0,
+      "hysteresis": 2.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a3",
+      "name": "WireView fault",
+      "enabled": true,
+      "when": "above",
+      "signal": "wireview.fault",
+      "limit": 0.5,
+      "for_s": 0.0,
+      "hysteresis": 0.5,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a4",
+      "name": "Fan control lost",
+      "enabled": true,
+      "when": "no_control",
+      "signal": "",
+      "limit": 0.0,
+      "for_s": 45.0,
+      "hysteresis": 2.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a5",
+      "name": "Power pin current high",
+      "enabled": true,
+      "when": "above",
+      "signal": "gpu.pin_current_max",
+      "limit": 9.2,
+      "for_s": 5.0,
+      "hysteresis": 0.5,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a6",
+      "name": "Power pin without current",
+      "enabled": true,
+      "when": "above",
+      "signal": "gpu.pins_idle",
+      "limit": 0.5,
+      "for_s": 10.0,
+      "hysteresis": 0.5,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a7",
+      "name": "Drive too hot",
+      "enabled": true,
+      "when": "above",
+      "signal": "disk.temp_load",
+      "limit": 100.0,
+      "for_s": 30.0,
+      "hysteresis": 3.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a8",
+      "name": "Drive health warning",
+      "enabled": true,
+      "when": "above",
+      "signal": "disk.fault",
+      "limit": 0.5,
+      "for_s": 0.0,
+      "hysteresis": 0.5,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a9",
+      "name": "Volume nearly full",
+      "enabled": false,
+      "when": "above",
+      "signal": "disk.used",
+      "limit": 90.0,
+      "for_s": 60.0,
+      "hysteresis": 1.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a10",
+      "name": "Low battery",
+      "enabled": true,
+      "when": "below",
+      "signal": "battery.lowest",
+      "limit": 15.0,
+      "for_s": 60.0,
+      "hysteresis": 5.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    },
+    {
+      "id": "a12",
+      "name": "Shields low",
+      "enabled": true,
+      "when": "below",
+      "signal": "sc.shield",
+      "limit": 0.2,
+      "for_s": 5.0,
+      "hysteresis": 2.0,
+      "channels": [],
+      "notify": true,
+      "sound": "windows",
+      "sound_volume": 80,
+      "profile": null,
+      "power": "none",
+      "countdown_s": 60.0
+    }
+  ],
+  "alerts_offered": [
+    "battery_low",
+    "disk_fault",
+    "disk_temp",
+    "disk_used",
+    "gpu_pin_current",
+    "gpu_pin_idle"
+  ],
+  "screen": {
+    "enabled": true,
+    "max_fps": 30
+  },
+  "audio": {
+    "enabled": true,
+    "auto_gain": true,
+    "now_playing": true,
+    "sources": [
+      {
+        "kind": "default_output"
+      }
+    ],
+    "layer_inputs": false
+  },
+  "wavelink": {
+    "auto_rearm": true,
+    "seen": false,
+    "effects": []
+  },
+  "osd": {
+    "enabled": false,
+    "hotkey": "Ctrl+Shift+O",
+    "show_on": "all",
+    "allow": [],
+    "block": [],
+    "style": {
+      "label_color": "#a3a6ad",
+      "value_color": "#ececee",
+      "unit_color": "#8b8e95",
+      "label_size": 12.0,
+      "value_size": 17.0,
+      "bold": false
+    },
+    "groups": [],
+    "layers": [
+      {
+        "id": "main",
+        "name": "Performance",
+        "enabled": true,
+        "kind": "metrics",
+        "anchor": "top_left",
+        "offset": [
+          16,
+          16
+        ],
+        "monitor": "foreground",
+        "scale": 1.0,
+        "opacity": 1.0,
+        "background_from": "own",
+        "background": {
+          "plate": true,
+          "color": "#111214",
+          "opacity": 0.784,
+          "radius": 6.0,
+          "padding": 8.0,
+          "border_color": "#ffffff",
+          "border_width": 0.0,
+          "edge": "none"
+        },
+        "cover": true,
+        "metrics": [
+          "fps",
+          "frame_time",
+          "gpu_temp",
+          "gpu_load",
+          "cpu_temp",
+          "cpu_load",
+          "ram_used",
+          {
+            "signal": "sc.shield",
+            "label": "Shield"
+          }
+        ],
+        "line": false,
+        "alerts": true,
+        "windows": "none",
+        "sound": "none",
+        "sound_volume": 80,
+        "show": "always",
+        "seconds": 6,
+        "group": "",
+        "when": "group",
+        "programs": []
+      },
+      {
+        "id": "now_playing",
+        "name": "Now playing",
+        "enabled": false,
+        "kind": "now_playing",
+        "anchor": "bottom_left",
+        "offset": [
+          16,
+          64
+        ],
+        "monitor": "foreground",
+        "scale": 1.0,
+        "opacity": 1.0,
+        "background_from": "own",
+        "background": {
+          "plate": true,
+          "color": "#111214",
+          "opacity": 0.784,
+          "radius": 6.0,
+          "padding": 8.0,
+          "border_color": "#ffffff",
+          "border_width": 0.0,
+          "edge": "none"
+        },
+        "cover": true,
+        "metrics": [],
+        "line": false,
+        "alerts": true,
+        "windows": "none",
+        "sound": "none",
+        "sound_volume": 80,
+        "show": "on_change",
+        "seconds": 6,
+        "group": "",
+        "when": "group",
+        "programs": []
+      },
+      {
+        "id": "volume",
+        "name": "Volume",
+        "enabled": false,
+        "kind": "volume",
+        "anchor": "bottom",
+        "offset": [
+          0,
+          96
+        ],
+        "monitor": "foreground",
+        "scale": 1.0,
+        "opacity": 1.0,
+        "background_from": "own",
+        "background": {
+          "plate": true,
+          "color": "#111214",
+          "opacity": 0.784,
+          "radius": 6.0,
+          "padding": 8.0,
+          "border_color": "#ffffff",
+          "border_width": 0.0,
+          "edge": "none"
+        },
+        "cover": true,
+        "metrics": [],
+        "line": false,
+        "alerts": true,
+        "windows": "none",
+        "sound": "none",
+        "sound_volume": 80,
+        "show": "on_change",
+        "seconds": 2,
+        "group": "",
+        "when": "group",
+        "programs": []
+      },
+      {
+        "id": "notifications",
+        "name": "Notifications",
+        "enabled": true,
+        "kind": "notifications",
+        "anchor": "top_right",
+        "offset": [
+          16,
+          16
+        ],
+        "monitor": "foreground",
+        "scale": 1.0,
+        "opacity": 1.0,
+        "background_from": "own",
+        "background": {
+          "plate": true,
+          "color": "#111214",
+          "opacity": 0.784,
+          "radius": 6.0,
+          "padding": 8.0,
+          "border_color": "#ffffff",
+          "border_width": 0.0,
+          "edge": "none"
+        },
+        "cover": true,
+        "metrics": [],
+        "line": false,
+        "alerts": true,
+        "windows": "none",
+        "sound": "none",
+        "sound_volume": 80,
+        "show": "always",
+        "seconds": 8,
+        "group": "",
+        "when": "group",
+        "programs": []
+      }
+    ],
+    "fps_signals": false,
+    "refresh_ms": 250,
+    "grave_alerts": true
+  },
+  "smbus": {
+    "pawnio_module_dir": null,
+    "sleep_mode": "short_busy",
+    "trusted_ene_versions": [],
+    "dram_lighting": {
+      "ene_ddr5": false,
+      "ene_ddr4": false,
+      "ene_ddr4_move": false,
+      "xtreem": false,
+      "kingston": false,
+      "corsair_ddr4": false
+    }
+  },
+  "hold_in_games": false,
+  "updates": {
+    "check": false,
+    "auto_install": false,
+    "repo": "Dragonstone787/candela",
+    "channel": "stable"
+  },
+  "developer": {
+    "debug_log": false,
+    "console": false,
+    "show_update_rates": false
+  },
+  "fans": {},
+  "fan_safety": {
+    "enabled": true,
+    "cpu_critical": 95.0,
+    "gpu_critical": 90.0,
+    "coolant_critical": 60.0,
+    "hysteresis": 5.0,
+    "game_cpu_temp": 80.0
+  },
+  "idle": {
+    "screen_off": {
+      "action": "keep",
+      "level": 30
+    },
+    "locked": {
+      "action": "keep",
+      "level": 30
+    },
+    "screens": true
+  },
+  "hotkey_note": true,
+  "tray_temps": {
+    "tooltip": true
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "",
+    "port": 1883,
+    "tls": false,
+    "discovery_prefix": "homeassistant",
+    "control": {
+      "lighting": true,
+      "cooling": false
+    },
+    "sensors": [
+      "cpu.temp",
+      "gpu.temp",
+      "coolant",
+      "cpu.load",
+      "gpu.load"
+    ],
+    "interval_s": 10
+  },
+  "history": {
+    "enabled": true,
+    "readings": [
+      "cpu.temp",
+      "sc.shield"
+    ],
+    "excluded": [],
+    "raw_hours": 24,
+    "days": 30,
+    "max_mb": 256,
+    "game_frames": false
+  },
+  "appearance": {
+    "mode": "system",
+    "light_from": "07:00",
+    "dark_from": "19:00",
+    "light": "candela-light",
+    "dark": "candela-dark",
+    "accent": "theme",
+    "custom_css": true,
+    "lighting_from_theme": false,
+    "density": "comfortable",
+    "language": ""
+  },
+  "dashboards": [
+    {
+      "id": "overview",
+      "name": "Overview",
+      "auto": true,
+      "sections": []
+    },
+    {
+      "id": "ship",
+      "name": "Ship",
+      "sections": [
+        {
+          "id": "s1",
+          "title": "Ship",
+          "span": 2,
+          "show": "always",
+          "cards": [
+            {
+              "id": "sh",
+              "type": "gauge",
+              "w": 1,
+              "h": 2,
+              "reading": "sc.shield"
+            },
+            {
+              "id": "cpu",
+              "type": "gauge",
+              "w": 1,
+              "h": 2,
+              "reading": "cpu.temp"
+            },
+            {
+              "id": "g",
+              "type": "game",
+              "w": 2,
+              "h": 2
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

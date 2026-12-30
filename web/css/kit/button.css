@@ -1,0 +1,25 @@
+/* <cd-button> (kit/button.js). Its looks are .btn and .icon-btn in style.css,
+   which the older pages share; here is what only the kit's buttons do: a ring
+   that turns while busy, and 44 px targets on a touch screen. */
+
+/* Busy: the ring takes the icon's place. With reduced motion it stands still. */
+.kit-spin {
+  flex: none; box-sizing: border-box; width: var(--icon-sm); height: var(--icon-sm);
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: var(--r-round);
+}
+.btn > .kit-spin { margin-left: calc(var(--sp-2) * -1); }
+@media (prefers-reduced-motion: no-preference) {
+  .kit-spin { animation: kit-spin 0.8s linear infinite; }
+}
+@keyframes kit-spin {
+  to { rotate: 1turn; }
+}
+
+@media (pointer: coarse) {
+  cd-button > .btn { height: auto; min-height: 44px; }
+  cd-button > .icon-btn { width: 44px; height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .kit-spin { forced-color-adjust: none; }
+}

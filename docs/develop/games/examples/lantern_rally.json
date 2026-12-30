@@ -1,0 +1,30 @@
+{
+  "id": "lantern_rally",
+  "name": "Lantern Rally",
+  "description": "Lantern Rally (a pretend game): start pretend_game.py from Candela's documentation, which answers on port 8123.",
+  "type": "http_poll",
+  "url": "http://127.0.0.1:8123/state",
+  "interval_ms": 100,
+  "in_match": "/car",
+  "detail": "/race/track",
+  "divide": [
+    { "as": "revs", "value": "/car/rpm", "by": "/car/max_rpm" }
+  ],
+  "signals": [
+    { "name": "speed", "path": "/car/speed", "description": "Speed", "unit": "km/h", "range": [0, 250] },
+    { "name": "revs", "path": "/revs", "description": "Revs out of the most", "range": [0, 1] },
+    { "name": "fuel", "path": "/car/fuel", "description": "Fuel left", "unit": "l", "range": [0, 50] }
+  ],
+  "events": [
+    { "name": "race_start", "path": "/race/phase", "on": "match", "pattern": "^racing$",
+      "description": "The race starts" },
+    { "name": "lap", "path": "/race/lap", "on": "increase", "description": "A new lap" },
+    { "name": "crash", "path": "/car/damage", "on": "increase", "scale": 0.02, "cooldown_ms": 500,
+      "description": "You hit something: the value is how badly, from 0 to 1" },
+    { "name": "yellow_flag", "path": "/flag", "on": "match", "pattern": "^yellow$",
+      "description": "Yellow flag" },
+    { "name": "low_fuel", "path": "/car/fuel", "on": "below", "threshold": 10,
+      "when": { "path": "/race/phase", "equals": "racing" },
+      "description": "Less than 10 litres left" }
+  ]
+}

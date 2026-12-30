@@ -1,0 +1,96 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.candela",
+  "Name": "Candela",
+  "Version": "1.0.0.0",
+  "Author": "Candela",
+  "Description": "Candela's lighting, brightness, profiles and cooling profiles on keys and dials, and keys that show a temperature or another value from Candela on this PC.",
+  "Icon": "imgs/plugin",
+  "Category": "Candela",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/plugin.js",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.5"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Nodejs": {
+    "Version": "20"
+  },
+  "Actions": [
+    {
+      "UUID": "com.candela.lighting",
+      "Name": "Lighting on/off",
+      "Tooltip": "Turns the lighting on or off. On a dial: turn it for the brightness, press it for on and off.",
+      "Icon": "imgs/actions/lighting",
+      "Controllers": ["Keypad", "Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/dials/lighting",
+        "TriggerDescription": {
+          "Rotate": "Brightness",
+          "Push": "Lighting on or off",
+          "Touch": "Lighting on or off"
+        }
+      },
+      "PropertyInspectorPath": "ui/settings.html",
+      "States": [{ "Image": "imgs/keys/lighting", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.candela.brightness",
+      "Name": "Brightness",
+      "Tooltip": "Brightness up, down or to a set value. On a dial: turn it for the brightness, press it for on and off.",
+      "Icon": "imgs/actions/brightness",
+      "Controllers": ["Keypad", "Encoder"],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/dials/brightness",
+        "TriggerDescription": {
+          "Rotate": "Brightness",
+          "Push": "Lighting on or off",
+          "Touch": "Lighting on or off"
+        }
+      },
+      "PropertyInspectorPath": "ui/settings.html",
+      "States": [{ "Image": "imgs/keys/brightness", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.candela.profile",
+      "Name": "Profile",
+      "Tooltip": "The next or previous lighting profile, or one you choose. The key shows the profile that runs.",
+      "Icon": "imgs/actions/profile",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/settings.html",
+      "States": [{ "Image": "imgs/keys/profile", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.candela.cooling",
+      "Name": "Cooling profile",
+      "Tooltip": "Quiet, Balanced or Performance for every fan and pump Candela controls, or the next of them.",
+      "Icon": "imgs/actions/cooling",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/settings.html",
+      "States": [{ "Image": "imgs/keys/cooling", "ShowTitle": false }],
+      "UserTitleEnabled": false
+    },
+    {
+      "UUID": "com.candela.value",
+      "Name": "Value",
+      "Tooltip": "Shows a temperature, a load or another value from Candela's sensors.",
+      "Icon": "imgs/actions/value",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "ui/settings.html",
+      "States": [{ "Image": "imgs/keys/value", "ShowTitle": false }],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false
+    }
+  ]
+}

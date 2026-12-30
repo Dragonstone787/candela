@@ -1,0 +1,28 @@
+{
+  "name": "GPU focus",
+  "background": { "type": "radial_gradient", "center": [0.5, 0.45], "radius": 0.62,
+    "stops": [ { "pos": 0, "color": "good/16" }, { "pos": 0.7, "color": "good/8" },
+               { "pos": 1, "color": "good/3" } ] },
+  "groups": [ { "name": "GPU" }, { "name": "Game" } ],
+  "elements": [
+    { "type": "ring", "group": "GPU", "value": "gpu.load", "min": 0, "max": 100, "center": [0.5, 0.5],
+      "radius": 0.425, "thickness": 0.055, "start_angle": -135, "sweep": 270, "track": "text/6",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "good" }, { "pos": 0.65, "color": "warn" },
+                  { "pos": 1, "color": "warn" } ] },
+    { "type": "ring", "group": "GPU", "value": "gpu.power", "min": 0, "max": 600, "center": [0.5, 0.5],
+      "radius": 0.36, "thickness": 0.016, "start_angle": -135, "sweep": 270, "track": "text/5",
+      "gradient": true,
+      "colors": [ { "pos": 0, "color": "warn" }, { "pos": 1, "color": "critical" } ] },
+    { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.5, 0.425], "size": 0.2, "unit": "°",
+      "label": "GPU", "label_color": "label" },
+    { "type": "text", "group": "GPU", "text": "{gpu.clock} MHz", "pos": [0.5, 0.575], "size": 0.06,
+      "color": "text" },
+    { "type": "text", "group": "GPU", "text": "{gpu.power} W   HOT {gpu.hotspot}°", "pos": [0.5, 0.66], "size": 0.05,
+      "color": "label" },
+    { "type": "text", "group": "Game", "text": "{game.fps} FPS", "fallback": "", "pos": [0.5, 0.745], "size": 0.06,
+      "color": "text" },
+    { "type": "text", "group": "GPU", "text": "LOAD {gpu.load}%", "pos": [0.5, 0.86], "size": 0.055,
+      "color": "warn" }
+  ]
+}

@@ -1,0 +1,15 @@
+/* <cd-shape-area>: a drawing of simple shapes, as wide as its place. */
+
+cd-shape-area {
+  display: block;
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 0;
+  aspect-ratio: var(--kit-shape-aspect, 16 / 5);
+  font-family: var(--font-text);
+}
+
+cd-shape-area canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; }
+cd-shape-area[data-touch] canvas { cursor: pointer; touch-action: none; }
+/* No answer: what it showed last. */
+cd-shape-area[data-failed] canvas { opacity: 0.45; }

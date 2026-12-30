@@ -1,0 +1,534 @@
+/* The frame around the pages (js/shell/app.js; docs/design/ui-plan.md, 3.2 and
+   5.1): the navigation, the phone's bars, the page header, the banners and the
+   page area. The only sheet that follows the window's width (media queries);
+   everything inside the page follows its own (container queries).
+
+   The width classes, with the numbers of js/shell/state.js:
+   - phone, below 600 px: a top bar and a tab bar, gutter 16;
+   - rail, 600–1099 px: 84 px of icons with short labels, gutter 24;
+   - side nav, 1100 px and wider: 240 px, gutter 32; folded, the slim rail of
+     60 px (icons, their names in tooltips; cd-app[data-nav="slim"]).
+   Every page starts at the same left edge, with the same gutters, under the
+   header at the same place; only the window's width changes what is wide. */
+
+:root {
+  --shell-nav-w: 240px;
+  --gutter: 32px;
+  /* The phone's top bar, which stays at the top of the window: what sticks to the
+     top of a page (a device's tabs) sticks under it. */
+  --shell-top-h: 0px;
+  /* The older name, which style.css still reads. */
+  --side-w: var(--shell-nav-w);
+}
+@media (max-width: 1099px) {
+  :root { --shell-nav-w: 84px; --gutter: 24px; }
+}
+@media (max-width: 599px) {
+  :root { --shell-nav-w: 0px; --gutter: 16px; --shell-top-h: 53px; }
+}
+
+/* ───────────────────────── Frame ───────────────────────── */
+
+/* --shell-safety-h: the safety banner's height while one shows (a strip over
+   the top of the window; js/shell/banners.js), so it covers nothing. */
+cd-app {
+  display: grid;
+  grid-template-columns: var(--shell-nav-w) minmax(0, 1fr);
+  grid-template-areas: "nav column";
+  min-height: 100vh; min-height: 100dvh;
+  padding-top: var(--shell-safety-h, 0px);
+}
+cd-nav {
+  grid-area: nav;
+  position: sticky; top: var(--shell-safety-h, 0px);
+  display: block; min-width: 0;
+  height: calc(100vh - var(--shell-safety-h, 0px)); height: calc(100dvh - var(--shell-safety-h, 0px));
+  background: var(--nav);
+  border-right: 1px solid var(--line);
+}
+.shell-column { grid-area: column; display: flex; flex-direction: column; min-width: 0; }
+cd-top-bar, cd-tab-bar { display: none; }
+cd-head-claim, .shell-safety { display: none; }
+.shell-safety:has(cd-banner) { display: contents; }
+
+/* The page area: the gutters, and nothing that sets the page's width. */
+cd-app main {
+  display: block; flex: 1 0 auto; min-width: 0;
+  padding: 20px var(--gutter) 48px;
+  outline: none;
+}
+
+/* ───────────────────────── Side nav ───────────────────────── */
+
+.shell-nav {
+  display: flex; flex-direction: column; gap: 4px;
+  height: 100%; padding: 12px 10px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.shell-brand {
+  display: flex; align-items: center; gap: 10px; flex: none;
+  height: 40px; padding: 0 8px; border-radius: var(--r-6);
+  color: var(--text); font: 600 15px/20px var(--font-display); letter-spacing: 0.01em; text-decoration: none;
+}
+.shell-brand-mark { width: 22px; height: 22px; flex: none; }
+.shell-search-btn {
+  display: flex; align-items: center; gap: 8px; flex: none;
+  height: 34px; margin: 6px 0 10px; padding: 0 8px 0 10px;
+  border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1); color: var(--text-3);
+  text-align: start; cursor: pointer;
+}
+.shell-search-btn:hover { border-color: var(--line-strong); color: var(--text-2); }
+.shell-search-btn .i { width: 18px; height: 18px; }
+.shell-search-label { flex: 1; min-width: 0; }
+.shell-search-keys { flex: none; color: var(--text-3); }
+
+.shell-pages { display: grid; }
+.shell-nav-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+/* A section's name over its pages (Hardware, System, Automation): quiet, with
+   space rather than lines between the sections. The rails draw a line instead. */
+.shell-nav-section {
+  margin: 14px 0 4px; padding: 0 10px;
+  color: var(--text-3); font: 500 12px/16px var(--font-text); letter-spacing: 0.02em;
+}
+.shell-nav-item {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  height: 36px; padding: 0 10px; border-radius: var(--r-6);
+  color: var(--text-2); font-weight: 500; text-decoration: none;
+}
+.shell-nav-item:hover { background: var(--hover); color: var(--text); }
+.shell-nav-item[aria-current="page"] { background: var(--surface-3); color: var(--text); font-weight: 600; }
+.shell-nav-item[aria-current="page"]::before {
+  content: ""; position: absolute; left: 0; top: 10px;
+  width: 3px; height: 16px; border-radius: 2px; background: var(--accent);
+}
+.shell-nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Monitor's alerts on, Settings' update. */
+.shell-count {
+  margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px;
+  background: var(--warn-soft); color: var(--warn);
+  font: 600 12px/18px var(--font-text); text-align: center; font-variant-numeric: tabular-nums;
+}
+.shell-dot { flex: none; width: 7px; height: 7px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+
+/* The machine the window controls (js/shell/machines.js), under the brand:
+   only when it isn't simply this PC. Its name, marked Remote on another
+   computer; with machines linked, a button that opens the switcher. */
+.shell-machine {
+  display: flex; align-items: center; gap: 8px; flex: none; min-width: 0;
+  min-height: 36px; margin: 0; padding: 0 10px;
+  border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1); color: var(--text);
+  font: 600 13px/18px var(--font-text); text-align: start;
+}
+.shell-machine-icon { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.shell-machine-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-machine-mark {
+  flex: none; padding: 0 6px; border-radius: var(--r-4);
+  background: var(--accent-soft); color: var(--accent-text);
+  font: 600 11px/18px var(--font-text);
+}
+.shell-machine-caret { flex: none; width: 14px; height: 14px; color: var(--text-3); }
+.shell-machine-btn { width: 100%; cursor: pointer; }
+.shell-machine-btn:hover, .shell-machine-btn[aria-expanded="true"] { border-color: var(--line-strong); background: var(--hover); }
+/* The slim rail's mark of another computer, on the brand or the switcher's icon. */
+.shell-machine-dot { display: none; }
+
+/* ───────────────────────── The Now row, Modules and Settings ───────────────────────── */
+
+/* The foot of the side nav: the Now row, then Modules and Settings, the fold
+   button beside Settings. */
+.shell-nav-end {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px;
+  flex: none; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
+}
+.shell-nav-end > :is(.shell-now-row, .shell-now-btn) { grid-column: 1 / -1; }
+.shell-foot { min-width: 0; }
+
+/* The Now row: the connection's dot, the profile and what the lights do (the
+   whole Now block opens from it), and the lights on or off beside it. */
+.shell-now-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.shell-now-sum {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0;
+  height: 44px; padding: 0 6px 0 10px;
+  border: 0; border-radius: var(--r-6); background: transparent; color: var(--text);
+  text-align: start; cursor: pointer;
+}
+.shell-now-sum:hover, .shell-now-sum[aria-expanded="true"] { background: var(--hover); }
+.shell-now-sum-text { display: grid; flex: 1; min-width: 0; }
+.shell-now-sum-name, .shell-now-sum-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-now-sum-name { font: 600 13px/18px var(--font-text); }
+.shell-now-sum-sub { color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; }
+.shell-now-sum-chev { flex: none; width: 14px; height: 14px; color: var(--text-3); }
+.shell-now-power {
+  display: grid; place-items: center; flex: none;
+  width: 36px; height: 36px; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--r-6);
+  background: transparent; color: var(--text-3); cursor: pointer;
+}
+.shell-now-power .i { width: 18px; height: 18px; }
+.shell-now-power:hover:not(:disabled) { border-color: var(--line-strong); background: var(--hover); color: var(--text); }
+.shell-now-power[aria-pressed="true"] { color: var(--accent-text); }
+.shell-now-power:disabled { opacity: 0.5; cursor: default; }
+
+/* The fold button: beside Settings in the side nav, under it in the slim rail. */
+.shell-fold {
+  display: grid; place-items: center; flex: none;
+  width: 36px; height: 36px; padding: 0;
+  border: 0; border-radius: var(--r-6); background: transparent; color: var(--text-3); cursor: pointer;
+}
+.shell-fold:hover { background: var(--hover); color: var(--text); }
+.shell-fold .i { width: 16px; height: 16px; }
+.shell-fold[aria-expanded="true"] .shell-fold-icon { transform: scaleX(-1); }
+
+/* The Now block in its popover, beside the navigation at its opener (the
+   script places it, and says how high it may be). */
+.shell-now-pop {
+  position: fixed; inset: auto; margin: 0; padding: 0;
+  width: min(280px, calc(100vw - var(--shell-nav-w) - 24px));
+  max-height: var(--pop-max-h, calc(100vh - 16px)); overflow: auto; overscroll-behavior: contain;
+  border: 0; border-radius: var(--r-8);
+  background: var(--popover); color: var(--text); box-shadow: var(--shadow-pop);
+}
+.shell-now-pop .shell-now { padding: 12px; border-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .shell-now-pop:popover-open { animation: shell-pop-in var(--dur-2) var(--ease); }
+}
+@keyframes shell-pop-in { from { opacity: 0; transform: translateX(-4px); } }
+
+/* The slim rail's tooltip (js/shell/app.js): beside the rail, its item's name,
+   what it says and its keys. */
+.shell-tip {
+  position: fixed; inset: auto; margin: 0;
+  display: none; align-items: center; gap: 10px;
+  padding: 5px 8px 5px 10px; border: 0; border-radius: var(--r-6);
+  background: var(--popover); color: var(--text); box-shadow: var(--shadow-pop);
+  font: 500 13px/18px var(--font-text); white-space: nowrap; pointer-events: none;
+}
+.shell-tip:popover-open { display: flex; }
+.shell-tip-said { color: var(--text-2); font-weight: 400; }
+.shell-tip-keys { display: inline-flex; gap: 3px; }
+.shell-tip-keys kbd { min-width: 16px; padding: 0 4px; color: var(--text-2); font-size: 11px; line-height: 14px; text-align: center; }
+
+/* ───────────────────────── The Now block ───────────────────────── */
+
+cd-now { display: block; min-width: 0; }
+.shell-now { display: grid; gap: 10px; padding: 12px 8px 8px; border-top: 1px solid var(--line); }
+.shell-now-profile { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.shell-now-profile cd-select { flex: 1; min-width: 0; }
+.shell-now-icon { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.shell-now cd-select, .shell-now .kit-select, .shell-now select { width: 100%; }
+.shell-now-auto { display: flex; align-items: center; gap: 6px; margin-top: -4px; color: var(--text-2); font: var(--type-caption); }
+.shell-now-auto .i { width: 14px; height: 14px; color: var(--accent-text); }
+.shell-now-bright { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.shell-now-bright cd-slider { flex: 1; min-width: 0; }
+.shell-now-lights { display: flex; flex: none; }
+
+/* The monitors' own brightness (js/shell/monitors.js): a line for each. */
+.shell-monitors { display: grid; gap: 4px; min-width: 0; }
+.shell-monitors-title { display: flex; align-items: center; gap: 4px; color: var(--text-3); font: var(--type-caption); }
+.shell-monitors-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 28px; }
+.shell-monitors-name { display: flex; align-items: baseline; gap: 4px; min-width: 0; color: var(--text-2); font: var(--type-caption); }
+.shell-monitors-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-monitors-name > small { flex: none; color: var(--text-3); font-size: 10px; }
+.shell-monitors-none { color: var(--text-3); font: var(--type-caption); }
+
+/* Quick lighting (js/shell/now.js): the looks as small thumbnails, the profile's
+   own lighting first; the colours under them; while one covers the profile, a
+   line saying which and two actions. The thumbnails are the block's one bold
+   thing; everything around them stays quiet. */
+.shell-quick { display: grid; gap: 6px; min-width: 0; }
+.shell-quick-title { color: var(--text-3); font: var(--type-caption); }
+.shell-quick-on { display: flex; align-items: baseline; gap: 4px; min-width: 0; color: var(--text-2); font: var(--type-caption); }
+.shell-quick-on-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-quick-on b { color: var(--text); font-weight: 600; }
+.shell-quick-looks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+.shell-quick-look {
+  position: relative; display: grid; place-items: center;
+  height: 26px; padding: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: var(--r-4);
+  background: var(--surface-2); color: var(--text-2); cursor: pointer;
+}
+.shell-quick-look:hover { border-color: var(--line-strong); color: var(--text); }
+.shell-quick-look .i { width: var(--icon-sm); height: var(--icon-sm); }
+.shell-quick-thumb { display: block; width: 100%; height: 100%; }
+.shell-quick-look[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.shell-quick-own-look[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); }
+.shell-quick-colours { display: flex; justify-content: space-between; gap: 3px; }
+.shell-quick-swatch {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 22px; height: 22px; padding: 0;
+  border: 1px solid transparent; border-radius: 50%; background: transparent; cursor: pointer;
+}
+.shell-quick-swatch > i { width: 16px; height: 16px; border-radius: 50%; background: var(--sw, transparent); box-shadow: inset 0 0 0 1px var(--line-strong); }
+/* The accent colour: half in a shade of it, as it may be one of the others too. */
+.shell-quick-accent > i::after { content: ""; display: block; height: 100%; border-radius: 50%; background: var(--scrim); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.shell-quick-swatch:hover { border-color: var(--line-strong); }
+.shell-quick-swatch[aria-pressed="true"], .shell-quick-pick[data-pressed] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.shell-quick-pick { border: 1px dashed var(--line-strong); color: var(--text-2); }
+.shell-quick-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.shell-quick-pick .i { width: 12px; height: 12px; pointer-events: none; }
+.shell-quick-look:focus-visible, .shell-quick-swatch:focus-visible, .shell-quick-pick:focus-within, .shell-quick-act:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.shell-quick-acts { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: -2px; }
+.shell-quick-act {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%;
+  min-height: 24px; padding: 0; border: 0; background: transparent;
+  color: var(--accent-text); font: 500 12px/16px var(--font-text); cursor: pointer;
+}
+.shell-quick-act span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-quick-act:hover span { text-decoration-line: underline; }
+@media (prefers-reduced-motion: no-preference) {
+  .shell-quick-look, .shell-quick-swatch { transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
+}
+
+/* A short window (a 1280 × 800 laptop): the side nav's items close up a little,
+   so the foot fits under the pages without scrolling. */
+@media (min-width: 1100px) and (max-height: 880px) {
+  .shell-nav-item { height: 32px; }
+  .shell-nav-item[aria-current="page"]::before { top: 8px; }
+  .shell-search-btn { margin-bottom: 6px; }
+  .shell-nav-section { margin-top: 10px; }
+  .shell-now-sum { height: 40px; }
+  .shell-fold { height: 32px; }
+}
+.shell-now-conn {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  border-radius: var(--r-4);
+  color: var(--text-3); font: var(--type-caption); text-decoration: none;
+}
+.shell-now-conn:hover { color: var(--text); }
+.shell-now-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); }
+.shell-now-conn[data-state="live"] .shell-now-dot, .shell-now-dot[data-state="live"] { background: var(--ok); }
+.shell-now-conn[data-state="offline"] { color: var(--bad); }
+.shell-now-conn[data-state="offline"] .shell-now-dot, .shell-now-dot[data-state="offline"] { background: var(--bad); }
+
+/* ───────────────────────── Page header ───────────────────────── */
+
+cd-page-header { display: block; min-width: 0; padding: 16px var(--gutter) 0; }
+/* The breadcrumbs' row keeps its height without any, so every title is at the same place. */
+.shell-crumbs-row { min-height: 16px; }
+.shell-crumbs ol {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px;
+  margin: 0; padding: 0; list-style: none;
+  color: var(--text-3); font: var(--type-caption);
+}
+.shell-crumbs li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.shell-crumbs a { border-radius: var(--r-4); color: var(--text-2); text-decoration: none; }
+.shell-crumbs a:hover { color: var(--text); text-decoration-line: underline; }
+.shell-crumb-sep { width: 12px; height: 12px; color: var(--text-3); }
+.shell-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 24px; min-height: 40px; margin-top: 4px; }
+.shell-title { flex: 1 1 auto; min-width: 0; font: 600 24px/32px var(--font-display); overflow-wrap: anywhere; }
+/* Where the focus goes when a page opens (not a control: no ring). */
+.shell-title:focus { outline: none; }
+.shell-actions, .page-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.shell-description { max-width: var(--measure); margin-top: 2px; color: var(--text-2); }
+
+/* A page's tabs, in the header: a line of links, the current one underlined. */
+.shell-tabs { margin-top: 12px; min-width: 0; }
+.shell-tabs .page-tabs {
+  display: flex; flex-wrap: nowrap; gap: 4px;
+  width: auto; max-width: 100%; margin: 0; padding: 0;
+  border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  background: transparent;
+  overflow-x: auto; scrollbar-width: none;
+}
+.shell-tabs .page-tabs > :is(a, [role="tab"]) {
+  position: relative; flex: none;
+  display: flex; align-items: center; height: 38px; padding: 0 10px;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none;
+  color: var(--text-2); font-weight: 500; white-space: nowrap; text-decoration: none;
+}
+.shell-tabs .page-tabs > :is(a, [role="tab"]):hover { color: var(--text); }
+.shell-tabs .page-tabs > :is(a[aria-current="page"], [aria-selected="true"]) { background: transparent; box-shadow: none; color: var(--text); font-weight: 600; }
+.shell-tabs .page-tabs > :is(a[aria-current="page"], [aria-selected="true"])::after {
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: 0;
+  height: 2px; border-radius: 2px; background: var(--accent);
+}
+.shell-tabs .page-tabs > :is(a, [role="tab"]):focus-visible { outline-offset: -2px; }
+
+/* ───────────────────────── Banners ───────────────────────── */
+
+cd-banners { display: grid; gap: 8px; min-width: 0; padding: 12px var(--gutter) 0; }
+.shell-banner-list { margin: 4px 0; padding-left: 18px; }
+
+/* ───────────────────────── The list of shortcuts (shell/shortcuts.js) ───────────────────────── */
+
+.shell-shortcuts dl { display: grid; gap: 6px; margin: 0; }
+.shell-shortcut { display: grid; grid-template-columns: minmax(0, 140px) minmax(0, 1fr); align-items: center; gap: 12px; }
+.shell-shortcut dt { display: flex; flex-wrap: wrap; gap: 4px; }
+.shell-shortcut dd { margin: 0; color: var(--text-2); }
+
+/* A part of a page that search opened, for a moment. */
+@keyframes shell-flash { from { outline-color: var(--accent); } to { outline-color: transparent; } }
+.shell-flash { outline: 2px solid var(--accent); outline-offset: 2px; animation: shell-flash 1.6s var(--ease) forwards; }
+
+/* ───────────────────────── Rail: 600–1099 px ───────────────────────── */
+
+@media (max-width: 1099px) {
+  .shell-nav { padding: 10px 4px; }
+  .shell-brand { justify-content: center; padding: 0; }
+  .shell-brand-word, .shell-search-keys { display: none; }
+  cd-nav :is(.shell-search-btn, .shell-nav-item, .shell-now-btn) {
+    flex-direction: column; justify-content: center; gap: 2px;
+    /* No padding: "Performance" in Windows' font just fits beside a scrollbar. */
+    height: 56px; padding: 0;
+    font: 500 11px/14px var(--font-text);
+  }
+  .shell-search-btn { margin: 2px 0 6px; border-color: transparent; background: transparent; color: var(--text-2); }
+  .shell-search-btn:hover { border-color: transparent; background: var(--hover); color: var(--text); }
+  .shell-search-label { flex: none; }
+  cd-nav .shell-nav-label { max-width: 100%; }
+  /* The rail keeps its width: a long name ("On-screen display") takes two lines
+     rather than widening the column, which would push every item off centre. A
+     single long word ("Refroidissement") is hyphenated in the page's language. */
+  cd-nav :is(.shell-pages, .shell-nav-list) { grid-template-columns: minmax(0, 1fr); }
+  cd-nav .shell-nav-item .shell-nav-label { white-space: normal; text-align: center; hyphens: auto; overflow-wrap: anywhere; }
+  cd-nav .shell-nav-item[aria-current="page"]::before { top: 20px; }
+  cd-nav .shell-count { position: absolute; top: 4px; right: 10px; min-width: 16px; margin: 0; padding: 0 4px; font-size: 11px; line-height: 16px; }
+  cd-nav .shell-nav-item .shell-dot { position: absolute; top: 8px; right: 20px; margin: 0; }
+  .shell-nav-end { grid-template-columns: minmax(0, 1fr); padding-top: 4px; }
+}
+
+/* The rails' sections: a line between them in place of their names, which
+   stay for screen readers (each list is named by its section). */
+@media (max-width: 1099px) {
+  cd-nav .shell-nav-section { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  cd-nav .shell-nav-list[aria-labelledby] { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+}
+cd-nav .shell-nav[data-slim] .shell-nav-section { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+cd-nav .shell-nav[data-slim] .shell-nav-list[aria-labelledby] { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+
+/* The Now block's button in the rails. */
+.shell-now-btn {
+  position: relative; display: flex; align-items: center; flex: none;
+  border: 0; border-radius: var(--r-6); background: transparent; color: var(--text-2);
+  cursor: pointer;
+}
+.shell-now-btn:hover, .shell-now-btn[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+
+/* ───────────────────────── Slim rail: the side nav folded ───────────────────────── */
+
+/* 60 px: one column of 40 px buttons, their names in tooltips (.shell-tip). */
+@media (min-width: 1100px) {
+  cd-app[data-nav="slim"] { --shell-nav-w: 60px; }
+  .shell-nav[data-slim] { padding: 10px; gap: 2px; }
+  .shell-nav[data-slim] :is(.shell-brand-word, .shell-search-label, .shell-search-keys, .shell-nav-label) {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .shell-nav[data-slim] .shell-brand { position: relative; justify-content: center; padding: 0; margin-bottom: 2px; }
+  .shell-nav[data-slim] :is(.shell-nav-item, .shell-search-btn, .shell-now-btn, .shell-fold, .shell-machine-btn) {
+    justify-content: center; gap: 0; width: 40px; height: 40px; padding: 0; margin-inline: auto;
+  }
+  .shell-nav[data-slim] .shell-search-btn { margin-block: 0 6px; border-color: transparent; background: transparent; color: var(--text-2); }
+  .shell-nav[data-slim] .shell-search-btn:hover { background: var(--hover); color: var(--text); }
+  .shell-nav[data-slim] :is(.shell-nav-item, .shell-search-btn, .shell-now-btn) .i { width: 20px; height: 20px; }
+  .shell-nav[data-slim] .shell-nav-list { justify-items: center; gap: 4px; }
+  /* The current item: its surface and the bar at the rail's edge. */
+  .shell-nav[data-slim] .shell-nav-item[aria-current="page"] { color: var(--accent-text); }
+  .shell-nav[data-slim] .shell-nav-item[aria-current="page"]::before { left: -10px; top: 10px; height: 20px; border-radius: 0 2px 2px 0; }
+  /* Monitor's count and Settings' dot over the icon's corner. */
+  .shell-nav[data-slim] .shell-count {
+    position: absolute; top: 1px; right: -2px; min-width: 16px; margin: 0; padding: 0 4px;
+    font-size: 10px; line-height: 15px; box-shadow: 0 0 0 2px var(--nav);
+  }
+  .shell-nav[data-slim] .shell-nav-item .shell-dot { position: absolute; top: 8px; right: 8px; margin: 0; box-shadow: 0 0 0 2px var(--nav); }
+  /* The machine: its icon alone, the switcher's caret and name in its tooltip. */
+  .shell-nav[data-slim] .shell-machine-btn { margin-bottom: 4px; position: relative; }
+  .shell-nav[data-slim] .shell-machine-btn :is(.shell-machine-name, .shell-machine-mark, .shell-machine-caret) { display: none; }
+  .shell-nav[data-slim] .shell-machine-dot {
+    display: block; position: absolute; top: 5px; right: 5px;
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--nav);
+  }
+  /* The Now button: the lights' icon, and the connection's dot unless all is well. */
+  .shell-nav[data-slim] .shell-now-btn .shell-now-dot { position: absolute; top: 7px; right: 7px; width: 7px; height: 7px; box-shadow: 0 0 0 2px var(--nav); }
+  .shell-nav[data-slim] .shell-now-btn .shell-now-dot[data-state="live"] { display: none; }
+  .shell-nav[data-slim] .shell-nav-end { grid-template-columns: 40px; justify-content: center; padding-top: 6px; }
+  .shell-nav[data-slim] .shell-foot .shell-nav-list { gap: 4px; }
+  .shell-nav[data-slim] .shell-fold { grid-column: 1; }
+}
+/* A short window: the slim rail's buttons close up too, so the foot fits. */
+@media (min-width: 1100px) and (max-height: 880px) {
+  .shell-nav[data-slim] :is(.shell-nav-item, .shell-search-btn, .shell-now-btn, .shell-fold, .shell-machine-btn, .shell-brand) { height: 34px; }
+  .shell-nav[data-slim] :is(.shell-nav-list, .shell-foot .shell-nav-list) { gap: 2px; }
+  .shell-nav[data-slim] .shell-nav-list[aria-labelledby] { margin-top: 4px; padding-top: 4px; }
+  .shell-nav[data-slim] .shell-nav-item[aria-current="page"]::before { top: 8px; height: 18px; }
+  .shell-nav[data-slim] .shell-search-btn { margin-bottom: 4px; }
+  .shell-nav[data-slim] .shell-now-btn .shell-now-dot { top: 4px; right: 7px; }
+}
+
+/* ───────────────────────── Phone: below 600 px ───────────────────────── */
+
+@media (max-width: 599px) {
+  /* The page's column takes what height is left: a short page doesn't make the
+     top bar taller. */
+  cd-app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "top" "column"; }
+  cd-nav { display: none; }
+  cd-top-bar {
+    grid-area: top; display: block;
+    position: sticky; top: var(--shell-safety-h, 0px); z-index: 30;
+    background: var(--nav); border-bottom: 1px solid var(--line);
+  }
+  .shell-top-bar { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 4px; }
+  .shell-top-brand { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-6); }
+  .shell-top-bar .icon-btn { width: 44px; height: 44px; }
+  .shell-top-title { flex: 1; min-width: 0; padding-left: 4px; font: 600 17px/24px var(--font-display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The top bar shows the title (and back, for a page under another); the
+     header keeps it for screen readers, and shows a state after it (a badge),
+     the actions and tabs. */
+  cd-page-header { display: flex; flex-direction: column; padding-top: 8px; }
+  .shell-crumbs-row { display: none; }
+  .shell-title { font: inherit; }
+  .shell-title-text { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* What the page is about, then its actions, then its tabs (only the
+     actions and tabs take the focus, in the same order as on wider screens). */
+  .shell-title-row { display: contents; }
+  .shell-description { order: 1; margin-top: 0; }
+  .shell-actions { order: 2; margin-top: 8px; }
+  .shell-tabs { order: 3; margin-top: 4px; }
+
+  cd-tab-bar { display: block; position: fixed; inset: auto 0 0; z-index: 30; }
+  .shell-tab-bar {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+    height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom);
+    background: var(--nav); border-top: 1px solid var(--line);
+  }
+  .shell-tab {
+    position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 0; padding: 0; border: 0; background: transparent;
+    color: var(--text-2); font: 500 11px/14px var(--font-text); text-decoration: none;
+    cursor: pointer;
+  }
+  .shell-tab > span:not(.vh, .shell-dot) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell-tab[aria-current="page"], .shell-more-btn[data-current], .shell-more-btn[aria-expanded="true"] { color: var(--text); font-weight: 600; }
+  .shell-tab[aria-current="page"] .i, .shell-more-btn[data-current] .i { color: var(--accent-text); }
+  .shell-tab:focus-visible { outline-offset: -2px; }
+  .shell-tab .shell-dot { position: absolute; top: 10px; left: calc(50% + 8px); margin: 0; }
+
+  cd-app main { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .toasts { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* The More sheet (phones): the other pages, then the Now block. The sheet is
+   the colour of a popover, so the current page is a tint, not a surface. */
+.shell-more-pages .shell-nav-item { height: 48px; }
+.shell-more-pages .shell-nav-item[aria-current="page"] { background: var(--press); }
+.shell-more-pages .shell-nav-section:first-child { margin-top: 0; }
+/* Modules and Settings, last, under a line (as at the foot of the side nav). */
+.shell-more-pages .shell-nav-list:last-child { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.shell-more .shell-now { margin-top: 8px; padding: 12px 0 0; }
+/* Quick lighting under a finger: bigger looks and colours (the sheet has the room). */
+.shell-more .shell-quick-look { height: 40px; }
+.shell-more .shell-quick-swatch { width: 32px; height: 32px; }
+.shell-more .shell-quick-swatch > i { width: 24px; height: 24px; }
+.shell-more .shell-quick-act { min-height: 32px; font-size: 14px; }
+
+@media (pointer: coarse) {
+  .shell-tabs .page-tabs > :is(a, [role="tab"]) { height: 44px; }
+  .shell-nav-item { min-height: 44px; }
+}
+@media (forced-colors: active) {
+  .shell-nav-item[aria-current="page"], .shell-tabs .page-tabs > :is(a[aria-current="page"], [aria-selected="true"]) { outline: 2px solid currentcolor; outline-offset: -2px; }
+}

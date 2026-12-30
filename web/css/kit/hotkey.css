@@ -1,0 +1,42 @@
+/* <cd-hotkey> (kit/hotkey.js): a key that works from any program, set by
+   pressing it. The keys show as <kbd>s. */
+
+cd-hotkey { display: grid; gap: var(--sp-4); align-content: start; justify-items: start; min-width: 0; }
+
+/* A key to look at. */
+cd-keys { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+
+.kit-hotkey { display: inline-flex; align-items: center; gap: var(--sp-4); max-width: 100%; }
+.kit-hotkey-key {
+  display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2);
+  min-width: 160px; max-width: 100%; min-height: var(--ctl-h); padding: var(--sp-2) var(--sp-10);
+  border: 1px solid var(--line-strong); border-radius: var(--r-6);
+  background: var(--surface-2); color: var(--text);
+  font: var(--type-body); text-align: left;
+  cursor: pointer;
+}
+.kit-hotkey-key:hover:not(:disabled) { border-color: var(--line-hover); }
+.kit-hotkey-key:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -1px; border-color: transparent; }
+.kit-hotkey-key[aria-invalid="true"] { border-color: var(--bad); }
+/* Recording. */
+.kit-hotkey-key[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.kit-hotkey-key:disabled { opacity: 0.5; cursor: not-allowed; }
+.kit-hotkey-plus { color: var(--text-3); font: var(--type-caption); }
+/* Something held with the keys that is no key: a mouse button, a stick's. */
+.kit-hotkey-word { color: var(--text-2); font: var(--type-caption); }
+.kit-hotkey-hint { color: var(--text-3); }
+
+.kit-hotkey-with { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+/* A modifier that goes with the key. */
+.kit-hotkey-with button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.kit-hotkey-told:empty { display: contents; }
+.kit-hotkey-told > .field-error { margin: 0; }
+
+@media (pointer: coarse) {
+  .kit-hotkey-key { min-height: 44px; }
+  .kit-hotkey-clear { width: 44px; height: 44px; }
+  .kit-hotkey-with button { min-width: 44px; }
+}
+@media (forced-colors: active) {
+  .kit-hotkey-with button[aria-pressed="true"] { border: 2px solid currentcolor; text-decoration-line: underline; }
+}

@@ -1,0 +1,44 @@
+/* <cd-pins>: a bar per pin of a 12V-2x6 connector, a line across where it
+   warns, the amperes over each bar and the pin's number under it. A size
+   container like <cd-gauge> (its height in tile.css); the bars take what the
+   head and the line under them leave. Bars are scaled (a transform). */
+
+cd-pins {
+  display: flex; flex-direction: column; gap: var(--sp-6);
+  flex: none; min-width: 0; min-height: 0; overflow: hidden;
+  container: pins / size;
+}
+.kit-pins { position: relative; flex: 1 1 0; min-height: 40px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--sp-6); }
+.kit-pin { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: var(--sp-2); min-width: 0; font-variant-numeric: tabular-nums; }
+.kit-pin-amps { order: -1; color: var(--text); font: var(--type-caption); font-weight: 600; white-space: nowrap; }
+.kit-pin-bar { position: relative; width: min(100%, 28px); height: 100%; overflow: hidden; border-radius: var(--r-4); background: var(--track); }
+.kit-pin-bar > i { position: absolute; inset: 0; background: var(--hue, var(--accent)); transform: scaleY(var(--v, 0)); transform-origin: center bottom; }
+.kit-pin-n { color: var(--text-3); font: var(--type-caption); }
+.kit-pin[data-tone="warn"] .kit-pin-bar > i { background: var(--warn); }
+.kit-pin[data-tone="warn"] .kit-pin-amps { color: var(--warn); }
+.kit-pin[data-tone="bad"] .kit-pin-bar > i { background: var(--bad); }
+.kit-pin[data-tone="bad"] .kit-pin-amps { color: var(--bad); }
+
+/* The warning line, at its share of the bars' height: the bars sit between the
+   amperes (16 px) and the pin numbers (16 px), 2 px from each. */
+.kit-pins-warn {
+  position: absolute; left: 0; right: 0; z-index: 1; height: 0;
+  bottom: calc(18px + (100% - 36px) * var(--v, 0));
+  border-top: 1px dashed var(--warn); pointer-events: none;
+}
+.kit-pins-skeleton { grid-column: 1 / -1; width: 100%; height: 100%; }
+.kit-pins-sub { margin: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@container pins (max-height: 110px) {
+  .kit-pins-sub { display: none; }
+}
+/* Narrow: six numbers still fit over their bars. */
+@container pins (max-width: 220px) {
+  .kit-pins { gap: var(--sp-2); }
+  .kit-pin-amps { font-size: 11px; letter-spacing: -0.03em; }
+}
+
+@media (forced-colors: active) {
+  .kit-pin-bar { border: 1px solid; }
+  .kit-pin-bar > i { background: currentColor; }
+}

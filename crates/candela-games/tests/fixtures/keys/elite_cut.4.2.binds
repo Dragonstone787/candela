@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Root PresetName="Custom" MajorVersion="4" MinorVersion="2">
+	<KeyboardLayout>en-US</KeyboardLayout>
+	<MouseXMode Value="Bindings_MouseRoll" />
+	<MouseGUI Value="0" />
+	<YawAxisRaw>
+		<Binding Device="231D0129" Key="Joy_XAxis" />
+		<Inverted Value="0" />
+		<Deadzone Value="0.00000000" />
+	</YawAxisRaw>
+	<YawLeftButton>
+		<Primary Device="Keyboard" Key="Key_A" />
+		<Secondary Device="{NoDevice}" Key="" />
+	</YawLeftButton>
+	<LandingGearToggle>
+		<Primary Device="Keyboard" Key="Key_G" />
+		<Secondary Device="231D0129" Key="Joy_12" />
+	</LandingGearToggle>
+	<PhotoCameraToggle>
+		<Primary Device="Keyboard" Key="Key_K">
+			<Modifier Device="Keyboard" Key="Key_Le

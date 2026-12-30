@@ -1,0 +1,46 @@
+[package]
+name = "candela-maker"
+description = "Manufacturers' own packages: signed, with their device code in a closed box"
+version.workspace = true
+license.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The kit for manufacturers (src/bin/candela-maker.rs): makes, checks and signs
+# packages. The service never signs anything, so it is built without it.
+kit = ["dep:ring", "dep:blake2"]
+
+[[bin]]
+name = "candela-maker"
+required-features = ["kit"]
+
+[dependencies]
+candela-core.workspace = true
+candela-drivers.workspace = true
+# Raw USB, and the pictures for screens.
+candela-lcd.workspace = true
+hidapi.workspace = true
+nusb = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+base64 = "0.23"
+sha2 = "0.11"
+minisign-verify = "0.3"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+# Runs a package's modules: an interpreter in plain Rust, so a module never becomes
+# machine code in a service that may have administrator rights. `validate` checks a
+# module before it runs and `extra-checks` checks again while it does; no 64-bit
+# memories, no SIMD, no text format.
+wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "auto-dispatch", "extra-checks"] }
+# Signing, for the kit only (both are in the tree for the updater's tests).
+ring = { version = "0.17", optional = true }
+blake2 = { version = "0.11", optional = true }
+
+[dev-dependencies]
+ring = "0.17"
+blake2 = "0.11"
+# Test modules written as text.
+wat = "1"
