@@ -5796,6 +5796,12 @@ impl TestClock {
     fn advance(&self, by: Duration) {
         *self.0.lock().unwrap() += by;
     }
+
+    /// At least `at`: later when others came further meanwhile.
+    fn reach(&self, at: Instant) {
+        let mut now = self.0.lock().unwrap();
+        *now = at.max(*now);
+    }
 }
 
 impl kingston::Clock for TestClock {
@@ -7957,7 +7963,8 @@ fn abandon_at(mock: &MockBus, which: impl Fn(&[Op]) -> bool + Send + Sync + 'sta
 
 /// [`TestClock`] whose sleeps also take a part of their time for real (1 in the
 /// second number): for sticks stopped at once, each on a thread of its own, as
-/// the service's workers stop them.
+/// the service's workers stop them. Sleeps at the same time overlap, as real ones do:
+/// added up, they used up a stop's four seconds on a slow computer.
 struct ThreadsClock(Arc<TestClock>, u32);
 
 impl kingston::Clock for ThreadsClock {
@@ -7966,8 +7973,9 @@ impl kingston::Clock for ThreadsClock {
     }
 
     fn sleep(&self, wait: Duration) {
-        self.0.advance(wait);
+        let end = kingston::Clock::now(&*self.0) + wait;
         std::thread::sleep(wait / self.1);
+        self.0.reach(end);
     }
 }
 
