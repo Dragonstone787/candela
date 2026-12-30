@@ -1,7 +1,9 @@
 //! One game's conversation: its requests, their replies and the lighting they ask for.
 
 use super::board::{Device, KeyboardLayout, Place};
+use super::stage::Says;
 use super::wire::{MAX_MESSAGE, read_colors, write_colors};
+use crate::chroma::wire::{MAX_NAME, clip};
 use candela_core::{ChromaDevice, ChromaGrid, Rgb};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -47,15 +49,13 @@ mod method {
     // The game state SDK, on the same pipes: names of states and events, no colours.
     pub const STATE_HANDSHAKE: &str = "CgSdkPerfromProtocolHandshake";
     pub const STATE_CONTROL: &str = "CgSdkRequestControl";
-    pub const STATE_OTHERS: [&str; 7] = [
-        "CgSdkSetGame",
-        "CgSdkSetState",
-        "CgSdkClearState",
-        "CgSdkSetEvent",
-        "CgSdkClearAllStates",
-        "CgSdkClearAllEvents",
-        "CgSdkReleaseControl",
-    ];
+    pub const STATE_GAME: &str = "CgSdkSetGame";
+    pub const STATE_ON: &str = "CgSdkSetState";
+    pub const STATE_OFF: &str = "CgSdkClearState";
+    pub const STATE_EVENT: &str = "CgSdkSetEvent";
+    pub const STATE_ALL_OFF: &str = "CgSdkClearAllStates";
+    pub const STATE_EVENTS_OFF: &str = "CgSdkClearAllEvents";
+    pub const STATE_RELEASE: &str = "CgSdkReleaseControl";
 }
 
 #[derive(Deserialize)]
@@ -73,6 +73,9 @@ pub struct Answer {
     /// For [`ChromaHub::show`](crate::chroma::ChromaHub::show); `None` when the request
     /// has nothing to do with lighting. Empty for a game that says hello.
     pub show: Option<Vec<(ChromaDevice, Option<ChromaGrid>)>>,
+    /// What a game with the game state SDK says, for
+    /// [`ChromaHub::hear`](crate::chroma::ChromaHub::hear).
+    pub says: Option<Says>,
     /// The request's name, if Candela doesn't know it.
     pub unknown: Option<String>,
 }
@@ -86,6 +89,8 @@ pub struct Session {
     keyboard: KeyboardLayout,
     /// The protocol version of the game's library, once it has said hello.
     library_version: Option<u64>,
+    /// The name a game with the game state SDK gave itself; empty before.
+    game: String,
     /// What the game has set, by LED. Only LEDs of [`Device::ALL`].
     colors: HashMap<u16, Rgb>,
 }
@@ -98,6 +103,11 @@ impl Session {
     /// The protocol version of the game's library, once it has said hello.
     pub fn library_version(&self) -> Option<u64> {
         self.library_version
+    }
+
+    /// The name the game gave itself (game state SDK); empty if it hasn't.
+    pub fn game(&self) -> &str {
+        &self.game
     }
 
     /// Answers one request.
@@ -136,13 +146,25 @@ impl Session {
             method::PRIORITY => done(true),
             m if method::EVENTS.contains(&m) => done(true),
             m if method::PROPERTIES.contains(&m) => failed(INVALID),
-            method::STATE_HANDSHAKE => reply(&StateHandshake {
-                server_protocol_version: STATE_PROTOCOL_VERSION,
-                server_version: SERVER_VERSION,
-                breaking_changes: false,
-            }),
+            method::STATE_HANDSHAKE => {
+                let answer = reply(&StateHandshake {
+                    server_protocol_version: STATE_PROTOCOL_VERSION,
+                    server_version: SERVER_VERSION,
+                    breaking_changes: false,
+                });
+                Answer { show: Some(Vec::new()), ..answer }
+            }
             method::STATE_CONTROL => reply(&StateReply { result: true, error_code: None }),
-            m if method::STATE_OTHERS.contains(&m) => reply(&StateReply { result: true, error_code: Some(OK) }),
+            method::STATE_GAME => {
+                self.game = name(&params).unwrap_or_default();
+                Answer { show: Some(Vec::new()), ..heard(None) }
+            }
+            method::STATE_ON => heard(name(&params).map(Says::State)),
+            method::STATE_OFF => heard(name(&params).map(Says::StateOver)),
+            method::STATE_EVENT => heard(name(&params).map(Says::Event)),
+            method::STATE_ALL_OFF => heard(Some(Says::StatesOver)),
+            method::STATE_EVENTS_OFF => heard(Some(Says::EventsOver)),
+            method::STATE_RELEASE => heard(Some(Says::Nothing)),
             _ => Answer { unknown: Some(method), ..failed(NOT_SUPPORTED) },
         }
     }
@@ -293,7 +315,7 @@ fn positions(leds: &[(u16, Place)]) -> Vec<Position> {
 fn reply(value: &impl Serialize) -> Answer {
     // Numbers and texts under fixed names: this can't fail.
     let reply = serde_json::to_string(value).unwrap_or_default();
-    Answer { reply, show: None, unknown: None }
+    Answer { reply, show: None, says: None, unknown: None }
 }
 
 pub(super) fn done(result: impl Serialize) -> Answer {
@@ -302,6 +324,18 @@ pub(super) fn done(result: impl Serialize) -> Answer {
 
 fn failed(error_code: u8) -> Answer {
     reply(&Reply { error_code, result: false })
+}
+
+/// The game state SDK's yes. A request without a name gets it too: the game could do
+/// nothing about a no.
+fn heard(says: Option<Says>) -> Answer {
+    Answer { says, ..reply(&StateReply { result: true, error_code: Some(OK) }) }
+}
+
+/// The name in a request of the game state SDK.
+fn name(params: &Value) -> Option<String> {
+    let name = params.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then(|| clip(name, MAX_NAME).to_string())
 }
 
 /// A whole number, also as text.

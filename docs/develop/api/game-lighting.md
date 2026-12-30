@@ -50,8 +50,9 @@ source. Turning a source off forgets its games and leaves the others alone.
   - Games are told of a keyboard, a mouse with 4 zones and a mouse mat with 15. The mat also gives the colour of fans,
     RAM and strips. LEDs those don't have are ignored.
   - Versions 1 to 3 of the SDK are covered, but nobody has tried it with a game yet.
-  - Version 4 of the SDK (`iCUESDK.x64_2019.dll`) isn't covered, and neither is Corsair's game state SDK (`CgSDK`).
-    Games with the latter name what happens and leave the colours to iCUE, so they get an answer and light nothing.
+  - Games with Corsair's game state SDK (`CgSDK`) name what happens and leave the colours to iCUE. Candela draws [looks
+    of its own](../games/lighting-from-games.md#games-that-only-say-what-happens) for the names.
+  - Version 4 of the SDK (`iCUESDK.x64_2019.dll`) isn't covered.
 
 ## Which game is in charge
 
@@ -117,6 +118,7 @@ over it.
   - While iCUE runs, games talk to it and Candela keeps out. Candela looks again every 10 seconds, and lets its games go
     when iCUE starts.
 - `apps[].kind`: `library`, `rest` or `test`. `apps[].source`: a source's id, `null` for the test pattern.
+- `apps[].last_event`: the last name a game gave to what happens in it, with Corsair's game state SDK or Razer's library.
 
 `POST /api/chroma/library` with `{"action": "install"}` or `{"action": "remove"}` copies Candela's library into Windows'
 system folders (`System32` for 64-bit, `SysWOW64` for 32-bit games) or removes Candela's copies. A copy that a running

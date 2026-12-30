@@ -9,8 +9,8 @@ use super::super::lock;
 use super::Status;
 use candela_core::LightingSdk;
 use candela_games::chroma::{ChromaHub, GameApp, wire::clip};
-use candela_games::corsair::{BOOTSTRAP, CALLBACK, IN, KeyboardLayout, OUT, Session, session_name, wire};
-use std::collections::HashMap;
+use candela_games::corsair::{BOOTSTRAP, CALLBACK, IN, KeyboardLayout, Look, OUT, Session, session_name, wire};
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -26,6 +26,8 @@ pub(super) const MAX_GAMES: usize = 16;
 const MAX_HELD: usize = 64;
 /// Requests Candela doesn't know that are logged, per game.
 const LOGGED_UNKNOWN: usize = 10;
+/// Names of states and events that are logged, per game, each once. Far Cry 6 has 50.
+const LOGGED_NAMES: usize = 100;
 
 pub(super) const ICUE_RUNS: &str = "Corsair iCUE is running: games talk to it, not to Candela";
 pub(super) const TAKEN: &str =
@@ -320,16 +322,30 @@ impl<T: Transport> Server<T> {
     /// Answers a game's requests in order until it is gone.
     async fn requests(&self, pid: u32, mut input: T::Pipe, mut output: T::Pipe) -> io::Result<()> {
         let exe = self.transport.program(pid).unwrap_or_default();
-        let app = GameApp { source: LightingSdk::Corsair, pid, title: "", exe: &exe };
         let mut session = Session::new(self.transport.keyboard());
         let mut version = None;
         let mut unknown = 0;
+        let mut names = HashSet::new();
         while let Some(request) = read_message(&mut input).await? {
             let answer = session.handle(&request);
             // First the reply, which the game's thread waits for.
             self.patiently(send(&mut output, &answer.reply)).await?;
+            let app = GameApp { source: LightingSdk::Corsair, pid, title: session.game(), exe: &exe };
             if let Some(grids) = answer.show {
                 self.hub.show(&app, grids, Instant::now());
+            }
+            if let Some(says) = answer.says {
+                self.hub.hear(&app, &says, Instant::now());
+                // What a game says is written down nowhere else: for its first run, and
+                // for a name Candela could show better.
+                if let Some(name) = says.name().filter(|n| names.len() < LOGGED_NAMES && !names.contains(*n)) {
+                    tracing::info!(
+                        "Corsair SDK: {exe:?} says {:?}{}",
+                        clip(name, 80),
+                        if Look::knows(name) { "" } else { ", for which Candela has no lighting" }
+                    );
+                    names.insert(name.to_string());
+                }
             }
             if session.library_version() != version {
                 version = session.library_version();
