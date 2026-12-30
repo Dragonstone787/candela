@@ -125,9 +125,9 @@ show your own devices.
 ## CI
 
 `.github/workflows/ci.yml` runs the tests on Linux and Windows, the Windows build on Linux, the checks of the web
-interface and the docs, the Stream Deck plugin (`npm --prefix integrations/streamdeck run check`) and cargo-deny, which
-looks at licences and known security problems. A push doesn't start it. We start it by hand, and the Release workflow
-runs it too, so run what you can before you send something.
+interface and the docs, the browser tests, the Stream Deck plugin (`npm --prefix integrations/streamdeck run check`) and
+cargo-deny, which looks at licences and known security problems. It runs for every pull request and every push to
+`main`, and as part of the Release workflow. It takes a while, so run what you can before you send something.
 
 Dependabot suggests updates for crates, actions and the web interface's tools every week. To run cargo-deny yourself,
 use `cargo deny --manifest-path Cargo.toml check`, and do the same for the two apps.

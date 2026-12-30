@@ -1057,8 +1057,27 @@ mod tests {
         assert!(w.is_running("Aces.exe"));
     }
 
+    /// Whether this test itself counts as a program of the user's session. It doesn't
+    /// in session 0 (a remote login, a service of a CI machine) while there is a
+    /// session at the console, see [`own_session`].
+    fn this_test_counts() -> bool {
+        #[cfg(windows)]
+        {
+            let mut buf = Vec::new();
+            let len = nt::query(&mut buf).unwrap();
+            let entries = parse(&as_bytes(&buf)[..len]);
+            let me = entries.iter().find(|e| e.pid == std::process::id()).expect("this test").session;
+            own_session(&entries, std::process::id(), nt::console_session) == Some(me)
+        }
+        #[cfg(not(windows))]
+        true
+    }
+
     #[test]
     fn the_real_process_list_includes_this_test() {
+        if !this_test_counts() {
+            return;
+        }
         let w = ProcessWatcher::spawn(Duration::from_millis(100));
         let me = std::env::current_exe().unwrap();
         let name = me.file_name().unwrap().to_string_lossy().into_owned();
@@ -1218,6 +1237,9 @@ mod tests {
 
     #[test]
     fn the_path_of_this_test_is_known_without_opening_a_process() {
+        if !this_test_counts() {
+            return;
+        }
         let me = std::env::current_exe().unwrap();
         let name = normalize(&me.file_name().unwrap().to_string_lossy());
         let w = ProcessWatcher::spawn(Duration::from_millis(100));

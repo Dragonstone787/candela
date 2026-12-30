@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   LANGUAGES, catalogue, format, formatDate, formatList, formatNumber, language, messages, pickLanguage, packageText, served, setLanguage, setMakersWords,
+  writable,
 } from '../js/lib/i18n.js';
 import { sensorName } from '../js/lib/reading-names.js';
 
@@ -80,6 +81,9 @@ test('numbers, dates and lists in the language on show', () => {
     return formatDate(day, { dateStyle: 'medium' });
   };
   assert.deepEqual([as(['en-US']), as(['fr', 'en-GB']), as(['fr'])], ['Dec 24, 2026', '24 Dec 2026', 'Dec 24, 2026'], 'in the browser’s region');
+  assert.deepEqual([as(['en-US@posix']), as(['en-GB@euro']), as(['en_US', 'en-GB']), as([])], ['Dec 24, 2026', '24 Dec 2026', '24 Dec 2026', 'Dec 24, 2026'],
+    'Chromium’s language on a Linux without one, and others Intl doesn’t take');
+  assert.deepEqual(['en-US@posix', 'de-DE', 'pt-br', 'en_US', ''].map(writable), ['en-US', 'de-DE', 'pt-BR', '', '']);
   assert.equal(formatList(['a', 'b', 'c']), 'a, b, and c');
   setLanguage('de');
   assert.equal(formatNumber(1234.5), '1.234,5');

@@ -148,12 +148,13 @@ describe('banners and status chips', { skip }, () => {
 
   test('a chip that changes keeps its place in the order: a new alert goes first', async () => {
     const chips = `${L} cd-status-chips`;
-    await page.evaluate((s) => {
+    // In one go: the sample page gives the row its own chips again when it draws itself.
+    const order = await page.evaluate(async (s) => {
       const el = /** @type {any} */ (document.querySelector(s));
       el.chips = el.chips.map((/** @type {any} */ c) => (c.key === 'gpu' ? { ...c, tone: 'bad', value: '91 °C' } : c));
+      await el.updateComplete;
+      return [...el.querySelectorAll('.kit-chip-label')].map((e) => e.textContent);
     }, chips);
-    await until(page, (s) => document.querySelector(`${s} li:first-child .kit-chip`)?.textContent?.includes('GPU'), chips);
-    const order = await page.evaluate((s) => [...document.querySelectorAll(`${s} .kit-chip-label`)].map((e) => e.textContent), chips);
     assert.deepEqual(order, ['GPU', 'Coolant', 'Pump', 'CPU', 'Cooling', 'Lighting', 'Playing'], 'two alerts: in their order, before the warning');
   });
 

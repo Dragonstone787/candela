@@ -7,10 +7,13 @@
 # - windows: the same on Windows with the GNU toolchain releases are built with,
 #   so the Windows-only code runs in tests;
 # - cross: the Windows build from Linux that releases use (scripts/build-windows.sh),
-#   without the release profile's link-time optimisation, which only costs time;
-# - web: the website's checks, once web/package.json exists, its browser tests in
-#   a headless Chromium, and the Stream Deck plugin's checks (integrations/streamdeck);
-#   the documentation's links and table of contents too (scripts/check-docs.py);
+#   with the release profile as it is: without its link-time optimisation the programs
+#   load DLLs the released ones don't, and scripts/check-imports.py refuses them;
+# - web: the website's checks, once web/package.json exists, and the Stream Deck
+#   plugin's checks (integrations/streamdeck); the documentation's links and table of
+#   contents too (scripts/check-docs.py);
+# - browser: the website's browser tests in a headless Chromium, in four parts side
+#   by side, because one after the other they take the better part of an hour;
 # - deny: licences, security advisories, duplicate crates and sources of the three
 #   workspaces (deny.toml);
 # - macos: only when started with "macOS checks" on: clippy for both macOS targets
@@ -137,12 +140,7 @@ jobs:
     name: Windows build from Linux (scripts/build-windows.sh)
     if: ${{ !inputs.for-release }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      # The release steps and toolchain, without the release profile's slow
-      # link-time optimisation.
-      CARGO_PROFILE_RELEASE_LTO: "false"
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,26 +189,6 @@ jobs:
         if: hashFiles('web/package.json') != ''
         run: npm --prefix web ci && npm --prefix web run check
 
-      # The browser tests (web/test/browser), with the command developers run.
-      # The job fetches playwright-core and its Chromium headless shell itself, at
-      # pinned versions, outside web/ (the website doesn't depend on them, and
-      # users install nothing). 1.56.1 brings Chromium 141.0.7390.37, the browser
-      # the tests are written against; --with-deps adds the system libraries it
-      # needs. The harness finds playwright-core through CANDELA_PLAYWRIGHT and
-      # the browser in ~/.cache/ms-playwright, where the install puts it, and
-      # CANDELA_BROWSER_TESTS=required fails the run if the tests can't run
-      # instead of skipping them.
-      - name: Browser tests
-        if: hashFiles('web/test/browser/harness.js') != ''
-        env:
-          PLAYWRIGHT_CORE_VERSION: "1.56.1"
-          CANDELA_PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright-core
-          CANDELA_BROWSER_TESTS: required
-        run: |
-          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_CORE_VERSION"
-          node "$CANDELA_PLAYWRIGHT/cli.js" install --with-deps --only-shell chromium
-          npm --prefix web run test:browser
-
       # The Stream Deck plugin: its build and its tests (a stand-in Stream Deck
       # and Candela API; no device needed).
       - name: Stream Deck plugin
@@ -220,6 +198,46 @@ jobs:
       - name: No checks yet
         if: hashFiles('web/package.json') == ''
         run: echo "web/package.json doesn't exist yet, so there is nothing to check."
+
+  browser:
+    name: Browser tests (${{ matrix.part }} of 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      # The browser tests (web/test/browser), as `npm --prefix web run test:browser`
+      # runs them, a quarter of the files in each job.
+      # The job fetches playwright-core and its Chromium headless shell itself, at
+      # pinned versions, outside web/ (the website doesn't depend on them, and
+      # users install nothing). 1.56.1 brings Chromium 141.0.7390.37, the browser
+      # the tests are written against; --with-deps adds the system libraries it
+      # needs. The harness finds playwright-core through CANDELA_PLAYWRIGHT and
+      # the browser in ~/.cache/ms-playwright, where the install puts it, and
+      # CANDELA_BROWSER_TESTS=required fails the run if the tests can't run
+      # instead of skipping them.
+      - name: Browser tests
+        working-directory: web
+        env:
+          PLAYWRIGHT_CORE_VERSION: "1.56.1"
+          CANDELA_PLAYWRIGHT: ${{ runner.temp }}/playwright/node_modules/playwright-core
+          CANDELA_BROWSER_TESTS: required
+          PART: ${{ matrix.part }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_CORE_VERSION"
+          node "$CANDELA_PLAYWRIGHT/cli.js" install --with-deps --only-shell chromium
+          node --test --test-concurrency=1 --test-shard="$PART/4" "test/browser/*.test.js"
 
   deny:
     name: cargo-deny (${{ matrix.workspace }})

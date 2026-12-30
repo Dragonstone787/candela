@@ -4,7 +4,7 @@
 // and a range in words. <cd-number> uses them.
 
 import { decimalsFor, fmtNum, languageMark } from './format.js';
-import { language, messages } from './i18n.js';
+import { language, messages, writable } from './i18n.js';
 
 const t = messages('shell.range', {
   between: 'from {min} to {max}',
@@ -43,7 +43,7 @@ export function readNumber(text, { unit = '', decimal = '.' } = {}) {
 export function decimalMark() {
   if (language() !== 'en') return languageMark();
   try {
-    return new Intl.NumberFormat(globalThis.navigator?.language).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
+    return new Intl.NumberFormat(writable(globalThis.navigator?.language ?? '') || undefined).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
   } catch {
     return '.';
   }

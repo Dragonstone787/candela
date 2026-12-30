@@ -25,7 +25,8 @@ run() {
 }
 
 run python3 scripts/test-check-glibc.py
-run cargo test --workspace --locked
+# Every crate, also after one that fails, so one run shows everything that is wrong.
+run cargo test --workspace --locked --no-fail-fast
 # Measures real time to a few milliseconds, so nothing may run beside it.
 run cargo test -p candela-daemon --bin candela --locked -- --ignored --exact \
     devices::pacing_tests::slow_devices_show_the_lighting_for_the_moment_each_write_goes_out

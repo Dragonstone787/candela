@@ -397,9 +397,9 @@ class SensorReadings extends CdElement {
   async #move(group, part) {
     try {
       await api.put('/api/sensors/parts', { group: group.key, part });
-      toast(t('moved', { source: group.source }), { kind: 'ok', timeout: 1800 });
+      toast(t('moved', { source: originName(group.source) }), { kind: 'ok', timeout: 1800 });
       this.poller.now();
-    } catch (e) { reportError(e, t('notMoved', { source: group.source })); }
+    } catch (e) { reportError(e, t('notMoved', { source: originName(group.source) })); }
   }
 
   /** The "Belongs to" items of a part's source groups. @param {SensorPart | null} info @param {string} [only] One group's key. @param {boolean} [picks] Only those waiting for a choice. */
@@ -616,7 +616,7 @@ class SensorReadings extends CdElement {
       key: r.id,
       label: name,
       title: t('signalTitle', { label: name, id: r.id }),
-      source: p && this.sorted.multi.has(p.key) ? p.source : '',
+      source: p && this.sorted.multi.has(p.key) ? originName(p.source) : '',
       value: fmtValue(r.value, r.unit, r.kind),
       unit: r.unit,
       min: fmtValue(r.min, r.unit, r.kind),
@@ -651,7 +651,7 @@ class SensorReadings extends CdElement {
       key: set.key,
       label: name,
       title: `${t('setTitle', { label: name, n: members.length })}\n${t('setNow', { range })}`,
-      source: p && this.sorted.multi.has(p.key) ? p.source : '',
+      source: p && this.sorted.multi.has(p.key) ? originName(p.source) : '',
       value: n ? f(sum / n) : '–',
       unit,
       min: f(min),

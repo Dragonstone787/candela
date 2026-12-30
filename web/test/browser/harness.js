@@ -456,7 +456,9 @@ export async function start({ root = WEB, boot = '/test/browser/boot.js', files 
   const pw = await findPlaywright();
   const executablePath = findChromium();
   if (!pw || !executablePath) throw new Error(await missing());
-  const browser = await pw.chromium.launch({ executablePath, args: ['--disable-gpu', '--force-color-profile=srgb'] });
+  // In English whatever the computer's language is: the tests compare dates and numbers.
+  const env = { ...process.env, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8', LANGUAGE: 'en_US' };
+  const browser = await pw.chromium.launch({ executablePath, env, args: ['--disable-gpu', '--force-color-profile=srgb'] });
   const site = await serve({ root, boot, files, build });
   return {
     browser,

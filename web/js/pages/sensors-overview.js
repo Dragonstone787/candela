@@ -42,7 +42,7 @@ import { MAX_ADDED, PLACES, addedTo, keptName, readingChoices, readingNames, sca
 import { bandOf, combineReadings, getHistory, getHistoryReadings, getHistorySettings, MAX_ASKED, putHistorySettings, stepTimes } from '../lib/history.js';
 import { HistoryRange } from '../lib/history-range.js';
 import { formatList, messages } from '../lib/i18n.js';
-import { channelName, readingName, sensorNameOf } from '../lib/reading-names.js';
+import { channelName, originName, partName, readingName, sensorNameOf } from '../lib/reading-names.js';
 import {
   isWireView, kindName, loggedNames, marginText, PANEL_KINDS, partsOf, powerDraw, powerLine, roleName, tightTitle, titleText,
 } from '../lib/sensor-parts.js';
@@ -830,7 +830,7 @@ export class MonOverview extends CdElement {
     };
     const g = l ? this.#graph(pinCard(id), l, { name: `sensor:${id}`, label, unit, kind }) : null;
     const part = r ? partsOf([r])[0] : null;
-    const hint = [part?.name, part?.source].filter(Boolean).join(' · ');
+    const hint = [partName(part?.name ?? ''), originName(part?.source ?? '')].filter(Boolean).join(' · ');
     /** @type {Figure[]} */
     const figs = [
       { key: 'now', label: t('now'), value: num(r?.value), unit, kind },
