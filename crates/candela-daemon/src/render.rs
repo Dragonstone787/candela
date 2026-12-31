@@ -139,17 +139,20 @@ struct Seen {
     clients: usize,
     /// The signals the scene's parameters are bound to, and their values then.
     signals: Vec<(String, Option<f32>)>,
+    /// The states that reactions showing a still picture hold for, and whether each
+    /// lasted then (see [`candela_core::Engine::held_states`]).
+    holds: Vec<(String, bool)>,
     /// The lights were off: only changes from outside the engine matter.
     dark: bool,
 }
 
 /// Rests until something may have changed since the frame `seen` describes: a
 /// [`Wake`], a new live-preview client, Chroma lighting, an event a threshold fired,
-/// a bound signal's value (stale reads as none), shutting down, or the keep-alive
-/// frame being due.
+/// a bound signal's value (stale reads as none), the end of a state a reaction holds
+/// for, shutting down, or the keep-alive frame being due.
 fn rest(state: &AppState, wake: &Wake, seen: &Seen) {
     let deadline = seen.at.unwrap_or_else(Instant::now) + KEEP_ALIVE;
-    let poll = if seen.signals.is_empty() { IDLE_POLL } else { SIGNAL_POLL };
+    let poll = if seen.signals.is_empty() && seen.holds.is_empty() { IDLE_POLL } else { SIGNAL_POLL };
     loop {
         let now = Instant::now();
         if now >= deadline || state.shutdown.load(Ordering::Relaxed) {
@@ -168,6 +171,9 @@ fn rest(state: &AppState, wake: &Wake, seen: &Seen) {
         // Thresholds fire as values come in, which wakes nothing: shown at once all
         // the same, like any other event.
         if bus.has_events() || seen.signals.iter().any(|(name, value)| bus.get(name) != *value) {
+            return;
+        }
+        if seen.holds.iter().any(|(name, on)| bus.holds(name) != *on) {
             return;
         }
     }
@@ -721,6 +727,11 @@ fn run(state: Arc<AppState>) {
             } else {
                 Vec::new()
             };
+            seen.holds = if still && !dark {
+                engine.held_states().map(|name| (name.to_string(), signals.holds(name))).collect()
+            } else {
+                Vec::new()
+            };
         }
         drop(signals);
         seen.at = Some(now);
@@ -1270,6 +1281,7 @@ mod tests {
             at: Some(Instant::now()),
             clients: 0,
             signals: vec![("cpu.temp".into(), lock(&state.signals).get("cpu.temp"))],
+            holds: Vec::new(),
             dark: false,
         };
         // Nothing happens: the keep-alive frame is due after a second.
@@ -1538,6 +1550,7 @@ mod tests {
             at: Some(Instant::now()),
             clients: 0,
             signals: vec![("room.light".into(), Some(1.0))],
+            holds: Vec::new(),
             dark: false,
         };
         let start = Instant::now();
@@ -1545,6 +1558,20 @@ mod tests {
         let took = start.elapsed();
         assert!(took >= Duration::from_millis(140), "{took:?}: it was fresh still");
         assert!(took < Duration::from_millis(700), "{took:?}: woken when it went stale");
+        state.shutdown.store(true, Ordering::SeqCst);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_rest_ends_when_a_state_a_still_reaction_holds_for_ends() {
+        let (state, dir) = service("held");
+        lock(&state.signals).set("game.shield", 1.0);
+        state.render_wake.clear();
+        let seen = || Seen { at: Some(Instant::now()), holds: vec![("game.shield".into(), true)], ..Seen::default() };
+        let other = rest_with(&state, &seen(), |s| lock(&s.signals).set("game.shield", 0.9));
+        assert!(other >= Duration::from_millis(950), "{other:?}: the shield is up still");
+        let ended = rest_with(&state, &seen(), |s| lock(&s.signals).set("game.shield", 0.0));
+        assert!(ended < Duration::from_millis(700), "{ended:?}");
         state.shutdown.store(true, Ordering::SeqCst);
         let _ = std::fs::remove_dir_all(dir);
     }
