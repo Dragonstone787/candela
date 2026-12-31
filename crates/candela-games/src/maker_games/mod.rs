@@ -19,11 +19,13 @@
 
 mod kept;
 pub mod known;
+mod trial;
 mod view;
 pub mod words;
 
 pub use known::{KNOWN, Known};
-pub use view::{GameView, NameView, NamesView};
+pub use trial::{TRIAL, Trial};
+pub use view::{GameView, NameView, NamesView, look_of};
 
 use candela_core::LightingSdk;
 use candela_core::signals::Event;

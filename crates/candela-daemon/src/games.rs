@@ -82,6 +82,8 @@ pub fn spawn_all(state: &Arc<AppState>) -> Reload {
     let mut threads = lock(&state.game_threads);
     stop(state, std::mem::take(&mut threads.0));
     lock(&state.games).clear();
+    // The games of makers' programs aren't threads here: back at once.
+    crate::chroma::makers::list(state);
     state.game_ctx.push.clear();
     let plan = plan(state);
     let reload = start(state, &mut threads, plan, &HashSet::new());

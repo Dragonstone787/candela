@@ -4,9 +4,15 @@
 //! at most every 30 s and when it stops, so neither the render loop nor a game waiting
 //! for its answer ever waits on a disk.
 
-use crate::state::{AppState, lock};
+use crate::state::{AppState, GameEntry, lock};
+use candela_core::GameStatus;
 use candela_core::signals::MAX_SIGNALS;
-use candela_games::maker_games::{Maker, MakerGames};
+use candela_games::library::InstalledGame;
+use candela_games::chroma::Player;
+use candela_games::corsair::Look;
+use candela_games::maker_games::{GameView, Kind, Known, Maker, MakerGames, TRIAL, Trial};
+use serde_json::json;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +30,8 @@ const BEAT: Duration = Duration::from_secs(1);
 const SPACING: Duration = Duration::from_millis(20);
 /// The largest file read.
 const MAX_FILE: u64 = 8 << 20;
+/// The `kind` of these games in the games list.
+pub const KIND: &str = "maker";
 
 /// The thread, while it runs.
 pub struct Drain {
@@ -64,9 +72,14 @@ impl Drain {
 fn run(state: &AppState, stop: &AtomicBool) {
     let makers = Arc::clone(&state.chroma.makers);
     let mut saved = Instant::now();
+    let mut listed: Option<Instant> = None;
     while !stop.load(Ordering::SeqCst) && !state.shutdown.load(Ordering::Relaxed) {
         makers.wait(BEAT);
         sync(state);
+        if listed.is_none_or(|t| t.elapsed() >= BEAT) {
+            list(state);
+            listed = Some(Instant::now());
+        }
         if saved.elapsed() >= SAVE_EVERY {
             save(&makers);
             saved = Instant::now();
@@ -77,7 +90,82 @@ fn run(state: &AppState, stop: &AtomicBool) {
         makers.leave_all(maker);
     }
     sync(state);
+    list(state);
     save(&makers);
+}
+
+/// Whether a known game is on this PC: by its Steam app, its program, or a title that
+/// is what it calls itself.
+fn here(k: &Known, installed: &[InstalledGame]) -> bool {
+    installed.iter().any(|g| {
+        (k.steam_app.is_some() && g.steam_app == k.steam_app)
+            || k.program.is_some_and(|p| g.programs.iter().any(|q| q.eq_ignore_ascii_case(p)))
+            || same_title(&g.name, k.calls_itself)
+    })
+}
+
+/// Whether a title in small letters without spaces is what a game calls itself.
+fn same_title(title: &str, calls_itself: &str) -> bool {
+    let bare = |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect() };
+    let title = bare(title);
+    !title.is_empty() && title == bare(calls_itself)
+}
+
+/// Puts these games into the games list, beside the integrations: every walk over the
+/// games (the signals' catalogue, what holds updates back, the records of game times)
+/// takes them as it takes the others.
+pub fn list(state: &AppState) {
+    let installed = crate::programs::installed_games();
+    let cfg = state.chroma.lighting();
+    let views = state.chroma.makers.list(&|k| here(k, &installed));
+    let entries: BTreeMap<String, GameEntry> = views
+        .into_iter()
+        .map(|v| {
+            let allowed = v.app.as_deref().is_some_and(|app| cfg.enabled(v.maker.source()) && !cfg.is_blocked(app));
+            (v.id.clone(), entry(v, allowed, &installed))
+        })
+        .collect();
+    let mut games = lock(&state.games);
+    games.retain(|id, g| g.kind != KIND || entries.contains_key(id));
+    for (id, e) in entries {
+        // An adapter of the same id is the user's own: it stays.
+        if games.get(&id).is_none_or(|g| g.kind == KIND) {
+            games.insert(id, e);
+        }
+    }
+}
+
+/// One game's entry. Where it says less about itself than the installed game of the
+/// same title, that one's Steam app and program fill in.
+fn entry(v: GameView, allowed: bool, installed: &[InstalledGame]) -> GameEntry {
+    let found = installed.iter().find(|g| same_title(&g.name, &v.calls_itself) || (v.steam_app.is_some() && g.steam_app == v.steam_app));
+    let steam_app = v.steam_app.or_else(|| found.and_then(|g| g.steam_app));
+    let program = v.program.clone().or_else(|| found.and_then(|g| g.plays().into_iter().next()));
+    let running = v.running && allowed;
+    GameEntry {
+        id: v.id.clone(),
+        name: v.name.clone(),
+        kind: KIND.into(),
+        status: GameStatus {
+            game: v.id.clone(),
+            running,
+            in_match: false,
+            detail: None,
+            info: Some(json!({
+                "source": "maker",
+                "maker": v.maker,
+                "calls_itself": v.calls_itself,
+                "steam_app": steam_app,
+                "program": program,
+                "seen": v.seen,
+                "sends": v.sends,
+            })),
+        },
+        signals: v.signals,
+        events: v.events,
+        values: if running { v.values } else { BTreeMap::new() },
+        diagnostics: Default::default(),
+    }
 }
 
 /// Puts what the games said onto the bus. A game whose source is off, or which the
@@ -105,4 +193,37 @@ fn save(makers: &MakerGames) {
     {
         tracing::warn!("the games of makers' programs aren't kept: {e}");
     }
+}
+
+/// The number of the hub's app that shows a trial, one for each maker.
+fn trial_number(maker: Maker) -> u32 {
+    u32::MAX - maker as u32
+}
+
+/// Shows Candela's own look of a name of a game for a moment, as if the game had said
+/// it. False when the maker's source is off, so nothing can show.
+pub fn try_look(chroma: &super::ChromaService, maker: Maker, title: &str, name: &str, look: Look, kind: Kind) -> bool {
+    use std::sync::atomic::AtomicU64;
+    static TRIALS: AtomicU64 = AtomicU64::new(0);
+    if !chroma.lighting().enabled(maker.source()) {
+        return false;
+    }
+    let now = Instant::now();
+    let trial = Trial::new(name, look, kind, now);
+    let player = Player { source: maker.source(), number: trial_number(maker), pid: None, title, exe: "" };
+    chroma.hub.play(&player, Arc::new(trial), Some(name), now);
+    // Gone from the hub's list once it is over, unless another trial came since.
+    let this = TRIALS.fetch_add(1, Ordering::SeqCst) + 1;
+    let hub = Arc::clone(&chroma.hub);
+    let over = TRIAL + Duration::from_secs(2);
+    let ended = std::thread::Builder::new().name("maker-trial".into()).spawn(move || {
+        std::thread::sleep(over);
+        if TRIALS.load(Ordering::SeqCst) == this {
+            hub.stop(maker.source(), trial_number(maker));
+        }
+    });
+    if let Err(e) = ended {
+        tracing::debug!("a trial stays in the list of apps: {e}");
+    }
+    true
 }

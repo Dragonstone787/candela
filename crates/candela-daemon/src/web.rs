@@ -1,7 +1,7 @@
 //! The HTTP API and the control website. See `docs/develop/api/README.md` for the contract.
 
 use crate::config::{Config, OpenRgbServer, ScreenConfig, StillShows};
-use crate::state::{AppState, EventLogEntry, GameEntry, Live, lock};
+use crate::state::{AppState, Live, lock};
 use crate::{adapters, games, monitor, profiles, request_checks};
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -38,6 +38,7 @@ mod lcd_windows;
 mod licences;
 /// Signing in programs on this PC: the local token, its tickets and cookie.
 pub(crate) mod local_auth;
+mod maker_games;
 mod makers;
 mod modules;
 pub(crate) mod pairing;
@@ -399,7 +400,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(crate::alerts::routes())
         .merge(crate::sounds::routes())
         .route("/api/signals", get(signals).post(post_signals))
-        .route("/api/games", get(games_view))
+        .merge(maker_games::routes())
         .route("/api/games/wt/overspeed-warning", get(overspeed_warning_get).put(overspeed_warning_put))
         .route("/api/games/wt/overg-warning", get(overg_warning_get).put(overg_warning_put))
         .route("/api/games/catalog", get(crate::game_icons::catalog))
@@ -3969,13 +3970,6 @@ async fn post_signals(State(s): St, peer: Option<Peer>, ApiJson(mut body): ApiJs
     }
     bus.extend_for(values, ttl);
     Ok(Json(json!({ "ok": true, "set": count })))
-}
-
-async fn games_view(State(s): St, peer: Option<Peer>) -> Json<Value> {
-    let local = from_this_pc(peer).is_ok();
-    let games: Vec<GameEntry> = crate::games::shown(&s, local).into_values().collect();
-    let recent: Vec<EventLogEntry> = lock(&s.recent_events).iter().cloned().collect();
-    Json(json!({ "games": games, "recent_events": recent }))
 }
 
 /// `GET /api/games/wt/overspeed-warning`: whether the active profile turns the
