@@ -15,14 +15,16 @@
 pub mod defaults;
 mod fallback;
 pub mod layout;
+pub mod lighting;
 pub mod text;
 pub mod time;
 
 pub use layout::{
     Background, Bar, CircleShape, ClockHands, Color, Corners, Element, Group, ImageElement, LabelPos,
-    Layout, Particles, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
+    Layout, LitColours, Particles, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
     Threshold, ValueText, When, color_at, threshold_color,
 };
+pub use lighting::Lighting;
 pub use text::{Align, FontStyle};
 pub use time::LocalTime;
 
@@ -595,7 +597,14 @@ pub struct Renderer {
     width: u32,
     height: u32,
     shape: LcdShape,
+    /// The layout as given, and as drawn ([`Layout::resolved`], or
+    /// [`Layout::resolved_lit`] in the lighting's colours).
+    source: Layout,
     layout: Layout,
+    /// The lighting's colours, as last set ([`Renderer::set_lighting`]), and the lights
+    /// as the background, ready to draw, with how much of them shows.
+    lighting: Option<Lighting>,
+    backdrop: Option<(Pixmap, f32)>,
     font: Font,
     images: HashMap<String, Slot>,
     /// The time of the frame being drawn (animated pictures show its frame).
@@ -631,6 +640,9 @@ impl Renderer {
             height,
             shape,
             layout: layout.resolved(),
+            source: layout,
+            lighting: None,
+            backdrop: None,
             font,
             images: HashMap::new(),
             clock: Duration::ZERO,
@@ -658,7 +670,8 @@ impl Renderer {
     pub fn set_layout(&mut self, layout: Layout) -> Result<(), String> {
         layout.validate()?;
         self.font.set_style(layout.theme.as_ref().map(|t| t.font).unwrap_or_default());
-        self.layout = layout.resolved();
+        self.source = layout;
+        self.apply_lighting();
         self.base = None;
         self.previous = None;
         self.drawn = None;
@@ -666,6 +679,58 @@ impl Renderer {
         self.history.clear();
         self.orbits.clear();
         Ok(())
+    }
+
+    /// Draws the layout in the colours of the lighting from now on (`None`: in its
+    /// own). Whether that changes the picture: lighting that looks the same as before
+    /// ([`Lighting::looks_like`]) changes nothing, so nothing needs drawing. Gauges
+    /// keep gliding and graphs their history.
+    pub fn set_lighting(&mut self, lighting: Option<Lighting>) -> bool {
+        let same = match (&self.lighting, &lighting) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.looks_like(b),
+            _ => false,
+        };
+        if same {
+            return false;
+        }
+        self.lighting = lighting;
+        self.apply_lighting();
+        self.base = None;
+        self.drawn = None;
+        true
+    }
+
+    /// The lighting's colours drawn now, readable on the layout's background, if any.
+    pub fn lit_colours(&self) -> Option<LitColours> {
+        let l = self.lighting.as_ref()?;
+        Some(lighting::lit_colours(&self.source, l, self.backdrop.as_ref().map(|(p, _)| p.data())))
+    }
+
+    /// Resolves the layout in the lighting's colours (see [`Renderer::set_lighting`])
+    /// and gets its background ready.
+    fn apply_lighting(&mut self) {
+        let Some(l) = &self.lighting else {
+            self.layout = self.source.resolved();
+            self.backdrop = None;
+            return;
+        };
+        // A picture the layout has as its background stays.
+        let pictured = matches!(self.source.background, Background::Image { .. });
+        self.backdrop = match &l.backdrop {
+            Some(b) if !pictured && l.amount > 0.0 => {
+                let rgb = lighting::backdrop_for(&self.source, &b.rgb);
+                Pixmap::new(b.cols, b.rows).map(|mut p| {
+                    for (px, c) in p.data_mut().chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+                        px.copy_from_slice(&[c[0], c[1], c[2], 255]);
+                    }
+                    (p, l.amount)
+                })
+            }
+            _ => None,
+        };
+        let lit = lighting::lit_colours(&self.source, l, self.backdrop.as_ref().map(|(p, _)| p.data()));
+        self.layout = self.source.resolved_lit(Some(lit));
     }
 
     /// Whether the layout has a graph, which needs its values also while it isn't shown.
@@ -1103,6 +1168,13 @@ impl Renderer {
                         .fill_rect(full, &solid(shade), Transform::identity(), None);
                 }
             }
+        }
+        // The lights over the layout's own background, as far as they show.
+        if let Some((cells, amount)) = &self.backdrop {
+            let t = Transform::from_scale(w / cells.width() as f32, h / cells.height() as f32);
+            let shader = Pattern::new(cells.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, amount.clamp(0.0, 1.0), t);
+            let paint = Paint { shader, anti_alias: false, ..Default::default() };
+            self.pixmap.fill_rect(full, &paint, Transform::identity(), None);
         }
     }
 
