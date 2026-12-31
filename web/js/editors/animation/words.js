@@ -24,6 +24,7 @@ const motionWords = messages('editors.animation.motions', {
 const groupWords = messages('editors.animation.groups', {
   own: 'Own', all: 'All', hits: 'Hits', alerts: 'Alerts', wins: 'Wins', status: 'Status', racing: 'Racing', nature: 'Nature', motion: 'Motion',
   calm: 'Calm', fill: 'Colour', move: 'Moving', burst: 'Bursts', shape: 'Shapes', other: 'Other', sky: 'Sky', shapes: 'Shapes',
+  whole: 'Whole', moving: 'Moving', texture: 'Texture',
 });
 
 const areaWords = messages('editors.animation.areas', {

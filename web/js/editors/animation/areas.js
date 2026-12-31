@@ -10,8 +10,7 @@
 
 import { CdElement } from '../../base/element.js';
 import { html, nothing } from '../../base/lit.js';
-import { inArea } from '../../lib/animation.js';
-import { areaOf, chipsOf, FIRST, isEverything, readyFor, sameArea, toggleChip } from '../../lib/areas.js';
+import { areaOf, chipsOf, FIRST, inArea, isEverything, readyFor, sameArea, toggleChip } from '../../lib/areas.js';
 import { messages } from '../../lib/i18n.js';
 import { openDialog } from '../../kit/dialog.js';
 import { arrange, drawArranged, drawColours, lightAt } from './draw.js';

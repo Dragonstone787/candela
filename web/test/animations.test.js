@@ -7,11 +7,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  animationEffect, animationOf, cleanAnimation, duplicateTrack, moveTrack, removeTrack, snap, spanOf, withDuration, withMotion, withSpan,
+  animationEffect, animationOf, cleanAnimation, KNOWN_MOTIONS, duplicateTrack, moveTrack, removeTrack, snap, spanOf, withDuration, withMotion, withSpan,
 } from '../js/lib/animations.js';
 import { areaOf, chipsOf, isEverything, readyFor, sameArea, toggleChip } from '../js/lib/areas.js';
 import { capLabel, placeLabel, placeOf } from '../js/lib/key-places.js';
-import { drawAnimation, MOTIONS } from '../js/lib/animation.js';
+import { drawAnimation } from '../js/lib/animation.js';
 import { plainPieces } from '../js/lib/anim-cells.js';
 
 test('a track’s span reaches the round’s end unless it says, and is written back without what it doesn’t need', () => {
@@ -50,7 +50,7 @@ test('tracks move, are copied right above and deleted; the last one stays', () =
 });
 
 test('another motion keeps the colours as far as they go and drops the fields it doesn’t use', () => {
-  const wave = MOTIONS.find((m) => m.id === 'wave'), still = MOTIONS.find((m) => m.id === 'still');
+  const wave = KNOWN_MOTIONS.find((m) => m.id === 'wave'), still = KNOWN_MOTIONS.find((m) => m.id === 'still');
   assert.ok(wave && still);
   const t = withMotion({ motion: 'wave', colors: ['#ff0000', '#00ff00'], angle: 90, size: 0.5, area: [{ kinds: ['fan'] }] }, still);
   assert.deepEqual(t, { motion: 'still', colors: ['#ff0000', '#00ff00'], area: [{ kinds: ['fan'] }] });
@@ -58,9 +58,11 @@ test('another motion keeps the colours as far as they go and drops the fields it
 });
 
 test('an animation is kept without its defaults and without what only the editor knows', () => {
+  const wave = KNOWN_MOTIONS.find((m) => m.id === 'wave');
   const kept = cleanAnimation({
     duration_ms: 1200, pause_ms: 0,
-    tracks: [{ motion: 'wave', colors: ['#ff0000'], fit: 'device', runs: 1, opacity: 1, blend: 'normal', angle: 0, size: 0.4, softness: 0.6, hidden: true, area: [] }],
+    tracks: [{ motion: 'wave', colors: ['#ff0000'], fit: 'device', runs: 1, opacity: 1, blend: 'normal', angle: 0, size: wave?.size, softness: wave?.softness,
+      hidden: true, area: [] }],
   });
   assert.deepEqual(kept, { duration_ms: 1200, tracks: [{ motion: 'wave', colors: ['#ff0000'] }] });
 });

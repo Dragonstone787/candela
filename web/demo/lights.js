@@ -377,7 +377,7 @@ export class Lights {
     // The same lights as the animations' drawing takes them (js/lib/animation.js).
     this.effects?.setCells(this.own.map((p, i) => {
       const device = this.devices[p.device], kind = String(device.kind ?? 'other'), name = this.names?.[device.id]?.[p.led];
-      return { x: p.x, y: p.y, cx: this.points[i].x, cy: this.points[i].y, device: device.id, kind, led: p.led, key: kind === 'keyboard' && name ? placeOf(name) : null, keys: kind === 'keyboard' };
+      return { x: p.x, y: p.y, cx: this.points[i].x, cy: this.points[i].y, device: device.id, kind, led: p.led, key: kind === 'keyboard' && name ? placeOf(name) : null, few: kind !== 'keyboard' };
     }));
   }
 

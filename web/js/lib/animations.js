@@ -5,7 +5,7 @@
 // animation that looks the same. No DOM.
 
 import { clamp, clone, isObj, num } from './util.js';
-import { MOTIONS } from './animation.js';
+import { MOTIONS, periodMs } from './animation.js';
 
 export const LIMITS = Object.freeze({
   duration: [100, 20000], pause: [0, 10000], tracks: 8, colors: 8, runs: [0.1, 50], size: [0.02, 2], softness: [0, 1],
@@ -17,15 +17,24 @@ const DEFAULTS = Object.freeze({
 });
 
 /**
- * A motion as `GET /api/effects` lists it.
- * @typedef {{ id: string, group: string, uses: string[], colors: number, size: number, softness: number, seconds: number, goes_on: boolean }} Motion
+ * A motion as `GET /api/effects` lists it; `defaults`, the colours it comes in, when known.
+ * @typedef {{ id: string, group: string, uses: string[], colors: number, size: number, softness: number, seconds: number, goes_on: boolean,
+ *   defaults?: string[] }} Motion
  */
+
+/** The motions the drawing knows (js/lib/animation.js), as the service lists them. @type {Motion[]} */
+export const KNOWN_MOTIONS = Object.entries(MOTIONS).map(([id, m]) => ({
+  id, group: m.group, uses: m.uses, colors: m.colors.length, size: m.size, softness: m.softness, seconds: m.seconds, goes_on: m.goesOn, defaults: m.colors,
+}));
 
 /** The motions the service tells of, else those the drawing knows. @param {any} catalogue  `GET /api/effects`. @returns {Motion[]} */
 export function motionsOf(catalogue) {
   const list = Array.isArray(catalogue?.motions) ? catalogue.motions.filter((m) => isObj(m) && typeof m.id === 'string') : [];
-  return list.length ? list : MOTIONS;
+  return list.length ? list.map((m) => ({ ...m, defaults: m.defaults ?? MOTIONS[m.id]?.colors })) : KNOWN_MOTIONS;
 }
+
+/** One round and the rest after it, as the drawing repeats it. @param {any} a */
+export const roundOf = (a) => periodMs({ duration_ms: 1200, ...a, tracks: Array.isArray(a?.tracks) ? a.tracks : [] });
 
 /** A motion by id, or a plain one. @param {Motion[]} motions @param {string} id @returns {Motion} */
 export function motionOf(motions, id) {
@@ -38,7 +47,7 @@ const START_COLOURS = ['#ff4614', '#ffae00', '#2b7bff', '#1fd18a', '#ffffff', '#
 /** A new track of a motion, as long as the round. @param {Motion} m @param {string[]} [colours] */
 export function newTrack(m, colours) {
   const n = Math.max(1, m.colors || 1);
-  return { motion: m.id, colors: (colours?.length ? colours : START_COLOURS).slice(0, n) };
+  return { motion: m.id, colors: (colours?.length ? colours : m.defaults?.length ? m.defaults : START_COLOURS).slice(0, n) };
 }
 
 /** A new animation: one track of the first motion that goes on, or of `motion`. @param {Motion[]} motions @param {string} [motion] */
@@ -158,7 +167,7 @@ export function withMotion(t, m) {
  * whole numbers, the limits kept.
  * @param {any} a @param {Motion[]} [motions]
  */
-export function cleanAnimation(a, motions = MOTIONS) {
+export function cleanAnimation(a, motions = KNOWN_MOTIONS) {
   const d = durationOf(a);
   const out = /** @type {any} */ ({ duration_ms: d });
   const pause = clamp(Math.round(num(a?.pause_ms, 0)), LIMITS.pause[0], LIMITS.pause[1]);

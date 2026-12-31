@@ -15,7 +15,9 @@
 
 import { CdElement } from '../../base/element.js';
 import { html, effect } from '../../base/lit.js';
-import { drawAnimation, inArea, roundOf } from '../../lib/animation.js';
+import { drawAnimation } from '../../lib/animation.js';
+import { roundOf } from '../../lib/animations.js';
+import { inArea } from '../../lib/areas.js';
 import { cellsOf } from '../../lib/anim-cells.js';
 import { arrange, drawArranged, drawColours } from './draw.js';
 import { pieces as sharedPieces } from './data.js';

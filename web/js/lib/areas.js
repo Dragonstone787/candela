@@ -89,3 +89,18 @@ export function toggleChip(area, id, on) {
 
 /** Whether two areas are the same. @param {any} a @param {any} b */
 export const sameArea = (a, b) => (isEverything(a) && isEverything(b)) || (!isEverything(a) && !isEverything(b) && JSON.stringify(a.map(key).sort()) === JSON.stringify(b.map(key).sort()));
+
+/**
+ * Whether a light is in an area (contract section 2): in any of its parts, where all a
+ * part gives holds. `box` is on the light's place in its device, 0 to 1.
+ * @param {{ x: number, y: number, device?: string, kind?: string, key?: string | null, led?: number }} light @param {any} area
+ */
+export function inArea(light, area) {
+  if (isEverything(area)) return true;
+  return area.some((/** @type {any} */ p) => isObj(p)
+    && (!Array.isArray(p.keys) || (!!light.key && p.keys.includes(light.key)))
+    && (!Array.isArray(p.kinds) || p.kinds.includes(String(light.kind)))
+    && (!Array.isArray(p.devices) || p.devices.includes(String(light.device)))
+    && (!Array.isArray(p.leds) || p.leds.some((/** @type {any} */ r) => Array.isArray(r) && (light.led ?? -1) >= r[0] && (light.led ?? -1) <= r[1]))
+    && (!Array.isArray(p.box) || (light.x >= p.box[0] && light.y >= p.box[1] && light.x <= p.box[2] && light.y <= p.box[3])));
+}

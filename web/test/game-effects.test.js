@@ -89,7 +89,7 @@ function gameOf(tpl) {
   return { signals, events };
 }
 
-const MOTION_IDS = new Set(MOTIONS.map((m) => m.id));
+const MOTION_IDS = new Set(Object.keys(MOTIONS));
 
 test('every template’s game gets at least two starts that fit it, besides the empty one', () => {
   assert.ok(templates.length >= 25, `only ${templates.length} templates`);

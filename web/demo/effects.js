@@ -5,10 +5,11 @@
 // All drawn with js/lib/animation.js, as the website's previews are. A smaller copy of
 // the service's rules: enough to show how it works, not every corner of it.
 
-import { drawAnimation, inArea } from '../js/lib/animation.js';
+import { drawAnimation } from '../js/lib/animation.js';
+import { inArea } from '../js/lib/areas.js';
 import { MAKER_GAMES, fullName } from './match.js';
 
-/** @typedef {import('../js/lib/animation.js').Cell} Cell */
+/** @typedef {import('../js/lib/animation.js').Light} Cell */
 /** @typedef {Record<string, number>} Signals */
 
 const clamp01 = (/** @type {number} */ v) => (v < 0 ? 0 : v > 1 ? 1 : v);

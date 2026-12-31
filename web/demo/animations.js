@@ -4,7 +4,7 @@
 // the library, trying something on the lights, a game's names, and packs with games in
 // them. service.js runs them before its other routes.
 
-import { MOTIONS } from '../js/lib/animation.js';
+import { KNOWN_MOTIONS } from '../js/lib/animations.js';
 import { MAKER_GAMES, fullName, makerStates, makerValues } from './match.js';
 import { cs2Entry } from './match.js';
 import { PRESETS } from './presets.js';
@@ -63,7 +63,7 @@ export const GAME_EFFECT_ROUTES = [
       kind: 'animation', name: 'Animation', description: 'Your own animation, made of tracks.',
       example: { type: 'animation', duration_ms: 1200, tracks: [{ motion: 'flash', colors: ['#ffffff'] }] }, params: [],
     }];
-    d.motions = MOTIONS;
+    d.motions = KNOWN_MOTIONS.map(({ defaults: _d, ...m }) => m);
     return d;
   }],
   ['GET', at('/api/lighting/animations'), async function () {
