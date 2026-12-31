@@ -10,7 +10,7 @@ const lcd = readFileSync(new URL('crates/candela-lcd/NOTICE', root), 'utf8');
 const list = Object.values(CREDITS).flat();
 
 /** Sections about no project whose work is in the packages, and those of several (their projects are looked for by address). */
-const NOT_ONE = /^(Logitech LED Illumination SDK|Howard Hinnant|ArduinoHidForWindows|Gradle Wrapper|Read for facts only|Bundled colour themes|Android, Firefox OS)/;
+const NOT_ONE = /^(Logitech LED Illumination SDK|SteelSeries GameSense|Howard Hinnant|ArduinoHidForWindows|Gradle Wrapper|Read for facts only|Bundled colour themes|Android, Firefox OS)/;
 
 test('every project in the notices is in the credits', () => {
   const sections = notices.split(/^## /m).slice(1);
