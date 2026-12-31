@@ -53,16 +53,24 @@ Corsair has a second library, the game state SDK, and most of the games on Corsa
 them. It talks over the same pipes, but sends only names. A **state** such as `FC6_TimeNight` holds until the game ends
 it, an **event** such as `FC6_Spotted` is over by itself. iCUE has an effect file for each name.
 
-We don't use those files. `corsair/looks.rs` takes a name apart into words, finds the first one it knows in its table
-and gets a motion, two colours and a rank from it. A colour in the name replaces the table's, so `SDKL_PulseRed` is a
-red pulse. That's why there is no list of games, and a game we've never seen lights up too if its names are clear.
+We don't use those files, and please don't open them for a change here either. `corsair/looks.rs` takes a name apart into
+words, finds the first one it knows in its table and gets a motion, four colours and a rank from it. A colour in the name
+replaces the table's, so `SDKL_PulseRed` is a red pulse. A game we've never seen lights up too if its names are clear.
+
+Many names aren't. Nobody can guess the colours of `FRFR_World03` from its words, so `corsair/own.rs` lists about 290 names
+with their motion, speed, colours and rank, nearly all of them from one game only. A name in that list skips the word
+table. The list has to stay sorted by name.
+
+The colours and times are near to what iCUE 4.33 sends to a keyboard, to strips and to fans for the same names. We
+watched that from outside, with devices that only exist in software, and drew looks of our own from it.
 
 `corsair/stage.rs` keeps the states and events that count and draws them over each other. The rank decides what is on
 top: time of day, place, weather, signs, alerts, injuries, death, victory or defeat, menus. A state without a known word
 shows nothing, an event a soft pulse.
 
 The log lists every name a game sends, once. To add a word, put it into `WORDS`, above the words that should lose
-against it, and run `cargo test -p candela-games corsair`.
+against it, and run `cargo test -p candela-games corsair`. One of the tests makes sure that no look flashes a whole
+device faster than three times a second. Please keep it that way, because fast flashes can cause seizures.
 
 ## Which game's colours you see
 
@@ -71,7 +79,9 @@ sent some. If one game uses several SDKs, the order in the **Game lighting** men
 black for a few seconds makes room for the next one. When the game stops sending, your own lighting fades back in.
 
 Each key takes the colour of the same key in Razer's grid of 6 × 22. Mice, headsets and mousepads have grids of their
-own, and all other devices show the game's main colour.
+own, and all other devices show the game's main colour. For the games that only say what happens there is more to show:
+each fan, strip and memory module gets a small picture of 8 × 8 cells (`ChromaFrame::rest`), with the sky at the top and
+the ground at the bottom. LEDs in a line show it from corner to corner. Signs that only point at keys stay off there.
 
 ## Try it without a game
 

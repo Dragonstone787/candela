@@ -3,7 +3,7 @@
 //! SDKs it is worked out for the frame the hub is asked for, so nothing runs between
 //! frames.
 
-use super::looks::{Cell, Look, Rank, blend, scaled};
+use super::looks::{Cell, Look, Place, blend};
 use candela_core::{ChromaDevice, ChromaFrame, ChromaGrid, Rgb};
 use std::time::{Duration, Instant};
 
@@ -142,29 +142,24 @@ impl Stage {
             .iter()
             .map(|r| (r, now.saturating_duration_since(r.since).as_secs_f32(), r.strength(now)))
             .collect();
-        let mut daylight = None;
-        for (r, _, strength) in &parts {
-            if let Some(own) = r.look.daylight() {
-                daylight = Some(daylight.map_or(own, |before| before + (own - before) * strength));
-            }
-        }
-        let daylight = daylight.unwrap_or(1.0);
-        for device in ChromaDevice::ALL {
-            let (rows, cols) = device.size();
-            // Chroma Link is every other device: fans, strips, the board.
-            let alone = matches!(device, ChromaDevice::Mouse | ChromaDevice::Headset | ChromaDevice::ChromaLink);
-            let below = frame.grid(device).cloned();
+        let grid = |(rows, cols): (u8, u8), below: Option<&ChromaGrid>, place: Place, shapeless: bool| {
+            // A keyboard's first column is for macro keys, which most don't have, and its
+            // letters have a border of their own at Enter.
+            let inner: &[u8] = if place == Place::Keys && cols == 22 { &[1, 14] } else { &[] };
             let mut colors = Vec::with_capacity(usize::from(rows) * usize::from(cols));
             for row in 0..rows {
                 for col in 0..cols {
+                    let along = |i: u8, n: u8| if shapeless { 0.5 } else { (f32::from(i) + 0.5) / f32::from(n) };
+                    let x = along(col, cols);
                     let cell = Cell {
-                        x: (f32::from(col) + 0.5) / f32::from(cols),
-                        y: (f32::from(row) + 0.5) / f32::from(rows),
-                        edge: rows == 1 || row == 0 || col == 0 || row + 1 == rows || col + 1 == cols,
-                        alone,
-                        seed: u32::from(row) * 97 + u32::from(col),
+                        x,
+                        // What changes from top to bottom does so along a single row.
+                        y: if rows == 1 { x } else { along(row, rows) },
+                        edge: rows == 1 || row == 0 || col == 0 || row + 1 == rows || col + 1 == cols || inner.contains(&col),
+                        place,
+                        seed: if shapeless { 0 } else { u32::from(row) * 97 + u32::from(col) },
                     };
-                    let mut color = below.as_ref().map_or(Rgb::BLACK, |g| g.at(row.into(), col.into()));
+                    let mut color = below.map_or(Rgb::BLACK, |g| g.at(row.into(), col.into()));
                     // How much of what lies beneath is there already. Surroundings that
                     // come or go alone show in full: the engine fades the whole.
                     let mut there = if below.is_some() { 1.0 } else { 0.0 };
@@ -175,7 +170,6 @@ impl Stage {
                             color = blend(color, over, cover);
                             there = 1.0;
                         } else if cover > 0.0 {
-                            let over = if r.look.rank == Rank::Place { scaled(over, daylight) } else { over };
                             let both = cover + there * (1.0 - cover);
                             color = blend(color, over, cover / both);
                             there = both;
@@ -184,7 +178,20 @@ impl Stage {
                     colors.push(color);
                 }
             }
-            frame.set(device, Some(ChromaGrid::new(rows, cols, colors)));
+            ChromaGrid::new(rows, cols, colors)
+        };
+        // Fans, strips, the board: over the game's one colour for them, if it sent any.
+        let below = frame.grid(ChromaDevice::ChromaLink).map(|g| ChromaGrid::fill(g.at(0, 0)));
+        frame.set_rest(Some(grid(ChromaFrame::REST_SIZE, below.as_ref(), Place::Few, false)));
+        for device in ChromaDevice::ALL {
+            let place = match device {
+                ChromaDevice::Keyboard | ChromaDevice::Keypad => Place::Keys,
+                _ => Place::Few,
+            };
+            // One colour for a mouse and a headset, and as the main colour of the rest.
+            let shapeless = matches!(device, ChromaDevice::Mouse | ChromaDevice::Headset | ChromaDevice::ChromaLink);
+            let drawn = grid(device.size(), frame.grid(device), place, shapeless);
+            frame.set(device, Some(drawn));
         }
     }
 }

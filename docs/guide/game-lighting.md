@@ -20,9 +20,10 @@ When the game closes, your own lighting comes back.
 | Alienware LightFX | Mostly from about 2009 to 2017. They light areas, not keys. |
 
 About 40 games, Far Cry 6 among them, send no colours. They only say what happens, for example that it's night, that you
-were spotted or that a menu is open, and iCUE has finished effects for that. Candela draws its own, so these games look
-different than with iCUE. If one of them says something that Candela has no lighting for, the log says which word it was.
-Please tell us, with the name of the game.
+were spotted or that a menu is open, and iCUE has finished effects for that. Candela draws its own. Colours, movements and
+timing are close to iCUE's, but not the same, and small pictures such as a logo on the keys are only a patch of light in
+Candela. If a game says something that Candela has no lighting for, the log says which word it was. Please tell us, with
+the name of the game.
 
 SteelSeries GameSense isn't supported yet. Only Razer Chroma has been tried with real games, the other three with test
 programs.

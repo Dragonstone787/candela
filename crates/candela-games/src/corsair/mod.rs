@@ -22,6 +22,7 @@
 
 mod board;
 mod looks;
+mod own;
 mod session;
 mod stage;
 pub mod wire;

@@ -60,6 +60,14 @@ impl Game {
         self.hub.current_at(now, None, &|_| false)?.ambient()
     }
 
+    /// The keyboard and the picture for fans and strips at `now`, all their cells.
+    fn cells(&self, now: Instant) -> [Vec<Rgb>; 2] {
+        let Some(frame) = self.hub.current_at(now, None, &|_| false) else {
+            return [Vec::new(), Vec::new()];
+        };
+        [frame.grid(ChromaDevice::Keyboard), frame.rest()].map(|g| g.map_or(Vec::new(), |g| g.cells().to_vec()))
+    }
+
     fn at(&self, device: ChromaDevice, row: usize, col: usize) -> Rgb {
         self.frame().grid(device).expect("a grid").at(row, col)
     }
@@ -337,7 +345,7 @@ fn a_game_that_only_says_what_happens_is_answered() {
     let app = status(&g);
     assert_eq!((app.name.as_str(), app.devices.len(), app.active), ("FarCry6", 0, false));
     // Without a name, of the wrong kind, and one Candela can't place: nothing.
-    for name in ["", "  ", "METE_Guitar"] {
+    for name in ["", "  ", "XY_Guitar"] {
         g.say("SetState", name, now);
     }
     g.ask(r#"{"method":"CgSdkSetState","params":{"name":7}}"#);
@@ -357,15 +365,15 @@ fn what_a_game_says_shows_until_it_is_over() {
     let blue = g.fans(t);
     // An event goes by itself, and a second one starts over.
     g.say("SetEvent", "SDKL_FlashRed", t + MS(1000));
-    assert_eq!(g.fans(t + MS(1000)), Some(RED));
-    assert_eq!(g.fans(t + MS(1750)), blue);
+    assert_eq!(g.fans(t + MS(1430)), Some(RED));
+    assert_eq!(g.fans(t + MS(2000)), blue);
     g.say("SetEvent", "SDKL_FlashRed", t + MS(2000));
     g.say("SetEvent", "SDKL_FlashRed", t + MS(2600));
-    assert_eq!(g.fans(t + MS(2600)), Some(RED));
-    g.say("ClearAllEvents", "", t + MS(2700));
-    assert_eq!(g.fans(t + MS(2700)), blue);
+    assert_eq!(g.fans(t + MS(3030)), Some(RED));
+    g.say("ClearAllEvents", "", t + MS(3040));
+    assert_eq!(g.fans(t + MS(3040)), blue);
     // A state said twice is over with one "over", in a moment.
-    g.say("SetState", "SDKL_StaticBlue", t + MS(3000));
+    g.say("SetState", "SDKL_StaticBlue", t + MS(3100));
     g.say("ClearState", "SDKL_StaticBlue", t + MS(4000));
     assert_eq!(g.fans(t + MS(4100)), blue, "the engine fades it out");
     assert_eq!(g.fans(t + MS(4400)), None);
@@ -393,100 +401,137 @@ fn what_matters_more_covers_the_rest() {
         g.say("SetState", name, t);
     }
     assert_eq!(menu(&g), alone, "a menu hides the game");
-    // The same place is darker at night.
-    let city = |time: &str| {
-        let mut g = Game::new();
-        g.say("SetState", "FC6_EnvCity", t);
-        g.say("SetState", time, t);
-        let c = g.fans(t + MS(1000)).unwrap();
-        u32::from(c.r) + u32::from(c.g) + u32::from(c.b)
-    };
-    assert!(city("FC6_TimeNight") * 3 < city("FC6_TimeDay") * 2);
+    // The time of day is the sky over a place; the ground is the place's.
+    let mut g = Game::new();
+    g.say("SetState", "FC6_TimeDay", t);
+    let sky = g.cells(t + MS(1000));
+    g.say("SetState", "FC6_EnvCity", t);
+    let city = g.cells(t + MS(1000));
+    for (sky, city) in sky.iter().zip(&city) {
+        let row = sky.len() / if sky.len() == 132 { 6 } else { 8 };
+        assert_eq!(sky[..row], city[..row]);
+        assert!(sky[sky.len() - row..].iter().zip(&city[city.len() - row..]).all(|(a, b)| a != b));
+    }
 }
 
-/// Every name shows, and an alarm reaches the devices without keys as well.
+/// What a state or an event with this name lights at its brightest in three seconds, on
+/// the keyboard and on fans and strips.
+fn brightest(method: &str, name: &str) -> [u8; 2] {
+    let (mut g, t) = (Game::new(), Instant::now());
+    g.say(method, name, t);
+    let mut most = [0; 2];
+    for i in 0..60 {
+        for (most, cells) in most.iter_mut().zip(g.cells(t + MS(i * 50))) {
+            *most = cells.iter().map(|c| c.r.max(c.g).max(c.b)).fold(*most, u8::max);
+        }
+    }
+    most
+}
+
+/// Every name shows on the keys, and on fans and strips all but those that only point at
+/// keys.
 #[test]
 fn far_cry_6_lights_the_devices() {
-    let t = Instant::now();
     let names: Vec<&str> = FAR_CRY_6.split_whitespace().collect();
     assert_eq!(names.len(), 52);
     for name in names {
         for method in ["SetState", "SetEvent"] {
-            let mut g = Game::new();
-            g.say(method, name, t);
-            let brightest = (0..30).filter_map(|i| g.fans(t + MS(i * 50))).map(|c| c.r.max(c.g).max(c.b)).max();
-            let lit = brightest.unwrap_or(0) >= 25;
-            assert_eq!(lit, name != "SDKL_StaticBlack", "{method} {name}: {brightest:?}");
+            let [keys, fans] = brightest(method, name).map(|b| b >= 25);
+            let keys_only = name.contains("Hint") || ["FC6_Phone", "FC6_Horn", "FC6_EnvFlight"].contains(&name);
+            assert_eq!(keys, name != "SDKL_StaticBlack", "{method} {name}");
+            assert_eq!(fans, keys && !keys_only, "{method} {name}");
         }
     }
+    let t = Instant::now();
     let mut g = Game::new();
     g.say("SetState", "FC6_TimeNight", t);
-    g.say("SetEvent", "FC6_Spotted", t);
-    let peak = g.fans(t + MS(450)).unwrap();
-    assert!(peak.r > 240 && peak.b < 10, "{peak:?}");
-    let frame = g.hub.current_at(t + MS(450), None, &|_| false).unwrap();
-    let keys = frame.grid(ChromaDevice::Keyboard).unwrap();
-    assert!(keys.at(0, 5).r > 240 && keys.at(3, 10).r < 30, "the border, not the middle");
+    g.say("SetState", "SDKL_Injured", t);
+    let [keys, fans] = g.cells(t + MS(450));
+    let (border, middle) = (keys[5], keys[3 * 22 + 10]);
+    assert!(border.r > 150 && middle.r < 30, "{border:?} {middle:?}");
+    // Tab and Enter: the border of a keyboard without macro keys.
+    assert!(keys[2 * 22 + 1].r > 150 && keys[2 * 22 + 14].r > 150);
+    assert!(fans.iter().all(|c| c.r > 150 && c.b < 40), "{fans:?}");
 }
 
 #[test]
 fn names_are_read_by_their_words() {
     let of = |name| Look::of(name, false).unwrap_or_else(|| panic!("{name}"));
-    let red = Rgb::new(255, 0, 0);
-    for (name, motion, main) in [
-        ("SDKL_PulseRed", Motion::Pulse, red),
-        ("SDKL_PulseBarRed", Motion::Bar, red),
-        ("SDKL_PulseStarRed", Motion::Ring, red),
-        ("SDKL_WaveDownRed", Motion::Down, red),
-        ("SDKL_FlyingDown", Motion::Down, of("SDKL_FlyingUp").main),
-        ("SDKL_StaticEdgeRed", Motion::Border, red),
-        ("SDKL_FireHitRed", Motion::Flash, red),
+    let main = |name| of(name).colors[0];
+    for (name, motion, color) in [
+        ("SDKL_PulseRed", Motion::Pulse, RED),
+        ("SDKL_PulseBarRed", Motion::Bar, RED),
+        ("SDKL_PulseStarRed", Motion::Stars, RED),
+        ("SDKL_WaveDownRed", Motion::Down, RED),
+        ("SDKL_RangeHit", Motion::Bar, RED),
+        ("SDKL_StaticEdgeRed", Motion::Border, RED),
         ("SDKL_FadeToBlack", Motion::FadeTo, Rgb::BLACK),
-        ("SDKL_TVNoise", Motion::Noise, of("SDKL_TVNoise").main),
-        ("MEDI_EnvDark_H", Motion::Drift, of("SDKL_EnvDark").main),
-        ("SDKL_Explosion ", Motion::Ring, of("SDKL_Explosion").main),
-        ("ExplosionRed", Motion::Ring, red),
+        ("SDKL_TVNoise", Motion::Noise, main("SDKL_TVNoise")),
+        ("XY_EnvDark_H", Motion::Land, main("SDKL_EnvDark")),
+        ("SDKL_Explosion ", Motion::Burst, Rgb::WHITE),
+        ("SDKL_FireHit", Motion::Burst, main("SDKL_FireHit")),
+        ("FC_FlyDay", Motion::Flight, main("FC_FlightDay")),
+        ("FC6_EnvFlight", Motion::Clouds, main("FC6_EnvFlight")),
+        ("FC_NightLight", Motion::Beam, main("FC_NightLight")),
+        ("FC6_EnvWater", Motion::Shore, main("SDKL_WaterBlue")),
     ] {
-        assert_eq!((of(name).motion, of(name).main), (motion, main), "{name}");
+        assert_eq!((of(name).motion, main(name)), (motion, color), "{name}");
     }
-    assert_eq!(of("SDKL_FireworksYellowWhiteOrange").other, Rgb::WHITE);
+    assert_eq!(of("SDKL_FireworksYellowWhiteOrange").colors[1], Rgb::WHITE);
     assert_eq!(of("SDKL_StaticBlack25").cover, 0.25);
-    assert_ne!(of("FRFR_World01").main, of("FRFR_World02").main);
-    assert_ne!(of("METE_DeathWater").main, of("METE_DeathGas").main);
-    assert!(of("FC_FlyNight").main.b < of("FC_FlyDay").main.b);
+    for (a, b) in [
+        ("FRFR_World01", "FRFR_World02"),
+        ("METE_DeathWater", "METE_DeathGas"),
+        ("SDKL_Fire", "SDKL_FireRed"),
+        ("SDKL_Water", "SDKL_WaterBlue"),
+        ("SDKL_Poison", "SDKL_PoisonGreen"),
+        ("SDKL_EnvDarkBlue", "SDKL_EnvBlue"),
+        // One is an explosion, the other grows in a cave.
+        ("SDKL_MushroomCloud", "METE_Mushroom"),
+    ] {
+        assert_ne!(of(a).colors, of(b).colors, "{a} {b}");
+    }
+    assert!(main("FC_FlyNight").b < main("FC_FlyDay").b && main("SDKL_NightDark").b < main("FC6_TimeNight").b);
+    // A name with a look of its own has that, whatever its words say.
+    assert_eq!(of("METE_Guitar").motion, Motion::Fall);
+    assert!(own::OWN.windows(2).all(|w| w[0].0 < w[1].0), "sorted, or the search misses some");
     // A state it can't place shows nothing, an event a soft pulse.
-    for name in ["METE_Guitar", "", "_", "FC6_", "ÄÖ_ß", "9"] {
+    for name in ["XY_Guitar", "", "_", "FC6_", "ÄÖ_ß", "9"] {
         assert_eq!((Look::of(name, false), Look::knows(name)), (None, false), "{name:?}");
         assert_eq!(Look::of(name, true).map(|l| l.motion), Some(Motion::Pulse), "{name:?}");
     }
 }
 
-/// No look flashes a whole device faster than three times a second, whatever its motion.
+/// No look flashes a whole device faster than three times a second, whatever its motion,
+/// on the keys or on fans and strips.
 #[test]
 fn looks_do_not_flicker() {
     let t = Instant::now();
-    for name in FAR_CRY_6.split_whitespace().chain(["SDKL_PoliceLightsFull", "SDKL_HeartRed", "SDKL_TVNoise", "SDKL_ShockBlue"]) {
+    let words = looks::WORDS.iter().map(|(word, ..)| format!("X_{word}"));
+    let more = ["SDKL_PoliceLightsFull", "SDKL_HeartRed", "SDKL_ShockBlue", "SDKL_FireHit", "FC_FlyDay", "SDKL_WaveDownRed"];
+    let own = own::OWN.iter().map(|own| own.0);
+    for name in FAR_CRY_6.split_whitespace().chain(more).chain(own).map(String::from).chain(words) {
         let mut g = Game::new();
-        g.say("SetState", name, t);
-        let light = |i: u64| g.fans(t + MS(1000 + i * 20)).map_or(0, |c| i32::from(c.r) + i32::from(c.g) + i32::from(c.b));
-        // Turns from dark to light by more than a tenth of full white, in five seconds.
-        let (mut low, mut high, mut flashes) = (light(0), light(0), 0);
-        for i in 0..250 {
-            let now = light(i);
-            if now > low + 76 && high <= low {
-                flashes += 1;
-                high = now;
-            }
-            if high > low {
-                high = high.max(now);
-                if now < high - 76 {
-                    (low, high) = (now, now);
+        g.say("SetState", &name, t);
+        let frames: Vec<[Vec<Rgb>; 2]> = (0..250).map(|i| g.cells(t + MS(i * 20))).collect();
+        for part in 0..2 {
+            let light = |cells: &Vec<Rgb>| {
+                let sum: i32 = cells.iter().map(|c| i32::from(c.r) + i32::from(c.g) + i32::from(c.b)).sum();
+                sum / cells.len().max(1) as i32
+            };
+            // Turns from dark to light by more than a tenth of full white, in five seconds.
+            let (mut low, mut high, mut flashes) = (light(&frames[0][part]), None, 0);
+            for frame in &frames {
+                let now = light(&frame[part]);
+                match high {
+                    None if now > low + 76 => (flashes, high) = (flashes + 1, Some(now)),
+                    None => low = low.min(now),
+                    Some(top) if now < top - 76 => (low, high) = (now, None),
+                    Some(top) => high = Some(top.max(now)),
                 }
-            } else {
-                (low, high) = (low.min(now), low.min(now));
             }
+            assert!(flashes <= 15, "{name}: {flashes} in 5 s");
         }
-        assert!(flashes <= 15, "{name}: {flashes} in 5 s");
     }
 }
 
