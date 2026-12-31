@@ -12,126 +12,9 @@
 
 use super::own::OWN;
 use candela_core::Rgb;
-use std::f32::consts::TAU;
-
-/// How a look moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Motion {
-    /// One colour everywhere.
-    Still,
-    /// The sky: its four colours from top to bottom.
-    Sky,
-    /// A landscape: the same with every light a shade of its own that slowly changes.
-    Land,
-    /// The ground under the sky: the lower rows only, the first colours most often.
-    Ground,
-    /// Water below: the lower half, moving faster.
-    Shore,
-    /// Clouds that pass, nothing between them.
-    Clouds,
-    /// The sky with clouds that pass.
-    Flight,
-    /// Every light its own shade from the first colour (dark) to the last (bright).
-    Grain,
-    /// The same, wilder: static, sparks.
-    Noise,
-    /// Drops or flakes going down.
-    Fall,
-    /// Flames from below.
-    Flames,
-    /// Grows from the middle until all of it is lit, and goes the same way.
-    Pulse,
-    /// Comes fast, goes a little slower.
-    Flash,
-    /// The two ends light up and go fast, like the recoil of a shot.
-    Recoil,
-    /// A few lights, then all of them for a moment.
-    Lightning,
-    /// Stays, a little stronger and weaker in turns.
-    Glow,
-    /// From white to its colour, over and over: "press this".
-    Hint,
-    /// All of it, fast, again and again.
-    Alarm,
-    /// The first two colours run across from the left, in turns.
-    Turns,
-    /// From the middle outwards.
-    Ring,
-    /// White hot, then cooling down light by light.
-    Burst,
-    /// All rows, then only those in the middle, for a moment.
-    Bar,
-    /// Crosses: up, down, left or right.
-    Up,
-    Down,
-    Left,
-    Right,
-    /// Fills from below and goes again.
-    Rise,
-    /// Fills from below, stays and glitters.
-    Fill,
-    /// A short wave, then a slow one that fills and stays.
-    Finish,
-    /// The border comes, stays a moment and goes.
-    Edges,
-    /// The border, like a slow pulse.
-    Throb,
-    /// The border, all the time.
-    Border,
-    /// White first, then its colour: the two sides, the middle, three claws, and an X
-    /// drawn one stroke after the other. A second colour lies behind the claws, and as a
-    /// band behind the X.
-    Sides,
-    Middle,
-    Claws,
-    Cross,
-    /// A slash across the keys that fades.
-    Slash,
-    /// Stains that fade one after the other.
-    Splatter,
-    /// A round spot of light.
-    Beam,
-    /// An arc, like the sign games show over somebody who sees the player.
-    Arc,
-    /// The two middle rows.
-    Band,
-    /// Single lights twinkle, in all its colours.
-    Sparkle,
-    /// A heart that beats: its outline, then all of it, and a rest.
-    Heart,
-    /// A cross like the one on a first-aid kit, that stays a moment.
-    Aid,
-    /// A bar that turns around the middle.
-    Spin,
-    /// Hardly awake: two dull colours in slow turns.
-    Faint,
-    /// A red border around a white flash that dies away to grey.
-    Dead,
-    /// Goes over to one colour and stays there.
-    FadeTo,
-    /// A landscape seen from the side: its four colours from left to right.
-    Span,
-    /// Its four colours from the middle outwards.
-    Halo,
-    /// The border in the first colour, the others inside.
-    Frame,
-    /// Its four colours in broad stripes that pass from left to right.
-    Drift,
-    /// All of it goes through the four colours, once, and stays at the last; where that
-    /// one is black it is over then.
-    Course,
-    /// The same over and over, softly.
-    Cycle,
-    /// A flag, a field in the first colour and stripes in the next two, that turns to the
-    /// last colour and dies down.
-    Flag,
-    /// Grows from the middle and goes, and leaves white sparks behind.
-    Stars,
-    /// Grows from the middle, then columns of it light up here and there.
-    Pillars,
-    /// Paper in the first colour that burns away from below.
-    Burn,
-}
+use candela_core::animation::{Animation, Colors, MAX_DURATION_MS, MIN_DURATION_MS, Pen, Shape, Track};
+pub use candela_core::animation::paint::{blend, scaled};
+pub use candela_core::animation::{Cell, Motion, Place};
 
 use Motion::*;
 
@@ -539,9 +422,6 @@ pub(crate) fn split(name: &str) -> Vec<String> {
     out
 }
 
-/// How many lines of keys the lower part of a picture leaves to the sky.
-const HORIZON: f32 = 0.34;
-
 impl Look {
     /// The look of a name a game sends. `None` for a state Candela can't make sense of:
     /// better the lighting beneath than a guess that stays. An event always shows
@@ -727,7 +607,7 @@ impl Look {
     /// Whether it covers all of a device all the time: what lies at the very bottom then
     /// shows in full.
     pub fn fills(&self) -> bool {
-        matches!(self.motion, Still | Sky | Flight | Land | Grain | Noise | FadeTo | Span | Halo | Frame | Drift | Course | Cycle | Flag | Burn)
+        self.motion.fills()
     }
 
     /// How long an event of it takes, in seconds.
@@ -737,29 +617,7 @@ impl Look {
 
     /// The same at the motion's own pace.
     fn time(&self) -> f32 {
-        match self.motion {
-            Alarm => 0.8,
-            Flash | Ring => 0.95,
-            Up | Down | Left | Right => 1.15,
-            Recoil => 0.7,
-            Hint => 1.3,
-            Sides | Middle | Claws | Cross => 1.5,
-            Lightning => 2.0,
-            Sparkle | Heart => 1.8,
-            Throb | Border | Glow | Flames | Noise | Turns | Band | Beam | Arc | Bar | Pulse => 2.0,
-            Burst | Stars | Pillars => 2.4,
-            Aid | Spin | Slash => 2.7,
-            Still | Sky | Flight | Land | Ground | Shore | Clouds | Grain | Fall | FadeTo | Faint => 3.0,
-            Span | Halo | Frame | Drift | Course | Cycle | Flag | Burn => 3.0,
-            Edges | Splatter | Rise => 3.1,
-            Fill | Finish | Dead => 3.5,
-        }
-    }
-
-    /// Whether it is over after that, also as a state; the others go on, or stay as
-    /// they end.
-    fn once(&self) -> bool {
-        matches!(self.motion, Flash | Recoil | Lightning | Ring | Burst | Up | Down | Left | Right | Bar | Rise | Edges | Slash | Splatter | Aid | Stars | Pillars)
+        self.motion.info().seconds
     }
 
     /// The colour and how much it covers (0 to 1) `t` seconds after it began, at a cell.
@@ -768,285 +626,18 @@ impl Look {
         // How far along it is, 0 to 1. States rest between two rounds, so that none
         // blinks faster than once a second.
         let (once, t) = (self.time(), t * self.pace);
-        let u = if event || self.once() { t / once } else { (t % (once + 0.5)) / once }.min(1.0);
-        let few = if cell.place == Place::Keys { None } else { self.few(cell, t, u) };
-        let (color, cover) = few.unwrap_or_else(|| self.draw(cell, t, u));
+        let u = if event || self.motion.happens_once() { t / once } else { (t % (once + 0.5)) / once }.min(1.0);
+        let pen = Pen::new(self.motion, Colors(&self.colors), Shape::of(self.motion));
+        let (color, cover) = pen.draw(cell, t, u);
         (color, (cover * self.cover).clamp(0.0, 1.0))
     }
 
-    /// The same for a fan, a strip or a mouse, where the shapes that need a keyboard
-    /// would be lost: they come and go as a whole there, and signs that only point at
-    /// keys don't show. `None` for what looks the same either way.
-    fn few(&self, cell: Cell, t: f32, u: f32) -> Option<(Rgb, f32)> {
-        let [main, other, ..] = self.colors;
-        Some(match self.motion {
-            Hint | Border | Band | Clouds => (main, 0.0),
-            Beam => (main, 0.25),
-            Throb => self.draw(Cell { edge: true, ..cell }, t, u),
-            Edges => (main, held(t, 0.35, 1.2, 2.2)),
-            Burst => (self.mix((t - 0.15) / 2.1 + noise(cell.seed) * 0.2), held(t, 0.2, 1.7, self.time())),
-            Arc => (main, flicker(t) * (0.95 + 0.05 * (TAU * t * 0.5).sin())),
-            Middle | Claws | Cross => (struck(main, t), 1.0),
-            Slash => (main, held(t, 0.3, 0.6, 1.7)),
-            Splatter => (blend(main, other, u), (1.0 - u).powi(2) * (t * 5.0).min(1.0)),
-            Aid => (main, held(t, 0.35, 1.4, self.time())),
-            Heart => (blend(other, main, beat(t, 0.15).max(0.7 * beat(t, 0.65))), 0.85),
-            Ring => (blend(other, main, u), (1.0 - u).powi(2)),
-            Bar | Pulse | Stars | Pillars => (main, held(t, 0.35, 1.1, 1.9)),
-            Recoil => (main, (1.0 - u) * (t * 12.0).min(1.0)),
-            Flight => (self.mix(((cell.y - 0.08) / 0.84).clamp(0.0, 1.0)), 1.0),
-            Fill => (main, ((t - 0.5) / 1.4).clamp(0.0, 1.0)),
-            Dead => (dying(t), 1.0),
-            _ => return None,
-        })
-    }
-
-    fn draw(&self, cell: Cell, t: f32, u: f32) -> (Rgb, f32) {
-        let Cell { x, y, edge, seed, .. } = cell;
-        let [main, other, ..] = self.colors;
-        let own = noise(seed);
-        // A broad wave: all of it is lit for a moment before it leaves where it came from.
-        let crossing = |at: f32| {
-            let comes = ((t - at * 0.25) / 0.25).clamp(0.0, 1.0);
-            comes * (1.0 - (t - 0.5 - at * 0.3) / 0.3).clamp(0.0, 1.0)
-        };
-        // From the top row to the bottom one.
-        let down = ((y - 0.08) / 0.84).clamp(0.0, 1.0);
-        match self.motion {
-            Still => (main, 1.0),
-            FadeTo => (main, (t / 0.8).min(1.0)),
-            Sky => (self.mix(down), 1.0),
-            Land => {
-                let g = grain(seed, t, 0.5);
-                (scaled(self.mix(down + (own - 0.5) * 0.55), 0.6 + 0.6 * g), 1.0)
-            }
-            Ground => {
-                let g = grain(seed, t, 0.3);
-                let there = y > HORIZON + (own - 0.5) * 0.35;
-                (self.mix(g * g * 1.1), if there { 1.0 } else { 0.0 })
-            }
-            Shore => (self.mix(grain(seed, t, 1.0)), if y > 0.5 { 1.0 } else { 0.0 }),
-            Clouds => {
-                let a = (TAU * (x * 1.3 - t * 0.28)).sin() * (TAU * (y * 0.6 + x * 0.4 + t * 0.11)).cos();
-                (main, ((a - 0.55) * 2.2).clamp(0.0, 0.8))
-            }
-            Flight => {
-                let (white, cloud) = Look { motion: Clouds, colors: [rgb(235, 240, 245); 4], ..*self }.draw(cell, t, u);
-                (blend(self.mix(down), blend(self.mix(1.0), white, 0.8), cloud), 1.0)
-            }
-            Grain => (self.mix(grain(seed, t, 1.1)), 1.0),
-            Noise => (self.mix(grain(seed, t, 3.0)), 1.0),
-            Fall => {
-                // Each column at its own speed; a drop is one light with a fading tail.
-                let column = seed % 97;
-                let way = t * (3.0 + 2.5 * noise(column)) - y * 6.0 + noise(column + 40) * 60.0;
-                let drop = noise(column.wrapping_mul(57).wrapping_add(way.floor().max(0.0) as u32));
-                let bright = (0.05 + drop * (0.85 + 0.6 * (1.0 - way.fract()))).min(1.0);
-                (self.mix(bright), 0.55 + 0.45 * bright)
-            }
-            Flames => {
-                let heat = (grain(seed, t, 1.7) * 0.75 + y * 0.45).clamp(0.0, 1.0);
-                (self.mix(heat), (0.35 + heat).min(1.0))
-            }
-            Pulse => {
-                let d = (((x - 0.5) * 1.1).powi(2) + ((y - 0.5) * 0.4).powi(2)).sqrt();
-                let edge = |at: f32| ((t - at - d * 0.9) / 0.15).clamp(0.0, 1.0);
-                (main, edge(0.05) * (1.0 - edge(1.0)))
-            }
-            Recoil => {
-                let end = (((x - 0.5).abs() - 0.12) / 0.3).clamp(0.0, 1.0);
-                (main, end * (1.0 - u) * (t * 12.0).min(1.0))
-            }
-            Flash => (main, (if u < 0.45 { u / 0.4 } else { (1.0 - u) / 0.5 }).min(1.0)),
-            Lightning => {
-                // A few lights first, then the whole sky.
-                let bolt = if own > 0.82 { held(t, 0.35, 0.9, 1.8) } else { 0.0 };
-                let sky = held(t - 0.4, 0.3, 0.7, 1.6).max(0.0) * (0.4 + 0.5 * noise(seed + 21));
-                (main, bolt.max(sky))
-            }
-            Glow => (blend(other, main, 0.65 + 0.35 * (TAU * t / 2.6).sin()), 0.8),
-            Hint => (blend(WHITE, main, ((t % 1.3) / 0.6).min(1.0)), 1.0),
-            Alarm => {
-                let at = t % 0.8;
-                (main, if at < 0.12 { at / 0.12 } else { (1.0 - (at - 0.12) / 0.45).max(0.0) })
-            }
-            Turns => {
-                let turn = t / 0.52;
-                let cover = (1.5 - (turn.fract() - 0.18 - x * 0.45).abs() * 5.0).clamp(0.0, 1.0);
-                (if (turn as u32).is_multiple_of(2) { main } else { other }, cover)
-            }
-            Ring => {
-                let d = ((x - 0.5).powi(2) + ((y - 0.5) * 0.6).powi(2)).sqrt();
-                let cover = (1.0 - (d - u * 0.75).abs() / 0.2).max(0.0) * (1.0 - u * u);
-                (blend(other, main, u), cover)
-            }
-            Burst => {
-                let d = ((x - 0.4).powi(2) + ((y - 0.5) * 0.4).powi(2)).sqrt();
-                let since = u - d * 0.12;
-                let heat = 0.92 - since * 1.1 + (own - 0.5) * 0.9;
-                (self.mix(1.0 - heat), if since < 0.0 { 0.0 } else { (heat * 3.0).clamp(0.0, 1.0) })
-            }
-            Bar => {
-                let half = 0.6 - 0.25 * ((t - 0.2) / 0.4).clamp(0.0, 1.0) - 0.12 * ((t - 0.7) / 0.5).clamp(0.0, 1.0);
-                let between = ((half - (y - 0.5).abs()) * 5.0 + 0.5).clamp(0.0, 1.0);
-                (main, 0.85 * between * held(t, 0.6, 0.9, 2.0))
-            }
-            Up => (blend(main, other, 1.0 - y), crossing(1.0 - y)),
-            Down => (blend(main, other, y), crossing(y)),
-            Left => (main, crossing(1.0 - x)),
-            Right => (main, crossing(x)),
-            Rise => {
-                let comes = ((t - (1.0 - y) * 0.3) / 0.25).clamp(0.0, 1.0);
-                (self.mix(x), comes * ((self.time() - t) / 1.0).clamp(0.0, 1.0))
-            }
-            Fill => {
-                let comes = ((t - 0.5 - (1.0 - y) * 0.9) / 0.25).clamp(0.0, 1.0);
-                let glitter = ((grain(seed, t, 1.4) - 0.8) * 6.0).clamp(0.0, 1.0);
-                (blend(main, other, if t > 1.8 { glitter } else { 0.0 }), comes)
-            }
-            Finish => {
-                let first = 0.35 * (1.0 - (1.0 - y - (t * 3.0 - 0.4)).abs() / 0.5).max(0.0);
-                let then = ((t - 1.1 - (1.0 - y) * 0.5) / 1.4).clamp(0.0, 1.0);
-                (scaled(main, first.max(then)), 1.0)
-            }
-            Edges => {
-                let k = (t / 0.3).min((self.time() - t) / 0.8).clamp(0.0, 1.0);
-                (main, if edge { k } else { 0.0 })
-            }
-            Throb => {
-                let at = t % 2.0;
-                let k = if at < 0.25 { at / 0.25 } else { (1.0 - (at - 0.25) / 1.3).max(0.0) };
-                (main, if edge { k } else { 0.0 })
-            }
-            Border => (main, if edge { 1.0 } else { 0.0 }),
-            Sides => (struck(main, t), if !(0.18..0.8).contains(&x) { 1.0 } else { 0.0 }),
-            Middle => {
-                let there = (0.1..0.62).contains(&x) && (0.33..0.84).contains(&y);
-                (struck(main, t), if there { 1.0 } else { 0.0 })
-            }
-            Claws => {
-                let across = (x * 22.0 + y * 7.0 - 6.0) / 4.5;
-                let there = (0.0..3.0).contains(&across) && across.fract() < 0.5;
-                let behind = other != main && !there;
-                (if behind { other } else { struck(main, t) }, if there || behind { 1.0 } else { 0.0 })
-            }
-            Cross => {
-                let stroke = |k: f32| ((x - 0.34) * 1.7 * k - (y - 0.5)).abs() < 0.12;
-                let (first, second) = (stroke(-1.0), stroke(1.0) && t > 0.45);
-                let band = other != main && !first && !second && (0.33..0.67).contains(&y);
-                let color = if band { other } else { struck(main, if second { t - 0.45 } else { t }) };
-                (color, if first || second || band { 1.0 } else { 0.0 })
-            }
-            Slash => {
-                let away = (x + y * 0.45 - 0.55).abs();
-                let color = if away < 0.13 { blend(WHITE, main, (t - 0.1) / 0.35) } else { other };
-                let cover = if away < 0.3 { held(t, 0.17, 0.9, self.time()) } else { 0.0 };
-                (color, cover)
-            }
-            Splatter => {
-                let goes = 0.7 + noise(seed + 3) * 1.3;
-                let cover = held(t, 0.25, goes, goes + 1.1);
-                (blend(other, main, noise(seed + 9)), if own > 0.45 { cover } else { 0.0 })
-            }
-            Beam => {
-                let d = (((x - 0.46) / 0.25).powi(2) + ((y - 0.5) / 0.62).powi(2)).sqrt();
-                (main, ((1.25 - d) * 1.6).clamp(0.0, 1.0))
-            }
-            Arc => {
-                let d = (((x - 0.37) / 0.3).powi(2) + ((y - 0.8) / 0.56).powi(2)).sqrt();
-                let there = y < 0.8 && (0.68..1.15).contains(&d);
-                (main, if there { flicker(t) * (0.95 + 0.05 * (TAU * t * 0.5).sin()) } else { 0.0 })
-            }
-            Band => (main, if (0.33..0.67).contains(&y) { 1.0 } else { 0.0 }),
-            Sparkle => {
-                let twinkle = (TAU * (t * 0.9 + own)).sin().max(0.0).powi(3);
-                let color = self.colors[(noise(seed + 7) * 3.99) as usize];
-                (color, twinkle)
-            }
-            Heart => {
-                // From two arches down to a point.
-                let away = (x - 0.3).abs() - 0.19 * (1.0 - (y - 0.25).max(0.0) / 0.72);
-                let arch = y > 0.17 || (0.05..0.16).contains(&(x - 0.3).abs());
-                let cover = match away {
-                    _ if !arch || away > 0.02 => 0.0,
-                    a if a > -0.06 => beat(t, 0.15).max(beat(t, 0.65)),
-                    _ => beat(t, 0.65),
-                };
-                (main, cover)
-            }
-            Aid => {
-                let cover = held(t, 0.35, 1.6, self.time());
-                let there = (y - 0.5).abs() < 0.17 || (x - 0.47).abs() < 0.046;
-                if there { (main, cover) } else { (scaled(WHITE, 0.3), cover * (1.0 - t / 1.3).max(0.0)) }
-            }
-            Spin => {
-                // In lights, since a fan is as wide as it is high and a keyboard isn't.
-                let (middle, wide, high) = if cell.place == Place::Keys { (0.34, 22.0, 6.0) } else { (0.5, 8.0, 8.0) };
-                let (dx, dy) = ((x - middle) * wide, (y - 0.5) * high);
-                let (sin, cos) = (t * 2.6).sin_cos();
-                let (away, along) = ((dx * sin - dy * cos).abs(), (dx * cos + dy * sin).abs());
-                (main, if along < 4.6 { (1.7 - away).clamp(0.0, 1.0) } else { 0.0 })
-            }
-            Faint => {
-                let turn = 0.5 - 0.5 * (TAU * t / 2.4).cos();
-                (scaled(blend(other, main, turn), 0.35 + 0.65 * grain(seed, t, 0.8)), 1.0)
-            }
-            Span => {
-                let g = grain(seed, t, 0.5);
-                (scaled(self.mix(x + (own - 0.5) * 0.4), 0.6 + 0.6 * g), 1.0)
-            }
-            Halo => {
-                let d = (((x - 0.4) / 0.5).powi(2) + ((y - 0.5) / 0.9).powi(2)).sqrt();
-                (scaled(self.mix(d + (own - 0.5) * 0.3), 0.7 + 0.45 * grain(seed, t, 0.7)), 1.0)
-            }
-            Frame if edge => (main, 1.0),
-            Frame => (Look { colors: [other, self.colors[2], self.colors[3], self.colors[3]], ..*self }.mix(grain(seed, t, 0.8)), 1.0),
-            Drift => (self.turn(x + y * 0.12 - t * 0.22), 1.0),
-            Flag => {
-                let stripe = if ((y * 6.0) as u32).is_multiple_of(2) { other } else { self.colors[2] };
-                let flag = if x < 0.38 && y < 0.6 { main } else { stripe };
-                let after = scaled(self.colors[3], (0.3 + 0.9 * grain(seed, t, 1.2)).min(1.0) * (1.0 - (t - 1.3) / 1.7).clamp(0.0, 1.0));
-                (blend(flag, after, (t - 0.75 - (1.0 - x) * 0.5) / 0.25), (1.0 - (t - 2.6) / 0.4).clamp(0.0, 1.0))
-            }
-            Stars | Pillars => {
-                let (color, disc) = Look { motion: Pulse, ..*self }.draw(cell, t * 1.2, u);
-                let (there, white) = if self.motion == Stars {
-                    let twinkle = 0.5 + 0.5 * (TAU * (t * 0.8 + noise(seed + 5))).sin();
-                    (if own > 0.66 { twinkle * held(t - 0.3, 0.3, 1.3, 2.1) } else { 0.0 }, true)
-                } else {
-                    let column = (x * 22.0) as u32 / 3;
-                    let lit = ((TAU * (t * 0.6 + noise(column + 11))).sin() * 2.0 - 0.6).clamp(0.0, 1.0);
-                    (lit * held(t - 0.5, 0.2, 1.0, 1.9), own > 0.82)
-                };
-                let there = there.max(0.0);
-                (blend(color, if white { WHITE } else { other }, there), disc.max(there))
-            }
-            Burn => {
-                let burnt = (y - 1.2 + (t - 0.2) * 0.55 + (own - 0.5) * 0.35) * 3.0;
-                (self.mix(burnt), (1.0 - (t - 2.5) / 0.4).clamp(0.0, 1.0))
-            }
-            Course => {
-                let over = self.colors[3] == BLACK;
-                (self.mix(t / 2.2), if over { (1.0 - (t - 1.9) / 0.4).clamp(0.0, 1.0) } else { 1.0 })
-            }
-            Cycle => (self.turn(t / 4.8), 1.0),
-            Dead if edge => (scaled(other, 0.3 + 0.7 * own), (t * 3.0).min(1.0)),
-            Dead => (dying(t), 1.0),
-        }
-    }
-
-    /// The colour `k` of the way through all four and back to the first, over and over.
-    fn turn(&self, k: f32) -> Rgb {
-        let k = k.rem_euclid(1.0) * 4.0;
-        let i = (k as usize).min(3);
-        blend(self.colors[i], self.colors[(i + 1) % 4], k - i as f32)
-    }
-
-    /// The colour `k` of the way (0 to 1) through all four.
-    fn mix(&self, k: f32) -> Rgb {
-        let k = k.clamp(0.0, 1.0) * 3.0;
-        let i = (k as usize).min(2);
-        blend(self.colors[i], self.colors[i + 1], k - i as f32)
+    /// The same as an animation, to change or to keep: on a keyboard it draws what the
+    /// look draws, as an event and, for as long as a state lasts, held.
+    pub fn animation(&self) -> Animation {
+        let ms = (self.seconds() * 1000.0).round().clamp(MIN_DURATION_MS as f32, MAX_DURATION_MS as f32) as u32;
+        let opacity = (self.cover * 1000.0).round() / 1000.0;
+        Animation::of(ms, Track { colors: self.colors.to_vec(), opacity, ..Track::new(self.motion) })
     }
 }
 
@@ -1060,85 +651,59 @@ fn shades(c: Rgb) -> [Rgb; 4] {
     [scaled(c, 0.1), scaled(c, 0.45), scaled(c, 0.8), c]
 }
 
-/// White, then its colour: something struck there.
-fn struck(c: Rgb, t: f32) -> Rgb {
-    blend(WHITE, c, (t - 0.15) / 0.25)
-}
-
-/// Comes until `there`, stays until `goes` and is over at `over`, 0 to 1.
-fn held(t: f32, there: f32, goes: f32, over: f32) -> f32 {
-    (t / there).min(1.0) * (1.0 - (t - goes) / (over - goes)).clamp(0.0, 1.0)
-}
-
-/// How much there is `t` seconds after the first beat began of the one at `at`.
-fn beat(t: f32, at: f32) -> f32 {
-    ((1.0 - ((t % 1.2) - at).abs() / 0.24) * 1.7).clamp(0.0, 1.0)
-}
-
-/// Unsteady for a moment, then all there.
-fn flicker(t: f32) -> f32 {
-    if t < 0.75 { 0.35 + 0.35 * (TAU * t * 2.0).sin().abs() } else { 1.0 }
-}
-
-/// The last light: dark, white, and slowly down to grey.
-fn dying(t: f32) -> Rgb {
-    let k = if t < 0.6 { 0.0 } else { ((t - 0.6) / 0.3).min(1.0) - 0.62 * ((t - 1.3) / 1.6).clamp(0.0, 1.0) };
-    scaled(WHITE, k)
-}
-
-/// A light's own brightness, 0 to 1, going softly from one to the next about `pace`
-/// times a second.
-fn grain(seed: u32, t: f32, pace: f32) -> f32 {
-    let at = t * pace + noise(seed ^ 0x51) * 8.0;
-    let (step, k) = (at.floor(), at.fract());
-    let one = |step: f32| noise(seed.wrapping_mul(31).wrapping_add((step as u32).wrapping_mul(131)));
-    let k = k * k * (3.0 - 2.0 * k);
-    one(step) * (1.0 - k) + one(step + 1.0) * k
-}
-
-/// Where a light is on its device.
-#[derive(Clone, Copy, Debug)]
-pub struct Cell {
-    /// From the left, 0 to 1.
-    pub x: f32,
-    /// From the top, 0 to 1.
-    pub y: f32,
-    /// On the border of a device with more than one row; every light of the others.
-    pub edge: bool,
-    pub place: Place,
-    /// The light's own number, for what looks like chance.
-    pub seed: u32,
-}
-
-/// What a light is part of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
-    /// A keyboard or a keypad, with room for every shape.
-    Keys,
-    /// Fewer lights: a fan, a strip, a mouse.
-    Few,
-}
-
-/// A number from 0 to 1 that looks like chance and is always the same for `n`.
-fn noise(n: u32) -> f32 {
-    let mut h = n.wrapping_mul(0x9E37_79B9) ^ 0x5bd1_e995;
-    h ^= h >> 15;
-    h = h.wrapping_mul(0x85EB_CA6B);
-    h ^= h >> 13;
-    (h & 0xffff) as f32 / 65535.0
-}
-
-/// `a` to `b`, `k` of the way.
-pub fn blend(a: Rgb, b: Rgb, k: f32) -> Rgb {
-    let k = k.clamp(0.0, 1.0);
-    let m = |a: u8, b: u8| (f32::from(a) + (f32::from(b) - f32::from(a)) * k).round() as u8;
-    rgb(m(a.r, b.r), m(a.g, b.g), m(a.b, b.b))
-}
-
-pub fn scaled(c: Rgb, k: f32) -> Rgb {
-    blend(BLACK, c, k)
-}
-
 fn hue(degrees: f32) -> Rgb {
     candela_core::Color::from_hsv(degrees % 360.0, 0.85, 0.85).to_rgb8()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A keyboard's cells as the stage draws them.
+    fn keyboard() -> Vec<Cell> {
+        let (rows, cols) = (6u8, 22u8);
+        let mut cells = Vec::new();
+        for row in 0..rows {
+            for col in 0..cols {
+                let along = |i: u8, n: u8| (f32::from(i) + 0.5) / f32::from(n);
+                let edge = row == 0 || col == 0 || row + 1 == rows || col + 1 == cols || [1, 14].contains(&col);
+                cells.push(Cell { x: along(col, cols), y: along(row, rows), edge, place: Place::Keys, seed: u32::from(row) * 97 + u32::from(col) });
+            }
+        }
+        cells
+    }
+
+    /// The look and the animation made from it draw the same on a keyboard, as an event
+    /// and as a state, all of the first round and, for those that go on, later too.
+    #[test]
+    fn a_look_and_its_animation_draw_the_same_on_a_keyboard() {
+        let cells = keyboard();
+        let words = WORDS.iter().map(|(word, ..)| format!("X_{word}"));
+        let names: Vec<String> = OWN.iter().map(|own| own.0.to_string()).chain(words).collect();
+        let mut compared = 0;
+        for name in &names {
+            for event in [true, false] {
+                let Some(look) = Look::of(name, event) else { continue };
+                let animation = look.animation();
+                animation.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
+                let round = animation.round_ms() as f32 / 1000.0;
+                let mut times: Vec<f32> = (0..10).map(|i| round * i as f32 / 10.0).collect();
+                if !event && look.motion.info().goes_on {
+                    times.extend([1.5 * round, 2.25 * round, 7.0]);
+                }
+                for t in times {
+                    let drawn = animation.draw_cells(&cells, f64::from(t) * 1000.0, !event);
+                    for (cell, (color, cover)) in cells.iter().zip(drawn) {
+                        let (want, want_cover) = look.at(*cell, t, event);
+                        let lit = |c: Rgb, a: f32| [c.r, c.g, c.b].map(|v| f32::from(v) * a);
+                        let (a, b) = (lit(want, want_cover), lit(color, cover));
+                        let apart = a.iter().zip(b).map(|(x, y)| (x - y).abs()).fold((want_cover - cover).abs() * 255.0, f32::max);
+                        assert!(apart <= 2.0, "{name} {event} at {t} s, {cell:?}: {want:?} {want_cover} against {color:?} {cover}");
+                        compared += 1;
+                    }
+                }
+            }
+        }
+        assert!(compared > 100_000, "{compared}");
+    }
 }
