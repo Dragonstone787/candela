@@ -200,6 +200,11 @@ pub struct SceneSpec {
     /// `over_linked`). Kept while no member is connected; they then draw nothing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<String, DeviceScene>,
+    /// Effects from a game's values, at most 64, later ones over earlier ones: drawn
+    /// over the layers and a game's own lighting, beneath the reactions (see
+    /// [`crate::game_effects`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_effects: Vec<crate::game_effects::GameEffect>,
 }
 
 /// The device groups that can share effects: id, name, and the kind of device
@@ -395,6 +400,7 @@ impl SceneSpec {
             reactions: Vec::new(),
             devices: BTreeMap::new(),
             groups: BTreeMap::new(),
+            game_effects: Vec::new(),
         }
     }
 }

@@ -22,6 +22,7 @@ use crate::effects::{Effect, RenderContext, build};
 use crate::layout::{LedPoint, Part, Placement, device_space_points, place_device, round_rings};
 use crate::output::{Encoder, OutputCurve};
 use crate::param::{LiveParam, Param};
+use crate::game_effects::GameEffects;
 use crate::reactions::ReactionRuntime;
 use crate::scene::{DeviceScene, LayerSpec, SceneSpec};
 use crate::screen::ScreenFrame;
@@ -718,7 +719,8 @@ fn walk(v: &serde_json::Value, out: &mut Vec<String>) {
 }
 
 /// The signals the scene's parameters are bound to: every `"signal"` in its layers,
-/// and every `"with"` (the second signal a binding can combine with), sorted.
+/// and every `"with"` (the second signal a binding can combine with), and every signal
+/// a game effect reads (its value, what that is a share of, those of `only`), sorted.
 fn bound_signals(scene: &SceneSpec) -> Vec<String> {
     let mut out = Vec::new();
     let stacks = std::iter::once(&scene.layers)
@@ -729,6 +731,8 @@ fn bound_signals(scene: &SceneSpec) -> Vec<String> {
             walk(&v, &mut out);
         }
     }
+    let effects = scene.game_effects.iter().filter(|e| e.enabled);
+    out.extend(effects.flat_map(|e| e.signals()).map(str::to_string));
     out.sort();
     out.dedup();
     out
@@ -871,6 +875,8 @@ pub struct Engine {
     /// The previous scene fading out, after a profile switch.
     fade: Option<Fade>,
     reactions: ReactionRuntime,
+    /// The scene's effects from a game's values, playing.
+    effects: GameEffects,
     canvas: Vec<Color>,
     /// The canvas of the frame before, to tell whether anything changed.
     prev: Vec<Color>,
@@ -946,6 +952,7 @@ impl Engine {
             rt: SceneRuntime::default(),
             fade: None,
             reactions: ReactionRuntime::new(),
+            effects: GameEffects::default(),
             canvas: Vec::new(),
             prev: Vec::new(),
             steady: false,
@@ -1096,12 +1103,11 @@ impl Engine {
             }
         }
         // Where the animations draw, worked out only when there are some.
-        let animated = self
-            .reactions
-            .wants_lights()
+        let animated = (self.reactions.wants_lights() || self.effects.wants_lights())
             .then(|| animated::animation_lights(&self.devices, &self.ranges, &self.leds, &self.local_leds));
         let lights = animated.as_deref().map(crate::animation::Lights::new);
         self.reactions.resolve_masks(&self.leds, ids, quiet.as_deref(), lights.as_ref());
+        self.effects.resolve(lights.as_ref(), quiet.as_deref());
         self.screen_request = self
             .drawn_scene()
             .screen_request_for(|id| ids.iter().any(|x| x == id));
@@ -1339,6 +1345,7 @@ impl Engine {
     /// The rest of a scene change, once its layers are built (see [`Engine::prepare`]).
     fn adopt(&mut self, scene: SceneSpec, drawn: Option<SceneSpec>) {
         self.reactions.set_rules(scene.reactions.clone());
+        self.effects.set_effects(scene.game_effects.clone());
         if scene != self.scene {
             self.scene_gen = self.scene_gen.wrapping_add(1);
             self.scene = scene;
@@ -1416,15 +1423,19 @@ impl Engine {
         self.frame
     }
 
-    /// Feeds an event to the reactions; returns how many reactions it started.
+    /// Feeds an event to the game effects and the reactions; returns how many it
+    /// started.
     pub fn push_event(&mut self, ev: &Event, now: f64) -> usize {
-        self.reactions.trigger(ev, now)
+        self.effects.event(ev, now).len() + self.reactions.trigger(ev, now)
     }
 
-    /// Like [`Engine::push_event`], describing each reaction it started (for the
-    /// game log).
+    /// Like [`Engine::push_event`], describing each reaction and naming each game
+    /// effect it started (for the game log).
     pub fn push_event_described(&mut self, ev: &Event, now: f64) -> Vec<String> {
-        self.reactions.trigger_described(ev, now)
+        let effects: Vec<String> = self.effects.event(ev, now).iter().map(|name| format!("game effect {name:?}")).collect();
+        let mut started = self.reactions.trigger_described(ev, now);
+        started.extend(effects);
+        started
     }
 
     pub fn active_reactions(&self) -> usize {
@@ -1523,10 +1534,14 @@ impl Engine {
                 self.fade = None;
             }
         }
-        // What a game lights itself goes over the reactions drawn beneath it.
+        // What a game lights itself goes over the game effects and reactions drawn
+        // beneath it; the others go over it, the reactions over the game effects.
+        self.effects.update(now, signals);
         self.reactions.update(now, signals);
+        self.effects.draw(now, &mut self.canvas, true);
         self.reactions.draw(now, &self.leds, &mut self.canvas, true);
         self.chroma.draw(dt, &mut self.canvas);
+        self.effects.draw(now, &mut self.canvas, false);
         self.reactions.draw(now, &self.leds, &mut self.canvas, false);
         self.draw_highlights(now);
         self.steady = self.canvas == self.prev;
@@ -1554,6 +1569,7 @@ impl Engine {
         self.steady
             && self.fade.is_none()
             && !self.reactions.moves()
+            && !self.effects.moves()
             && self.highlights.is_empty()
             && self.chroma.frame().is_none()
             && !self.devices.iter().zip(&self.device_curves).any(|(d, c)| c.dither && d.output.still().is_none())
@@ -1577,7 +1593,7 @@ impl Engine {
     /// [`crate::reactions::ReactionRule::under`]): that lighting must then leave the lights it
     /// has nothing for as they are, rather than dark.
     pub fn draws_under(&self) -> bool {
-        self.reactions.any_under()
+        self.reactions.any_under() || self.effects.any_under()
     }
 
     /// Overrides device `id`'s output with `highlight` (replacing any earlier one),
@@ -1775,6 +1791,7 @@ impl Engine {
                 draw_layer(layer, &ctx, None, &mut grid.scratch, &mut grid.canvas);
             }
         }
+        self.effects.draw_grid(now, &grid.points, grid.gen_, &mut grid.canvas);
         self.reactions.render_unfiltered(now, &grid.points, &mut grid.canvas);
         &grid.canvas
     }
@@ -1784,7 +1801,7 @@ impl Engine {
     /// without LEDs too.
     pub fn grid_animates(&self) -> bool {
         self.grid.as_ref().is_some_and(|g| g.layers.iter().any(LayerRuntime::moves))
-            || (self.grid.is_some() && self.reactions.moves())
+            || (self.grid.is_some() && (self.reactions.moves() || self.effects.moves()))
     }
 
     /// Frees what [`Engine::render_grid`] keeps, once nobody watches the picture.

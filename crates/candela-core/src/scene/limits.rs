@@ -57,7 +57,7 @@ pub(super) fn scene(s: &SceneSpec) -> Result<(), String> {
     for (i, r) in s.reactions.iter().enumerate() {
         reaction(r).map_err(|e| format!("reaction {} ({}): {e}", i + 1, short(&r.event)))?;
     }
-    Ok(())
+    crate::game_effects::validate(&s.game_effects)
 }
 
 /// Checks a device's or a group's own effects.

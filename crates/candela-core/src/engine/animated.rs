@@ -54,6 +54,7 @@ mod tests {
     use crate::color::Rgb;
     use crate::device::{DeviceKind, OutputMode, ZoneInfo, ZoneLayout};
     use crate::engine::{Calibration, Engine, EngineDevice};
+    use crate::game_effects::{GameEffect, Level, Match, Only, OnlyRule, When};
     use crate::layout::Placement;
     use crate::reactions::{ReactionRule, ReactionSpec};
     use crate::scene::SceneSpec;
@@ -157,6 +158,72 @@ mod tests {
             e2.render(f64::from(i) * 0.016, 0.016, &SignalBus::new());
         }
         assert_eq!(frame(&e2, 0), [BLUE; 3]);
+    }
+
+    fn low_health(color: Rgb, under: bool) -> GameEffect {
+        let level = Level::new(0.0, Some(Animation::of(1000, still(color))));
+        let when = When::Value { signal: "hp".into(), of: None };
+        let only = Only { matches: Match::All, rules: vec![OnlyRule { signal: "alive".into(), above: Some(1.0), below: None }] };
+        GameEffect {
+            id: "hp".into(),
+            name: "Low health".into(),
+            enabled: true,
+            game: None,
+            when,
+            levels: vec![level, Level::new(30.0, None)],
+            margin: 0.0,
+            blend: false,
+            bar: None,
+            only: Some(only),
+            under,
+        }
+    }
+
+    #[test]
+    fn game_effects_lie_over_a_games_lighting_and_beneath_the_reactions() {
+        let mut e = engine(vec![rule(vec![still(BLUE)])], true);
+        let mut scene = SceneSpec { reactions: vec![rule(vec![still(BLUE)])], ..Default::default() };
+        scene.game_effects = vec![low_health(RED, false)];
+        e.set_scene(scene.clone()).unwrap();
+        assert_eq!(e.bound_signals(), ["alive", "hp"], "the loop wakes for what the effects read");
+        let mut signals = SignalBus::new();
+        signals.set("hp", 10.0);
+        signals.set("alive", 1.0);
+        let mut game = ChromaFrame::new("game");
+        game.set(ChromaDevice::Keyboard, Some(ChromaGrid::fill(Rgb::new(0, 255, 0))));
+        e.set_chroma(Some(Arc::new(game)));
+        for i in 0..60 {
+            e.render(f64::from(i) * 0.016, 0.016, &signals);
+        }
+        assert_eq!(frame(&e, 0), [RED; 3], "over the game's green");
+        e.push_event(&Event::new("hit"), 1.0);
+        e.render(1.1, 0.016, &signals);
+        assert_eq!(frame(&e, 0), [BLUE; 3], "the reaction over the effect");
+
+        // Beneath the game's lighting, it shows only where the game leaves room.
+        scene.game_effects = vec![low_health(RED, true)];
+        scene.reactions.clear();
+        e.set_scene(scene).unwrap();
+        assert!(e.draws_under());
+        for i in 0..30 {
+            e.render(3.0 + f64::from(i) * 0.016, 0.016, &signals);
+        }
+        assert_eq!(frame(&e, 0), [Rgb::new(0, 255, 0); 3], "the game covers all of the keyboard");
+    }
+
+    #[test]
+    fn a_game_effect_that_stands_still_lets_the_engine_rest() {
+        let mut e = engine(Vec::new(), true);
+        e.set_scene(SceneSpec { game_effects: vec![low_health(RED, false)], ..Default::default() }).unwrap();
+        let mut signals = SignalBus::new();
+        signals.set("hp", 10.0);
+        signals.set("alive", 1.0);
+        for i in 0..3 {
+            e.render(f64::from(i) * 0.016, 0.016, &signals);
+        }
+        assert_eq!(frame(&e, 1), [RED; 2]);
+        assert!(e.is_settled());
+        assert_eq!(e.overlay(1), Some("a game effect is showing"));
     }
 
     #[test]

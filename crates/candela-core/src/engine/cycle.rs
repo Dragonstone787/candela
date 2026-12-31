@@ -413,6 +413,8 @@ impl Engine {
             Some("a profile switch is fading in")
         } else if self.reactions.lights(range.clone()) {
             Some("a game reaction is playing")
+        } else if self.effects.lights(range.clone()) {
+            Some("a game effect is showing")
         } else if let Some(game) = self.chroma.frame().filter(|_| d.reactions) {
             Some(game.source.lights_it())
         } else if self.highlights.iter().any(|(id, _)| *id == d.id) {
