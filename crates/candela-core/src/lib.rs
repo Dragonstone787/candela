@@ -5,11 +5,14 @@
 //! - [`engine::Engine`]: renders a layered scene onto a shared 2D canvas of LEDs,
 //! - [`signals::SignalBus`] and [`signals::Event`]: live values and one-shot events
 //!   from sensors and games that effects and reactions can bind to,
+//! - [`animation::Animation`]: the one look of reactions, of a game's values and of
+//!   the names games send, drawn on any light,
 //! - [`sensor::SensorSource`] and [`game::GameSource`]: the traits sensor and game
 //!   integrations implement.
 
 pub mod accent;
 pub mod album;
+pub mod animation;
 pub mod attached;
 pub mod audio;
 pub mod chroma;
