@@ -10,7 +10,7 @@ use candela_core::signals::MAX_SIGNALS;
 use candela_games::library::InstalledGame;
 use candela_games::chroma::Player;
 use candela_games::corsair::Look;
-use candela_games::maker_games::{GameView, Kind, Known, Maker, MakerGames, TRIAL, Trial};
+use candela_games::maker_games::{GameView, Kind, Known, Maker, MakerGames, Said, TRIAL, Trial, Who};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -49,6 +49,9 @@ fn file() -> Option<PathBuf> {
 pub fn start(state: &Arc<AppState>) -> Option<Drain> {
     if let Some(text) = file().and_then(|f| candela_games::files::read_text(&f, MAX_FILE).ok()) {
         state.chroma.makers.read_file(&text);
+    }
+    if state.overrides.demo(&lock(&state.config)) {
+        demo(&state.chroma.makers, Instant::now());
     }
     let stop = Arc::new(AtomicBool::new(false));
     let (st, flag) = (Arc::clone(state), Arc::clone(&stop));
@@ -94,6 +97,46 @@ fn run(state: &AppState, stop: &AtomicBool) {
     sync(state);
     list(state);
     save(&makers);
+}
+
+/// The demo's games: one that told iCUE what happened in it and one that told SteelSeries
+/// GG, each with its names, as if they had run and ended. Once: a demo started again
+/// keeps what it heard.
+pub fn demo(makers: &MakerGames, now: Instant) {
+    let icue = Who { maker: Maker::Corsair, calls_itself: "FarCry6", title: "", app: "FarCry6.exe" };
+    let racer = Who { maker: Maker::SteelSeries, calls_itself: "DEMO_RACER", title: "Demo Racer", app: "Demo Racer" };
+    let said: [(&Who, &[Said]); 2] = [
+        (&icue, &[
+            Said::State("FC6_MenuMain"),
+            Said::StateOver("FC6_MenuMain"),
+            Said::State("FC_Day"),
+            Said::Event("FC_Equip", None),
+            Said::Event("FC_Melee", None),
+            Said::Event("FC_Death", None),
+            Said::StatesOver,
+        ]),
+        (&racer, &[
+            Said::Declared("HEALTH", Kind::Value, Some([0.0, 100.0])),
+            Said::Declared("BOOST", Kind::Value, Some([0.0, 100.0])),
+            Said::Declared("BURNING", Kind::State, None),
+            Said::Declared("LAP", Kind::Event, None),
+            Said::Value("HEALTH", 75.0),
+            Said::Value("BOOST", 40.0),
+            Said::State("BURNING"),
+            Said::Event("LAP", Some(1.0)),
+            Said::StateOver("BURNING"),
+        ]),
+    ];
+    for (who, said) in said {
+        let id = candela_games::maker_games::id_of(who.maker, who.calls_itself);
+        if id.and_then(|id| makers.names(&id)).is_some_and(|n| n.seen.is_some()) {
+            continue;
+        }
+        for s in said {
+            makers.hear(who, s, now);
+        }
+        makers.leave(who.maker, who.calls_itself);
+    }
 }
 
 /// Tells the register what the running profile shows its own way, once its scene is

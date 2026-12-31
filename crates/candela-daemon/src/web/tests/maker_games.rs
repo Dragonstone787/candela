@@ -118,3 +118,24 @@ async fn a_name_the_profile_reacts_to_is_the_profiles() {
     crate::chroma::makers::take_over(&app.state, &mut seen);
     assert!(!makers.is_taken("icue_farcry6.sdkl_night"));
 }
+
+#[tokio::test]
+async fn the_demo_has_a_game_of_icues_and_one_of_steelseries_with_their_names() {
+    let app = TestApp::new("maker-games-demo");
+    crate::chroma::makers::demo(&app.state.chroma.makers, Instant::now());
+    crate::chroma::makers::list(&app.state);
+    let v = app.get("/api/games").await;
+    for (id, maker, name) in [("icue_farcry6", "corsair", "Far Cry 6"), ("steelseries_demoracer", "steelseries", "Demo Racer")] {
+        let g = game(&v, id).unwrap_or_else(|| panic!("{id} in {v}"));
+        assert_eq!((&g["maker"], &g["name"], &g["status"]["running"]), (&json!(maker), &json!(name), &json!(false)), "{g}");
+        let names = app.get(&format!("/api/games/{id}/names")).await;
+        assert!(names["names"].as_array().unwrap().iter().filter(|n| n["heard"].as_u64() > Some(0)).count() >= 4, "{names}");
+    }
+    let racer = app.get("/api/games/steelseries_demoracer/names").await;
+    let health = racer["names"].as_array().unwrap().iter().find(|n| n["name"] == "HEALTH").cloned().unwrap();
+    assert_eq!((&health["kind"], &health["range"]), (&json!("value"), &json!([0.0, 100.0])), "{health}");
+    // Started again, it keeps what it heard.
+    crate::chroma::makers::demo(&app.state.chroma.makers, Instant::now());
+    let again = app.get("/api/games/steelseries_demoracer/names").await;
+    assert_eq!(again["names"], racer["names"]);
+}

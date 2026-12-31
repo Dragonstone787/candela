@@ -368,6 +368,76 @@ async fn off_and_on_again() {
 /// `CANDELA_CORSAIR_SECONDS` says (60 if unset) and prints what goes over them, for
 /// trying games and Corsair's own library on a Windows PC without the service:
 /// `candela.exe --ignored --nocapture serve_the_real_pipes`.
+/// The whole way: a pretended game says what happens over the pipes, it is a game of its
+/// own on the bus and in the list, it lights a keyboard, and once the profile reacts to
+/// its one look that look is the profile's and the PC's own lighting shows.
+#[tokio::test]
+async fn a_game_that_says_what_happens_is_a_game_of_its_own_from_the_pipes_to_the_keys() {
+    use crate::state::lock;
+    use candela_core::DeviceKind;
+    use candela_core::signals::SignalBus;
+    let app = crate::web::tests::TestApp::made("maker-games-pipes", |_| {});
+    let s = &app.state;
+    lock(&s.config).games.corsair.enabled = true;
+    let lighting = lock(&s.config).games.game_lighting();
+    s.chroma.apply(&lighting);
+    let pc = Fake::default();
+    let mut corsair = Corsair::default();
+    corsair.start(pc.clone(), &s.chroma.hub, &s.chroma.makers, TIMING);
+
+    let mut game = Game::connect(&pc, 43, true).await;
+    game.call("CgSdkPerfromProtocolHandshake", json!({ "gameSdkProtocolVersion": "1" })).await;
+    game.call("CgSdkRequestControl", Value::Null).await;
+    for (method, name) in [("CgSdkSetGame", "FarCry6"), ("CgSdkSetState", "SDKL_StaticBlue"), ("CgSdkSetEvent", "FC6_Spotted")] {
+        assert_eq!(game.call(method, json!({ "name": name })).await["result"], true, "{method}");
+    }
+    until("blue", || esc(&s.chroma.hub).is_some_and(|c| c.b > 200)).await;
+
+    // On the bus, under the game's own id.
+    crate::chroma::makers::sync(s);
+    assert_eq!(lock(&s.signals).get("icue_farcry6.sdkl_staticblue"), Some(1.0));
+    let events: Vec<String> = lock(&s.pending_events).iter().map(|e| e.name.clone()).collect();
+    assert!(events.iter().any(|e| e == "icue_farcry6.fc6_spotted"), "{events:?}");
+    // In the list, running, with its names.
+    crate::chroma::makers::list(s);
+    let (_, games) = app.call("GET", "/api/games", None, &[]).await;
+    let far_cry = games["games"].as_array().unwrap().iter().find(|g| g["id"] == "icue_farcry6").cloned().expect("listed");
+    assert_eq!((&far_cry["maker"], &far_cry["status"]["running"]), (&json!("corsair"), &json!(true)), "{far_cry}");
+    let (_, names) = app.call("GET", "/api/games/icue_farcry6/names", None, &[]).await;
+    assert!(names["names"].as_array().unwrap().iter().any(|n| n["event"] == "icue_farcry6.sdkl_staticblue" && n["on"] == true), "{names}");
+
+    // The keyboard shows it.
+    let keyboard = |chroma| {
+        let mut engine = lock(&s.engine);
+        engine.set_chroma(chroma);
+        // Long enough for the change over to the game's lighting to be done.
+        engine.render(s.now_s(), 10.0, &SignalBus::new());
+        let index = engine.devices().iter().position(|d| d.kind == DeviceKind::Keyboard).expect("the demo has a keyboard");
+        let mut out = Vec::new();
+        engine.device_frame(index, &mut out);
+        (engine.chroma_frame().is_some(), out)
+    };
+    let (shown, keys) = keyboard(s.chroma.current_frame());
+    assert!(shown && keys.iter().any(|c| c.b > 200 && c.r < 60), "{keys:?}");
+
+    // The profile reacts to the blue: the game's look for it is gone, and with the moment
+    // over the game lights nothing, so the PC's own lighting shows.
+    let scene = json!({ "reactions": [ { "event": "icue_farcry6.sdkl_staticblue", "effect": { "type": "flash", "color": "#ff0000" } } ] });
+    lock(&s.engine).set_scene(serde_json::from_value(scene).unwrap()).unwrap();
+    crate::chroma::makers::take_over(s, &mut None);
+    until("the game's own look is out", || s.chroma.current_frame().is_none()).await;
+    let (shown, _) = keyboard(s.chroma.current_frame());
+    assert!(!shown, "nothing of the game's over the PC's lighting");
+    // It still says it: the profile's reaction has its event.
+    assert_eq!(game.call("CgSdkSetState", json!({ "name": "SDKL_StaticBlue" })).await["result"], true);
+    assert!(s.chroma.current_frame().is_none());
+
+    game.call("CgSdkReleaseControl", Value::Null).await;
+    drop(game);
+    corsair.stop();
+    corsair.ended.take().unwrap().await.unwrap();
+}
+
 #[cfg(windows)]
 mod real {
     use super::super::win::Pipes;
