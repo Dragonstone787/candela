@@ -734,24 +734,44 @@ mod tests {
         assert_eq!((copy().fps, copy().pairing_code.as_deref()), (41.0, Some("NEW-CODE")), "the start's own bytes had the old one");
     }
 
+    /// Puts `config` at `path`, not to be opened until what this returns is called.
+    #[cfg(windows)]
+    fn hold(_dir: &Path, path: &Path, config: Config) -> impl FnOnce() + Send + 'static {
+        use std::os::windows::fs::OpenOptionsExt;
+        config.save(path).unwrap();
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(path).unwrap();
+        move || drop(held)
+    }
+
+    /// Puts something that can't be opened at `path`, and `config` in its place in one
+    /// step once what this returns is called.
+    #[cfg(not(windows))]
+    fn hold(dir: &Path, path: &Path, config: Config) -> impl FnOnce() + Send + 'static {
+        std::fs::create_dir(dir.join("folder")).unwrap();
+        std::os::unix::fs::symlink(dir.join("folder"), path).unwrap();
+        let (new, path) = (dir.join("new.json"), path.to_path_buf());
+        config.save(&new).unwrap();
+        move || std::fs::rename(new, path).unwrap()
+    }
+
     /// Held by another program at sign-in: read once it comes free; still held after the
     /// wait, it goes the way of a broken file and the last good copy is used.
     #[test]
     fn a_file_that_cant_be_opened_is_tried_again_then_set_aside() {
         let dir = Dir::new("held");
         let path = dir.0.join("config.json");
-        // (A folder in its place can't be opened, as a file another program holds.)
-        std::fs::create_dir(&path).unwrap();
-        let freed = path.clone();
+        // There at every moment, as a file another program holds: Candela takes one that
+        // is missing for a first start.
+        let free = hold(&dir.0, &path, with_fps(40.0));
         let free = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(300));
-            std::fs::remove_dir(&freed).unwrap();
-            with_fps(40.0).save(&freed).unwrap();
+            free();
         });
-        let (config, loaded) = load_waiting(&path, Duration::from_secs(5)).unwrap();
+        let (config, loaded) = load_waiting(&path, Duration::from_secs(30)).unwrap();
         free.join().unwrap();
         assert_eq!((config.fps, loaded.recovered), (40.0, None), "read once it came free");
 
+        // (A folder in its place can't be opened either.)
         std::fs::remove_file(&path).unwrap();
         std::fs::create_dir(&path).unwrap();
         with_fps(45.0).save(&backup_path(&path)).unwrap();
