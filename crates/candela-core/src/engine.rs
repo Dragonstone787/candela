@@ -35,6 +35,7 @@ pub use views::CanvasPicture;
 
 mod cycle;
 pub use cycle::{DeviceCycle, SEAMLESS_LEAST_S, seamless_least};
+mod animated;
 mod one_colour;
 mod own_play;
 
@@ -1094,7 +1095,13 @@ impl Engine {
                 quiet.get_or_insert_with(|| vec![false; n])[range.clone()].fill(true);
             }
         }
-        self.reactions.resolve_masks(&self.leds, ids, quiet.as_deref());
+        // Where the animations draw, worked out only when there are some.
+        let animated = self
+            .reactions
+            .wants_lights()
+            .then(|| animated::animation_lights(&self.devices, &self.ranges, &self.leds, &self.local_leds));
+        let lights = animated.as_deref().map(crate::animation::Lights::new);
+        self.reactions.resolve_masks(&self.leds, ids, quiet.as_deref(), lights.as_ref());
         self.screen_request = self
             .drawn_scene()
             .screen_request_for(|id| ids.iter().any(|x| x == id));
@@ -1516,8 +1523,11 @@ impl Engine {
                 self.fade = None;
             }
         }
+        // What a game lights itself goes over the reactions drawn beneath it.
+        self.reactions.update(now, signals);
+        self.reactions.draw(now, &self.leds, &mut self.canvas, true);
         self.chroma.draw(dt, &mut self.canvas);
-        self.reactions.render(now, &self.leds, &mut self.canvas, signals);
+        self.reactions.draw(now, &self.leds, &mut self.canvas, false);
         self.draw_highlights(now);
         self.steady = self.canvas == self.prev;
     }
@@ -1529,8 +1539,9 @@ impl Engine {
     /// - no layer that draws moves by itself (see [`Effect::is_static`]);
     /// - every smoothed parameter has arrived at its signal's value (see
     ///   [`Effect::glides`]);
-    /// - no profile switch is fading, no reaction or highlight is running and no
-    ///   Chroma app lights the devices;
+    /// - no profile switch is fading, no highlight is running, no Chroma app lights
+    ///   the devices and no reaction runs, but for held animations that stand still
+    ///   (see [`Engine::held_states`]);
     /// - no device dithers (its values change every frame);
     /// - the last frame equalled the one before it, so what changed from outside is
     ///   drawn.
@@ -1542,7 +1553,7 @@ impl Engine {
         }
         self.steady
             && self.fade.is_none()
-            && self.reactions.active_count() == 0
+            && !self.reactions.moves()
             && self.highlights.is_empty()
             && self.chroma.frame().is_none()
             && !self.devices.iter().zip(&self.device_curves).any(|(d, c)| c.dither && d.output.still().is_none())
@@ -1553,6 +1564,20 @@ impl Engine {
     /// the engine [is settled](Engine::is_settled) watches these.
     pub fn bound_signals(&self) -> &[String] {
         &self.bound_signals
+    }
+
+    /// The states that reactions playing now hold for (see
+    /// [`crate::reactions::ReactionRule::hold`]): a render loop resting while one shows a still
+    /// picture wakes when [`SignalBus::holds`] changes for any of them.
+    pub fn held_states(&self) -> impl Iterator<Item = &str> {
+        self.reactions.holding()
+    }
+
+    /// Whether something is drawn beneath what a game lights itself (a reaction with
+    /// [`crate::reactions::ReactionRule::under`]): that lighting must then leave the lights it
+    /// has nothing for as they are, rather than dark.
+    pub fn draws_under(&self) -> bool {
+        self.reactions.any_under()
     }
 
     /// Overrides device `id`'s output with `highlight` (replacing any earlier one),
@@ -1759,7 +1784,7 @@ impl Engine {
     /// without LEDs too.
     pub fn grid_animates(&self) -> bool {
         self.grid.as_ref().is_some_and(|g| g.layers.iter().any(LayerRuntime::moves))
-            || (self.grid.is_some() && self.reactions.active_count() > 0)
+            || (self.grid.is_some() && self.reactions.moves())
     }
 
     /// Frees what [`Engine::render_grid`] keeps, once nobody watches the picture.
@@ -1983,6 +2008,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         });
         e.set_scene(scene).unwrap();
         assert_eq!(e.push_event(&Event::new("wt.kill"), 1.0), 1);
@@ -2009,6 +2035,7 @@ mod tests {
             devices,
             scale_by_value: false,
             hold: None,
+            under: false,
         };
         // One rule for every device, one naming the quiet device: neither reaches it.
         scene.reactions.push(flash(None));
@@ -2738,6 +2765,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         });
         e.set_scene(hidden).unwrap();
         e.push_event(&Event::new("hit"), 0.0);

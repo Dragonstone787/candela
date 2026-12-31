@@ -27,6 +27,7 @@ fn react(event: &str, effect: ReactionSpec, scale_by_value: bool, hold: Option<&
         devices: None,
         scale_by_value,
         hold: hold.map(|s| format!("{ID}.{s}")),
+        under: false,
     }
 }
 

@@ -232,6 +232,7 @@ fn wt_reactions(t: WtTimes) -> Vec<ReactionRule> {
         devices: None,
         scale_by_value,
         hold: None,
+        under: false,
     };
     let gold = Rgb::new(255, 190, 0);
     let red = Rgb::new(255, 0, 0);
@@ -272,6 +273,7 @@ pub fn war_thunder_overspeed_reaction() -> ReactionRule {
         devices: None,
         scale_by_value: false,
         hold: Some("wt.overspeed".into()),
+        under: false,
     }
 }
 
@@ -286,6 +288,7 @@ pub fn war_thunder_overg_reaction() -> ReactionRule {
         devices: None,
         scale_by_value: false,
         hold: Some("wt.overg".into()),
+        under: false,
     }
 }
 

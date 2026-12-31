@@ -108,6 +108,7 @@ impl Kind {
             devices,
             scale_by_value: false,
             hold: Some(self.signal()),
+            under: false,
         }
     }
 }

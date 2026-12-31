@@ -218,25 +218,46 @@ impl Track {
         }
         let at = within - start;
         let info = self.motion.info();
-        let runs = if self.runs.is_finite() { f64::from(self.runs.clamp(MIN_RUNS, MAX_RUNS)) } else { 1.0 };
         let seconds = f64::from(info.seconds);
-        // The fastest it may run, in its own seconds for each second: one that flashes
-        // as a whole no more than three times a second, one whose lights each go their
-        // own way (grain, sparkles) no more than four times its own pace.
-        let fastest = info.flashes.map_or(FASTEST, |p| f64::from(p) * 1000.0 / FLASH_MS);
+        let pace = self.pace(len);
         let (t, u) = if info.goes_on {
-            let speed = (runs * seconds * 1000.0 / len).min(fastest);
-            let t = (round * len + at) / 1000.0 * speed;
+            let t = (round * len + at) / 1000.0 * pace;
             (t, (t / seconds).min(1.0))
         } else {
-            let run = (len / runs).max(seconds * 1000.0 / fastest);
-            let u = (at % run) / run;
+            let u = (at % pace) / pace;
             (u * seconds, u)
         };
         let fade = |ms: u32, left: f64| if ms == 0 { 1.0 } else { (left / f64::from(ms)).min(1.0) };
         let opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 };
         let alpha = opacity * (fade(self.fade_in_ms, at) * fade(self.fade_out_ms, len - at)) as f32;
         Some(TrackTime { t: t as f32, u: u as f32, alpha })
+    }
+
+    /// How fast it runs when it shows for `len` ms: for a motion that goes on, its own
+    /// seconds for each second; for one that happens once, how many ms a run lasts.
+    fn pace(&self, len: f64) -> f64 {
+        let info = self.motion.info();
+        let runs = if self.runs.is_finite() { f64::from(self.runs.clamp(MIN_RUNS, MAX_RUNS)) } else { 1.0 };
+        let seconds = f64::from(info.seconds);
+        // The fastest it may run, in its own seconds for each second: one that flashes
+        // as a whole no more than three times a second, one whose lights each go their
+        // own way (grain, sparkles) no more than four times its own pace.
+        let fastest = match (info.flashes, info.goes_on) {
+            (Some(p), _) => f64::from(p) * 1000.0 / FLASH_MS,
+            // Each run of one that happens once comes and goes.
+            (None, false) => seconds * 1000.0 / FLASH_MS,
+            (None, true) => FASTEST,
+        };
+        if info.goes_on { (runs * seconds * 1000.0 / len).min(fastest) } else { (len / runs).max(seconds * 1000.0 / fastest) }
+    }
+
+    /// When a track shown through every round of `duration` ms, round after round,
+    /// stands still for good, in ms after the animation began: its motion goes on and
+    /// settles. `None` for one that moves for ever.
+    fn settles_ms(&self, duration: f64) -> Option<f64> {
+        let info = self.motion.info();
+        let settles = f64::from(info.settles?);
+        info.goes_on.then(|| settles / self.pace(duration) * 1000.0)
     }
 
     pub fn validate(&self, duration_ms: u32) -> Result<(), String> {
@@ -343,6 +364,17 @@ impl Animation {
         self.pause_ms == 0 && self.tracks.iter().all(whole)
     }
 
+    /// From when on it no longer changes while it is held, in ms after it began: its
+    /// rounds follow each other without a seam and every motion in it settles. `None`
+    /// for one that moves for as long as it is held. A loop drawing nothing else may
+    /// rest from then on.
+    pub fn still_from(&self) -> Option<f64> {
+        if !self.goes_on_smoothly() {
+            return None;
+        }
+        self.tracks.iter().try_fold(0.0, |from: f64, t| Some(from.max(t.settles_ms(self.round_ms())?)))
+    }
+
     /// Which round it is in at `ms` after it began, and how far into it; `None` once it
     /// is over (it plays once unless `held`) and while it rests between two rounds.
     pub fn round_at(&self, ms: f64, held: bool) -> Option<(f64, f64)> {
@@ -381,12 +413,45 @@ impl Animation {
         mixed.into_iter().map(Mix::result).collect()
     }
 
+    /// Draws it at `ms` over the lights it was `placed` on, giving `out` the number of
+    /// each light a track covers then, with its colour and how much it covers.
+    pub fn draw_placed(&self, placed: &Placed, ms: f64, held: bool, mut out: impl FnMut(u32, Rgb, f32)) {
+        let times = self.times(ms, held);
+        if times.iter().all(Option::is_none) {
+            return;
+        }
+        let mut mixed = vec![Mix::default(); placed.lights.len()];
+        for ((track, time), cells) in self.tracks.iter().zip(times).zip(&placed.tracks) {
+            let Some(time) = time else { continue };
+            if time.alpha <= 0.0 {
+                continue;
+            }
+            let palette = track.palette();
+            let pen = Pen::new(track.motion, palette.colors(), track.shape());
+            for &(slot, cell) in cells {
+                let (color, cover) = pen.draw(cell, time.t, time.u);
+                mixed[slot as usize].add(color, cover * time.alpha, track.blend);
+            }
+        }
+        for (i, m) in placed.lights.iter().zip(mixed) {
+            let (color, cover) = m.result();
+            if cover > 0.0 {
+                out(*i, color, cover);
+            }
+        }
+    }
+
     /// The same over cells that are already where they are in the picture: every track
     /// on all of them, whatever its area and fit.
     pub fn draw_cells(&self, cells: &[Cell], ms: f64, held: bool) -> Vec<(Rgb, f32)> {
+        self.draw_cells_of(cells, ms, held, |_| true)
+    }
+
+    /// The same with only the tracks `keep` lets through.
+    pub fn draw_cells_of(&self, cells: &[Cell], ms: f64, held: bool, keep: impl Fn(&Track) -> bool) -> Vec<(Rgb, f32)> {
         let mut mixed = vec![Mix::default(); cells.len()];
         for (track, time) in self.tracks.iter().zip(self.times(ms, held)) {
-            let Some(time) = time else { continue };
+            let Some(time) = time.filter(|_| keep(track)) else { continue };
             let palette = track.palette();
             let pen = Pen::new(track.motion, palette.colors(), track.shape());
             for (m, cell) in mixed.iter_mut().zip(cells) {
@@ -524,6 +589,56 @@ impl<'a> Lights<'a> {
         out.sort_unstable_by_key(|(i, _)| *i);
         out
     }
+}
+
+/// An animation laid over lights once, to be drawn again and again: the lights its
+/// tracks take, each with its place in the track's picture. Made again when the lights
+/// or the animation change, never for a frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Placed {
+    /// The lights any track takes, by their number in the lights it was laid over.
+    lights: Vec<u32>,
+    /// For each track, its lights (as places in `lights`) with their cells.
+    tracks: Vec<Vec<(u32, Cell)>>,
+}
+
+impl Placed {
+    /// `animation`'s tracks over `lights`, without the lights `keep` says no to.
+    pub fn new(animation: &Animation, lights: &Lights, keep: impl Fn(u32) -> bool) -> Self {
+        let mut slot = vec![u32::MAX; lights.len()];
+        let mut taken = Vec::new();
+        let tracks = animation
+            .tracks
+            .iter()
+            .map(|t| {
+                let placed = lights.place(t.fit, t.area.as_deref());
+                placed
+                    .into_iter()
+                    .filter(|(i, _)| keep(*i))
+                    .map(|(i, cell)| {
+                        let s = &mut slot[i as usize];
+                        if *s == u32::MAX {
+                            *s = taken.len() as u32;
+                            taken.push(i);
+                        }
+                        (*s, cell)
+                    })
+                    .collect()
+            })
+            .collect();
+        Placed { lights: taken, tracks }
+    }
+
+    /// The lights it draws on, by their number in the lights it was laid over.
+    pub fn lights(&self) -> &[u32] {
+        &self.lights
+    }
+}
+
+/// A point of the whole desk (0 to 1 each way) as a cell of a picture over all of it.
+pub fn canvas_cell(x: f32, y: f32, seed: u32) -> Cell {
+    let edge = !(0.04..=0.96).contains(&x) || !(0.04..=0.96).contains(&y);
+    Cell { x, y, edge, place: Place::Keys, seed }
 }
 
 /// The lights `members` of one device fitted to a picture from 0 to 1: the outer ones
