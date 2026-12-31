@@ -402,3 +402,18 @@ fn a_bar_or_a_moment_the_profile_takes_over_isnt_drawn() {
     pc.event("KILLS", json!({ "value": 1 }));
     assert!(!(0..20).any(|_| letters(pc.after(50))));
 }
+
+#[test]
+fn a_name_taken_over_shows_nothing_of_the_games_own_colours_either() {
+    use candela_core::game::NamesTaken;
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let start = Instant::now();
+    let pc = Pc { hub, server, start, now: start };
+    pc.bind("SHIELD", shield());
+    pc.event("SHIELD", json!({ "value": 100 }));
+    assert!(pc.key("f1").is_some());
+    assert!(makers.take_over(&NamesTaken { taken: ["steelseries_demogame.shield".to_string()].into(), ..NamesTaken::default() }));
+    assert!(pc.key("f1").is_none(), "the profile's look shows, not the game's");
+}

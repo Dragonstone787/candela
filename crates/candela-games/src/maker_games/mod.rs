@@ -434,9 +434,6 @@ impl MakerGames {
         let _ = self.told.wait_timeout_while(inner, timeout, |i| !i.news);
     }
 
-    /// The full names the running profile's reactions and game effects take over, and
-    /// those of them drawn beneath what a game lights itself. Returns whether that
-    /// changed anything.
     /// Takes the names the running profile shows its own way (see
     /// [`candela_core::game::names_taken`]); those of other games are left aside. A
     /// taken surrounding (time, place, weather) lets what lies beneath show through the

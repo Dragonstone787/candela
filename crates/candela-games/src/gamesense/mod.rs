@@ -509,7 +509,7 @@ impl Game {
                     cells.retain(|(spot, _)| !theirs.contains(spot));
                 }
                 if !cells.is_empty() {
-                    lights.push(Light { cells, since: *since, flash: handler.flash(update) });
+                    lights.push((event.name.clone(), Light { cells, since: *since, flash: handler.flash(update) }));
                 }
             }
         }
@@ -535,30 +535,39 @@ impl Game {
 /// A game's lighting: what its handlers light, Candela's bars, and what just happened
 /// over it.
 struct Board {
-    lights: Vec<Light>,
-    /// Candela's bars, each with its event's name: one the running profile shows its
-    /// own way isn't drawn.
+    /// What the game's handlers light and Candela's bars, each with its event's name:
+    /// one the running profile shows its own way isn't drawn.
+    lights: Vec<(String, Light)>,
     bars: Vec<(String, Light)>,
     stage: Stage,
 }
 
 impl Board {
+    fn shown<'a>(&'a self, of: &'a [(String, Light)]) -> impl Iterator<Item = &'a Light> {
+        of.iter().filter(|(name, _)| !self.stage.skip().skips(name)).map(|(_, light)| light)
+    }
+
+    fn lights(&self) -> impl Iterator<Item = &Light> {
+        self.shown(&self.lights)
+    }
+
     fn bars(&self) -> impl Iterator<Item = &Light> {
-        self.bars.iter().filter(|(name, _)| !self.stage.skip().skips(name)).map(|(_, light)| light)
+        self.shown(&self.bars)
     }
 }
 
 impl Act for Board {
     fn shows(&self, now: Instant) -> bool {
-        !self.lights.is_empty() || self.bars().next().is_some() || !self.stage.over(now)
+        self.lights().next().is_some() || self.bars().next().is_some() || !self.stage.over(now)
     }
 
     fn lit(&self, now: Instant) -> bool {
-        self.lights.iter().chain(self.bars()).any(Light::lit) || self.stage.lit_at(now)
+        self.lights().chain(self.bars()).any(Light::lit) || self.stage.lit_at(now)
     }
 
     fn draw(&self, frame: &mut ChromaFrame, now: Instant) {
-        paint(&self.lights, frame, now);
+        let lights: Vec<Light> = self.lights().cloned().collect();
+        paint(&lights, frame, now);
         let bars: Vec<Light> = self.bars().cloned().collect();
         paint(&bars, frame, now);
         if !self.stage.over(now) {

@@ -128,7 +128,7 @@ impl MakerGames {
             calls_itself: g.calls_itself.clone(),
             seen: (g.seen > 0).then(|| kept::rfc3339(g.seen)),
             sends: g.sends,
-            names: names_of(g),
+            names: names_of(g, true),
         })
     }
 }
@@ -146,14 +146,15 @@ fn blank(k: &Known) -> Game {
     }
 }
 
-/// A game's names: those heard, then those of its own Candela has looks for.
-fn names_of(g: &Game) -> Vec<NameView> {
+/// A game's names: those heard, then those of its own Candela has looks for. The games
+/// list is made every second and shows no looks: without `looks` none is worked out.
+fn names_of(g: &Game, looks: bool) -> Vec<NameView> {
     let id = g.id();
     let mut out: Vec<NameView> = Vec::new();
     let value = |full: &str| g.live.as_ref().and_then(|l| l.values.get(full).copied());
     for n in &g.names {
         let Some(event) = full_name(&id, &n.name) else { continue };
-        let own = g.sends != Sends::Colours;
+        let own = looks && g.sends != Sends::Colours;
         let look = if own { look_of(g.maker, &n.name, n.kind, n.range) } else { None };
         let animation = if own { animation_of(g.maker, &n.name, n.kind, n.range) } else { None };
         out.push(NameView {
@@ -192,7 +193,7 @@ fn names_of(g: &Game) -> Vec<NameView> {
                 on: false,
                 value: None,
                 under: look.as_ref().is_some_and(is_under),
-                animation: look.map(|l| l.animation()),
+                animation: look.filter(|_| looks).map(|l| l.animation()),
                 look,
             });
         }
@@ -209,7 +210,7 @@ impl Inner {
         } else {
             k.and_then(|k| k.title).map_or_else(|| words::title(&g.calls_itself), str::to_string)
         };
-        let names = names_of(g);
+        let names = names_of(g, false);
         let signals = names
             .iter()
             .filter(|n| n.kind != Kind::Event)
