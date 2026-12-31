@@ -770,3 +770,81 @@ async fn a_dashboard_a_panel_cannot_show_now_stays_chosen() {
     assert_eq!(now, LcdSettings { brightness: Some(40), zoom: Some(90), ..saved });
     assert_eq!(handle.frames(), 0, "no live picture without the record");
 }
+
+/// The render loop's part for screens in the lighting's colours, as often as it
+/// would, until `ok` holds for `GET uri`.
+async fn lit_until(app: &TestApp, uri: &str, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(30);
+    loop {
+        {
+            let mut engine = lock(&app.state.engine);
+            engine.render(start.elapsed().as_secs_f64(), 0.05, &Default::default());
+            crate::lcd::lighting::sample(&app.state, &engine, &|_| None, Instant::now());
+        }
+        let v = app.get(uri).await;
+        if ok(&v) {
+            return v;
+        }
+        assert!(Instant::now() < deadline, "{uri}: never {what}: {v}");
+        tokio::time::sleep(Duration::from_millis(70)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_dashboard_takes_its_colours_from_the_lighting_when_asked() {
+    use crate::lcd::lighting::LcdLighting;
+    let app = TestApp::new("lcd-lighting");
+    let v = wait_for(&app, AIO, "running", running).await;
+    assert!(v["settings"]["lighting"].is_null(), "not unless asked");
+    let own = v["device"]["id"].as_str().map(str::to_string);
+    let scene = json!({ "layers": [{ "effect": { "type": "solid", "color": "#ff2000" } }] });
+    lock(&app.state.engine).set_scene(serde_json::from_value(scene).unwrap()).unwrap();
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "own" } })).await;
+    assert_eq!(status, OK, "{v}");
+    assert_eq!(v["settings"]["lighting"], json!({ "from": "own" }));
+    assert_eq!(lock(&app.state.config).lcd("virtual_lcd:aio").lighting, Some(LcdLighting::default()));
+    let v = lit_until(&app, AIO, "in the lighting's colours", |v| v["status"]["lighting"]["accent"].is_string()).await;
+    let lit = &v["status"]["lighting"];
+    assert_eq!(lit["from"].as_str(), Some(own.as_deref().unwrap_or("all")), "its own device's lights: {lit}");
+    assert!(lit["accent"].as_str().unwrap().starts_with('#') && lit["secondary"].as_str().unwrap().len() == 7, "{lit}");
+    assert!(lit["backdrop"].is_null());
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "all", "background": true } })).await;
+    assert_eq!(status, OK, "{v}");
+    let v = lit_until(&app, AIO, "the lights behind", |v| v["status"]["lighting"]["backdrop"]["colors"].is_array()).await;
+    let b = &v["status"]["lighting"]["backdrop"];
+    assert_eq!(v["status"]["lighting"]["from"], "all");
+    assert_eq!(b["colors"].as_array().unwrap().len() as u64, b["cols"].as_u64().unwrap() * b["rows"].as_u64().unwrap());
+
+    for (bad, says) in [
+        (json!({ "lighting": "own" }), "lighting must be"),
+        (json!({ "lighting": { "from": "" } }), "lighting.from"),
+        (json!({ "lighting": { "from": 3 } }), "lighting.from"),
+        (json!({ "lighting": { "background": "yes" } }), "lighting.background"),
+        (json!({ "lighting": { "glow": true } }), "unknown field lighting.glow"),
+    ] {
+        let (status, v) = app.send("PATCH", AIO, bad.clone()).await;
+        assert_eq!(status, BAD, "{bad}: {v}");
+        assert!(v["error"].as_str().unwrap().contains(says), "{bad}: {v}");
+    }
+    let (status, v) = app.send("PATCH", PANEL, json!({ "lighting": { "from": "all" } })).await;
+    assert_eq!(status, BAD, "the panel draws its own pictures: {v}");
+    assert!(v["error"].as_str().unwrap().contains("colours from the lighting"), "{v}");
+
+    // A device of another PC: kept as it was saved, and the screen's own lights shown.
+    let (status, _) = app.send("PATCH", AIO, json!({ "lighting": { "from": "hid:not-here" } })).await;
+    assert_eq!(status, OK);
+    let v = lit_until(&app, AIO, "its own lights again", |v| v["status"]["lighting"]["from"] != "all").await;
+    assert_eq!(v["settings"]["lighting"]["from"], "hid:not-here");
+    assert_eq!(v["status"]["lighting"]["from"].as_str(), Some(own.as_deref().unwrap_or("all")));
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": null })).await;
+    assert_eq!(status, OK, "{v}");
+    assert!(v["settings"]["lighting"].is_null());
+    lit_until(&app, AIO, "in its own colours", |v| v["status"]["lighting"].is_null()).await;
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(app.dir.join("config.json")).unwrap()).unwrap();
+    let saved = &file["lcds"]["virtual_lcd:aio"];
+    assert!(saved.is_object() && saved.get("lighting").is_none(), "nothing left of it in the settings: {saved}");
+}

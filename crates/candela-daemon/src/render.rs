@@ -624,6 +624,8 @@ fn run(state: Arc<AppState>) {
                     posts.push((device_index, show.clone()));
                 }
             }
+            // Screens in the lighting's colours take the lights (lcd/lighting.rs).
+            crate::lcd::lighting::sample(&state, &engine, &|i| map.get(i).and_then(|&key| stills.flat(key)), now);
             let mut fresh = Vec::new();
             for &(device_index, fps, starts) in &looping {
                 let Some(engine_index) = map.iter().position(|&d| d == device_index) else {

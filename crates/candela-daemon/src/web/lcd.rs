@@ -142,6 +142,8 @@ fn view(
             // Percent, for dashboards only.
             "zoom": eff.layout.as_ref().map(|_| (eff.zoom * 100.0).round() as u16),
             "text_size": eff.layout.as_ref().map(|_| (eff.text_scale * 100.0).round() as u16),
+            // The dashboard's colours from the lighting, as saved (dashboards only).
+            "lighting": eff.lighting,
             "brightness": eff.brightness,
             "wallpaper": eff.wallpaper,
             "animation": eff.animation,
