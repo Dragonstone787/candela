@@ -24,7 +24,7 @@ body:
     attributes:
       label: Candela version
       description: You find it under Settings › Updates, or with `candela --version`.
-      placeholder: "0.2.0"
+      placeholder: "0.3.0"
     validations:
       required: true
 
