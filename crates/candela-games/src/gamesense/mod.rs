@@ -59,6 +59,15 @@ pub(crate) fn look_of(name: &str, range: Option<[f32; 2]>) -> Option<crate::cors
     }
 }
 
+/// The same as an animation, a bar's included.
+pub(crate) fn animation_of(name: &str, range: Option<[f32; 2]>) -> Option<candela_core::animation::Animation> {
+    let [min, max] = range.unwrap_or([0.0, 100.0]);
+    match Sign::of(name, 0, f64::from(min), f64::from(max))? {
+        Sign::Moment(look) | Sign::While(look) => Some(look.animation()),
+        Sign::Bar(bar) => Some(bar.animation()),
+    }
+}
+
 /// The text of the file by which games find the server.
 pub fn announcement(address: std::net::SocketAddr) -> String {
     json!({ "address": address.to_string() }).to_string()

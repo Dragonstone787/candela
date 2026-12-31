@@ -225,6 +225,18 @@ pub(crate) fn look_of(name: &str) -> Option<Look> {
     }
 }
 
+/// The same as an animation. Health is a fill along the keys it lights.
+pub(crate) fn animation_of(name: &str) -> Option<candela_core::animation::Animation> {
+    use candela_core::animation::{Animation, AreaPart, Motion, Track};
+    if name.eq_ignore_ascii_case(HEALTH) {
+        let keys = (1..=12).map(|n| format!("F{n}")).collect();
+        let colors = ["low", "medium", "high"].iter().filter_map(|l| events::health(l)).map(|(_, c)| c).collect();
+        let area = Some(vec![AreaPart { keys: Some(keys), ..AreaPart::default() }]);
+        return Some(Animation::of(2000, Track { colors, area, ..Track::new(Motion::Wipe) }));
+    }
+    look_of(name).map(|look| look.animation())
+}
+
 /// Whether games may name this file: a GIF on a drive of this PC, by its whole path.
 pub fn is_film_path(path: &str) -> bool {
     let b = path.as_bytes();

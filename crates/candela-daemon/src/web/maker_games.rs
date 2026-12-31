@@ -60,15 +60,7 @@ fn game_names(s: &AppState, id: &str) -> Result<NamesView, ApiError> {
 /// `GET /api/games/{id}/names`.
 async fn names(State(s): St, Path(id): Path<String>) -> ApiResult {
     let view = game_names(&s, &id)?;
-    let mut v = serde_json::to_value(&view).map_err(ApiError::internal)?;
-    if let Some(list) = v.get_mut("names").and_then(Value::as_array_mut) {
-        for (n, out) in view.names.iter().zip(list) {
-            if let (Some(o), Some(look)) = (out.as_object_mut(), n.look) {
-                o.insert("look".into(), json!({ "motion": format!("{:?}", look.motion).to_lowercase(), "seconds": look.seconds() }));
-            }
-        }
-    }
-    Ok(Json(v))
+    Ok(Json(serde_json::to_value(&view).map_err(ApiError::internal)?))
 }
 
 #[derive(Deserialize)]

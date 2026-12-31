@@ -25,7 +25,7 @@ pub mod words;
 
 pub use known::{KNOWN, Known};
 pub use trial::{TRIAL, Trial};
-pub use view::{GameView, NameView, NamesView, look_of};
+pub use view::{GameView, NameView, NamesView, animation_of, look_of};
 
 use candela_core::LightingSdk;
 use candela_core::signals::Event;

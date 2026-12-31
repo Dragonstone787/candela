@@ -1,4 +1,5 @@
 use super::*;
+use crate::corsair::Look;
 
 fn far_cry() -> Who<'static> {
     Who { maker: Maker::Corsair, calls_itself: "FarCry6", title: "", app: "FarCry6" }
@@ -171,4 +172,27 @@ fn ids_go_by_maker_and_by_what_a_game_calls_itself() {
     assert_eq!(Maker::of_id("steelseries_csgo"), Some(Maker::SteelSeries));
     assert_eq!(Maker::of_id("icue_"), None);
     assert_eq!(Maker::of_id("cs2"), None);
+}
+
+#[test]
+fn every_name_has_the_nearest_animation_to_candelas_look() {
+    let reg = MakerGames::new();
+    let t = Instant::now();
+    reg.hear(&far_cry(), &Said::Event("FC6_Spotted", None), t);
+    let cs = Who { maker: Maker::SteelSeries, calls_itself: "CSGO", title: "", app: "" };
+    reg.hear(&cs, &Said::Value("HEALTH", 42.0), t);
+    let asus = Who { maker: Maker::Asus, calls_itself: "Game", title: "", app: "" };
+    reg.hear(&asus, &Said::State("Scene_snow"), t);
+    reg.hear(&asus, &Said::Value("Health", 58.0), t);
+    let anim = |id: &str, name: &str| reg.names(id).unwrap().names.into_iter().find(|n| n.name == name).unwrap().animation;
+    let spotted = anim("icue_farcry6", "FC6_Spotted").expect("a look of words");
+    assert_eq!(spotted, Look::of("FC6_Spotted", true).unwrap().animation());
+    // SteelSeries' bars and ASUS' health fill along their keys.
+    for (id, name, key) in [("steelseries_csgo", "HEALTH", "F1"), ("aura_game", "Health", "F12")] {
+        let a = anim(id, name).unwrap();
+        let track = &a.tracks[0];
+        assert_eq!(track.motion, candela_core::animation::Motion::Wipe, "{name}");
+        assert!(track.area.as_ref().unwrap()[0].keys.as_ref().unwrap().iter().any(|k| k == key), "{name}");
+    }
+    assert!(anim("aura_game", "Scene_snow").is_some());
 }

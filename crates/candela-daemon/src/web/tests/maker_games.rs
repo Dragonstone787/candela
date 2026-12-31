@@ -60,6 +60,7 @@ async fn its_names_are_listed_and_can_be_tried() {
     assert_eq!((&spotted["event"], &spotted["kind"], &spotted["heard"], &spotted["label"]), (&json!("icue_farcry6.fc6_spotted"), &json!("event"), &json!(1), &json!("Spotted")));
     let night = names.iter().find(|n| n["name"] == "SDKL_Night").unwrap();
     assert_eq!((&night["on"], &night["under"]), (&json!(true), &json!(true)));
+    assert!(night["animation"]["tracks"][0]["motion"].is_string(), "{night}");
     assert!(names.iter().any(|n| n["heard"] == 0), "the names it has a look for, before it says them");
     let (status, _) = app.call("GET", "/api/games/icue_nothing/names", None, &[]).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

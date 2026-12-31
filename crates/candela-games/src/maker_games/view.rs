@@ -4,6 +4,7 @@
 use super::known::{self, Known};
 use super::{Game, Inner, Kind, Maker, MakerGames, Sends, full_name, kept, words};
 use crate::corsair::{Look, Rank, own_names};
+use candela_core::animation::Animation;
 use candela_core::{EventDesc, SignalDesc};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -50,7 +51,11 @@ pub struct NameView {
     pub value: Option<f32>,
     /// It is a surrounding: the time, a place, the weather.
     pub under: bool,
-    /// How Candela shows it unless the user changes it; `None` when it shows nothing.
+    /// How Candela shows it unless the user changes it; `None` when it shows nothing or
+    /// the game sends its own colours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub animation: Option<Animation>,
+    /// The same as Candela's stage draws it, for a trial.
     #[serde(skip)]
     pub look: Option<Look>,
 }
@@ -71,6 +76,15 @@ pub fn look_of(maker: Maker, name: &str, kind: Kind, range: Option<[f32; 2]>) ->
         Maker::Corsair => Look::of(name, kind == Kind::Event),
         Maker::SteelSeries => crate::gamesense::look_of(name, range),
         Maker::Asus => crate::aura::look_of(name),
+    }
+}
+
+/// How a name of a game of this maker shows, as an animation to change or keep.
+pub fn animation_of(maker: Maker, name: &str, kind: Kind, range: Option<[f32; 2]>) -> Option<Animation> {
+    match maker {
+        Maker::Corsair => Look::of(name, kind == Kind::Event).map(|l| l.animation()),
+        Maker::SteelSeries => crate::gamesense::animation_of(name, range),
+        Maker::Asus => crate::aura::animation_of(name),
     }
 }
 
@@ -139,8 +153,11 @@ fn names_of(g: &Game) -> Vec<NameView> {
     let value = |full: &str| g.live.as_ref().and_then(|l| l.values.get(full).copied());
     for n in &g.names {
         let Some(event) = full_name(&id, &n.name) else { continue };
-        let look = if g.sends == Sends::Colours { None } else { look_of(g.maker, &n.name, n.kind, n.range) };
+        let own = g.sends != Sends::Colours;
+        let look = if own { look_of(g.maker, &n.name, n.kind, n.range) } else { None };
+        let animation = if own { animation_of(g.maker, &n.name, n.kind, n.range) } else { None };
         out.push(NameView {
+            animation,
             label: words::label(&n.name),
             kind: n.kind,
             range: (n.kind == Kind::Value).then(|| n.range.unwrap_or([0.0, 100.0])),
@@ -175,6 +192,7 @@ fn names_of(g: &Game) -> Vec<NameView> {
                 on: false,
                 value: None,
                 under: look.as_ref().is_some_and(is_under),
+                animation: look.map(|l| l.animation()),
                 look,
             });
         }
