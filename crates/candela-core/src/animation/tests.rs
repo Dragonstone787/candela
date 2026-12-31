@@ -206,3 +206,146 @@ fn tracks_lie_over_each_other_in_their_blend() {
     a.tracks[0].opacity = 0.25;
     assert_eq!(at(&a), (Rgb::new(0, 0, 200), 0.25));
 }
+
+/// Twelve lights for the website's drawing to be checked against: a keyboard of two
+/// rows of four keys, and a fan of four lights.
+fn fixture_lights() -> Vec<Light<'static>> {
+    const KEYS: [&str; 8] = ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyA", "KeyS", "KeyD", "KeyF"];
+    let mut lights: Vec<Light> = (0..8u32)
+        .map(|i| {
+            let (row, col) = (i / 4, i % 4);
+            let canvas = [0.1 + col as f32 * 0.1, 0.6 + row as f32 * 0.1];
+            Light { at: [col as f32, row as f32], canvas, place: Place::Keys, seed: row * 97 + col, device: "kb", kind: Some(DeviceKind::Keyboard), key: Some(KEYS[i as usize]), led: i }
+        })
+        .collect();
+    lights.extend((0..4u32).map(|i| {
+        let a = i as f32 * std::f32::consts::FRAC_PI_2;
+        let canvas = [0.8 + 0.05 * a.cos(), 0.2 + 0.05 * a.sin()];
+        Light { at: [a.cos(), a.sin()], canvas, place: Place::Few, seed: i, device: "fan", kind: Some(DeviceKind::Fan), key: None, led: i }
+    }));
+    lights
+}
+
+/// The tracks with their fields set that the fixture draws besides every motion as it
+/// comes, with the times they are drawn at and whether held.
+fn fixture_cases() -> Vec<(String, serde_json::Value, bool)> {
+    let one = |name: &str, duration: u32, track: serde_json::Value, held: bool| {
+        (name.to_string(), json!({ "duration_ms": duration, "tracks": [track] }), held)
+    };
+    let mut cases = vec![
+        one("wave turned", 1200, json!({ "motion": "wave", "angle": 45, "size": 0.5, "softness": 0.3, "colors": ["#ff0000", "#00ff00", "#0000ff"] }), false),
+        one("chase down, more runs", 2000, json!({ "motion": "chase", "angle": 90, "runs": 2.5, "size": 0.4 }), true),
+        one("ring off the middle", 1000, json!({ "motion": "ring", "origin": [0.2, 0.7], "size": 0.3, "softness": 0.4, "colors": ["#ff0000", "#0000ff"] }), false),
+        one("pulse soft", 2000, json!({ "motion": "pulse", "origin": [0.7, 0.3], "softness": 0.8 }), false),
+        one("rainbow back", 3000, json!({ "motion": "rainbow", "size": 0.5, "angle": 180, "colors": ["#ff0000", "#ff8000", "#ffff00", "#00ff00", "#00ffff", "#0000ff", "#8000ff", "#ff00ff"] }), true),
+        one("stripes hard", 2000, json!({ "motion": "stripes", "softness": 0, "size": 0.5, "angle": 30 }), true),
+        one("scanner wide", 2000, json!({ "motion": "scanner", "size": 0.6, "softness": 0.2, "colors": ["#ffffff", "#ff0000"] }), true),
+        one("checker big", 2000, json!({ "motion": "checker", "size": 0.5, "softness": 0.6 }), true),
+        one("wheel of three", 2000, json!({ "motion": "wheel", "angle": 30, "origin": [0.3, 0.3], "colors": ["#ff0000", "#00ff00", "#0000ff"], "size": 0.5 }), true),
+        one("beam", 2000, json!({ "motion": "beam", "size": 0.4, "softness": 0.8, "origin": [0.3, 0.6] }), true),
+        one("in its time", 1000, json!({ "motion": "still", "start_ms": 200, "length_ms": 500, "fade_in_ms": 100, "fade_out_ms": 150, "opacity": 0.7 }), false),
+        one("two keys", 1500, json!({ "motion": "up", "area": [{ "keys": ["KeyW", "KeyS"] }], "fit": "area" }), false),
+        one("the fans", 1500, json!({ "motion": "ring", "area": [{ "kinds": ["fan"] }] }), false),
+        one("left half", 1500, json!({ "motion": "right", "area": [{ "kinds": ["keyboard"], "box": [0, 0, 0.5, 1] }] }), false),
+        one("some LEDs", 1500, json!({ "motion": "wipe", "area": [{ "devices": ["kb"], "leds": [[2, 5]] }], "fit": "area" }), false),
+        one("over the desk", 3000, json!({ "motion": "gradient", "fit": "canvas", "colors": ["#000000", "#ffffff"] }), true),
+        one("the desk, turned", 1500, json!({ "motion": "wave", "fit": "canvas", "angle": 90, "size": 0.3 }), false),
+        one("many flashes", 1000, json!({ "motion": "flash", "runs": 50 }), false),
+        one("a fast alarm", 1000, json!({ "motion": "alarm", "runs": 20 }), true),
+        one("snow with a sky", 4000, json!({ "motion": "snow", "colors": ["#ffffff", "#001030"], "size": 0.6 }), true),
+        one("water turned", 4000, json!({ "motion": "water", "angle": 60, "size": 0.3 }), true),
+        one("aurora small", 6000, json!({ "motion": "aurora", "size": 0.3 }), true),
+        one("matrix sideways", 2000, json!({ "motion": "matrix", "angle": 270, "size": 0.8 }), true),
+        one("confetti thick", 2000, json!({ "motion": "confetti", "size": 0.6 }), true),
+        one("breathe in three", 3000, json!({ "motion": "breathe", "colors": ["#ff0000", "#00ff00", "#0000ff"] }), true),
+        one("blink hard", 1000, json!({ "motion": "blink", "softness": 0 }), true),
+        one("wipe up", 1000, json!({ "motion": "wipe", "angle": 270, "softness": 0.8 }), false),
+        one("drain", 1000, json!({ "motion": "drain", "angle": 180 }), false),
+        one("ring in", 1000, json!({ "motion": "ring_in", "origin": [0.6, 0.4], "size": 0.25, "softness": 0.5 }), false),
+        one("turns down", 2000, json!({ "motion": "turns", "angle": 90 }), true),
+        one("up turned", 1200, json!({ "motion": "up", "angle": 45, "colors": ["#ff00ff", "#00ffff"] }), false),
+        one("sky turned", 3000, json!({ "motion": "sky", "angle": 90 }), true),
+        one("flames from above", 2000, json!({ "motion": "flames", "angle": 180 }), true),
+        one("rain slanted", 3000, json!({ "motion": "fall", "angle": 45 }), true),
+        one("lightning wide", 2000, json!({ "motion": "lightning", "size": 0.5 }), false),
+        one("slash wide", 2700, json!({ "motion": "slash", "size": 0.3 }), false),
+        one("band wide", 2000, json!({ "motion": "band", "size": 0.8, "angle": 90 }), true),
+        one("sparkle in one", 1800, json!({ "motion": "sparkle", "colors": ["#00ff80"] }), true),
+    ];
+    let two = |name: &str, blend: &str| {
+        (name.to_string(), json!({ "duration_ms": 2000, "tracks": [
+            { "motion": "grain" }, { "motion": "sparkle", "blend": blend, "opacity": 0.6 }] }), true)
+    };
+    cases.extend(["add", "multiply", "screen", "lighten", "darken"].map(|b| two(&format!("sparkle {b}"), b)));
+    cases.push(("rests between rounds".into(), json!({ "duration_ms": 600, "pause_ms": 400, "tracks": [
+        { "motion": "blink" }, { "motion": "ring", "blend": "add", "colors": ["#00ff00"] }] }), true));
+    cases.push(("four tracks".into(), json!({ "duration_ms": 2400, "tracks": [
+        { "motion": "aurora" }, { "motion": "stripes", "opacity": 0.3, "blend": "screen" },
+        { "motion": "ring", "start_ms": 600, "runs": 2, "area": [{ "kinds": ["keyboard"] }] },
+        { "motion": "heartbeat", "area": [{ "kinds": ["fan"] }], "fade_in_ms": 300 }] }), true));
+    cases
+}
+
+/// Every motion as it comes and the tracks above drawn on twelve lights at six times,
+/// for the website's drawing (`web/test/animation.test.js`). `UPDATE_GOLDEN=1` writes
+/// it again.
+#[test]
+fn the_websites_drawing_has_its_worked_examples() {
+    let lights = fixture_lights();
+    let placed = Lights::new(&lights);
+    let mut cases: Vec<(String, serde_json::Value, bool)> = Motion::ALL
+        .iter()
+        .map(|m| {
+            let info = m.info();
+            let ms = ((info.seconds * 1000.0).round() as u32).clamp(MIN_DURATION_MS, MAX_DURATION_MS);
+            (m.id().to_string(), json!({ "duration_ms": ms, "tracks": [{ "motion": m.id() }] }), info.goes_on)
+        })
+        .collect();
+    cases.extend(fixture_cases());
+    let mut lines = Vec::new();
+    for (name, animation, held) in cases {
+        let a: Animation = serde_json::from_value(animation.clone()).unwrap();
+        a.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
+        // Into the second and third rounds when it repeats.
+        let span = if held { a.period_ms() * 2.5 } else { a.round_ms() };
+        let times: Vec<f64> = (0..6).map(|i| (span * f64::from(i) / 6.0 + 7.0).round()).collect();
+        let out: Vec<Vec<serde_json::Value>> = times
+            .iter()
+            .map(|ms| {
+                a.draw(&placed, *ms, held)
+                    .into_iter()
+                    .map(|(c, cover)| json!([c.r, c.g, c.b, (f64::from(cover) * 1e4).round() / 1e4]))
+                    .collect()
+            })
+            .collect();
+        let case = json!({ "name": name, "animation": animation, "held": held, "ms": times, "out": out });
+        lines.push(serde_json::to_string(&case).unwrap());
+    }
+    let light_json: Vec<serde_json::Value> = lights
+        .iter()
+        .map(|l| {
+            json!({ "x": l.at[0], "y": l.at[1], "cx": l.canvas[0], "cy": l.canvas[1], "few": l.place == Place::Few,
+                    "seed": l.seed, "device": l.device, "kind": l.kind, "key": l.key, "led": l.led })
+        })
+        .collect();
+    let motions: Vec<serde_json::Value> = Motion::ALL
+        .iter()
+        .map(|m| {
+            let i = m.info();
+            json!({ "id": m.id(), "group": i.group, "uses": i.uses, "colors": i.colors, "size": i.size, "softness": i.softness,
+                    "seconds": i.seconds, "goes_on": i.goes_on, "flashes": i.flashes, "settles": i.settles,
+                    "once": m.happens_once(), "fills": m.fills() })
+        })
+        .collect();
+    let text = format!(
+        "{{\n\"lights\": {},\n\"motions\": [\n{}\n],\n\"cases\": [\n{}\n]\n}}\n",
+        serde_json::to_string(&light_json).unwrap(),
+        motions.iter().map(|m| serde_json::to_string(m).unwrap()).collect::<Vec<_>>().join(",\n"),
+        lines.join(",\n")
+    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/test/fixtures/animation.json");
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, &text).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), text, "UPDATE_GOLDEN=1 writes it again");
+}

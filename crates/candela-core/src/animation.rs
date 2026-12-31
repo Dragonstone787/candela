@@ -223,7 +223,12 @@ impl Track {
         // The fastest it may run, in its own seconds for each second: one that flashes
         // as a whole no more than three times a second, one whose lights each go their
         // own way (grain, sparkles) no more than four times its own pace.
-        let fastest = info.flashes.map_or(FASTEST, |p| f64::from(p) * 1000.0 / FLASH_MS);
+        let fastest = match (info.flashes, info.goes_on) {
+            (Some(p), _) => f64::from(p) * 1000.0 / FLASH_MS,
+            // Each run of one that happens once comes and goes.
+            (None, false) => seconds * 1000.0 / FLASH_MS,
+            (None, true) => FASTEST,
+        };
         let (t, u) = if info.goes_on {
             let speed = (runs * seconds * 1000.0 / len).min(fastest);
             let t = (round * len + at) / 1000.0 * speed;
