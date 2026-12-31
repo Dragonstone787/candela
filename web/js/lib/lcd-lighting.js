@@ -251,26 +251,35 @@ export function litLayout(layout, lit) {
 }
 
 /**
- * The lights as the background, as SVG (a blurred grid of the cells, the edge cells
- * reaching past the edge so the blur doesn't fade there), at `amount`'s opacity.
- * Empty for a layout with a picture as its background, which stays.
- * @param {any} layout @param {BackdropView | null | undefined} b @param {number} width @param {number} height @param {number} amount @param {string} id  For the blur's filter.
+ * The lights as the background, to draw: a grid of the cells to blur by `blur`
+ * pixels, the edge cells reaching past the edge so the blur doesn't fade there, at
+ * `opacity`. Null for a layout with a picture as its background, which stays.
+ * @param {any} layout @param {BackdropView | null | undefined} b @param {number} width @param {number} height @param {number} amount
+ * @returns {{ blur: number, opacity: number, rects: { x: number, y: number, width: number, height: number, fill: string }[] } | null}
  */
-export function backdropSvg(layout, b, width, height, amount, id) {
-  if (!b || !Array.isArray(b.colors) || b.colors.length !== b.cols * b.rows || amount <= 0 || layout?.background?.type === 'image') return '';
+export function backdropRects(layout, b, width, height, amount) {
+  if (!b || !Array.isArray(b.colors) || b.colors.length !== b.cols * b.rows || amount <= 0 || layout?.background?.type === 'image') return null;
   const colors = backdropFor(layout, b.colors), cw = width / b.cols, ch = height / b.rows;
-  /** @type {string[]} */
-  const cells = [];
+  const rects = [];
   for (let r = 0; r < b.rows; r++) {
     for (let c = 0; c < b.cols; c++) {
-      const x = c === 0 ? -cw : c * cw, y = r === 0 ? -ch : r * ch;
-      const w = (c === 0 || c === b.cols - 1 ? 2 : 1) * cw + 1, hh = (r === 0 || r === b.rows - 1 ? 2 : 1) * ch + 1;
-      cells.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${hh.toFixed(1)}" fill="${colors[r * b.cols + c]}"/>`);
+      rects.push({
+        x: c === 0 ? -cw : c * cw, y: r === 0 ? -ch : r * ch,
+        width: (c === 0 || c === b.cols - 1 ? 2 : 1) * cw + 1, height: (r === 0 || r === b.rows - 1 ? 2 : 1) * ch + 1,
+        fill: colors[r * b.cols + c],
+      });
     }
   }
-  const blur = (Math.max(cw, ch) * 0.6).toFixed(1);
-  return `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${blur}"/></filter>`
-    + `<g filter="url(#${id})" opacity="${clamp(amount, 0, 1).toFixed(3)}">${cells.join('')}</g>`;
+  return { blur: Math.max(cw, ch) * 0.6, opacity: clamp(amount, 0, 1), rects };
+}
+
+/** [`backdropRects`] as SVG, its blur's filter named `id`; empty when there is none. @param {any} layout @param {BackdropView | null | undefined} b @param {number} width @param {number} height @param {number} amount @param {string} id */
+export function backdropSvg(layout, b, width, height, amount, id) {
+  const d = backdropRects(layout, b, width, height, amount);
+  if (!d) return '';
+  const cells = d.rects.map((r) => `<rect x="${r.x.toFixed(1)}" y="${r.y.toFixed(1)}" width="${r.width.toFixed(1)}" height="${r.height.toFixed(1)}" fill="${r.fill}"/>`);
+  return `<filter id="${id}" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${d.blur.toFixed(1)}"/></filter>`
+    + `<g filter="url(#${id})" opacity="${d.opacity.toFixed(3)}">${cells.join('')}</g>`;
 }
 
 /**
@@ -286,4 +295,25 @@ export function lightingNow(layout, source, setting, size) {
   const cells = setting.background && layout?.background?.type !== 'image' ? backdrop(source.lights, cols, rows) : null;
   const lit = litColours(layout, picked, picked.lit, cells && backdropFor(layout, cells));
   return { from: source.from, ...lit, amount: Math.round(lit.amount * 100) / 100, ...(cells ? { backdrop: { cols, rows, colors: cells } } : {}) };
+}
+
+/**
+ * The demo's lights as a screen takes them (lcd/lighting.rs `lights_of`): a device's
+ * where they are on it, all of them where they are on the desk. `from` as the
+ * setting says it; an id the demo doesn't have counts as the screen's own device
+ * (`own`), and a screen without one takes all.
+ * @param {{ devices: { id: string }[], points: { x: number, y: number, device: number }[], own: { x: number, y: number }[], frame: () => Uint8Array }} engine
+ * @param {string} from @param {string | null | undefined} own
+ * @returns {{ from: string, lights: Light[] }}
+ */
+export function demoLights(engine, from, own) {
+  const here = (/** @type {unknown} */ id) => typeof id === 'string' && engine.devices.some((d) => d.id === id);
+  const one = from === 'all' ? null : here(from) && from !== 'own' ? from : here(own) ? /** @type {string} */ (own) : null;
+  const frame = engine.frame(), lights = [];
+  for (const [i, p] of engine.points.entries()) {
+    if (one && engine.devices[p.device].id !== one) continue;
+    const at = one ? engine.own[i] : p;
+    lights.push({ x: at.x, y: at.y, rgb: [0, 1, 2].map((k) => toLinear(frame[i * 3 + k] / 255)) });
+  }
+  return { from: one ?? 'all', lights };
 }
