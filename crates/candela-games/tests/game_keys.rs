@@ -346,6 +346,16 @@ fn minecraft_s_options_hold_every_key() {
     assert_eq!(read_with("minecraft", "minecraft_options.txt", &german), keys, "places, whatever the layout");
 }
 
+/// Mods name their keys as they like; a `/` in one is part of the name.
+#[test]
+fn a_minecraft_mod_s_key_keeps_a_slash_in_its_name() {
+    let desc = keys::by_id("minecraft").unwrap();
+    let file = b"version:3955\nkey_Open/Close Map:key.keyboard.m\nkey_Zoom In/:key.keyboard.z\nkey_/:key.keyboard.x\n";
+    let keys = keys::read(desc, file, &Letters::american()).unwrap();
+    let names: Vec<&str> = keys.actions.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(names, ["Open/Close map", "Zoom in/", "/"]);
+}
+
 #[test]
 fn minecraft_s_cut_or_versionless_file() {
     // Cut off: what is there is read; the last action's key is gone with the rest.
