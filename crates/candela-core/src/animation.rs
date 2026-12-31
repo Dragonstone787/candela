@@ -1,0 +1,577 @@
+//! Animations: one look for everything that happens, drawn on any light. A reaction to
+//! an event, a level of a game's value and a name a game sends through a maker's SDK
+//! all show as one: a round of `duration_ms`, with up to eight tracks drawn over each
+//! other, each a [`Motion`] in its colours over an area of the desk.
+//!
+//! A track's time runs from `start_ms` for `length_ms`, and its motion runs `runs` times
+//! in it. Motions that happen once start again for each run and each round; those that
+//! go on carry on where they were, round after round, and run faster with more runs.
+//! Nothing flashes more than three times a second, whatever the numbers say.
+//!
+//! Each light shows its place in the picture of its device ([`Fit::Device`]), of the
+//! part of its device the area takes ([`Fit::Area`]) or of the whole desk
+//! ([`Fit::Canvas`]). [`Lights`] works those places out once for a set of lights; the
+//! drawing then only looks them up. `web/js/lib/animation.js` draws the same in the
+//! browser, checked against `web/test/fixtures/animation.json`.
+
+pub mod area;
+pub mod motion;
+pub mod paint;
+
+pub use area::{Area, AreaPart};
+pub use motion::{Motion, MotionInfo, Pen, Shape};
+pub use paint::Colors;
+
+use crate::color::{BlendMode, Rgb};
+use crate::device::DeviceKind;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// Shortest and longest round.
+pub const MIN_DURATION_MS: u32 = 100;
+pub const MAX_DURATION_MS: u32 = 20_000;
+/// Longest rest between two rounds.
+pub const MAX_PAUSE_MS: u32 = 10_000;
+pub const MAX_TRACKS: usize = 8;
+pub const MAX_COLORS: usize = 8;
+pub const MIN_RUNS: f32 = 0.1;
+pub const MAX_RUNS: f32 = 50.0;
+pub const MIN_SIZE: f32 = 0.02;
+pub const MAX_SIZE: f32 = 2.0;
+/// A flash comes again after this long at the soonest: three times a second.
+pub const FLASH_MS: f64 = 334.0;
+/// How many times faster than its own pace a motion that doesn't flash may run.
+pub const FASTEST: f64 = 4.0;
+
+/// Where a light is in a track's picture.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    /// From the left, 0 to 1.
+    pub x: f32,
+    /// From the top, 0 to 1.
+    pub y: f32,
+    /// On the border of a picture with more than one row; every light of the others.
+    pub edge: bool,
+    pub place: Place,
+    /// The light's own number, for what looks like chance.
+    pub seed: u32,
+}
+
+/// What a light is part of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// A keyboard or a keypad, with room for every shape.
+    Keys,
+    /// Fewer lights: a fan, a strip, a mouse. Shapes that need keys show as a whole.
+    Few,
+}
+
+/// What a track's picture is stretched over.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    /// Every device shows the whole picture.
+    #[default]
+    Device,
+    /// The picture is stretched over the part of each device the area takes.
+    Area,
+    /// One picture over the whole desk.
+    Canvas,
+}
+
+fn d_runs() -> f32 {
+    1.0
+}
+fn d_origin() -> [f32; 2] {
+    [0.5, 0.5]
+}
+fn is_zero(v: &u32) -> bool {
+    *v == 0
+}
+fn is_zero_f(v: &f32) -> bool {
+    *v == 0.0
+}
+fn is_one(v: &f32) -> bool {
+    *v == 1.0
+}
+fn is_middle(v: &[f32; 2]) -> bool {
+    *v == [0.5, 0.5]
+}
+fn is_device(v: &Fit) -> bool {
+    *v == Fit::Device
+}
+fn is_normal(v: &BlendMode) -> bool {
+    *v == BlendMode::Normal
+}
+
+/// An animation: what reactions, levels of a game's value and the names of games that
+/// light through a maker's program show.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Animation {
+    /// One round, 100 to 20000 ms.
+    pub duration_ms: u32,
+    /// The rest between two rounds when it repeats, 0 to 10000 ms.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pause_ms: u32,
+    /// 1 to 8, drawn from the first (bottom) to the last (top).
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    pub motion: Motion,
+    /// 1 to 8; none gives the motion's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<Rgb>,
+    /// Where it draws; none is everywhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<Area>,
+    #[serde(default, skip_serializing_if = "is_device")]
+    pub fit: Fit,
+    /// When it shows within a round: from `start_ms`, for `length_ms` (none: to the end).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_ms: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_ms: Option<u32>,
+    /// How often the motion runs within its time, 0.1 to 50.
+    #[serde(default = "d_runs", skip_serializing_if = "is_one")]
+    pub runs: f32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_in_ms: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_out_ms: u32,
+    /// Degrees the motion's way is turned by, clockwise: for those that go from left to
+    /// right, 0 is left to right and 90 top to bottom.
+    #[serde(default, skip_serializing_if = "is_zero_f")]
+    pub angle: f32,
+    /// How wide its band, ring or bolt is, 0.02 to 2; none gives the motion's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f32>,
+    /// How soft its edge is, 0 to 1; none gives the motion's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub softness: Option<f32>,
+    /// Where its middle is, 0 to 1.
+    #[serde(default = "d_origin", skip_serializing_if = "is_middle")]
+    pub origin: [f32; 2],
+    /// 0 to 1.
+    #[serde(default = "d_runs", skip_serializing_if = "is_one")]
+    pub opacity: f32,
+    /// How it mixes with the tracks beneath it.
+    #[serde(default, skip_serializing_if = "is_normal")]
+    pub blend: BlendMode,
+}
+
+impl Track {
+    /// A track of `motion` with everything else as it comes.
+    pub fn new(motion: Motion) -> Self {
+        Track {
+            motion,
+            colors: Vec::new(),
+            area: None,
+            fit: Fit::Device,
+            start_ms: 0,
+            length_ms: None,
+            runs: 1.0,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            angle: 0.0,
+            size: None,
+            softness: None,
+            origin: [0.5, 0.5],
+            opacity: 1.0,
+            blend: BlendMode::Normal,
+        }
+    }
+
+    /// Its shape fields with the motion's where it gives none, within their bounds.
+    pub fn shape(&self) -> Shape {
+        let own = Shape::of(self.motion);
+        let fine = |v: f32, lo: f32, hi: f32, or: f32| if v.is_finite() { v.clamp(lo, hi) } else { or };
+        Shape {
+            angle: fine(self.angle, -3600.0, 3600.0, 0.0),
+            size: fine(self.size.unwrap_or(own.size), MIN_SIZE, MAX_SIZE, own.size),
+            softness: fine(self.softness.unwrap_or(own.softness), 0.0, 1.0, own.softness),
+            origin: self.origin.map(|v| fine(v, 0.0, 1.0, 0.5)),
+        }
+    }
+
+    /// Its colours, as many as the motion is made for at least: the last one goes on.
+    pub fn palette(&self) -> Palette {
+        let own = self.motion.info().colors;
+        let given: &[Rgb] = if self.colors.is_empty() { own } else { &self.colors[..self.colors.len().min(MAX_COLORS)] };
+        let n = given.len().max(own.len()).min(MAX_COLORS);
+        let mut colors = [Rgb::BLACK; MAX_COLORS];
+        for (i, c) in colors.iter_mut().enumerate().take(n) {
+            *c = given[i.min(given.len() - 1)];
+        }
+        Palette { colors, n }
+    }
+
+    /// Where it is at `within` ms into round `round` of a round of `duration` ms; `None`
+    /// while it shows nothing.
+    pub fn time(&self, duration: f64, round: f64, within: f64) -> Option<TrackTime> {
+        let start = f64::from(self.start_ms);
+        let end = self.length_ms.map_or(duration, |l| (start + f64::from(l)).min(duration));
+        let len = end - start;
+        if len <= 0.0 || within < start || within >= end {
+            return None;
+        }
+        let at = within - start;
+        let info = self.motion.info();
+        let runs = if self.runs.is_finite() { f64::from(self.runs.clamp(MIN_RUNS, MAX_RUNS)) } else { 1.0 };
+        let seconds = f64::from(info.seconds);
+        // The fastest it may run, in its own seconds for each second: one that flashes
+        // as a whole no more than three times a second, one whose lights each go their
+        // own way (grain, sparkles) no more than four times its own pace.
+        let fastest = match (info.flashes, info.goes_on) {
+            (Some(p), _) => f64::from(p) * 1000.0 / FLASH_MS,
+            // Each run of one that happens once comes and goes.
+            (None, false) => seconds * 1000.0 / FLASH_MS,
+            (None, true) => FASTEST,
+        };
+        let (t, u) = if info.goes_on {
+            let speed = (runs * seconds * 1000.0 / len).min(fastest);
+            let t = (round * len + at) / 1000.0 * speed;
+            (t, (t / seconds).min(1.0))
+        } else {
+            let run = (len / runs).max(seconds * 1000.0 / fastest);
+            let u = (at % run) / run;
+            (u * seconds, u)
+        };
+        let fade = |ms: u32, left: f64| if ms == 0 { 1.0 } else { (left / f64::from(ms)).min(1.0) };
+        let opacity = if self.opacity.is_finite() { self.opacity.clamp(0.0, 1.0) } else { 1.0 };
+        let alpha = opacity * (fade(self.fade_in_ms, at) * fade(self.fade_out_ms, len - at)) as f32;
+        Some(TrackTime { t: t as f32, u: u as f32, alpha })
+    }
+
+    pub fn validate(&self, duration_ms: u32) -> Result<(), String> {
+        if self.colors.len() > MAX_COLORS {
+            return Err(format!("{} colours, at most {MAX_COLORS}", self.colors.len()));
+        }
+        if let Some(area) = &self.area {
+            area::validate(area).map_err(|e| format!("its area: {e}"))?;
+        }
+        if self.start_ms >= duration_ms {
+            return Err(format!("it starts at {} ms, after the round is over ({duration_ms} ms)", self.start_ms));
+        }
+        if self.length_ms == Some(0) {
+            return Err("it lasts no time".into());
+        }
+        let within = |v: f32, lo: f32, hi: f32, what: &str| {
+            if v.is_finite() && (lo..=hi).contains(&v) { Ok(()) } else { Err(format!("{what} must be {lo} to {hi}, not {v}")) }
+        };
+        within(self.runs, MIN_RUNS, MAX_RUNS, "runs")?;
+        within(self.angle, -3600.0, 3600.0, "the angle")?;
+        within(self.size.unwrap_or(0.3), MIN_SIZE, MAX_SIZE, "the size")?;
+        within(self.softness.unwrap_or(0.0), 0.0, 1.0, "the softness")?;
+        within(self.origin[0], 0.0, 1.0, "the origin")?;
+        within(self.origin[1], 0.0, 1.0, "the origin")?;
+        within(self.opacity, 0.0, 1.0, "the opacity")?;
+        for (ms, what) in [(self.fade_in_ms, "fade in"), (self.fade_out_ms, "fade out")] {
+            if ms > MAX_DURATION_MS {
+                return Err(format!("its {what} is {ms} ms, at most {MAX_DURATION_MS}"));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A track's colours, at most eight.
+#[derive(Clone, Copy, Debug)]
+pub struct Palette {
+    colors: [Rgb; MAX_COLORS],
+    n: usize,
+}
+
+impl Palette {
+    pub fn colors(&self) -> Colors<'_> {
+        Colors(&self.colors[..self.n.max(1)])
+    }
+}
+
+/// Where a track is at one moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrackTime {
+    /// The motion's own seconds since it began.
+    pub t: f32,
+    /// How far into a run of a motion that happens once, 0 to 1.
+    pub u: f32,
+    /// Its opacity with its fades.
+    pub alpha: f32,
+}
+
+impl Animation {
+    /// An animation of one track.
+    pub fn of(duration_ms: u32, track: Track) -> Self {
+        Animation { duration_ms, pause_ms: 0, tracks: vec![track] }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !(MIN_DURATION_MS..=MAX_DURATION_MS).contains(&self.duration_ms) {
+            return Err(format!("a round lasts {MIN_DURATION_MS} to {MAX_DURATION_MS} ms, not {}", self.duration_ms));
+        }
+        if self.pause_ms > MAX_PAUSE_MS {
+            return Err(format!("the pause is {} ms, at most {MAX_PAUSE_MS}", self.pause_ms));
+        }
+        if self.tracks.is_empty() || self.tracks.len() > MAX_TRACKS {
+            return Err(format!("an animation has 1 to {MAX_TRACKS} tracks, this one {}", self.tracks.len()));
+        }
+        for (i, t) in self.tracks.iter().enumerate() {
+            t.validate(self.duration_ms).map_err(|e| format!("track {} ({}): {e}", i + 1, t.motion.id()))?;
+        }
+        Ok(())
+    }
+
+    /// One round in ms, within its bounds.
+    pub fn round_ms(&self) -> f64 {
+        f64::from(self.duration_ms.clamp(MIN_DURATION_MS, MAX_DURATION_MS))
+    }
+
+    /// One round and the rest after it, when it repeats. Each round that begins anew
+    /// is a flash, so a round comes at most three times a second; unless nothing in it
+    /// starts again, as with motions that go on through the whole round.
+    pub fn period_ms(&self) -> f64 {
+        let period = self.round_ms() + f64::from(self.pause_ms.min(MAX_PAUSE_MS));
+        if self.goes_on_smoothly() { period } else { period.max(FLASH_MS) }
+    }
+
+    /// Whether its rounds follow each other without a seam: no pause, and every track a
+    /// motion that goes on, shown the whole round without fading.
+    fn goes_on_smoothly(&self) -> bool {
+        let whole = |t: &Track| {
+            t.start_ms == 0
+                && t.length_ms.is_none_or(|l| l >= self.duration_ms)
+                && t.fade_in_ms == 0
+                && t.fade_out_ms == 0
+                && t.motion.info().goes_on
+        };
+        self.pause_ms == 0 && self.tracks.iter().all(whole)
+    }
+
+    /// Which round it is in at `ms` after it began, and how far into it; `None` once it
+    /// is over (it plays once unless `held`) and while it rests between two rounds.
+    pub fn round_at(&self, ms: f64, held: bool) -> Option<(f64, f64)> {
+        let duration = self.round_ms();
+        if ms.is_nan() || ms < 0.0 {
+            return None;
+        }
+        if !held {
+            return (ms < duration).then_some((0.0, ms));
+        }
+        let period = self.period_ms();
+        let round = (ms / period).floor();
+        let within = ms - round * period;
+        (within < duration).then_some((round, within))
+    }
+
+    /// Where each track is at `ms`: `None` for one that shows nothing then.
+    pub fn times(&self, ms: f64, held: bool) -> Vec<Option<TrackTime>> {
+        let at = self.round_at(ms, held);
+        self.tracks.iter().map(|t| at.and_then(|(round, within)| t.time(self.round_ms(), round, within))).collect()
+    }
+
+    /// Draws it at `ms` over `lights`: the colour of each and how much of what lies
+    /// beneath it covers, 0 to 1.
+    pub fn draw(&self, lights: &Lights, ms: f64, held: bool) -> Vec<(Rgb, f32)> {
+        let mut mixed = vec![Mix::default(); lights.len()];
+        for (track, time) in self.tracks.iter().zip(self.times(ms, held)) {
+            let Some(time) = time else { continue };
+            let palette = track.palette();
+            let pen = Pen::new(track.motion, palette.colors(), track.shape());
+            for (i, cell) in lights.place(track.fit, track.area.as_deref()) {
+                let (color, cover) = pen.draw(cell, time.t, time.u);
+                mixed[i as usize].add(color, cover * time.alpha, track.blend);
+            }
+        }
+        mixed.into_iter().map(Mix::result).collect()
+    }
+
+    /// The same over cells that are already where they are in the picture: every track
+    /// on all of them, whatever its area and fit.
+    pub fn draw_cells(&self, cells: &[Cell], ms: f64, held: bool) -> Vec<(Rgb, f32)> {
+        let mut mixed = vec![Mix::default(); cells.len()];
+        for (track, time) in self.tracks.iter().zip(self.times(ms, held)) {
+            let Some(time) = time else { continue };
+            let palette = track.palette();
+            let pen = Pen::new(track.motion, palette.colors(), track.shape());
+            for (m, cell) in mixed.iter_mut().zip(cells) {
+                let (color, cover) = pen.draw(*cell, time.t, time.u);
+                m.add(color, cover * time.alpha, track.blend);
+            }
+        }
+        mixed.into_iter().map(Mix::result).collect()
+    }
+}
+
+/// Tracks put together over one light, in sRGB from 0 to 1, as the W3C's compositing
+/// does it: a track over nothing shows as it is, over a track beneath it in its blend.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mix {
+    /// Times its cover.
+    color: [f32; 3],
+    cover: f32,
+}
+
+impl Mix {
+    pub fn add(&mut self, color: Rgb, cover: f32, mode: BlendMode) {
+        let a = cover.clamp(0.0, 1.0);
+        if a.is_nan() || a <= 0.0 {
+            return;
+        }
+        let b = self.cover;
+        let src = [color.r, color.g, color.b].map(|v| f32::from(v) / 255.0);
+        for (i, dst) in self.color.iter_mut().enumerate() {
+            let below = if b > 0.0 { *dst / b } else { 0.0 };
+            let s = src[i];
+            let mixed = match mode {
+                BlendMode::Normal => s,
+                BlendMode::Add => (below + s).min(1.0),
+                BlendMode::Multiply => below * s,
+                BlendMode::Screen => 1.0 - (1.0 - below) * (1.0 - s),
+                BlendMode::Lighten => below.max(s),
+                BlendMode::Darken => below.min(s),
+            };
+            let s = (1.0 - b) * s + b * mixed;
+            *dst = a * s + *dst * (1.0 - a);
+        }
+        self.cover = a + b * (1.0 - a);
+    }
+
+    pub fn result(self) -> (Rgb, f32) {
+        if self.cover <= 0.0 {
+            return (Rgb::BLACK, 0.0);
+        }
+        let c = self.color.map(|v| ((v / self.cover).clamp(0.0, 1.0) * 255.0).round() as u8);
+        (Rgb::new(c[0], c[1], c[2]), self.cover.min(1.0))
+    }
+}
+
+/// A light as an animation sees it.
+#[derive(Clone, Copy, Debug)]
+pub struct Light<'a> {
+    /// Where it is in its device's own space, in any unit: each device is fitted to the
+    /// picture from 0 to 1.
+    pub at: [f32; 2],
+    /// Where it is on the whole desk, 0 to 1.
+    pub canvas: [f32; 2],
+    pub place: Place,
+    /// Its own number, for what looks like chance.
+    pub seed: u32,
+    pub device: &'a str,
+    pub kind: Option<DeviceKind>,
+    /// Its place on a keyboard ([`crate::keys::place_of`]).
+    pub key: Option<&'a str>,
+    /// Its number on its device, in output order.
+    pub led: u32,
+}
+
+/// Lights with each one's place in the picture of its device, worked out once.
+pub struct Lights<'a> {
+    lights: &'a [Light<'a>],
+    fitted: Vec<Cell>,
+    /// The lights of each device, in their order.
+    devices: Vec<Vec<u32>>,
+}
+
+impl<'a> Lights<'a> {
+    pub fn new(lights: &'a [Light<'a>]) -> Self {
+        let mut index: HashMap<&str, usize> = HashMap::new();
+        let mut devices: Vec<Vec<u32>> = Vec::new();
+        for (i, l) in lights.iter().enumerate() {
+            let d = *index.entry(l.device).or_insert_with(|| {
+                devices.push(Vec::new());
+                devices.len() - 1
+            });
+            devices[d].push(i as u32);
+        }
+        let mut fitted = vec![Cell { x: 0.5, y: 0.5, edge: true, place: Place::Few, seed: 0 }; lights.len()];
+        for members in &devices {
+            for (i, cell) in members.iter().zip(fit_to_picture(lights, members)) {
+                fitted[*i as usize] = cell;
+            }
+        }
+        Lights { lights, fitted, devices }
+    }
+
+    pub fn len(&self) -> usize {
+        self.lights.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lights.is_empty()
+    }
+
+    /// Each light fitted to its own device.
+    pub fn fitted(&self) -> &[Cell] {
+        &self.fitted
+    }
+
+    /// The lights in `area` (none: all of them), each with its place in a picture
+    /// stretched as `fit` says.
+    pub fn place(&self, fit: Fit, area: Option<&[AreaPart]>) -> Vec<(u32, Cell)> {
+        let inside = |i: u32| {
+            let at = self.fitted[i as usize];
+            area.is_none_or(|parts| parts.iter().any(|p| p.holds(&self.lights[i as usize], [at.x, at.y])))
+        };
+        let mut out = Vec::new();
+        for members in &self.devices {
+            let members: Vec<u32> = members.iter().copied().filter(|i| inside(*i)).collect();
+            match fit {
+                Fit::Device => out.extend(members.iter().map(|i| (*i, self.fitted[*i as usize]))),
+                Fit::Area => out.extend(members.iter().copied().zip(fit_to_picture(self.lights, &members))),
+                Fit::Canvas => out.extend(members.iter().map(|i| {
+                    let l = &self.lights[*i as usize];
+                    let [x, y] = l.canvas;
+                    (*i, Cell { x, y, place: Place::Keys, ..self.fitted[*i as usize] })
+                })),
+            }
+        }
+        out.sort_unstable_by_key(|(i, _)| *i);
+        out
+    }
+}
+
+/// The lights `members` of one device fitted to a picture from 0 to 1: the outer ones
+/// half a step in from its border, as the cells of a grid are, and those on its border
+/// marked. A single row (or column) takes the place along it for both: what changes
+/// from top to bottom does so along a strip.
+fn fit_to_picture(lights: &[Light], members: &[u32]) -> Vec<Cell> {
+    let axis = |k: usize| {
+        let mut v: Vec<f32> = members.iter().map(|i| lights[*i as usize].at[k]).filter(|v| v.is_finite()).collect();
+        v.sort_by(f32::total_cmp);
+        let (lo, hi) = (v.first().copied().unwrap_or(0.0), v.last().copied().unwrap_or(0.0));
+        let tol = ((hi - lo) * 1e-3).max(1e-6);
+        let steps = v.windows(2).filter(|w| w[1] - w[0] > tol).count();
+        (lo, hi, steps)
+    };
+    let (x, y) = (axis(0), axis(1));
+    let place = |v: f32, (lo, hi, steps): (f32, f32, usize)| {
+        if steps == 0 {
+            return None;
+        }
+        let step = (hi - lo) / steps as f32;
+        Some(((v - lo + step / 2.0) / (hi - lo + step)).clamp(0.0, 1.0))
+    };
+    let near = |v: f32, steps: usize| {
+        let k = (1.0 / (steps + 1) as f32).max(0.04);
+        v < k || v > 1.0 - k
+    };
+    members
+        .iter()
+        .map(|i| {
+            let l = &lights[*i as usize];
+            let (px, py) = (place(l.at[0], x), place(l.at[1], y));
+            let (cx, cy) = match (px, py) {
+                (Some(a), Some(b)) => (a, b),
+                (Some(a), None) => (a, a),
+                (None, Some(b)) => (b, b),
+                (None, None) => (0.5, 0.5),
+            };
+            let edge = px.is_none() || py.is_none() || near(cx, x.2) || near(cy, y.2);
+            Cell { x: cx, y: cy, edge, place: l.place, seed: l.seed }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;
