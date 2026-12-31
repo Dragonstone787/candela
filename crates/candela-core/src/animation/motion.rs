@@ -454,7 +454,7 @@ impl Shape {
 
 /// The cell as a motion whose way is turned by `angle` degrees sees it: along its way
 /// from 0 to 1 (`x`), and across it (`y`), so that the whole picture stays in 0 to 1.
-fn turned(cell: Cell, angle: f32) -> Cell {
+pub fn turned(cell: Cell, angle: f32) -> Cell {
     if angle == 0.0 || !angle.is_finite() {
         return cell;
     }
