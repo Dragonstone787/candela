@@ -48,6 +48,16 @@ const MOST_HANDLERS: usize = 64;
 /// The longest name of a game or an event.
 const LONGEST_NAME: usize = 128;
 
+/// How Candela shows an event of this name and range by itself, when the game leaves
+/// that open; `None` for a bar or nothing.
+pub(crate) fn look_of(name: &str, range: Option<[f32; 2]>) -> Option<crate::corsair::Look> {
+    let [min, max] = range.unwrap_or([0.0, 100.0]);
+    match Sign::of(name, 0, f64::from(min), f64::from(max))? {
+        Sign::Moment(look) | Sign::While(look) => Some(look),
+        Sign::Bar(_) => None,
+    }
+}
+
 /// The text of the file by which games find the server.
 pub fn announcement(address: std::net::SocketAddr) -> String {
     json!({ "address": address.to_string() }).to_string()

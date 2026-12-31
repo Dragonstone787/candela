@@ -201,6 +201,14 @@ fn reply(mut answer: Map<String, Value>, code: Code) -> Reply {
     Reply { status: 200, body: Value::Object(answer).to_string() }
 }
 
+/// How Candela shows one of ASUS' events, or one of a game's own by its name.
+pub(crate) fn look_of(name: &str) -> Option<Look> {
+    match events::preset(name) {
+        Some((_, _, look)) => Some(look),
+        None => signs::look(name, true),
+    }
+}
+
 /// Whether games may name this file: a GIF on a drive of this PC, by its whole path.
 pub fn is_film_path(path: &str) -> bool {
     let b = path.as_bytes();
