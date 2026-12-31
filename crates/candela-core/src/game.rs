@@ -113,6 +113,9 @@ pub struct NamesTaken {
     pub taken: HashSet<String>,
     /// Those of them whose rule draws beneath what the game lights itself.
     pub under: HashSet<String>,
+    /// The patterns of switched-on rules drawn beneath what a game lights itself: the
+    /// games they match must leave dark lights as they are, so that they show there.
+    pub under_patterns: Vec<String>,
 }
 
 /// What a scene's rules take over: each reaction's event and the state it holds for.
@@ -122,8 +125,14 @@ pub fn names_taken(scene: &SceneSpec) -> NamesTaken {
     let mut out = NamesTaken::default();
     let exact = |name: &str| !name.is_empty() && !name.contains('*');
     for rule in &scene.reactions {
+        if rule.enabled && rule.under && !exact(&rule.event) && !out.under_patterns.contains(&rule.event) {
+            out.under_patterns.push(rule.event.clone());
+        }
         for name in std::iter::once(rule.event.as_str()).chain(rule.hold.as_deref()).filter(|n| exact(n)) {
             out.taken.insert(name.to_string());
+            if rule.under {
+                out.under.insert(name.to_string());
+            }
         }
     }
     out
@@ -143,6 +152,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: hold.map(Into::into),
+            under: false,
         }
     }
 
@@ -150,9 +160,11 @@ mod tests {
     fn a_scene_takes_over_the_names_its_rules_name_exactly_switched_on_or_off() {
         let scene = SceneSpec {
             reactions: vec![
-                rule("icue_farcry6.fc6_spotted", None, true),
+                ReactionRule { under: true, ..rule("icue_farcry6.fc6_spotted", None, true) },
                 rule("icue_farcry6.fc6_combat", Some("icue_farcry6.fc6_in_combat"), false),
                 rule("icue_farcry6.*", None, true),
+                ReactionRule { under: true, ..rule("icue_farcry6.*", None, true) },
+                ReactionRule { under: true, ..rule("*", None, false) },
                 rule("*", None, true),
                 rule("", None, true),
             ],
@@ -162,7 +174,8 @@ mod tests {
         let mut taken: Vec<&str> = names.taken.iter().map(String::as_str).collect();
         taken.sort_unstable();
         assert_eq!(taken, ["icue_farcry6.fc6_combat", "icue_farcry6.fc6_in_combat", "icue_farcry6.fc6_spotted"]);
-        assert!(names.under.is_empty());
+        assert_eq!(names.under, HashSet::from(["icue_farcry6.fc6_spotted".to_string()]));
+        assert_eq!(names.under_patterns, ["icue_farcry6.*"], "only those switched on");
         assert_eq!(names_taken(&SceneSpec::default()), NamesTaken::default());
     }
 }

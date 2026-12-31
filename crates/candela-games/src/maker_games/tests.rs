@@ -239,3 +239,17 @@ fn a_name_the_profile_takes_over_is_left_out_and_a_taken_surrounding_lets_the_sc
     assert!(reg.taken().changes() > before);
     assert!(!stage.skip().see_through() && !stage.skip().skips("FC_Day"));
 }
+
+#[test]
+fn a_pattern_drawn_beneath_lets_the_games_it_matches_show_it() {
+    let reg = MakerGames::default();
+    let only = |patterns: &[&str]| NamesTaken { under_patterns: patterns.iter().map(|p| p.to_string()).collect(), ..NamesTaken::default() };
+    assert!(reg.take_over(&only(&["icue_farcry6.*"])));
+    let skip = |game: &str| Skip::of(Maker::Corsair, game, &reg.taken());
+    assert!(skip("FarCry6").see_through() && !skip("FarCry5").see_through());
+    assert!(!skip("FarCry6").skips("FC_Day"), "a pattern takes nothing over");
+    reg.take_over(&only(&["*"]));
+    assert!(skip("FarCry5").see_through());
+    reg.take_over(&only(&["wt.*"]));
+    assert!(!skip("FarCry6").see_through());
+}

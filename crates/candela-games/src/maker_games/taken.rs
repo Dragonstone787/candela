@@ -12,6 +12,8 @@ struct Names {
     taken: HashSet<String>,
     /// Those whose rule draws beneath what the game lights itself.
     under: HashSet<String>,
+    /// Patterns of rules drawn beneath (`"*"`, `"icue_farcry6.*"`).
+    patterns: Vec<String>,
 }
 
 /// The full names taken over, shared by the register, the hub and the sources.
@@ -24,12 +26,12 @@ pub struct Taken {
 
 impl Taken {
     /// Takes the profile's names; returns whether that changed anything.
-    pub fn set(&self, taken: HashSet<String>, under: HashSet<String>) -> bool {
+    pub fn set(&self, taken: HashSet<String>, under: HashSet<String>, patterns: Vec<String>) -> bool {
         let mut names = self.names.write().unwrap_or_else(|e| e.into_inner());
-        if names.taken == taken && names.under == under {
+        if names.taken == taken && names.under == under && names.patterns == patterns {
             return false;
         }
-        *names = Names { taken, under };
+        *names = Names { taken, under, patterns };
         self.changes.fetch_add(1, Ordering::SeqCst);
         true
     }
@@ -38,10 +40,13 @@ impl Taken {
         self.names.read().unwrap_or_else(|e| e.into_inner()).taken.contains(full)
     }
 
-    /// Whether a rule on one of this game's names draws beneath the game's lighting.
+    /// Whether a rule on this game's names draws beneath the game's lighting, or one of
+    /// them is a surrounding the profile took over.
     pub fn under(&self, game: &str) -> bool {
         let names = self.names.read().unwrap_or_else(|e| e.into_inner());
-        names.under.iter().any(|n| n.strip_prefix(game).is_some_and(|rest| rest.starts_with('.')))
+        let any_name = format!("{game}.");
+        names.under.iter().any(|n| n.starts_with(&any_name))
+            || names.patterns.iter().any(|p| candela_core::signals::event_matches(p, &any_name))
     }
 
     pub fn changes(&self) -> u64 {
