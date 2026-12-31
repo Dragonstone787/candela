@@ -456,8 +456,10 @@ fn the_driver_changes_at_most_once_a_second() {
         ..FAST
     };
     let (mut d, _) = iii(slow);
-    tick(&mut d, 60.0).unwrap();
+    // Before the tick: the wait counts from the change in it, which may come late on a
+    // busy computer.
     let taken = Instant::now();
+    tick(&mut d, 60.0).unwrap();
     // Giving it back waits that long.
     d.set_fan(PUMP, FanSet::Release).unwrap();
     assert!(taken.elapsed() >= Duration::from_millis(70));
