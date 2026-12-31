@@ -171,7 +171,7 @@ pub struct Look {
     pub pace: f32,
 }
 
-pub(super) const fn rgb(r: u8, g: u8, b: u8) -> Rgb {
+pub(crate) const fn rgb(r: u8, g: u8, b: u8) -> Rgb {
     Rgb { r, g, b }
 }
 
@@ -509,7 +509,12 @@ fn words(name: &str) -> Vec<String> {
     let own = name.split_once('_').filter(|(before, after)| {
         !after.is_empty() && before.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
     });
-    let chars: Vec<char> = own.map_or(name, |(_, after)| after).chars().collect();
+    split(own.map_or(name, |(_, after)| after))
+}
+
+/// All words of a name, in lower case: `LowHealth_2` gives `low`, `health` and `2`.
+pub(crate) fn split(name: &str) -> Vec<String> {
+    let chars: Vec<char> = name.chars().collect();
     let mut out: Vec<String> = Vec::new();
     let mut fresh = true;
     for (i, &c) in chars.iter().enumerate() {
@@ -546,7 +551,11 @@ impl Look {
             let (_, motion, pace, colors, rank) = OWN[i];
             return Some(Look { motion, colors: four(colors), rank, cover: 1.0, pace });
         }
-        let words = words(name);
+        Self::from_words(&words(name), event)
+    }
+
+    /// The look of the words a name is made of, all in lower case.
+    pub(crate) fn from_words(words: &[String], event: bool) -> Option<Look> {
         let has = |w: &str| words.iter().any(|x| x == w);
         let mut named = words.iter().filter_map(|w| Some(COLORS.iter().find(|(c, _)| c == w)?.1));
         let (color, second) = (named.next(), named.next());
@@ -1042,7 +1051,7 @@ impl Look {
 }
 
 /// Four colours, the last one going on where there are fewer.
-fn four(colors: &[Rgb]) -> [Rgb; 4] {
+pub(crate) fn four(colors: &[Rgb]) -> [Rgb; 4] {
     std::array::from_fn(|i| colors.get(i).or(colors.last()).copied().unwrap_or(BLACK))
 }
 

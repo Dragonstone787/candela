@@ -1,5 +1,6 @@
-//! What a game has said through Corsair's game state SDK: the states that are on and the
-//! events that run, drawn together as one lighting. Like the timed effects of the other
+//! What a game has said happens in it, through Corsair's game state SDK or another
+//! maker's: the states that are on and the events that run, drawn together as one
+//! lighting. Like the timed effects of the other
 //! SDKs it is worked out for the frame the hub is asked for, so nothing runs between
 //! frames.
 
@@ -9,6 +10,9 @@ use std::time::{Duration, Instant};
 
 /// How long a state takes to come and to go.
 const FADE: Duration = Duration::from_millis(350);
+/// An event said again this soon goes on instead of starting over: games say "shot" for
+/// every bullet, and more than three flashes a second can cause seizures.
+const AGAIN: Duration = Duration::from_millis(334);
 /// Most states and most events kept, each; the oldest goes first.
 const MOST: usize = 32;
 
@@ -42,6 +46,7 @@ impl Says {
     }
 }
 
+#[derive(Clone)]
 struct Running {
     name: String,
     look: Look,
@@ -67,7 +72,7 @@ impl Running {
 }
 
 /// Everything a game has said that still counts, what lies beneath first.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Stage {
     running: Vec<Running>,
 }
@@ -82,6 +87,16 @@ impl Stage {
         self.running.iter().any(|r| !r.look.is_dark())
     }
 
+    /// Whether all of it is over by `now`.
+    pub fn over(&self, now: Instant) -> bool {
+        self.running.iter().all(|r| r.ends.is_some_and(|ends| ends <= now))
+    }
+
+    /// Whether any of it shows light at `now` or later.
+    pub fn lit_at(&self, now: Instant) -> bool {
+        self.running.iter().any(|r| !r.look.is_dark() && r.ends.is_none_or(|ends| ends > now))
+    }
+
     pub fn hear(&mut self, says: &Says, now: Instant) {
         match says {
             Says::State(name) => {
@@ -93,9 +108,8 @@ impl Stage {
                 }
             }
             Says::Event(name) => {
-                self.running.retain(|r| !(r.event && r.name == *name));
                 if let Some(look) = says.look() {
-                    self.start(name, look, true, now);
+                    self.play(name, look, true, now);
                 }
             }
             Says::StateOver(name) => self.end_states(|r| r.name == *name, now),
@@ -103,6 +117,37 @@ impl Stage {
             Says::EventsOver => self.running.retain(|r| !r.event),
             Says::Nothing => self.running.clear(),
         }
+    }
+
+    /// Starts an event that looks like `look`, over again if it runs, or turns a state on.
+    pub fn play(&mut self, name: &str, look: Look, event: bool, now: Instant) {
+        if event {
+            let same = |r: &Running| r.event && r.name == name;
+            if self.running.iter().any(|r| same(r) && now.saturating_duration_since(r.since) < AGAIN) {
+                return;
+            }
+            self.running.retain(|r| !same(r));
+        } else if let Some(r) = self.running.iter_mut().find(|r| !r.event && r.name == name) {
+            (r.look, r.ends) = (look, None);
+            return;
+        }
+        self.start(name, look, event, now);
+    }
+
+    /// Ends a state [`Stage::play`] turned on.
+    pub fn finish(&mut self, name: &str, now: Instant) {
+        self.end_states(|r| r.name == name, now);
+    }
+
+    /// Ends every state but this one.
+    pub fn finish_others(&mut self, name: &str, now: Instant) {
+        self.end_states(|r| r.name != name, now);
+    }
+
+    /// Ends a state or an event before its time.
+    pub fn forget(&mut self, name: &str, now: Instant) {
+        self.finish(name, now);
+        self.running.retain(|r| !(r.event && r.name == name));
     }
 
     fn start(&mut self, name: &str, look: Look, event: bool, now: Instant) {
@@ -132,8 +177,18 @@ impl Stage {
         Some(last)
     }
 
-    /// Draws all of it as it is at `now` over `frame`.
+    /// Draws all of it as it is at `now` over `frame`, on every device and on all of it:
+    /// black where nothing shows.
     pub fn draw(&self, frame: &mut ChromaFrame, now: Instant) {
+        self.draw_with(frame, now, false);
+    }
+
+    /// The same, but the scene shows wherever this covers nothing.
+    pub fn draw_over(&self, frame: &mut ChromaFrame, now: Instant) {
+        self.draw_with(frame, now, true);
+    }
+
+    fn draw_with(&self, frame: &mut ChromaFrame, now: Instant, see_through: bool) {
         if self.is_empty() {
             return;
         }
@@ -146,7 +201,7 @@ impl Stage {
             // A keyboard's first column is for macro keys, which most don't have, and its
             // letters have a border of their own at Enter.
             let inner: &[u8] = if place == Place::Keys && cols == 22 { &[1, 14] } else { &[] };
-            let mut colors = Vec::with_capacity(usize::from(rows) * usize::from(cols));
+            let mut cells = Vec::with_capacity(usize::from(rows) * usize::from(cols));
             for row in 0..rows {
                 for col in 0..cols {
                     let along = |i: u8, n: u8| if shapeless { 0.5 } else { (f32::from(i) + 0.5) / f32::from(n) };
@@ -162,11 +217,11 @@ impl Stage {
                     let mut color = below.map_or(Rgb::BLACK, |g| g.at(row.into(), col.into()));
                     // How much of what lies beneath is there already. Surroundings that
                     // come or go alone show in full: the engine fades the whole.
-                    let mut there = if below.is_some() { 1.0 } else { 0.0 };
+                    let mut there = below.map_or(0.0, |g| f32::from(g.cover(row.into(), col.into())) / 255.0);
                     for (r, t, strength) in &parts {
                         let (over, cover) = r.look.at(cell, *t, r.event);
                         let cover = cover * strength;
-                        if !r.look.fills() {
+                        if !r.look.fills() && !see_through {
                             color = blend(color, over, cover);
                             there = 1.0;
                         } else if cover > 0.0 {
@@ -175,13 +230,16 @@ impl Stage {
                             there = both;
                         }
                     }
-                    colors.push(color);
+                    cells.push((color, if see_through { (there * 255.0).round() as u8 } else { u8::MAX }));
                 }
             }
-            ChromaGrid::new(rows, cols, colors)
+            ChromaGrid::over(rows, cols, cells)
         };
         // Fans, strips, the board: over the game's one colour for them, if it sent any.
-        let below = frame.grid(ChromaDevice::ChromaLink).map(|g| ChromaGrid::fill(g.at(0, 0)));
+        let below = frame
+            .rest()
+            .cloned()
+            .or_else(|| frame.grid(ChromaDevice::ChromaLink).map(|g| ChromaGrid::over(1, 1, [(g.at(0, 0), g.cover(0, 0))])));
         frame.set_rest(Some(grid(ChromaFrame::REST_SIZE, below.as_ref(), Place::Few, false)));
         for device in ChromaDevice::ALL {
             let place = match device {

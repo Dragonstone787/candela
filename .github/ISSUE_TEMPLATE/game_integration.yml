@@ -35,6 +35,7 @@ body:
         - Logitech G lighting (LIGHTSYNC)
         - Alienware lighting (AlienFX, LightFX)
         - SteelSeries GameSense
+        - ASUS Aura (Aura Ready Game SDK)
         - Don't know
     validations:
       required: true

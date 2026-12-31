@@ -1,7 +1,7 @@
 // @ts-check
 // Games page: the "Game lighting" menu, the makers' lighting SDKs through which
 // games and apps light the PC themselves (Razer Chroma, Corsair iCUE, Logitech G,
-// Alienware LightFX), each with its switch and its state, in the order that
+// SteelSeries GameSense, ASUS Aura, Alienware LightFX), each with its switch and its state, in the order that
 // decides when a game speaks several (drag a grip, or the arrow keys on it). Its
 // dialog has the apps that sent lighting, what belongs to each source (Candela's
 // libraries for games, what listens) and a test. Everything saves at once.
@@ -48,13 +48,12 @@ const t = messages('games.integrations', {
   off: 'Off',
   on: 'On',
   showing: 'Showing {app}',
-  icue: 'iCUE is running',
+  maker: '{program} is running',
   problem: 'Problem',
   windows: 'Windows only',
   foreign: 'Other library',
   library: 'Needs its library',
   partial: 'On, without library',
-  notYet: 'Not yet',
   // The dialog: the apps.
   close: 'Close',
   apps: 'Apps',
@@ -84,6 +83,10 @@ const t = messages('games.integrations', {
   lightfxHelp: 'Mostly older games (about 2009 to 2017) load Alienware’s LightFX.dll by name and light zones, not single keys. Alienware’s own library, where it is installed, is left alone. Experimental: not proven with real games yet.',
   corsairHelp: 'Candela answers these games in iCUE’s place, so nothing is installed and nothing of Candela’s runs inside them. Some games, such as Far Cry 6, send no colours and only say what happens in them. Candela shows its own lighting for that, so it looks different from iCUE’s. Corsair’s newest SDK (version 4) is not covered. Experimental: not proven with real games yet.',
   corsairNeeds: 'Works while iCUE is closed, with games made for Corsair’s older SDKs.',
+  steelseriesHelp: 'Candela answers these games in the place of SteelSeries GG, so nothing is installed and nothing of Candela’s runs inside them. Many of them leave the colours to you and only say what happens, for example that your health is at 40. Candela then shows bars on the keyboard for health and ammunition, and its own lighting for the rest. Experimental: not proven with real games yet.',
+  steelseriesNeeds: 'Works while SteelSeries GG is closed.',
+  asusHelp: 'Candela answers these games in the place of ASUS’ GameSDK service, which comes with Armoury Crate, so nothing is installed and nothing of Candela’s runs inside them. Some send colours, others only say what happens, for example that it’s snowing. Candela shows its own lighting for that. Experimental: not proven with real games yet.',
+  asusNeeds: 'Works while ASUS’ GameSDK service isn’t running.',
   rest: 'REST API',
   receiver: 'Receiver',
   connection: 'Connection',
@@ -218,12 +221,12 @@ async function setBlocked(name, on) {
 }
 
 /** The badge's colour for a source's state; none for a plain one. */
-const TONE = /** @type {Record<string, string>} */ ({ on: 'ok', showing: 'ok', icue: 'warn', problem: 'bad', foreign: 'warn', library: 'warn', partial: 'warn' });
+const TONE = /** @type {Record<string, string>} */ ({ on: 'ok', showing: 'ok', maker: 'warn', problem: 'bad', foreign: 'warn', library: 'warn', partial: 'warn' });
 
 /** A source's state in a badge. @param {any} r @param {string} id */
 function stateBadge(r, id) {
-  const { state, app } = sourceState(r, id);
-  const text = t(state, { app });
+  const { state, app, program } = sourceState(r, id);
+  const text = t(state, { app, program });
   return html`<cd-badge class="gl-badge" tone=${TONE[state] ?? ''} data-state=${state} title=${text}><span>${text}</span></cd-badge>`;
 }
 
@@ -328,7 +331,6 @@ class CdGameLightingMenu extends CdElement {
       ${onThisPc() ? nothing : html`<cd-note text=${t('notHere')}></cd-note>`}
       ${r && !failed.value ? html`<ul class="gl-rows">
           ${repeat(list, (s) => s.id, (s, i) => this.row(r, s, i, list.length))}
-          <li class="gl-row is-planned"><span class="gl-name">${'SteelSeries GameSense'}</span><cd-badge class="gl-badge"><span>${t('notYet')}</span></cd-badge></li>
         </ul>
         <div class="gl-foot"><cd-button small ghost label=${t('details')} @click=${() => this.dispatchEvent(new Event('details', { bubbles: true }))}></cd-button></div>`
         : waiting()}
@@ -446,18 +448,22 @@ class CdGameLightingDetails extends CdElement {
   source(r, s) {
     const on = isOn(r, s.id);
     const lib = s.library ? this.library(r, s) : null;
-    const help = { razer: [t('razerHelp'), t('razerHelpOne')], logitech: t('logitechHelp'), lightfx: t('lightfxHelp'), corsair: t('corsairHelp') }[/** @type {'razer'} */ (s.id)];
-    const c = r.sources?.corsair;
+    const help = {
+      razer: [t('razerHelp'), t('razerHelpOne')], logitech: t('logitechHelp'), lightfx: t('lightfxHelp'),
+      corsair: t('corsairHelp'), steelseries: t('steelseriesHelp'), asus: t('asusHelp'),
+    }[/** @type {'razer'} */ (s.id)];
+    const needs = { corsair: t('corsairNeeds'), steelseries: t('steelseriesNeeds'), asus: t('asusNeeds') }[/** @type {'asus'} */ (s.id)];
+    const c = r.sources?.[s.id];
     return html`<cd-card level="3" data-part="source" data-source=${s.id} .actions=${html`${stateBadge(r, s.id)}${sourceSwitch(r, s)}`}
         .heading=${s.name} .help=${help}>
       ${s.library || on ? html`<dl class="gl-facts">
         ${on && s.id === 'razer' ? endpoint(t('rest'), r.rest, `localhost:${r.rest?.port}`) : nothing}
         ${on && s.library ? endpoint(t('receiver'), r.library, `127.0.0.1:${r.library?.port}`) : nothing}
-        ${on && s.id === 'corsair' ? html`${endpoint(t('connection'), c)}${c.listening ? fact(t('games'), String(c.clients ?? 0)) : nothing}` : nothing}
+        ${on && !s.library ? html`${endpoint(t('connection'), c)}${c.listening ? fact(t('games'), String(c.clients ?? 0)) : nothing}` : nothing}
         ${lib?.facts}
       </dl>` : nothing}
       ${lib?.more}
-      ${s.id === 'corsair' ? html`<p class="gl-sub">${t('corsairNeeds')}</p>` : nothing}
+      ${needs ? html`<p class="gl-sub">${needs}</p>` : nothing}
     </cd-card>`;
   }
 

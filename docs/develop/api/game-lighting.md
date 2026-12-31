@@ -1,4 +1,4 @@
-# Games that light the devices (Razer Chroma, Logitech, LightFX, Corsair)
+# Games that light the devices (Razer, Corsair, Logitech, SteelSeries, ASUS, LightFX)
 
 Some games light devices themselves through a maker's SDK. Candela stands in for those SDKs (see
 `candela_games::chroma`). Each one is a source with an id and its own switch in the settings, all off at first:
@@ -8,10 +8,12 @@ Some games light devices themselves through a maker's SDK. Candela stands in for
 | `razer` | `games.chroma`: `{"enabled": false, "blocked": []}` | Razer's Chroma SDK: Candela's library, and the REST API |
 | `corsair` | `games.corsair`: `{"enabled": false}` | Corsair's SDK: the service answers in iCUE's place (Windows, experimental) |
 | `logitech` | `games.logitech`: `{"enabled": false}` | Logitech's LED SDK: Candela's library (experimental) |
+| `steelseries` | `games.steelseries`: `{"enabled": false}` | SteelSeries GameSense: a web server in SteelSeries GG's place (Windows, experimental) |
+| `asus` | `games.asus`: `{"enabled": false}` | ASUS' Aura Ready Game SDK: a web server in the place of ASUS' GameSDK service (experimental) |
 | `lightfx` | `games.lightfx`: `{"enabled": false}` | Alienware's LightFX: Candela's library (experimental) |
 
-`games.lighting`: `{"order": ["razer", "corsair", "logitech", "lightfx"]}` decides when one game uses several of them:
-the first wins. Unknown ids are dropped and missing ones added at the end. `games.chroma.blocked` applies to every
+`games.lighting`: `{"order": ["razer", "corsair", "logitech", "steelseries", "asus", "lightfx"]}` decides when one game
+uses several of them: the first wins. Unknown ids are dropped and missing ones added at the end. `games.chroma.blocked` applies to every
 source. Turning a source off forgets its games and leaves the others alone.
 
 ## The Razer Chroma endpoints
@@ -54,6 +56,25 @@ source. Turning a source off forgets its games and leaves the others alone.
     of its own](../games/lighting-from-games.md#games-that-only-say-what-happens) for the names.
   - Version 4 of the SDK (`iCUESDK.x64_2019.dll`) isn't covered.
 
+- SteelSeries' web server has a free port on `127.0.0.1`. The file
+  `%PROGRAMDATA%\SteelSeries\SteelSeries Engine 3\coreProps.json` says which, as `{"address": "127.0.0.1:51777"}`. Candela
+  writes it while `games.steelseries.enabled` is on (Windows only) and removes it afterwards.
+  - Requests are SteelSeries' own, for example `POST /game_event` with
+    `{"game": "MY_GAME", "event": "HEALTH", "data": {"value": 42}}`. The answer is 200 with `{}`, or 400 with
+    `{"error": "…"}`.
+  - `/game_metadata`, `/register_game_event`, `/bind_game_event`, `/remove_game_event`, `/remove_game`, `/stop_game`,
+    `/game_heartbeat` and `/multiple_game_events` work too. What is for screens, vibration, clips or SteelSeries' Lisp is
+    accepted and not used.
+  - A game that is silent for 15 seconds, or for the time it asked for (1 to 60 seconds), gives the devices back.
+  - Lights flash at most three times a second, also when a game asks for more.
+- ASUS' web server is `http://127.0.0.1:27339/AuraSDK`, while `games.asus.enabled` is on.
+  - `PUT /AuraSDK/AuraDevice` sets colours, `POST /AuraSDK/Event` says what happens, `POST /AuraSDK/bind_event` and
+    `/AuraSDK/register_event` prepare events, and `DELETE /AuraSDK` ends it all. Answers are `{"result": "0"}` with ASUS'
+    codes.
+  - A game stays until it says so or its process ends. Off Windows, where Candela doesn't know the process, it stays until
+    it has been silent for 10 minutes.
+- Both refuse web pages and other host names, as Razer's does.
+
 ## Which game is in charge
 
 The game in charge is the one whose window is in front (by process), else the one that showed something last. Games in
@@ -74,7 +95,7 @@ over it.
 
 ```js
 {
-  "enabled": true, "blocked": [], "order": ["razer", "corsair", "logitech", "lightfx"], "active": "Some Game",
+  "enabled": true, "blocked": [], "order": ["razer", "corsair", "logitech", "steelseries", "asus", "lightfx"], "active": "Some Game",
   "rest": { "port": 54235, "listening": true, "error": null, "sessions": 0, "session_ports": [] },
   "library": { "port": 47235, "listening": true, "error": null, "datagrams": 120, "invalid": 0, "last_error": null },
   "files": [ { "name": "RzChromaSDK64.dll", "bits": "x64", "path": "C:\\Windows\\system32\\RzChromaSDK64.dll",
@@ -89,7 +110,9 @@ over it.
                                   "before": "C:\\Program Files\\LGHUB\\sdks\\sdk_legacy_led_x64.dll" },
                                 { "bits": "x86", "state": "missing", "path": null, "before": null } ] },
     "lightfx": { "enabled": false, "files": [ { "name": "LightFX.dll", "bits": "x64", "state": "foreign", … }, … ] },
-    "corsair": { "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 }
+    "corsair": { "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 },
+    "steelseries": { "enabled": true, "listening": true, "error": null, "reason": null, "clients": 1 },
+    "asus": { "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 }
   },
   "apps": [ { "id": 3, "name": "Some Game", "exe": "game.exe", "kind": "library", "source": "razer", "pid": 4242,
               "devices": ["keyboard", "chroma_link"], "active": true, "blocked": false, "frames": 1830,
@@ -117,8 +140,11 @@ over it.
     `reason` is the kind of error, for programs that show it in their own words: `icue`, `windows` or `other`.
   - While iCUE runs, games talk to it and Candela keeps out. Candela looks again every 10 seconds, and lets its games go
     when iCUE starts.
-- `apps[].kind`: `library`, `rest` or `test`. `apps[].source`: a source's id, `null` for the test pattern.
-- `apps[].last_event`: the last name a game gave to what happens in it, with Corsair's game state SDK or Razer's library.
+- `sources.steelseries` and `sources.asus` say the same, with other kinds of errors in `reason`: `maker` (the maker's
+  software is running), `taken` (another program answers in its place), `windows` or `other`.
+- `apps[].kind`: `library`, `rest` (Razer's REST API and the web servers of SteelSeries and ASUS) or `test`. `apps[].source`: a source's id, `null` for the test pattern.
+- `apps[].last_event`: the last name a game gave to what happens in it, with Corsair's game state SDK,
+  Razer's library, GameSense or ASUS' SDK.
 
 `POST /api/chroma/library` with `{"action": "install"}` or `{"action": "remove"}` copies Candela's library into Windows'
 system folders (`System32` for 64-bit, `SysWOW64` for 32-bit games) or removes Candela's copies. A copy that a running

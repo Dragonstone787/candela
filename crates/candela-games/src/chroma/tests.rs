@@ -224,6 +224,8 @@ fn all_on(order: &[LightingSdk]) -> GameLighting {
         logitech: on,
         corsair: on,
         lightfx: on,
+        steelseries: on,
+        asus: on,
         lighting: LightingConfig { order: full_order(order.iter().copied()) },
     }
 }

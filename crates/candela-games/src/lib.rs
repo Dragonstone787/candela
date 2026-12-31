@@ -49,6 +49,7 @@
 //! - [`ProcessWatcher`] and [`PushRegistry`]: shared services; [`TimeWindow`]:
 //!   time-of-day auto-profile rules.
 
+pub mod aura;
 pub mod chroma;
 mod appinfo;
 pub mod companions;
@@ -61,11 +62,13 @@ mod diag;
 pub mod files;
 mod http;
 mod json;
+pub mod gamesense;
 mod process;
 mod prepare;
 mod push;
 mod rules;
 mod schedule;
+mod signs;
 mod sources;
 pub mod installed;
 pub mod keys;
@@ -161,6 +164,12 @@ pub struct GamesConfig {
     /// Games that support Alienware's LightFX.
     #[serde(default)]
     pub lightfx: chroma::SourceConfig,
+    /// Games that support SteelSeries' GameSense.
+    #[serde(default)]
+    pub steelseries: chroma::SourceConfig,
+    /// Games that support ASUS' Aura Ready Game SDK.
+    #[serde(default)]
+    pub asus: chroma::SourceConfig,
     /// Which of those wins when a game supports several.
     #[serde(default)]
     pub lighting: chroma::LightingConfig,
@@ -178,14 +187,16 @@ impl GamesConfig {
             logitech: self.logitech,
             corsair: self.corsair,
             lightfx: self.lightfx,
+            steelseries: self.steelseries,
+            asus: self.asus,
             lighting: self.lighting.clone(),
         }
     }
 
     /// Puts other settings of the games' lighting SDKs in place.
     pub fn set_game_lighting(&mut self, to: chroma::GameLighting) {
-        let chroma::GameLighting { chroma, logitech, corsair, lightfx, lighting } = to;
-        *self = Self { chroma, logitech, corsair, lightfx, lighting, ..std::mem::take(self) };
+        let chroma::GameLighting { chroma, logitech, corsair, lightfx, steelseries, asus, lighting } = to;
+        *self = Self { chroma, logitech, corsair, lightfx, steelseries, asus, lighting, ..std::mem::take(self) };
     }
 }
 
@@ -199,6 +210,8 @@ impl Default for GamesConfig {
             logitech: Default::default(),
             corsair: Default::default(),
             lightfx: Default::default(),
+            steelseries: Default::default(),
+            asus: Default::default(),
             lighting: Default::default(),
             companions: Vec::new(),
         }
@@ -1076,19 +1089,20 @@ mod tests {
 
     #[test]
     fn game_lighting_settings_read_leniently() {
-        use candela_core::LightingSdk::{Corsair, LightFx, Logitech, Razer};
+        use candela_core::LightingSdk::{Asus, Corsair, LightFx, Logitech, Razer, SteelSeries};
         // A file from before the other sources: Razer's settings as they were.
         let c: GamesConfig =
             serde_json::from_value(json!({ "chroma": { "enabled": true, "blocked": ["wallpaper64.exe"] } })).unwrap();
         let l = c.game_lighting();
         assert!(l.enabled(Razer) && !l.enabled(Logitech) && !l.enabled(Corsair) && !l.enabled(LightFx));
+        assert!(!l.enabled(SteelSeries) && !l.enabled(Asus));
         assert!(l.is_blocked("Wallpaper64.exe"));
-        assert_eq!(l.lighting.order, [Razer, Corsair, Logitech, LightFx]);
+        assert_eq!(l.lighting.order, [Razer, Corsair, Logitech, SteelSeries, Asus, LightFx]);
         // Unknown ids are dropped, repeated ones too; missing ones come last.
         for (order, want) in [
-            (json!([]), [Razer, Corsair, Logitech, LightFx]),
-            (json!(["lightfx", "steelseries", 7, "razer", "lightfx"]), [LightFx, Razer, Corsair, Logitech]),
-            (json!(["logitech", "corsair", "lightfx", "razer"]), [Logitech, Corsair, LightFx, Razer]),
+            (json!([]), [Razer, Corsair, Logitech, SteelSeries, Asus, LightFx]),
+            (json!(["lightfx", "nope", 7, "razer", "lightfx"]), [LightFx, Razer, Corsair, Logitech, SteelSeries, Asus]),
+            (json!(["logitech", "corsair", "lightfx", "razer"]), [Logitech, Corsair, LightFx, Razer, SteelSeries, Asus]),
         ] {
             let c: GamesConfig = serde_json::from_value(json!({ "lighting": { "order": order } })).unwrap();
             assert_eq!(c.lighting.order, want);

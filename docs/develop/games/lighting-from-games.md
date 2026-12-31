@@ -1,14 +1,13 @@
 # Lighting from games
 
-Many games control keyboards and mice themselves, through a library from Razer, Corsair, Logitech or Alienware. Candela
-can stand in for the maker's software. The game then thinks it's talking to the maker's program, and its colours show up
+Many games control keyboards and mice themselves, through the software of Razer, Corsair, Logitech, SteelSeries, ASUS or
+Alienware. Candela can stand in for that software. The game then thinks it's talking to the maker's program, and its colours show up
 on all your devices.
 
 This page is for people who work on that code. If you want your lights to react to a game, you need an
 [adapter](overview.md) and no code.
 
-> Corsair, Logitech and Alienware lighting is experimental. We tried it with the makers' SDK files or a test program, not
-> with real games.
+> All but Razer's is experimental. We tried it with the makers' SDK files or a test program, not with real games.
 
 ## How the games reach Candela
 
@@ -18,6 +17,8 @@ This page is for people who work on that code. If you want your lights to react 
 | Razer Chroma, REST | `http://localhost:54235/razer/chromasdk` | Nothing | `candela-games/src/chroma/rest.rs` |
 | Corsair iCUE | iCUE's named pipes. The game brings Corsair's own library | Nothing | `candela-games/src/corsair/` |
 | Logitech G | Candela's library, which games find through the registry | The library and a registry entry | `crates/candela-logiled` |
+| SteelSeries GameSense | A web server, whose address is in a file that games read | Only that file | `candela-games/src/gamesense/` |
+| ASUS Aura | A web server on port 27339 | Nothing | `candela-games/src/aura/` |
 | Alienware LightFX | Candela's `LightFX.dll` | The library | `crates/candela-lightfx` |
 
 ```mermaid
@@ -25,9 +26,11 @@ flowchart LR
   G1[Game] -->|loads| L[Candela's library] -->|UDP 47235| R[receiver]
   G2[Game or app] -->|HTTP 54235| REST[REST server]
   G3[Game with Corsair's library] -->|named pipes| P[Corsair server]
+  G4[Game] -->|HTTP| W[SteelSeries' or ASUS' server]
   R --> C[who is in charge]
   REST --> C
   P --> C
+  W --> C
   C --> M[colours on your devices]
 ```
 
@@ -44,7 +47,7 @@ alone.
 
 Don't copy code from the makers. What our libraries answer comes from public headers and our own descriptions.
 
-The REST server only answers programs on this PC. It refuses web pages (requests with an `Origin` header) and other host
+The web servers only answer programs on this PC. They refuse web pages (requests with an `Origin` header) and other host
 names.
 
 ## Games that only say what happens
@@ -68,9 +71,34 @@ watched that from outside, with devices that only exist in software, and drew lo
 top: time of day, place, weather, signs, alerts, injuries, death, victory or defeat, menus. A state without a known word
 shows nothing, an event a soft pulse.
 
-The log lists every name a game sends, once. To add a word, put it into `WORDS`, above the words that should lose
+SteelSeries' and ASUS' games use the same looks. `signs.rs` adds other words for the same thing (`frag` for `kill`,
+`burning` for `fire`), and Razer's library goes through it too when a game names an event and never sends a colour.
+
+The log lists every name a game sends through Corsair's library, once. To add a word, put it into `WORDS`, above the words that should lose
 against it, and run `cargo test -p candela-games corsair`. One of the tests makes sure that no look flashes a whole
 device faster than three times a second. Please keep it that way, because fast flashes can cause seizures.
+
+## SteelSeries and ASUS
+
+Both makers let games post JSON to a web server on the PC, and both have published how. `gamesense/mod.rs` and
+`aura/mod.rs` answer the requests, `candela-daemon/src/chroma/local.rs` has the server around them.
+
+A SteelSeries game finds the server through `%PROGRAMDATA%\SteelSeries\SteelSeries Engine 3\coreProps.json`. SteelSeries
+GG writes the same file, so Candela writes it only while GG isn't running and removes it when you turn the source off.
+ASUS' port never changes. While the maker's own software runs, Candela stays out of the way and looks again every
+10 seconds.
+
+SteelSeries' events have a value and usually handlers, which say which keys or zones take which colour at which value:
+`gamesense/handlers.rs` works that out, `gamesense/zones.rs` knows where the zones are. An event without handlers gets a
+bar or a look from `gamesense/own.rs`, by its name or the number of its icon. Handlers for screens and vibration are
+accepted and ignored. So are handlers written in SteelSeries' Lisp, because Candela never runs code that a game sends.
+
+An ASUS game sends colours, or names. It may also register events of its own, each with the path of a GIF. Candela reads
+that file, if it's on a local drive, and plays it on the lights. A second file whose name starts with `1Zone_` is for
+everything that isn't a keyboard.
+
+Where a game lights only some keys, the user's own lighting stays on the others. A `ChromaGrid` has a cover for each cell
+for that.
 
 ## Which game's colours you see
 
@@ -100,6 +128,13 @@ curl -X PUT http://localhost:PORT/chromasdk/keyboard -H "Content-Type: applicati
 
 The colour is `0xBBGGRR`, so 255 is red. A session ends when it sends nothing for 15 seconds.
 
+ASUS' server is as easy to ask, on Linux too, with **ASUS Aura** turned on:
+
+```sh
+curl http://127.0.0.1:27339/AuraSDK/Event -H "Content-Type: application/json" -d '{"event": "Scene_snow"}'
+curl -X DELETE http://127.0.0.1:27339/AuraSDK
+```
+
 `cargo test -p candela-chroma -p candela-games` tests the libraries' calls with fake messages on every system. To build
 the libraries themselves you need the [Windows target](../building.md#windows-from-linux).
 
@@ -109,4 +144,6 @@ the libraries themselves you need the [Windows target](../building.md#windows-fr
   messages we don't know.
 - Games with Razer's helper library that checks for Razer's signature, and games with Logitech's loader built in.
   Candela shows no lighting from either.
-- SteelSeries GameSense.
+- Razer's newest SDK, which names events and leaves the colours to Razer's software. It loads a library only if Razer has
+  signed it, and we don't work around that.
+- MSI Ambient Link. We found no description of how games reach it.

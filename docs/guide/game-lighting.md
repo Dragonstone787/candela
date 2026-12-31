@@ -1,7 +1,8 @@
-# Game lighting: Razer, Corsair, Logitech, Alienware
+# Game lighting: Razer, Corsair, Logitech and others
 
-Some games light keyboards and mice themselves, but only through the program of Razer, Corsair, Logitech or Alienware.
-On Windows, Candela can take that program's place, and then the game lights all your devices, whatever their brand.
+Some games light keyboards and mice themselves, but only through the program of a maker such as Razer, Corsair or
+SteelSeries. On Windows, Candela can take that program's place, and then the game lights all your devices, whatever
+their brand.
 
 1. Open **Games** and click **Game lighting**.
 2. Turn on the kinds your games use. If you don't know, start with **Razer Chroma**.
@@ -17,6 +18,8 @@ When the game closes, your own lighting comes back.
 | Razer Chroma | Those that load Razer's library directly, and apps that use its web interface |
 | Corsair iCUE | Those with Corsair's older libraries, such as Diablo IV and Far Cry 6. Close iCUE, there is nothing to install. |
 | Logitech G | Those that bring Logitech's loader as a file, mostly made with Unity or Unreal |
+| SteelSeries GameSense | Those that send events to SteelSeries GG. Close GG, there is nothing to install. |
+| ASUS Aura | Those made with ASUS' Aura Ready Game SDK. There is nothing to install, but ASUS' GameSDK service, a part of Armoury Crate, must not run. |
 | Alienware LightFX | Mostly from about 2009 to 2017. They light areas, not keys. |
 
 About 40 games, Far Cry 6 among them, send no colours. They only say what happens, for example that it's night, that you
@@ -25,8 +28,12 @@ timing are close to iCUE's, but not the same, and small pictures such as a logo 
 Candela. If a game says something that Candela has no lighting for, the log says which word it was. Please tell us, with
 the name of the game.
 
-SteelSeries GameSense isn't supported yet. Only Razer Chroma has been tried with real games, the other three with test
-programs.
+SteelSeries games work in a similar way. Some send colours along with their events. Others only say that your health is at
+40 or that you made a kill, and expect you to choose the lighting in SteelSeries GG. For those Candela shows bars on the
+keyboard, with health on the F keys and ammunition below it, and short effects for what happens. ASUS has 19 finished
+effects that games can ask for by name, "Scene_snow" for example, and Candela draws its own for each.
+
+Only Razer Chroma has been tried with real games, the others with test programs.
 
 Many Chroma games since 2019 and some Logitech games only accept the maker's signed library, and Candela can't light
 those. If the test pattern works but the game stays dark, that is usually why.

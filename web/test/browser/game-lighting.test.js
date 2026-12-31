@@ -51,29 +51,31 @@ describe('Game lighting', { skip }, () => {
   /** The menu's rows: name and badge. @param {import('playwright-core').Page} page */
   const rows = (page) => page.evaluate(() => [...document.querySelectorAll('.gl-rows .gl-row')]
     .map((x) => [x.querySelector('.gl-name')?.textContent, x.querySelector('.gl-badge')?.textContent?.trim()]));
-  const order = async (/** @type {import('playwright-core').Page} */ page) => (await rows(page)).slice(0, 4).map(([name]) => name);
+  const order = async (/** @type {import('playwright-core').Page} */ page) => (await rows(page)).slice(0, 6).map(([name]) => name);
   /** A source's block in the dialog. @param {import('playwright-core').Page} page @param {string} id */
   const block = (page, id) => page.locator(`cd-dialog cd-card[data-source="${id}"]`);
   /** What a block says: its facts by label. @param {import('playwright-core').Page} page @param {string} id */
   const facts = (page, id) => block(page, id).evaluate((el) => Object.fromEntries([...el.querySelectorAll('dt')]
     .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent?.trim()])));
 
-  test('the menu: a row per source with its state, GameSense as not yet', async () => {
+  test('the menu: a row per source with its state', async () => {
     const off = await menu(nothing());
-    assert.deepEqual(await rows(off.page), [['Razer Chroma', 'Off'], ['Corsair iCUE', 'Off'], ['Logitech G', 'Off'], ['Alienware LightFX', 'Off'], ['SteelSeries GameSense', 'Not yet']]);
+    assert.deepEqual(await rows(off.page), [['Razer Chroma', 'Off'], ['Corsair iCUE', 'Off'], ['Logitech G', 'Off'],
+      ['SteelSeries GameSense', 'Off'], ['ASUS Aura', 'Off'], ['Alienware LightFX', 'Off']]);
     assert.equal(await off.page.locator('.gl-dot').isVisible(), false);
-    assert.equal(await off.page.locator('cd-game-lighting-menu .switch').count(), 4, 'GameSense has no switch');
+    assert.equal(await off.page.locator('cd-game-lighting-menu .switch').count(), 6);
     assert.deepEqual(await unnamedControls(off.page), []);
 
     // The next answer of the poll: all on.
     off.s.state = busy();
     await until(off.page, () => document.querySelector('[data-source="logitech"] .gl-badge')?.textContent?.trim() === 'Showing Civilization VI');
-    assert.deepEqual((await rows(off.page)).slice(0, 4).map(([, b]) => b), ['On', 'On', 'Showing Civilization VI', 'On']);
+    assert.deepEqual((await rows(off.page)).map(([, b]) => b), ['On', 'On', 'Showing Civilization VI', 'On', 'On', 'On']);
     assert.equal(await off.page.locator('.gl-dot').isVisible(), true);
 
     off.s.state = troubled();
     await until(off.page, () => document.querySelector('[data-source="corsair"] .gl-badge')?.textContent?.trim() === 'iCUE is running');
-    assert.deepEqual((await rows(off.page)).slice(0, 4).map(([, b]) => b), ['Other library', 'iCUE is running', 'Needs its library', 'Other library']);
+    assert.deepEqual((await rows(off.page)).map(([, b]) => b),
+      ['Other library', 'iCUE is running', 'Needs its library', 'SteelSeries GG is running', 'Problem', 'Other library']);
     assert.deepEqual(real(off.problems), []);
     await off.context.close();
   });
@@ -81,7 +83,8 @@ describe('Game lighting', { skip }, () => {
   test('a switch saves its own setting alone; a refused change goes back', async () => {
     const m = await menu(nothing());
     const sw = (/** @type {string} */ name) => m.page.getByRole('switch', { name: `${name}: lighting from its games` });
-    for (const [name, key] of [['Razer Chroma', 'chroma'], ['Corsair iCUE', 'corsair'], ['Logitech G', 'logitech'], ['Alienware LightFX', 'lightfx']]) {
+    for (const [name, key] of [['Razer Chroma', 'chroma'], ['Corsair iCUE', 'corsair'], ['Logitech G', 'logitech'],
+      ['SteelSeries GameSense', 'steelseries'], ['ASUS Aura', 'asus'], ['Alienware LightFX', 'lightfx']]) {
       const n = m.patches.length;
       await sw(name).click();
       await soon(() => m.patches.length === n + 1, `${name} is saved`);
@@ -89,8 +92,8 @@ describe('Game lighting', { skip }, () => {
       assert.equal(await sw(name).isChecked(), true);
     }
     await sw('Logitech G').click();
-    await soon(() => m.patches.length === 5, 'off is saved');
-    assert.deepEqual(m.patches[4], { games: { logitech: { enabled: false } } });
+    await soon(() => m.patches.length === 7, 'off is saved');
+    assert.deepEqual(m.patches[6], { games: { logitech: { enabled: false } } });
 
     m.s.failPatch = true;
     await sw('Logitech G').click();
@@ -102,18 +105,18 @@ describe('Game lighting', { skip }, () => {
   test('the order: the arrow keys on a grip, one after the other, and dragging it', async () => {
     const m = await menu(nothing());
     const grip = m.page.locator('[data-source="logitech"] .gl-grip');
-    assert.equal(await grip.getAttribute('aria-label'), 'Move Logitech G, 3 of 4');
+    assert.equal(await grip.getAttribute('aria-label'), 'Move Logitech G, 3 of 6');
     await grip.focus();
     await m.page.keyboard.press('ArrowUp');
     await soon(() => m.patches.length === 1, 'the order is saved');
-    assert.deepEqual(m.patches[0], { games: { lighting: { order: ['razer', 'logitech', 'corsair', 'lightfx'] } } });
-    assert.deepEqual(await order(m.page), ['Razer Chroma', 'Logitech G', 'Corsair iCUE', 'Alienware LightFX']);
+    assert.deepEqual(m.patches[0], { games: { lighting: { order: ['razer', 'logitech', 'corsair', 'steelseries', 'asus', 'lightfx'] } } });
+    assert.deepEqual(await order(m.page), ['Razer Chroma', 'Logitech G', 'Corsair iCUE', 'SteelSeries GameSense', 'ASUS Aura', 'Alienware LightFX']);
     // The grip keeps the focus, so the keys go on; screen readers hear where it is.
     await until(m.page, () => !!document.activeElement?.closest('[data-source="logitech"]'));
-    assert.equal(await m.page.locator('cd-game-lighting-menu [role="status"]').textContent(), 'Logitech G is 2 of 4 now');
+    assert.equal(await m.page.locator('cd-game-lighting-menu [role="status"]').textContent(), 'Logitech G is 2 of 6 now');
     await m.page.keyboard.press('ArrowUp');
     await soon(() => m.patches.length === 2, 'the second move too');
-    assert.deepEqual(m.patches[1].games.lighting.order, ['logitech', 'razer', 'corsair', 'lightfx']);
+    assert.deepEqual(m.patches[1].games.lighting.order, ['logitech', 'razer', 'corsair', 'steelseries', 'asus', 'lightfx']);
     await until(m.page, () => !!document.activeElement?.closest('[data-source="logitech"]'));
     await m.page.keyboard.press('ArrowUp');
     await m.page.waitForTimeout(100);
@@ -129,7 +132,7 @@ describe('Game lighting', { skip }, () => {
     await until(m.page, () => !!document.querySelector('[data-source="razer"].drop-before'));
     await m.page.mouse.up();
     await soon(() => m.patches.length === 3, 'the drop is saved');
-    assert.deepEqual(m.patches[2], { games: { lighting: { order: ['logitech', 'lightfx', 'razer', 'corsair'] } } });
+    assert.deepEqual(m.patches[2], { games: { lighting: { order: ['logitech', 'lightfx', 'razer', 'corsair', 'steelseries', 'asus'] } } });
     // A click on a grip moves nothing.
     await m.page.locator('[data-source="razer"] .gl-grip').click();
     assert.equal(m.patches.length, 3);
@@ -171,7 +174,10 @@ describe('Game lighting', { skip }, () => {
     assert.equal(await block(m.page, 'razer').getByRole('button', { name: 'Update the library for Razer Chroma' }).isEnabled(), true);
     assert.deepEqual(await facts(m.page, 'corsair'), { Connection: 'Listening', 'Connected games': '2' });
     assert.match(await block(m.page, 'corsair').innerText(), /Works while iCUE is closed, with games made for Corsair’s older SDKs\./);
-    assert.equal(await block(m.page, 'corsair').locator('[data-action]').count(), 0, 'nothing to install');
+    assert.deepEqual(await facts(m.page, 'steelseries'), { Connection: 'Listening', 'Connected games': '1' });
+    assert.match(await block(m.page, 'steelseries').innerText(), /Works while SteelSeries GG is closed\./);
+    assert.deepEqual(await facts(m.page, 'asus'), { Connection: 'Listening', 'Connected games': '0' });
+    for (const id of ['corsair', 'steelseries', 'asus']) assert.equal(await block(m.page, id).locator('[data-action]').count(), 0, 'nothing to install');
     assert.deepEqual(await facts(m.page, 'logitech'), {
       Receiver: 'Listening on 127.0.0.1:47235', 'Library, 64-bit games': 'Installed', 'Library, 32-bit games': 'Installed',
       'Found by 64-bit games': 'Candela’s library', 'Found by 32-bit games': 'Candela’s library',
@@ -198,6 +204,7 @@ describe('Game lighting', { skip }, () => {
     assert.equal(razer['REST API'], 'port 54235 is in use (is Razer Synapse running?)');
     assert.equal(razer['Library, 64-bit games'], 'Another program’s library (Razer Synapse?); left alone');
     assert.deepEqual(await facts(m.page, 'corsair'), { Connection: 'Corsair iCUE is running: games talk to it, not to Candela' });
+    assert.deepEqual(await facts(m.page, 'asus'), { Connection: 'another program already answers on port 27339' });
     const logitech = await facts(m.page, 'logitech');
     assert.equal(logitech['Found by 64-bit games'], 'Another program’s entry');
     assert.doesNotMatch(await block(m.page, 'logitech').innerText(), /registered here before/);

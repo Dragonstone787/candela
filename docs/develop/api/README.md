@@ -61,7 +61,7 @@ Everything the web interface does goes through this API, so your own scripts and
 | **Games** | |
 | [Games and events](games.md) | Running games, events, the catalogue; Minecraft and War Thunder |
 | [Adapters](adapters.md) | Adapter files: list, save, delete, push |
-| [Games that light the devices](game-lighting.md) | Lighting that games send through Razer's, Logitech's, Corsair's and Alienware's SDKs |
+| [Games that light the devices](game-lighting.md) | Lighting that games send through the SDKs of Razer, Logitech, Corsair, SteelSeries, ASUS and Alienware |
 | **Control from elsewhere** | |
 | [Quick control, hotkeys and the tray](quick-control.md) | Actions for keys and scripts, `candela do`, hotkeys, the tray icon |
 | [Keyboards and keyboard layouts](keyboards.md) | Keys stored in a keyboard, games' keys, Windows keyboard layouts |

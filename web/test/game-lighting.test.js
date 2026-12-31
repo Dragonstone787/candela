@@ -10,9 +10,9 @@ const states = (/** @type {any} */ r) => Object.fromEntries(SOURCES.map((s) => [
 
 test('the sources come in the service’s order: unknown and repeated ids dropped, missing ones at the end', () => {
   const r = nothing();
-  assert.deepEqual(ids(r), ['razer', 'corsair', 'logitech', 'lightfx']);
+  assert.deepEqual(ids(r), ['razer', 'corsair', 'logitech', 'steelseries', 'asus', 'lightfx']);
   r.order = ['lightfx', 'gamesense', 'lightfx', 'razer'];
-  assert.deepEqual(ids(r), ['lightfx', 'razer', 'corsair', 'logitech']);
+  assert.deepEqual(ids(r), ['lightfx', 'razer', 'corsair', 'logitech', 'steelseries', 'asus']);
   // A service from before the others.
   assert.deepEqual(ids({ enabled: true, apps: [] }), ['razer']);
   assert.equal(isOn({ enabled: true }, 'razer'), true);
@@ -20,10 +20,10 @@ test('the sources come in the service’s order: unknown and repeated ids droppe
 });
 
 test('what each source is in: off, on, showing a game, or what stands in its way', () => {
-  assert.deepEqual(states(nothing()), { razer: 'off', corsair: 'off', logitech: 'off', lightfx: 'off' });
-  assert.deepEqual(states(busy()), { razer: 'on', corsair: 'on', logitech: 'showing', lightfx: 'on' });
+  assert.deepEqual(states(nothing()), { razer: 'off', corsair: 'off', logitech: 'off', steelseries: 'off', asus: 'off', lightfx: 'off' });
+  assert.deepEqual(states(busy()), { razer: 'on', corsair: 'on', logitech: 'showing', steelseries: 'on', asus: 'on', lightfx: 'on' });
   assert.equal(sourceState(busy(), 'logitech').app, 'Civilization VI');
-  assert.deepEqual(states(troubled()), { razer: 'foreign', corsair: 'icue', logitech: 'library', lightfx: 'foreign' });
+  assert.deepEqual(states(troubled()), { razer: 'foreign', corsair: 'maker', logitech: 'library', steelseries: 'maker', asus: 'problem', lightfx: 'foreign' });
 
   const r = busy();
   r.apps = [];
@@ -41,14 +41,19 @@ test('what each source is in: off, on, showing a game, or what stands in its way
   assert.equal(sourceState(r, 'razer').state, 'partial');
   Object.assign(r.library, { listening: false, error: 'cannot listen on 127.0.0.1:47235' });
   assert.deepEqual([sourceState(r, 'razer').state, sourceState(r, 'lightfx').state], ['partial', 'problem']);
-  // Corsair, not listening for another reason than iCUE.
-  const corsair = (/** @type {string | null} */ error, /** @type {string | null} */ reason) => {
-    Object.assign(r.sources.corsair, { listening: false, error, reason });
-    return sourceState(r, 'corsair').state;
+  // Those that Candela answers itself, not listening for one reason or another.
+  const served = (/** @type {'corsair' | 'steelseries'} */ id, /** @type {string | null} */ error, /** @type {string | null} */ reason) => {
+    Object.assign(r.sources[id], { listening: false, error, reason });
+    return sourceState(r, id).state;
   };
+  const corsair = (/** @type {string | null} */ error, /** @type {string | null} */ reason) => served('corsair', error, reason);
   assert.equal(corsair('Another program already answers games in Corsair iCUE\'s place', 'other'), 'problem');
   assert.equal(corsair('Games with Corsair\'s SDK reach Candela only on Windows', 'windows'), 'windows');
-  assert.equal(corsair('Corsair iCUE is running: games talk to it, not to Candela', 'icue'), 'icue');
+  assert.equal(corsair('Corsair iCUE is running: games talk to it, not to Candela', 'icue'), 'maker');
+  assert.equal(sourceState(r, 'corsair').program, 'iCUE');
+  assert.equal(served('steelseries', 'SteelSeries GG is running: games talk to it, not to Candela', 'maker'), 'maker');
+  assert.equal(sourceState(r, 'steelseries').program, 'SteelSeries GG');
+  assert.equal(served('steelseries', 'Games with SteelSeries\' GameSense reach Candela only on Windows', 'windows'), 'windows');
   assert.equal(corsair(null, null), 'on', 'just switched on');
 });
 

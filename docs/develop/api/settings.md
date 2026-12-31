@@ -128,8 +128,8 @@ access](README.md#network-access)) doesn't: the answer comes once the service li
   - `show_update_rates` lists each device's update rate with its part in `GET /api/sensors` (the Monitor page).
 - Some changes inside `games` leave the game integrations (and script adapters) running. A change to
   `games.auto_profiles` alone only re-checks the rules. One to `games.chroma`, `games.logitech`, `games.lightfx`,
-  `games.corsair` or `games.lighting` alone starts or stops what those sources need. One to `games.companions` counts
-  from the next look.
+  `games.corsair`, `games.steelseries`, `games.asus` or `games.lighting` alone starts or stops what those sources need.
+  One to `games.companions` counts from the next look.
 - `screen.max_fps` is clamped to 1..60. `screen.enabled: false` stops capture. Screen-ambience layers then hold their
   colours and fade out.
 - An invalid patch returns 400 and changes nothing. Examples are a bad `bind`, a section that doesn't parse, or an

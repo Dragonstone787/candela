@@ -1,9 +1,9 @@
 //! Games that support a maker's lighting SDK: Candela stands in for the makers'
 //! software, so their lighting shows on the user's devices, of any brand. The sources
-//! ([`LightingSdk`]) are Razer's Chroma SDK, Logitech's LED SDK, Corsair's iCUE SDK and
-//! Alienware's LightFX. Razer's came first, hence the name of this module and of
-//! [`ChromaHub`], which serves them all; their lighting arrives in Razer's device
-//! grids.
+//! ([`LightingSdk`]) are Razer's Chroma SDK, Logitech's LED SDK, Corsair's iCUE SDK,
+//! Alienware's LightFX, SteelSeries' GameSense and ASUS' Aura Ready Game SDK. Razer's
+//! came first, hence the name of this module and of [`ChromaHub`], which serves them
+//! all; their lighting arrives in Razer's device grids.
 //!
 //! Apps reach Candela three ways:
 //!
@@ -14,8 +14,10 @@
 //! - **Razer's REST API** (`http://localhost:54235/razer/chromasdk`, what Razer's
 //!   Synapse serves): apps open a session, send effects as JSON and keep the session
 //!   alive with heartbeats ([`rest`] parses the effects; the service hosts it).
-//! - **From inside the service** ([`ChromaHub::show`]), for a source whose games talk
-//!   to the service some other way: Corsair's, over pipes ([`crate::corsair`]).
+//! - **From inside the service**, for a source whose games talk to the service some
+//!   other way: Corsair's, over pipes ([`ChromaHub::show`], [`crate::corsair`]), and
+//!   SteelSeries' and ASUS', over web servers of their own ([`ChromaHub::play`],
+//!   [`crate::gamesense`] and [`crate::aura`]).
 //!
 //! The [`ChromaHub`] keeps every app's current lighting (one grid per Chroma device
 //! kind) and picks the app in charge ([`ChromaHub::current`]). A game may use several
@@ -28,11 +30,14 @@
 //! anti-cheat systems refuse for unsigned libraries; installing them is up to the
 //! user.
 
+pub(crate) mod canvas;
 mod effects;
 pub mod rest;
+pub mod served;
 pub mod wire;
 
 use crate::corsair::{Says, Stage};
+use crate::signs;
 use candela_core::{ChromaDevice, ChromaFrame, ChromaGrid, LightingSdk, Rgb};
 use effects::Effects;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -82,7 +87,7 @@ impl ChromaConfig {
 }
 
 /// The settings of a source with nothing more to set (`games.logitech`,
-/// `games.corsair`, `games.lightfx`).
+/// `games.corsair`, `games.lightfx`, `games.steelseries`, `games.asus`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceConfig {
     /// Let games that use this SDK light the devices.
@@ -135,6 +140,8 @@ pub struct GameLighting {
     pub logitech: SourceConfig,
     pub corsair: SourceConfig,
     pub lightfx: SourceConfig,
+    pub steelseries: SourceConfig,
+    pub asus: SourceConfig,
     pub lighting: LightingConfig,
 }
 
@@ -145,6 +152,8 @@ impl GameLighting {
             LightingSdk::Corsair => self.corsair.enabled,
             LightingSdk::Logitech => self.logitech.enabled,
             LightingSdk::LightFx => self.lightfx.enabled,
+            LightingSdk::SteelSeries => self.steelseries.enabled,
+            LightingSdk::Asus => self.asus.enabled,
         }
     }
 
@@ -169,7 +178,7 @@ impl GameLighting {
 pub enum AppKind {
     /// Through a library inside a game.
     Library,
-    /// Through Razer's REST API.
+    /// Through Razer's REST API, or another maker's web server.
     Rest,
     /// Candela's own test pattern.
     Test,
@@ -180,6 +189,8 @@ enum Key {
     /// An SDK in a process: a game that uses two is two apps.
     Game(LightingSdk, u32),
     Session(u32),
+    /// An app its source counts itself ([`ChromaHub::play`]).
+    Player(LightingSdk, u32),
     Test,
 }
 
@@ -187,7 +198,7 @@ impl Key {
     /// The SDK the app uses; none for Candela's own test pattern.
     fn source(self) -> Option<LightingSdk> {
         match self {
-            Key::Game(source, _) => Some(source),
+            Key::Game(source, _) | Key::Player(source, _) => Some(source),
             Key::Session(_) => Some(LightingSdk::Razer),
             Key::Test => None,
         }
@@ -196,9 +207,19 @@ impl Key {
     fn pid(self) -> Option<u32> {
         match self {
             Key::Game(_, pid) => Some(pid),
-            Key::Session(_) | Key::Test => None,
+            Key::Session(_) | Key::Player(..) | Key::Test => None,
         }
     }
+}
+
+/// Lighting that a source works out for each moment by itself ([`ChromaHub::play`]).
+pub trait Act: Send + Sync {
+    /// Whether it still lights anything at `now`, if only with black.
+    fn shows(&self, now: Instant) -> bool;
+    /// Whether any of that is light.
+    fn lit(&self, now: Instant) -> bool;
+    /// Draws it as it is at `now`.
+    fn draw(&self, frame: &mut ChromaFrame, now: Instant);
 }
 
 /// One app's state.
@@ -214,6 +235,14 @@ struct App {
     effects: Effects,
     /// What it says happens in it (Corsair's game state SDK), which Candela draws.
     stage: Stage,
+    /// It has sent colours, so the names it gives to what happens aren't drawn.
+    sends_colors: bool,
+    /// What its source draws for it, instead of all that.
+    act: Option<Arc<dyn Act>>,
+    /// Whether that showed light when last asked.
+    act_lit: bool,
+    /// The process of an app its source counts, if it is known.
+    pid: Option<u32>,
     /// Bumped whenever `frame`, `effects` or `stage` change.
     version: u64,
     /// REST effects stored for later (`POST /chromasdk/keyboard`), by id.
@@ -241,6 +270,10 @@ impl App {
             frame,
             effects: Effects::default(),
             stage: Stage::default(),
+            sends_colors: false,
+            act: None,
+            act_lit: false,
+            pid: key.pid(),
             version: 0,
             stored: HashMap::new(),
             stored_order: VecDeque::new(),
@@ -265,6 +298,7 @@ impl App {
         match self.key {
             Key::Game(_, pid) => format!("process {pid}"),
             Key::Session(s) => format!("REST session {s}"),
+            Key::Player(source, n) => format!("{} game {n}", source.id()),
             Key::Test => TEST_APP.to_string(),
         }
     }
@@ -289,6 +323,10 @@ impl App {
 
     /// Ends the effects whose time is up.
     fn settle(&mut self, now: Instant) {
+        let act_lit = self.act.as_ref().is_some_and(|a| a.lit(now));
+        if std::mem::replace(&mut self.act_lit, act_lit) && !self.lit(now) {
+            self.dark_since = Some(now);
+        }
         let Some(ended) = self.effects.end_finished(now).max(self.stage.end_finished(now)) else {
             return;
         };
@@ -299,18 +337,38 @@ impl App {
     }
 
     /// Whether it lights any device, if only with black.
-    fn shows(&self) -> bool {
-        !self.frame.is_empty() || !self.effects.is_empty() || !self.stage.is_empty()
+    fn shows(&self, now: Instant) -> bool {
+        !self.frame.is_empty()
+            || !self.effects.is_empty()
+            || !self.stage.is_empty()
+            || self.act.as_ref().is_some_and(|a| a.shows(now))
+    }
+
+    /// The device kinds it lights at `now`.
+    fn devices(&self, now: Instant) -> Vec<ChromaDevice> {
+        let mut played = ChromaFrame::default();
+        if let Some(act) = &self.act {
+            act.draw(&mut played, now);
+        }
+        let on = |d: &ChromaDevice| {
+            self.frame.grid(*d).is_some() || self.effects.on(*d) || !self.stage.is_empty() || played.grid(*d).is_some()
+        };
+        ChromaDevice::ALL.into_iter().filter(on).collect()
     }
 
     /// Whether it shows any light.
     fn lit(&self, now: Instant) -> bool {
-        !self.frame.is_dark() || self.effects.lit(now) || self.stage.lit()
+        !self.frame.is_dark() || self.effects.lit(now) || self.stage.lit() || self.act_lit
     }
 
     /// Whether it shows light, or did a moment ago ([`DARK_AFTER`]).
     fn lit_lately(&self, now: Instant) -> bool {
         self.lit(now) || self.dark_since.is_some_and(|t| now.saturating_duration_since(t) < DARK_AFTER)
+    }
+
+    fn takes_colors(&mut self) {
+        self.sends_colors = true;
+        self.stage = Stage::default();
     }
 
     /// Takes the names it goes by (Hello).
@@ -402,6 +460,20 @@ pub struct GameApp<'a> {
     pub source: LightingSdk,
     /// The game's process: its apps of other sources share it.
     pub pid: u32,
+    /// The title the game gave (may be empty).
+    pub title: &'a str,
+    /// The program's file name, `game.exe` (may be empty).
+    pub exe: &'a str,
+}
+
+/// An app whose source counts its apps itself and draws them ([`ChromaHub::play`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Player<'a> {
+    pub source: LightingSdk,
+    /// The source's own number for it.
+    pub number: u32,
+    /// Its process, if that is known: its apps of other sources share it.
+    pub pid: Option<u32>,
     /// The title the game gave (may be empty).
     pub title: &'a str,
     /// The program's file name, `game.exe` (may be empty).
@@ -500,6 +572,33 @@ impl ChromaHub {
         }
     }
 
+    /// Shows what a source draws for an app, in place of what it showed before. `event`
+    /// is the name the game gave to what just happened. The app stays until
+    /// [`ChromaHub::stop`].
+    pub fn play(&self, player: &Player<'_>, act: Arc<dyn Act>, event: Option<&str>, now: Instant) {
+        let mut st = lock(&self.state);
+        if !st.sources.contains(&player.source) {
+            return;
+        }
+        let a = Self::app(&mut st, Key::Player(player.source, player.number), now);
+        a.introduce(wire::clip(player.title, wire::MAX_NAME), wire::clip(player.exe, wire::MAX_NAME), now);
+        a.pid = player.pid;
+        a.change(now, |a| {
+            a.act_lit = act.lit(now);
+            a.act = Some(act);
+        });
+        if let Some(name) = event {
+            a.last_event = Some(wire::clip(name, wire::MAX_NAME).to_string());
+            a.frames += 1;
+            a.last_frame = Some(now);
+        }
+    }
+
+    /// Forgets an app that [`ChromaHub::play`] made.
+    pub fn stop(&self, source: LightingSdk, number: u32) {
+        lock(&self.state).apps.retain(|a| a.key != Key::Player(source, number));
+    }
+
     /// Forgets an app that [`ChromaHub::show`] made: its game stopped lighting.
     pub fn leave(&self, source: LightingSdk, pid: u32) {
         lock(&self.state).apps.retain(|a| a.key != Key::Game(source, pid));
@@ -527,16 +626,27 @@ impl ChromaHub {
             Message::Bye => st.apps.retain(|a| a.key != key),
             Message::Frame { device, rows, cols, rgb } => {
                 let grid = ((rows, cols) != (0, 0)).then(|| ChromaGrid::new(rows, cols, rgb_cells(rgb)));
-                Self::app(&mut st, key, now).show(core_device(device), grid, now);
+                let app = Self::app(&mut st, key, now);
+                if grid.is_some() {
+                    app.takes_colors();
+                }
+                app.show(core_device(device), grid, now);
             }
             Message::Event { name } => {
                 let app = Self::app(&mut st, key, now);
                 app.last_event = Some(name.to_string());
                 app.last_seen = now;
+                // Newer games leave the colours to Razer's software. Those that send
+                // colours too light the devices with them alone.
+                if !app.sends_colors {
+                    app.change(now, |a| signs::hear(&mut a.stage, name, now));
+                    app.last_frame = Some(now);
+                }
             }
             Message::Effect { device, rows, cols, kind, interval_ms, duration_ms, cells } => {
                 let app = Self::app(&mut st, key, now);
                 let timing = effects::Timing { kind, interval_ms, duration_ms };
+                app.takes_colors();
                 app.change(now, |a| a.effects.start(core_device(device), (rows, cols), timing, cells, now));
                 app.frames += 1;
                 app.last_frame = Some(now);
@@ -668,6 +778,8 @@ impl ChromaHub {
             let keep = match a.key {
                 Key::Game(_, pid) => alive(pid),
                 Key::Session(_) => now.saturating_duration_since(a.last_seen) < REST_TIMEOUT,
+                // Its source says when.
+                Key::Player(..) => true,
                 Key::Test => a.until.is_some_and(|u| now < u),
             };
             if !keep && let Key::Session(s) = a.key {
@@ -705,11 +817,11 @@ impl ChromaHub {
         let allowed: Vec<usize> = (0..st.apps.len())
             .filter(|&i| on(&st.apps[i]) && !blocked(&st.apps[i].name()))
             .collect();
-        let showing = || allowed.iter().copied().filter(|&i| st.apps[i].shows());
+        let showing = || allowed.iter().copied().filter(|&i| st.apps[i].shows(now));
         let lead = foreground
-            .and_then(|fg| showing().find(|&i| st.apps[i].key.pid() == Some(fg)))
+            .and_then(|fg| showing().find(|&i| st.apps[i].pid == Some(fg)))
             .or_else(|| showing().max_by_key(|&i| st.apps[i].last_frame))?;
-        let Some(pid) = st.apps[lead].key.pid() else {
+        let Some(pid) = st.apps[lead].pid else {
             return Some(lead);
         };
         // One that cleared its lighting a moment ago is still in the running: a game
@@ -717,14 +829,14 @@ impl ChromaHub {
         allowed
             .iter()
             .copied()
-            .filter(|&i| st.apps[i].key.pid() == Some(pid))
-            .filter(|&i| st.apps[i].shows() || st.apps[i].lit_lately(now))
+            .filter(|&i| st.apps[i].pid == Some(pid))
+            .filter(|&i| st.apps[i].shows(now) || st.apps[i].lit_lately(now))
             .min_by_key(|&i| {
                 let a = &st.apps[i];
                 let rank = a.key.source().and_then(|s| st.sources.iter().position(|x| *x == s));
                 (!a.lit_lately(now), rank)
             })
-            .filter(|&i| st.apps[i].shows())
+            .filter(|&i| st.apps[i].shows(now))
     }
 
     /// The lighting to show now: that of the app in charge, which is the test pattern,
@@ -751,6 +863,7 @@ impl ChromaHub {
         let shown = st.shown.as_ref().filter(|(sid, _, _)| *sid == id);
         if app.effects.is_empty()
             && app.stage.is_empty()
+            && app.act.is_none()
             && let Some((_, sv, frame)) = shown
             && *sv == version
         {
@@ -760,6 +873,9 @@ impl ChromaHub {
         frame.app = app.name();
         app.effects.draw(&mut frame, now);
         app.stage.draw(&mut frame, now);
+        if let Some(act) = &app.act {
+            act.draw(&mut frame, now);
+        }
         // An effect between two changes (a flash holding its colour): the same frame.
         let frame = match shown {
             Some((_, _, same)) if **same == frame => Arc::clone(same),
@@ -783,15 +899,12 @@ impl ChromaHub {
                 exe: a.exe.clone(),
                 kind: match a.key {
                     Key::Game(..) => AppKind::Library,
-                    Key::Session(_) => AppKind::Rest,
+                    Key::Session(_) | Key::Player(..) => AppKind::Rest,
                     Key::Test => AppKind::Test,
                 },
                 source: a.key.source(),
-                pid: a.key.pid(),
-                devices: ChromaDevice::ALL
-                    .into_iter()
-                    .filter(|d| a.frame.grid(*d).is_some() || a.effects.on(*d) || !a.stage.is_empty())
-                    .collect(),
+                pid: a.pid,
+                devices: a.devices(now),
                 active: active == Some(i),
                 blocked: a.key != Key::Test && blocked(&a.name()),
                 frames: a.frames,

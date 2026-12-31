@@ -20,7 +20,8 @@
 //!   that each fan, strip or module shows whole, each LED the cell it sits at.
 //!
 //! A device kind the app doesn't light shows the ambient colour too, and with no
-//! ambient colour the scene shows through.
+//! ambient colour the scene shows through. An app may also light only part of a device
+//! ([`ChromaGrid::over`]): the scene shows everywhere else.
 
 use crate::color::{Color, Rgb};
 use crate::device::{DeviceKind, ZoneInfo};
@@ -42,14 +43,21 @@ pub enum LightingSdk {
     /// Alienware's LightFX.
     #[serde(rename = "lightfx")]
     LightFx,
+    /// SteelSeries' GameSense.
+    #[serde(rename = "steelseries")]
+    SteelSeries,
+    /// ASUS' Aura Ready Game SDK.
+    Asus,
 }
 
 impl LightingSdk {
     /// Every source, in the order one wins over the next by default.
-    pub const ALL: [LightingSdk; 4] = [
+    pub const ALL: [LightingSdk; 6] = [
         LightingSdk::Razer,
         LightingSdk::Corsair,
         LightingSdk::Logitech,
+        LightingSdk::SteelSeries,
+        LightingSdk::Asus,
         LightingSdk::LightFx,
     ];
 
@@ -60,6 +68,8 @@ impl LightingSdk {
             LightingSdk::Corsair => "corsair",
             LightingSdk::Logitech => "logitech",
             LightingSdk::LightFx => "lightfx",
+            LightingSdk::SteelSeries => "steelseries",
+            LightingSdk::Asus => "asus",
         }
     }
 
@@ -75,6 +85,8 @@ impl LightingSdk {
             LightingSdk::Corsair => "a Corsair iCUE game lights it",
             LightingSdk::Logitech => "a Logitech LED game lights it",
             LightingSdk::LightFx => "an Alienware LightFX game lights it",
+            LightingSdk::SteelSeries => "a SteelSeries GameSense game lights it",
+            LightingSdk::Asus => "an ASUS Aura game lights it",
         }
     }
 }
@@ -125,6 +137,8 @@ pub struct ChromaGrid {
     rows: u8,
     cols: u8,
     cells: Vec<Rgb>,
+    /// How much of the scene each cell covers, 0 to 255; empty when all cover all of it.
+    covers: Vec<u8>,
 }
 
 impl ChromaGrid {
@@ -133,7 +147,19 @@ impl ChromaGrid {
     pub fn new(rows: u8, cols: u8, mut cells: Vec<Rgb>) -> Self {
         let (rows, cols) = if rows == 0 || cols == 0 { (1, 1) } else { (rows, cols) };
         cells.resize(rows as usize * cols as usize, Rgb::BLACK);
-        Self { rows, cols, cells }
+        Self { rows, cols, cells, covers: Vec::new() }
+    }
+
+    /// A grid that lies over the scene: each cell with how much of the scene it covers,
+    /// 0 (only the scene shows) to 255 (only the colour). Missing cells cover nothing.
+    pub fn over(rows: u8, cols: u8, cells: impl IntoIterator<Item = (Rgb, u8)>) -> Self {
+        let (cells, mut covers): (Vec<Rgb>, Vec<u8>) = cells.into_iter().unzip();
+        let mut grid = Self::new(rows, cols, cells);
+        covers.resize(grid.cells.len(), 0);
+        if covers.iter().any(|c| *c != u8::MAX) {
+            grid.covers = covers;
+        }
+        grid
     }
 
     /// One colour for the whole device.
@@ -165,17 +191,37 @@ impl ChromaGrid {
         self.cells[row * self.cols as usize + col]
     }
 
-    /// The colour a fraction `u` (0..=1) along the grid's cells.
-    pub fn along(&self, u: f32) -> Rgb {
-        let n = self.cells.len();
-        let i = ((u.clamp(0.0, 1.0) * n as f32) as usize).min(n - 1);
-        self.cells[i]
+    /// How much of the scene the cell at `row`, `col` covers, 0 to 255. Outside the grid
+    /// all of it, as [`Self::at`] is black there.
+    pub fn cover(&self, row: usize, col: usize) -> u8 {
+        let i = if self.cells.len() == 1 { 0 } else { row * self.cols as usize + col };
+        let outside = self.cells.len() > 1 && (row >= self.rows as usize || col >= self.cols as usize);
+        if outside { u8::MAX } else { self.cover_of(i) }
     }
 
-    /// Whether every cell is black.
-    pub fn is_dark(&self) -> bool {
-        self.cells.iter().all(|c| *c == Rgb::BLACK)
+    fn cover_of(&self, i: usize) -> u8 {
+        self.covers.get(i).copied().unwrap_or(u8::MAX)
     }
+
+    /// The colour a fraction `u` (0..=1) along the grid's cells.
+    pub fn along(&self, u: f32) -> Rgb {
+        self.cells[self.index_along(u)]
+    }
+
+    fn index_along(&self, u: f32) -> usize {
+        let n = self.cells.len();
+        ((u.clamp(0.0, 1.0) * n as f32) as usize).min(n - 1)
+    }
+
+    /// Whether it shows no light: every cell is black or leaves the scene as it is.
+    pub fn is_dark(&self) -> bool {
+        self.cells.iter().enumerate().all(|(i, c)| *c == Rgb::BLACK || self.cover_of(i) == 0)
+    }
+}
+
+/// A grid's colour and how much of the scene it covers, 0 to 1; `None` for nothing.
+fn covering(color: Rgb, cover: u8) -> Option<(Rgb, f32)> {
+    (cover > 0).then(|| (color, f32::from(cover) / 255.0))
 }
 
 /// The lighting of one Chroma app: a grid per device kind it lights.
@@ -245,7 +291,7 @@ impl ChromaFrame {
     /// dark. `None` when the app lights nothing.
     pub fn ambient(&self) -> Option<Rgb> {
         if let Some(link) = self.grid(ChromaDevice::ChromaLink) {
-            return Some(link.at(0, 0));
+            return (link.cover(0, 0) > 0).then(|| link.at(0, 0));
         }
         let mut sum = [0.0f32; 3];
         let mut weight = 0.0f32;
@@ -260,10 +306,14 @@ impl ChromaFrame {
             let Some(grid) = self.grid(d) else {
                 continue;
             };
-            any = true;
-            for &c in grid.cells() {
+            for (i, &c) in grid.cells().iter().enumerate() {
+                let cover = grid.cover_of(i);
+                if cover == 0 {
+                    continue;
+                }
+                any = true;
                 let lin = Color::from_rgb8(c);
-                let w = lin.luminance();
+                let w = lin.luminance() * f32::from(cover) / 255.0;
                 sum[0] += lin.r * w;
                 sum[1] += lin.g * w;
                 sum[2] += lin.b * w;
@@ -294,19 +344,22 @@ pub enum ChromaSource {
 }
 
 impl ChromaSource {
-    /// The colour for this LED in `frame` (`ambient` is `frame.ambient()`), or
-    /// `None` to leave the LED to the scene.
-    pub fn color(self, frame: &ChromaFrame, ambient: Option<Rgb>) -> Option<Rgb> {
+    /// The colour for this LED in `frame` (`ambient` is `frame.ambient()`) and how much
+    /// of the scene it covers (0 to 1), or `None` to leave the LED to the scene.
+    pub fn color(self, frame: &ChromaFrame, ambient: Option<Rgb>) -> Option<(Rgb, f32)> {
+        let ambient = ambient.map(|c| (c, 1.0));
+        let cell = |g: &ChromaGrid, row: u8, col: u8| {
+            let (row, col) = (row as usize, col as usize);
+            covering(g.at(row, col), g.cover(row, col))
+        };
         match self {
             ChromaSource::Off => None,
-            ChromaSource::Ambient { row, col } => {
-                frame.rest().map(|g| g.at(row as usize, col as usize)).or(ambient)
-            }
-            ChromaSource::Cell { device, row, col } => frame
-                .grid(device)
-                .map(|g| g.at(row as usize, col as usize))
-                .or(ambient),
-            ChromaSource::Along { device, u } => frame.grid(device).map(|g| g.along(u)).or(ambient),
+            ChromaSource::Ambient { row, col } => frame.rest().map_or(ambient, |g| cell(g, row, col)),
+            ChromaSource::Cell { device, row, col } => frame.grid(device).map_or(ambient, |g| cell(g, row, col)),
+            ChromaSource::Along { device, u } => frame.grid(device).map_or(ambient, |g| {
+                let i = g.index_along(u);
+                covering(g.cells[i], g.cover_of(i))
+            }),
         }
     }
 }
@@ -628,8 +681,8 @@ impl ChromaLayer {
         }
         let ambient = frame.ambient();
         for (dst, src) in canvas.iter_mut().zip(&self.map) {
-            if let Some(c) = src.color(frame, ambient) {
-                *dst = dst.lerp(Color::from_rgb8(c), self.mix);
+            if let Some((c, cover)) = src.color(frame, ambient) {
+                *dst = dst.lerp(Color::from_rgb8(c), self.mix * cover);
             }
         }
     }
@@ -654,7 +707,7 @@ mod tests {
             assert_eq!(serde_json::to_value(s).unwrap(), s.id());
             assert_eq!(serde_json::from_value::<LightingSdk>(s.id().into()).unwrap(), s);
         }
-        assert_eq!(LightingSdk::from_id("steelseries"), None);
+        assert_eq!(LightingSdk::from_id("nope"), None);
         assert_eq!(ChromaFrame::new("game").source, LightingSdk::Razer);
     }
 
@@ -792,9 +845,9 @@ mod tests {
         let at = |row: usize, col: usize| Rgb::new(row as u8, col as u8, 9);
         f.set_rest(Some(ChromaGrid::new(8, 8, (0..64).map(|i| at(i / 8, i % 8)).collect())));
         assert!(!f.is_empty() && !f.is_dark());
-        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some(at(2, 5)));
+        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some((at(2, 5), 1.0)));
         f.set_rest(None);
-        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some(Rgb::new(200, 0, 0)));
+        assert_eq!(REST.color(&f, Some(Rgb::new(200, 0, 0))), Some((Rgb::new(200, 0, 0), 1.0)));
     }
 
     #[test]
@@ -837,15 +890,48 @@ mod tests {
         f.set(ChromaDevice::Keyboard, Some(ChromaGrid::new(6, 22, cells)));
         let ambient = f.ambient();
         let w = ChromaSource::Cell { device: ChromaDevice::Keyboard, row: 2, col: 3 };
-        assert_eq!(w.color(&f, ambient), Some(Rgb::new(0, 255, 0)));
+        assert_eq!(w.color(&f, ambient), Some((Rgb::new(0, 255, 0), 1.0)));
         let esc = ChromaSource::Cell { device: ChromaDevice::Keyboard, row: 0, col: 1 };
-        assert_eq!(esc.color(&f, ambient), Some(Rgb::BLACK), "the game's dark key stays dark");
+        assert_eq!(esc.color(&f, ambient), Some((Rgb::BLACK, 1.0)), "the game's dark key stays dark");
         let mouse = ChromaSource::Cell { device: ChromaDevice::Mouse, row: 7, col: 3 };
-        assert_eq!(mouse.color(&f, ambient), Some(Rgb::new(0, 255, 0)), "no mouse lighting: ambient");
-        assert_eq!(REST.color(&f, ambient), Some(Rgb::new(0, 255, 0)));
+        assert_eq!(mouse.color(&f, ambient), Some((Rgb::new(0, 255, 0), 1.0)), "no mouse lighting: ambient");
+        assert_eq!(REST.color(&f, ambient), Some((Rgb::new(0, 255, 0), 1.0)));
         assert_eq!(ChromaSource::Off.color(&f, ambient), None);
         let empty = ChromaFrame::new("none");
         assert_eq!(REST.color(&empty, empty.ambient()), None, "the scene shows");
+    }
+
+    /// An app that lights only some keys leaves the others to the scene, and what covers
+    /// half of it mixes with it.
+    #[test]
+    fn a_grid_can_lie_over_the_scene() {
+        const RED: Rgb = Rgb::new(255, 0, 0);
+        let part = ChromaGrid::over(1, 4, [(RED, 255), (RED, 51), (Rgb::BLACK, 255)]);
+        assert_eq!([0, 1, 2, 3].map(|i| part.cover(0, i)), [255, 51, 255, 0]);
+        assert_eq!(part.cover(0, 9), 255, "outside it is black, as ever");
+        assert!(!part.is_dark());
+        assert!(ChromaGrid::over(1, 2, [(RED, 0), (Rgb::BLACK, 255)]).is_dark());
+        // Covering everything it is a plain grid.
+        assert_eq!(ChromaGrid::over(1, 2, [(RED, 255); 2]), ChromaGrid::new(1, 2, vec![RED; 2]));
+
+        let mut f = ChromaFrame::new("game");
+        f.set(ChromaDevice::Mousepad, Some(part));
+        assert_eq!(f.ambient(), Some(RED), "what it leaves alone doesn't count");
+        let along = |u| ChromaSource::Along { device: ChromaDevice::Mousepad, u }.color(&f, f.ambient());
+        assert_eq!([along(0.0), along(0.3), along(0.6), along(1.0)], [Some((RED, 1.0)), Some((RED, 0.2)), Some((Rgb::BLACK, 1.0)), None]);
+        f.set(ChromaDevice::Mousepad, Some(ChromaGrid::over(1, 1, [(RED, 0)])));
+        assert_eq!(f.ambient(), None);
+
+        let mut f = ChromaFrame::new("game");
+        f.set(ChromaDevice::Mousepad, Some(ChromaGrid::over(1, 2, [(RED, 51), (RED, 0)])));
+        let map = [0.0, 1.0].map(|u| ChromaSource::Along { device: ChromaDevice::Mousepad, u }).to_vec();
+        let mut layer = ChromaLayer { map, ..Default::default() };
+        layer.set_frame(Some(std::sync::Arc::new(f)));
+        let scene = Color::from_rgb8(Rgb::new(0, 0, 255));
+        let mut canvas = vec![scene; 2];
+        layer.draw(1.0, &mut canvas);
+        assert_eq!(canvas[1], scene);
+        assert!((canvas[0].r - 0.2).abs() < 0.01 && (canvas[0].b - 0.8).abs() < 0.01, "{:?}", canvas[0]);
     }
 
     #[test]
