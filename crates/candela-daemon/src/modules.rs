@@ -1721,6 +1721,17 @@ mod tests {
     }
 
     #[test]
+    fn a_game_effect_on_a_games_value_counts_as_using_the_game() {
+        let mut cfg = Config::default();
+        cfg.ensure_profiles();
+        cfg.games.war_thunder.enabled = true;
+        assert!(!used_optional(&cfg).contains(&WAR_THUNDER));
+        let effect = serde_json::json!({ "when": { "type": "value", "signal": "wt.speed" }, "levels": [{ "from": 0 }] });
+        cfg.profiles.get_mut("Default").unwrap().game_effects = vec![serde_json::from_value(effect).unwrap()];
+        assert!(used_optional(&cfg).contains(&WAR_THUNDER));
+    }
+
+    #[test]
     fn drivers_are_judged_by_their_module() {
         let mut cfg = Config {
             modules: Some(vec!["lianli_aio".into(), "asus_rog_lcd".into()]),

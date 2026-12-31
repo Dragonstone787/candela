@@ -393,3 +393,52 @@ fn what_is_out_of_bounds_is_refused_in_words() {
     assert!(wrong(|e| e.when = When::Event { event: "kill".into(), count_ms: Some(0) }).contains("counted over is 1 to"));
     assert!(validate(&vec![health(); MAX_EFFECTS + 1]).unwrap_err().starts_with("too many game effects: 65"));
 }
+
+#[test]
+fn a_tried_animation_plays_once_over_the_effects() {
+    let mut fx = running(vec![health()], None);
+    fx.try_animation(still(BLUE, 500), 0.0);
+    let lights = lights();
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &bus(&[("hp", 10.0)])), B, "over the red of low health");
+    assert_eq!(first(&mut fx, 0.6, &bus(&[("hp", 10.0)])), R, "once");
+}
+
+#[test]
+fn a_tried_value_lasts_ten_seconds_after_the_last_call_whatever_other_values_say() {
+    let mut e = health();
+    e.only = Some(Only { matches: Match::All, rules: vec![OnlyRule { signal: "alive".into(), above: Some(1.0), below: None }] });
+    let mut fx = running(Vec::new(), None);
+    let lights = lights();
+    assert!(fx.try_effect(e.clone(), 10.0, 0.0), "laid the first time");
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &SignalBus::new()), R);
+    assert!(!fx.try_effect(e.clone(), 40.0, 5.0), "the same effect goes on");
+    assert_eq!(first(&mut fx, 5.1, &SignalBus::new()), B);
+    assert_eq!(first(&mut fx, 14.9, &SignalBus::new()), B);
+    first(&mut fx, 15.0, &SignalBus::new());
+    assert_eq!(first(&mut fx, 15.4, &SignalBus::new()), DARK, "over ten seconds after the last call");
+    fx.try_effect(e, 10.0, 20.0);
+    fx.stop_trial(20.5);
+    first(&mut fx, 20.5, &SignalBus::new());
+    assert_eq!(first(&mut fx, 20.9, &SignalBus::new()), DARK, "stopped");
+}
+
+#[test]
+fn a_tried_event_or_change_plays_the_level_of_the_value_each_call() {
+    let kill = When::Event { event: "kill".into(), count_ms: None };
+    let e = effect(kill, vec![once(1.0, RED), once(3.0, BLUE)]);
+    let mut fx = running(Vec::new(), None);
+    let lights = lights();
+    fx.try_effect(e.clone(), 3.0, 0.0);
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &SignalBus::new()), B);
+    assert_eq!(first(&mut fx, 0.6, &SignalBus::new()), DARK, "once");
+    fx.try_effect(e, 1.0, 1.0);
+    assert_eq!(first(&mut fx, 1.1, &SignalBus::new()), R, "and again");
+    // A value's once shows too, though a first value never plays one.
+    let xp = effect(value("xp"), vec![level(0.0, None), once(50.0, RED)]);
+    fx.try_effect(xp, 60.0, 2.0);
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 2.1, &SignalBus::new()), R);
+}

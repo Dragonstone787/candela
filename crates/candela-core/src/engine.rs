@@ -1094,7 +1094,17 @@ impl Engine {
         if drop_fade {
             self.fade = None;
         }
+        self.resolve_game_effects();
         let ids = &self.device_ids;
+        self.screen_request = self
+            .drawn_scene()
+            .screen_request_for(|id| ids.iter().any(|x| x == id));
+    }
+
+    /// Recomputes where the reactions and the game effects draw: not on devices that
+    /// take none, and for animations each LED's place in their pictures.
+    fn resolve_game_effects(&mut self) {
+        let n = self.leds.len();
         // LEDs of devices that take no reactions.
         let mut quiet: Option<Vec<bool>> = None;
         for (d, range) in self.devices.iter().zip(&self.ranges) {
@@ -1106,11 +1116,40 @@ impl Engine {
         let animated = (self.reactions.wants_lights() || self.effects.wants_lights())
             .then(|| animated::animation_lights(&self.devices, &self.ranges, &self.leds, &self.local_leds));
         let lights = animated.as_deref().map(crate::animation::Lights::new);
-        self.reactions.resolve_masks(&self.leds, ids, quiet.as_deref(), lights.as_ref());
+        self.reactions.resolve_masks(&self.leds, &self.device_ids, quiet.as_deref(), lights.as_ref());
         self.effects.resolve(lights.as_ref(), quiet.as_deref());
-        self.screen_request = self
-            .drawn_scene()
-            .screen_request_for(|id| ids.iter().any(|x| x == id));
+    }
+
+    /// Plays `animation` once at `now` (seconds, as for [`Engine::render`]) on every
+    /// device that takes game effects, over the scene's game effects: a trial from
+    /// the editor, in place of the one before.
+    pub fn try_animation(&mut self, animation: crate::animation::Animation, now: f64) -> Result<(), String> {
+        animation.validate()?;
+        self.effects.try_animation(animation, now);
+        self.resolve_game_effects();
+        self.changed();
+        Ok(())
+    }
+
+    /// Shows game effect `effect` from `now` as if its value were `value` (see
+    /// [`GameEffects::try_effect`]): for [`crate::game_effects::TRIAL_S`] after the
+    /// last call.
+    pub fn try_game_effect(&mut self, effect: crate::game_effects::GameEffect, value: f32, now: f64) -> Result<(), String> {
+        effect.validate()?;
+        if !value.is_finite() {
+            return Err("the value must be a number".into());
+        }
+        if self.effects.try_effect(effect, value, now) {
+            self.resolve_game_effects();
+        }
+        self.changed();
+        Ok(())
+    }
+
+    /// Ends a trial; what it shows fades out.
+    pub fn stop_trial(&mut self, now: f64) {
+        self.effects.stop_trial(now);
+        self.changed();
     }
 
     pub fn devices(&self) -> &[EngineDevice] {

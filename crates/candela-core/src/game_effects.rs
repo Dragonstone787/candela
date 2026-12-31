@@ -20,7 +20,7 @@ use crate::animation::{Animation, Fit};
 use crate::signals::SignalBus;
 use serde::{Deserialize, Serialize};
 
-pub use draw::GameEffects;
+pub use draw::{GameEffects, TRIAL_S};
 
 /// At most this many effects in a scene.
 pub const MAX_EFFECTS: usize = 64;

@@ -209,7 +209,7 @@ impl State {
     /// at most every [`LEAST_S`]: one sooner waits for its turn (the highest of those
     /// waiting goes), and starting puts out the once before it. Returns whether
     /// something started or waits.
-    fn start(&mut self, e: &GameEffect, level: usize, held: bool, now: f64) -> bool {
+    pub fn start(&mut self, e: &GameEffect, level: usize, held: bool, now: f64) -> bool {
         if e.levels.get(level).is_none_or(|l| l.animation.is_none()) {
             return false;
         }

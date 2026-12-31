@@ -17,6 +17,7 @@
 pub mod area;
 pub mod motion;
 pub mod paint;
+pub mod presets;
 
 pub use area::{Area, AreaPart};
 pub use motion::{Motion, MotionInfo, Pen, Shape, turned};

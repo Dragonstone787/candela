@@ -1,0 +1,9 @@
+[
+  { "id": "low_health", "group": "status", "name": "Low health",
+    "animation": { "duration_ms": 1200, "tracks": [
+      { "motion": "still", "colors": ["#300000"] },
+      { "motion": "heartbeat", "colors": ["#ff0000"] } ] } },
+  { "id": "level_up", "group": "wins", "name": "Level up",
+    "animation": { "duration_ms": 1600, "tracks": [
+      { "motion": "rise", "colors": ["#ffd000", "#ff8000"] } ] } }
+]
