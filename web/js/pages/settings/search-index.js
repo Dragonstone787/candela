@@ -101,7 +101,7 @@ export const PLACES = Object.freeze([
     keywords: words('brands devices drivers'), link: '#/modules' }),
   // Not "games": that was Settings' own Games category (OLD_CATEGORIES).
   translated('place.games-page', { id: 'games-page', title: 'Games', icon: 'games', description: 'The games Candela follows, their settings and lighting from games and apps.',
-    keywords: words('game war thunder lighting chroma razer corsair icue logitech alienware lightfx'), link: '#/games' }),
+    keywords: words('game war thunder lighting chroma razer corsair icue logitech steelseries asus alienware lightfx'), link: '#/games' }),
 ]);
 
 /**
@@ -281,7 +281,7 @@ export const SETTINGS = /** @type {readonly SettingsEntry[]} */ ([
   pageRow('profiles', 'profile-files', 'Export a profile', 'profile files export backup share json download', '#/profiles'),
   pageRow('profiles', 'profile-import', 'Import a profile', 'profile files import json upload', '#/profiles'),
   pageRow('games-page', 'game-settings', 'Settings of each game', 'war thunder player name address', '#/games'),
-  pageRow('games-page', 'chroma', 'Game lighting', 'razer chroma corsair icue logitech g lightsync alienware lightfx alienfx sdk library', '#/games'),
+  pageRow('games-page', 'chroma', 'Game lighting', 'razer chroma corsair icue logitech g lightsync steelseries gamesense gg asus aura alienware lightfx alienfx sdk library', '#/games'),
 
   row('expert', 'problem-report', 'Problem report', 'bug issue github help support diagnostics export report versions devices errors log'),
   row('expert', 'debug-log', 'Debug log', 'debug log verbose'),

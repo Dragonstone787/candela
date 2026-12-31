@@ -8,14 +8,17 @@ import { isObj } from './util.js';
 
 /**
  * The sources: their id in the API, the section of `games` in the settings that
- * switches them on, and their name. `library`: games load a library of Candela's.
+ * switches them on, and their name. `library`: games load a library of Candela's;
+ * the others are answered in the place of the maker's `program`, while that is closed.
  * In the order the service starts with.
- * @type {readonly { id: string, setting: string, name: string, library: boolean }[]}
+ * @type {readonly { id: string, setting: string, name: string, library: boolean, program?: string }[]}
  */
 export const SOURCES = Object.freeze([
   { id: 'razer', setting: 'chroma', name: 'Razer Chroma', library: true },
-  { id: 'corsair', setting: 'corsair', name: 'Corsair iCUE', library: false },
+  { id: 'corsair', setting: 'corsair', name: 'Corsair iCUE', library: false, program: 'iCUE' },
   { id: 'logitech', setting: 'logitech', name: 'Logitech G', library: true },
+  { id: 'steelseries', setting: 'steelseries', name: 'SteelSeries GameSense', library: false, program: 'SteelSeries GG' },
+  { id: 'asus', setting: 'asus', name: 'ASUS Aura', library: false, program: 'ASUS GameSDK' },
   { id: 'lightfx', setting: 'lightfx', name: 'Alienware LightFX', library: true },
 ]);
 
@@ -68,24 +71,25 @@ function libraryReady(r, id) {
 /**
  * What a source is in now:
  * - `off`; `showing` (the game `app` lights the devices); `on`;
- * - `icue`: iCUE runs, so Candela can't answer in its place;
+ * - `maker`: the maker's `program` runs, so Candela can't answer in its place;
  * - `problem`: what it listens on didn't start;
  * - `windows`: it works on Windows only, and this PC runs something else;
  * - `foreign`: the maker's own library is where Candela's would go;
  * - `library`: games need its library first; `partial`: only games that don't (Razer's REST API).
  * @param {any} r  `GET /api/chroma` @param {string} id
- * @returns {{ state: 'off' | 'showing' | 'on' | 'icue' | 'problem' | 'windows' | 'foreign' | 'library' | 'partial', app?: string }}
+ * @returns {{ state: 'off' | 'showing' | 'on' | 'maker' | 'problem' | 'windows' | 'foreign' | 'library' | 'partial', app?: string, program?: string }}
  */
 export function sourceState(r, id) {
   if (!isOn(r, id)) return { state: 'off' };
   const app = appsOf(r).find((a) => a.active && appSource(a)?.id === id);
   if (app) return { state: 'showing', app: String(app.name) };
-  if (id === 'corsair') {
-    const c = r.sources.corsair;
+  const source = sourceOf(id);
+  if (source && !source.library) {
+    const c = r.sources[id];
     // Just switched on, it says neither yet.
     if (c.listening || !c.error) return { state: 'on' };
-    // The service says why in words only (chroma/corsair).
-    return { state: c.reason === 'icue' ? 'icue' : c.reason === 'windows' ? 'windows' : 'problem' };
+    if (c.reason === 'icue' || c.reason === 'maker') return { state: 'maker', program: source.program };
+    return { state: c.reason === 'windows' ? 'windows' : 'problem' };
   }
   const rest = id === 'razer' && !!r.rest?.listening;
   if (r.library?.error) return { state: rest ? 'partial' : 'problem' };

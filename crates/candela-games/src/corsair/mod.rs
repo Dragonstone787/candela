@@ -29,6 +29,7 @@ pub mod wire;
 
 pub use board::{Device, KeyboardLayout, Place};
 pub use looks::{Look, Motion, Rank};
+pub(crate) use looks::{blend, four, rgb, scaled, split as split_words};
 pub use session::{Answer, Session};
 pub use stage::{Says, Stage};
 

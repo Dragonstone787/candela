@@ -32,7 +32,7 @@ const PAGE_WORDS = /** @type {Record<string, string>} */ ({
   osd: 'osd overlay fps hud in-game',
   monitor: 'sensors readings temperatures alerts calculated',
   audio: 'sound speakers headphones microphones volume music levels',
-  games: 'game lighting razer chroma corsair icue logitech lightsync alienware lightfx sdk data sources adapters library installed steam epic launcher',
+  games: 'game lighting razer chroma corsair icue logitech lightsync steelseries gamesense asus aura alienware lightfx sdk data sources adapters library installed steam epic launcher',
   keyboard: 'keys keybinds hotkeys shortcuts layout layouts mouse button buttons side games',
   profiles: 'automatic rules switch',
   modules: 'drivers hardware brands custom types rules turn on supported devices found usb',

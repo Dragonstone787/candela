@@ -438,6 +438,15 @@ descriptions of those interfaces (docs/protocols/game-sdk-logitech-led.md and
 docs/protocols/game-sdk-others.md, which name their sources). No code of Logitech's or
 Alienware's is included, and neither library is distributed with Candela.
 
+## SteelSeries GameSense and ASUS Aura Ready Game SDK interfaces
+
+Candela's stand-ins for the local servers of SteelSeries' GameSense
+(`crates/candela-games/src/gamesense/`) and of ASUS' Aura Ready Game SDK
+(`crates/candela-games/src/aura/`) answer the same requests. They are written from the
+makers' public documentation: <https://github.com/SteelSeries/gamesense-sdk> and
+<https://www.asus.com/microsite/aurareadygamesdk/game_sdk_restful.html>. No code and no
+lighting effects of SteelSeries' or ASUS' are included.
+
 ## Razer Chroma SDK interface (CChromaEditor)
 
 <https://github.com/razerofficial/CChromaEditor>, the headers `RzChromaSDKTypes.h`,

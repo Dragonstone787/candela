@@ -1,5 +1,5 @@
 // The pretend service of the Game lighting tests (game-lighting.test.js): `GET
-// /api/chroma` as a Windows PC answers it, with the four sources in states a test
+// /api/chroma` as a Windows PC answers it, with the six sources in states a test
 // chooses, and `PATCH /api/settings`, the library and the test pattern changing
 // what it answers next, as the real service does. What the page sent is kept.
 import { reply } from './harness.js';
@@ -35,7 +35,7 @@ export const app = (id, name, source, more = {}) => ({
 
 /** `GET /api/chroma` with nothing on and nothing installed. */
 export const nothing = () => ({
-  enabled: false, blocked: [], order: ['razer', 'corsair', 'logitech', 'lightfx'], active: null,
+  enabled: false, blocked: [], order: ['razer', 'corsair', 'logitech', 'steelseries', 'asus', 'lightfx'], active: null,
   rest: { port: 54235, listening: false, error: null, sessions: 0, session_ports: [] },
   library: { port: 47235, listening: false, error: null, datagrams: 0, invalid: 0, last_error: null },
   files: files('razer', 'missing'),
@@ -44,6 +44,8 @@ export const nothing = () => ({
     logitech: { enabled: false, files: files('logitech', 'missing'), registry: registry('missing') },
     lightfx: { enabled: false, files: files('lightfx', 'missing') },
     corsair: { enabled: false, listening: false, error: null, reason: null, clients: 0 },
+    steelseries: { enabled: false, listening: false, error: null, reason: null, clients: 0 },
+    asus: { enabled: false, listening: false, error: null, reason: null, clients: 0 },
   },
   apps: [],
 });
@@ -51,10 +53,13 @@ export const nothing = () => ({
 /** Everything on and in place: a Logitech game shows, others have sent lighting, Logitech's software was there before. */
 export const busy = () => {
   const r = nothing();
-  r.enabled = r.sources.razer.enabled = r.sources.logitech.enabled = r.sources.lightfx.enabled = r.sources.corsair.enabled = true;
+  r.enabled = true;
+  for (const s of Object.values(r.sources)) s.enabled = true;
   Object.assign(r.rest, { listening: true });
   Object.assign(r.library, { listening: true, datagrams: 1830 });
   Object.assign(r.sources.corsair, { listening: true, clients: 2 });
+  Object.assign(r.sources.steelseries, { listening: true, clients: 1 });
+  Object.assign(r.sources.asus, { listening: true });
   r.files = files('razer', 'installed', 'outdated');
   r.sources.logitech.files = files('logitech', 'installed');
   r.sources.logitech.registry = registry('ours', true);
@@ -70,15 +75,19 @@ export const busy = () => {
 };
 
 /**
- * On, and each with something in its way: Synapse has Razer's port, iCUE runs,
+ * On, and each with something in its way: Synapse has Razer's port, iCUE and
+ * SteelSeries' software run, something else has ASUS' port,
  * another program is Logitech's library, Alienware's own library is there.
  */
 export const troubled = () => {
   const r = nothing();
-  r.enabled = r.sources.razer.enabled = r.sources.logitech.enabled = r.sources.lightfx.enabled = r.sources.corsair.enabled = true;
+  r.enabled = true;
+  for (const s of Object.values(r.sources)) s.enabled = true;
   Object.assign(r.rest, { error: 'port 54235 is in use (is Razer Synapse running?)' });
   Object.assign(r.library, { listening: true });
   Object.assign(r.sources.corsair, { error: 'Corsair iCUE is running: games talk to it, not to Candela', reason: 'icue' });
+  Object.assign(r.sources.steelseries, { error: 'SteelSeries GG is running: games talk to it, not to Candela', reason: 'maker' });
+  Object.assign(r.sources.asus, { error: 'another program already answers on port 27339', reason: 'taken' });
   r.files = files('razer', 'foreign');
   r.sources.logitech.registry = registry('foreign');
   r.sources.lightfx.files = files('lightfx', 'foreign');
@@ -122,7 +131,7 @@ export function gameLighting(state, { admin = true, thisPc = true, failPatch = f
       if (s.failPatch) return reply(500, { error: 'the disk is full' });
       const games = merge({}, body.games);
       setOn('razer', games, 'chroma');
-      for (const id of ['corsair', 'logitech', 'lightfx']) setOn(id, games, id);
+      for (const id of ['corsair', 'logitech', 'steelseries', 'asus', 'lightfx']) setOn(id, games, id);
       if (games.chroma?.blocked) s.state.blocked = games.chroma.blocked;
       if (games.lighting?.order) s.state.order = games.lighting.order;
       return { ok: true };

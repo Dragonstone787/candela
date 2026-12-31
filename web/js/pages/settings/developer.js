@@ -20,7 +20,7 @@ import { t as words, here, settings } from './store.js';
 import { formatNumber, messages } from '../../lib/i18n.js';
 
 /** Settings of /api/settings' games that have their own place (the rest show here). */
-const GAMES_ELSEWHERE = new Set(['adapters', 'war_thunder', 'auto_profiles', 'chroma', 'logitech', 'lightfx', 'corsair', 'lighting', 'companions']);
+const GAMES_ELSEWHERE = new Set(['adapters', 'war_thunder', 'auto_profiles', 'chroma', 'logitech', 'lightfx', 'corsair', 'steelseries', 'asus', 'lighting', 'companions']);
 
 const tr = messages('settings.developer', {
   debug: 'Debug log',

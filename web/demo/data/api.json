@@ -534,9 +534,10 @@
     {"bits":"x86","name":"RzChromaSDK.dll","path":null,"shipped":false,"source":"not_built","state":"missing"}
    ],
    "library":{"datagrams":0,"error":null,"invalid":0,"last_error":null,"listening":false,"port":47235},
-   "order":["razer","corsair","logitech","lightfx"],
+   "order":["razer","corsair","logitech","steelseries","asus","lightfx"],
    "rest":{"error":null,"listening":false,"port":54235,"session_ports":[],"sessions":0},
    "sources":{
+    "asus":{"clients":0,"enabled":false,"error":null,"listening":false,"reason":null},
     "corsair":{"clients":0,"enabled":false,"error":null,"listening":false,"reason":null},
     "lightfx":{
      "enabled":false,
@@ -553,7 +554,8 @@
      ],
      "registry":[{"before":null,"bits":"x64","path":null,"state":"missing"},{"before":null,"bits":"x86","path":null,"state":"missing"}]
     },
-    "razer":{"enabled":false}
+    "razer":{"enabled":false},
+    "steelseries":{"clients":0,"enabled":false,"error":null,"listening":false,"reason":null}
    }
   }
  },
@@ -7895,13 +7897,15 @@
    "fps":60,
    "games":{
     "adapters":true,
+    "asus":{"enabled":false},
     "auto_profiles":[{"enabled":true,"pause_devices":[],"process":"cs2.exe","profile":"Gaming"}],
     "chroma":{"blocked":[],"enabled":false},
     "companions":[],
     "corsair":{"enabled":false},
     "lightfx":{"enabled":false},
-    "lighting":{"order":["razer","corsair","logitech","lightfx"]},
+    "lighting":{"order":["razer","corsair","logitech","steelseries","asus","lightfx"]},
     "logitech":{"enabled":false},
+    "steelseries":{"enabled":false},
     "war_thunder":{
      "enabled":true,
      "find_name_in_logs":false,

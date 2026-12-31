@@ -38,7 +38,7 @@ export const SETTINGS = {
   games: {
     war_thunder: { enabled: true, url: 'http://127.0.0.1:8111', player_name: null, find_name_in_logs: false, game_logs: null },
     adapters: true, auto_profiles: [], chroma: { enabled: false, blocked: [] },
-    logitech: { enabled: false }, corsair: { enabled: false }, lightfx: { enabled: false }, lighting: { order: ['razer', 'corsair', 'logitech', 'lightfx'] },
+    logitech: { enabled: false }, corsair: { enabled: false }, steelseries: { enabled: false }, asus: { enabled: false }, lightfx: { enabled: false }, lighting: { order: ['razer', 'corsair', 'logitech', 'steelseries', 'asus', 'lightfx'] },
   },
   screen: { enabled: true, max_fps: 30 },
   startup: { open_window: false, delay_s: 0 },

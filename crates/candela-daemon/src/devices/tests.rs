@@ -2128,6 +2128,8 @@ fn a_settings_change_unrelated_to_devices_reopens_nothing() {
     cfg.games.chroma.enabled = !cfg.games.chroma.enabled;
     cfg.games.logitech.enabled = true;
     cfg.games.lightfx.enabled = true;
+    cfg.games.steelseries.enabled = true;
+    cfg.games.asus.enabled = true;
     cfg.games.lighting.order.reverse();
     for _ in 0..3 {
         let scanned = m.scan(&cfg, &ov, &[], &ScanKind::User);

@@ -2,7 +2,8 @@
 //! the receiver for Candela's game libraries (UDP `127.0.0.1:47235`; one each for
 //! Razer's Chroma SDK, Logitech's LED SDK and Alienware's LightFX), Razer's REST API
 //! on `localhost:54235` (with a listener per session, as Razer's Synapse has), the pipes
-//! on which Corsair's games find iCUE ([`corsair`]), which game's lighting the render
+//! on which Corsair's games find iCUE ([`corsair`]), the web servers SteelSeries' and
+//! ASUS' games post to ([`steelseries`], [`asus`]), which game's lighting the render
 //! loop shows, and installing the libraries into Windows' system folders ([`library`]).
 
 use axum::Router;
@@ -22,9 +23,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
+mod asus;
 mod corsair;
 pub mod library;
+mod local;
 mod logitech_registry;
+mod steelseries;
 
 /// Most REST sessions open at once (each has its own listener).
 const MAX_SESSIONS: usize = 16;
@@ -64,6 +68,8 @@ struct Inner {
     /// moment.
     rest_stopped_at: Option<Instant>,
     corsair: corsair::Corsair,
+    steelseries: local::Local<steelseries::SteelSeries>,
+    asus: local::Local<asus::Asus>,
 }
 
 /// The games that light the devices, as the service serves them.
@@ -103,6 +109,8 @@ impl ChromaService {
             if cfg.any_library_enabled() { self.start_receiver(&mut inner) } else { stop_receiver(&mut inner) }
         }
         inner.corsair.set(cfg.corsair.enabled, &self.hub);
+        inner.steelseries.set(cfg.steelseries.enabled, || steelseries::SteelSeries::new(&self.hub));
+        inner.asus.set(cfg.asus.enabled, || asus::Asus::new(&self.hub));
         self.hub.configure(cfg);
     }
 
@@ -112,6 +120,8 @@ impl ChromaService {
         self.stop_rest(&mut inner);
         stop_receiver(&mut inner);
         inner.corsair.stop();
+        inner.steelseries.stop();
+        inner.asus.stop();
     }
 
     fn stop_rest(&self, inner: &mut Inner) {
@@ -277,6 +287,8 @@ impl ChromaService {
                     "files": library::status(LightingSdk::LightFx),
                 },
                 "corsair": inner.corsair.status(cfg.corsair.enabled),
+                "steelseries": inner.steelseries.status(cfg.steelseries.enabled),
+                "asus": inner.asus.status(cfg.asus.enabled),
             },
             "active": apps.iter().find(|a| a.active).map(|a| a.name.clone()),
             "apps": apps,

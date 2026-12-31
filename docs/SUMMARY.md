@@ -17,7 +17,7 @@
 - [Lighting](guide/lighting.md)
 - [Effects and reactions](guide/effects-and-reactions.md)
 - [Lights on the network](guide/network-lights.md)
-- [Game lighting: Razer, Corsair, Logitech, Alienware](guide/game-lighting.md)
+- [Game lighting: Razer, Corsair, Logitech and others](guide/game-lighting.md)
 
 # Cooling and the graphics card
 
@@ -136,7 +136,7 @@
   - [Effects, saved looks and quick lighting](develop/api/effects.md)
   - [Profiles](develop/api/profiles.md)
   - [Screens (screen ambience)](develop/api/screen-ambience.md)
-  - [Games that light the devices (Razer Chroma, Logitech, LightFX, Corsair)](develop/api/game-lighting.md)
+  - [Games that light the devices (Razer, Corsair, Logitech, SteelSeries, ASUS, LightFX)](develop/api/game-lighting.md)
   - [Fan control](develop/api/fans.md)
   - [The fan test run, and fan curves from other programs](develop/api/fan-test.md)
   - [GPU tuning](develop/api/gpu.md)

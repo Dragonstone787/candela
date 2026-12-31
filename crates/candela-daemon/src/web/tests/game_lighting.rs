@@ -21,11 +21,13 @@ async fn the_status_covers_every_source() {
     assert_eq!(names(&v["files"]), ["RzChromaSDK64.dll", "RzChromaSDK.dll"]);
     assert_eq!(v["apps"], json!([]));
 
-    assert_eq!(v["order"], json!(["razer", "corsair", "logitech", "lightfx"]));
+    assert_eq!(v["order"], json!(["razer", "corsair", "logitech", "steelseries", "asus", "lightfx"]));
     let sources = &v["sources"];
-    assert_eq!(sources.as_object().unwrap().len(), 4);
+    assert_eq!(sources.as_object().unwrap().len(), 6);
     assert_eq!(sources["razer"], json!({ "enabled": false }));
-    assert_eq!(sources["corsair"], json!({ "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 }));
+    for served in ["corsair", "steelseries", "asus"] {
+        assert_eq!(sources[served], json!({ "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 }), "{served}");
+    }
     assert_eq!(names(&sources["logitech"]["files"]), ["CandelaLogitechLed.dll"; 2]);
     assert_eq!(names(&sources["lightfx"]["files"]), ["LightFX.dll"; 2]);
     let registry = sources["logitech"]["registry"].as_array().unwrap();
@@ -56,11 +58,11 @@ async fn the_status_covers_every_source() {
 #[tokio::test]
 async fn the_order_is_a_setting() {
     let app = TestApp::new("game-lighting-order");
-    assert_eq!(app.get("/api/settings").await["games"]["lighting"]["order"].as_array().unwrap().len(), 4);
+    assert_eq!(app.get("/api/settings").await["games"]["lighting"]["order"].as_array().unwrap().len(), 6);
     let body = json!({ "games": { "lighting": { "order": ["lightfx", "nope", "razer"] } } });
     let (status, v) = app.send("PATCH", "/api/settings", body).await;
     assert_eq!(status, OK, "{v}");
-    let want = json!(["lightfx", "razer", "corsair", "logitech"]);
+    let want = json!(["lightfx", "razer", "corsair", "logitech", "steelseries", "asus"]);
     assert_eq!(app.get("/api/settings").await["games"]["lighting"]["order"], want);
     assert_eq!(app.get("/api/chroma").await["order"], want);
 }
@@ -68,13 +70,15 @@ async fn the_order_is_a_setting() {
 #[tokio::test]
 async fn a_library_is_installed_for_one_source() {
     let app = TestApp::made("game-lighting-library", |s| s.overrides.demo = false);
-    let unknown = json!({ "action": "install", "source": "steelseries" });
+    let unknown = json!({ "action": "install", "source": "toaster" });
     let (status, v) = app.send("POST", "/api/chroma/library", unknown).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
     for body in [
         json!({ "action": "nope", "source": "logitech" }),
-        // Corsair's games load none of Candela's.
+        // Their games load none of Candela's.
         json!({ "action": "install", "source": "corsair" }),
+        json!({ "action": "install", "source": "steelseries" }),
+        json!({ "action": "remove", "source": "asus" }),
     ] {
         let (status, v) = app.send("POST", "/api/chroma/library", body.clone()).await;
         assert_eq!(status, BAD, "{body}: {v}");
@@ -95,6 +99,8 @@ fn changes_reload_neither_devices_nor_integrations() {
         json!({ "logitech": { "enabled": true } }),
         json!({ "lightfx": { "enabled": true } }),
         json!({ "corsair": { "enabled": true } }),
+        json!({ "steelseries": { "enabled": true } }),
+        json!({ "asus": { "enabled": true } }),
         json!({ "lighting": { "order": ["logitech"] } }),
     ] {
         let fx = apply_settings(&mut cfg, patch(games.clone())).unwrap();
@@ -105,20 +111,22 @@ fn changes_reload_neither_devices_nor_integrations() {
     }
     let l = cfg.games.game_lighting();
     assert!(l.logitech.enabled && l.lightfx.enabled && l.corsair.enabled && !l.chroma.enabled);
+    assert!(l.steelseries.enabled && l.asus.enabled);
 }
 
-/// Corsair's games are answered while their source is on, without a restart. Its pipes
-/// are Windows'; they may be taken there (iCUE, a running Candela): that is reported.
-#[tokio::test]
-async fn corsair_starts_and_stops_with_its_setting() {
-    let app = TestApp::new("game-lighting-corsair");
+/// The games of these makers are answered while their source is on, without a restart.
+/// What they need may be taken here (the maker's software, a running Candela), or be
+/// Windows': that is reported.
+async fn starts_and_stops_with_its_setting(source: &str) {
+    let app = TestApp::new(&format!("game-lighting-{source}"));
+    let set = |on: bool| app.send("PATCH", "/api/settings", json!({ "games": { source: { "enabled": on } } }));
     let off = json!({ "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 });
     for _ in 0..2 {
-        let (status, v) = app.send("PATCH", "/api/settings", json!({ "games": { "corsair": { "enabled": true } } })).await;
+        let (status, v) = set(true).await;
         assert_eq!(status, OK, "{v}");
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
         let on = loop {
-            let on = app.get("/api/chroma").await["sources"]["corsair"].clone();
+            let on = app.get("/api/chroma").await["sources"][source].clone();
             if on["listening"] == true || on["error"].is_string() {
                 break on;
             }
@@ -126,13 +134,30 @@ async fn corsair_starts_and_stops_with_its_setting() {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         };
         assert_eq!((&on["enabled"], &on["clients"]), (&json!(true), &json!(0)));
-        if cfg!(not(windows)) {
+        if cfg!(not(windows)) && source != "asus" {
             assert!(on["error"].as_str().unwrap().contains("only on Windows"), "{on}");
+            assert_eq!(on["reason"], "windows");
         }
-        let (status, _) = app.send("PATCH", "/api/settings", json!({ "games": { "corsair": { "enabled": false } } })).await;
-        assert_eq!(status, OK);
-        assert_eq!(app.get("/api/chroma").await["sources"]["corsair"], off);
+        assert_eq!(set(false).await.0, OK);
+        assert_eq!(app.get("/api/chroma").await["sources"][source], off);
     }
+}
+
+#[tokio::test]
+async fn corsair_starts_and_stops_with_its_setting() {
+    starts_and_stops_with_its_setting("corsair").await;
+}
+
+/// Not on Windows, where the test would write the file that games on this PC look for.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn steelseries_starts_and_stops_with_its_setting() {
+    starts_and_stops_with_its_setting("steelseries").await;
+}
+
+#[tokio::test]
+async fn asus_starts_and_stops_with_its_setting() {
+    starts_and_stops_with_its_setting("asus").await;
 }
 
 /// The receiver runs for any library source; Razer's REST API only for Razer's.

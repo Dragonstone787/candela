@@ -32,8 +32,8 @@ other game, Candela can switch the lighting, the on-screen display and the sound
 | Voices of the Void | Install a small mod with UE4SS |
 | War Thunder | Enter your in-game name in its **Settings**, so Candela can tell your kills from everybody else's |
 
-The game's page in Candela has the details and the lines to copy. Games that light Razer, Corsair, Logitech or Alienware
-devices themselves work in another way, see [Game lighting](game-lighting.md).
+The game's page in Candela has the details and the lines to copy. Games that light Razer, Corsair, Logitech, SteelSeries,
+ASUS or Alienware devices themselves work in another way, see [Game lighting](game-lighting.md).
 
 This works best with the game in English. In other languages Candela knows only some of the game's messages, so a hit
 can show as a kill. You can add the missing words in
