@@ -192,7 +192,7 @@ export class CdGameEffects extends CdElement {
     const href = `#/games/${enc(this.game.id)}/effect/${enc(e.id)}`;
     const line = effectLine(e, { signals: this.signals ?? [], events: this.events ?? [], game: this.game.id, values: this.values });
     return html`<li class=${`gfx-row${e.enabled === false ? ' is-off' : ''}`} data-effect=${e.id}>
-      <cd-switch .checked=${e.enabled !== false} aria-label=${t('on', { name: e.name })} @change=${(/** @type {any} */ ev) => this.setOn(e, ev.currentTarget.checked)}></cd-switch>
+      <cd-switch .checked=${e.enabled !== false} hide-label label=${t('on', { name: e.name })} @change=${(/** @type {any} */ ev) => this.setOn(e, ev.currentTarget.checked)}></cd-switch>
       <span class="gfx-strip" aria-hidden="true">${strip.map((c) => (c ? html`<i .style=${`background-color: ${c}`}></i>` : html`<i class="is-dark"></i>`))}</span>
       <a class="gfx-name" href=${href}><span class="gfx-title">${e.name}</span><span class="gfx-line">${line}</span></a>
       <span class="gfx-acts">

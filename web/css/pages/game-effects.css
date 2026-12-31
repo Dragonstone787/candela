@@ -105,3 +105,37 @@ cd-level-bar { display: block; min-width: 0; padding-top: 22px; }
   .lvb-handle::after { left: 11px; }
   .lvb-track { height: 60px; }
 }
+
+/* ─── A game that lights through a maker's program (maker-page.js) ─── */
+
+cd-maker-game-page { display: contents; }
+cd-page-header .mk-mark { margin-inline-start: var(--sp-10); vertical-align: middle; font: var(--type-label); }
+.mk-off { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); }
+.mk-off cd-note { flex: 1 1 320px; }
+.mk-card { display: grid; gap: var(--sp-12); min-width: 0; padding: var(--sp-20); container-type: inline-size; }
+.mk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); min-width: 0; }
+.mk-head h2 { margin: 0; font: var(--type-title); }
+.mk-filter { min-width: 0; }
+.mk-search { flex: 0 1 240px; min-width: 160px; margin-inline-start: auto; }
+.mk-wait, .mk-none { margin: 0; color: var(--text-2); font: var(--type-small); }
+.mk-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-8); }
+.mk-row {
+  display: grid; grid-template-columns: auto 120px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12);
+  min-height: 60px; padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--line);
+}
+.mk-row:first-child { border-top: 0; }
+.mk-look { display: block; width: 120px; border-radius: var(--r-4); background: var(--stage); }
+.mk-look.is-dark { box-sizing: border-box; height: 36px; border: 1px solid var(--line); background: var(--led-off); }
+.mk-row.is-off .mk-look { opacity: 0.35; }
+.mk-text { display: grid; gap: 2px; min-width: 0; }
+.mk-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.mk-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-2); }
+.mk-row.is-off .mk-label { color: var(--text-2); }
+.mk-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-6); }
+@container (max-width: 560px) {
+  .mk-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .mk-look { grid-column: 2; grid-row: 2; }
+  .mk-text { grid-column: 2; grid-row: 1; }
+  .mk-acts { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; }
+  .mk-search { flex: 1 1 100%; margin-inline-start: 0; }
+}

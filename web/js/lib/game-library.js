@@ -81,7 +81,7 @@ const tr = messages('shell.game-library', {
  * A game of `GET /api/games/catalog`.
  * @typedef {{ id: string, name?: string, source?: string, enabled?: boolean,
  *   error?: string | null, installed?: boolean, needs_setup?: boolean,
- *   module?: string | null }} Game
+ *   module?: string | null, maker?: string }} Game
  */
 
 /** Whether game `g` can be added rather than opened: a module that is off, or a template. @param {Game} g */
@@ -318,7 +318,7 @@ export const withoutProgram = (g) => isAdded(g) && !g.process;
  * says so.
  * @param {{ programs?: { front?: { process?: string } | null, running?: string[], games?: Program[] } | null,
  *   catalog?: Game[] | null, rules?: Rule[], osd?: any, sound?: any, companions?: { games?: string[], when: string[] }[], reactions?: any[] | null,
- *   live?: { id: string, status?: { running?: boolean }, events?: GameEvent[] }[] }} data
+ *   live?: { id: string, name?: string, source?: string, maker?: string, status?: { running?: boolean }, events?: GameEvent[] }[] }} data
  *   `reactions`: the running profile's (null: not known); `live`: `GET /api/games`'s games.
  * @returns {LibraryGame[]}
  */
@@ -351,6 +351,15 @@ export function libraryGames({ programs = null, catalog = [], rules = [], osd = 
     mine.p = { ...mine.p, steam_app: mine.p.steam_app ?? e.p.steam_app, icon: mine.p.icon ?? e.p.icon, running: !!(mine.p.running || e.p.running), front: !!(mine.p.front || e.p.front) };
     found.delete(key);
   }
+  // A game that lights through a maker's program is the store's game of the same name, else a tile of its own.
+  const makers = (live || []).filter((x) => isObj(x) && x.source === 'maker' && typeof x.id === 'string');
+  const plain = (/** @type {unknown} */ name) => String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+  const placed = new Set();
+  for (const e of found.values()) {
+    if (e.game) continue;
+    const m = makers.find((x) => !placed.has(x.id) && plain(x.name) && plain(x.name) === plain(e.p.name));
+    if (m) { e.game = m; placed.add(m.id); }
+  }
   const entries = [...found.values()];
   const withPrograms = new Set(companions.flatMap((c) => c.games || []).map((id) => gameOf(id, entries)));
   /** @type {LibraryGame[]} */
@@ -365,7 +374,7 @@ export function libraryGames({ programs = null, catalog = [], rules = [], osd = 
       added: isAdded(game),
       canAdd: canAdd(game),
       state: tileState(game, !!on?.status?.running),
-      reactions: isAdded(game) && Array.isArray(reactions) ? countOn(reactions, game.id, on?.events) : 0,
+      reactions: (isAdded(game) || game.source === 'maker') && Array.isArray(reactions) ? countOn(reactions, game.id, on?.events) : 0,
     } : null;
     const profile = autoProfileOf(rules, keys);
     const osdRules = osdRulesOf(osd, keys);
@@ -393,7 +402,8 @@ export function libraryGames({ programs = null, catalog = [], rules = [], osd = 
       set,
     });
   }
-  for (const game of games.filter(withoutProgram)) {
+  const others = [...games.filter(withoutProgram), ...makers.filter((m) => !placed.has(m.id))];
+  for (const game of others.filter((g, i, all) => all.findIndex((x) => x.id === g.id) === i)) {
     const on = (live || []).find((x) => x.id === game.id);
     const running = !!on?.status?.running;
     out.push({

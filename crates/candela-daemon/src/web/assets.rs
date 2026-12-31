@@ -408,6 +408,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/lib/led-parts.js",
     "js/lib/list-change.js",
     "js/lib/look-files.js",
+    "js/lib/maker-games.js",
     "js/lib/markdown.js",
     "js/lib/micfx.js",
     "js/lib/mixes.js",
@@ -626,6 +627,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/pages/game-effects/effect-page.js",
     "js/pages/game-effects/event-page.js",
     "js/pages/game-effects/level-bar.js",
+    "js/pages/game-effects/maker-page.js",
     "js/pages/game-effects/scene.js",
     "js/pages/game-effects/words.js",
 ];

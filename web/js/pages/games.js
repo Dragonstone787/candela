@@ -26,6 +26,7 @@ import {
   applyPack, countOn, eventText, gameLayers, initials, isHere, lookFor, lookOf, looksFor, orderEvents, PACKS, packOf, programKey, setLook, setOn, setTints,
   shownReaction, SHEET_PART, SOURCE_TEXT, STATE_TEXT, tileState, tintsOn, undoGame, undoTints,
 } from '../lib/game-library.js';
+import { isMakerId } from '../lib/maker-games.js';
 import { colourName, reactionLine } from '../lib/effect-words.js';
 import { eventDescription } from '../lib/event-words.js';
 import { guideText } from '../lib/guide-words.js';
@@ -44,6 +45,7 @@ import '../kit/switch.js';
 import './game-effects/card.js';
 import './game-effects/effect-page.js';
 import './game-effects/event-page.js';
+import './game-effects/maker-page.js';
 
 const tr = messages('games.page', {
   rangeOf: '{from} to {to}',
@@ -923,7 +925,7 @@ function gamePage(root, signal, id) {
 const ownPage = (rest) => !!rest[0] && rest[0] !== SHEET_PART;
 
 /** The pages within a game's: one of its own effects (`#/games/<id>/effect/<effect id>`) and the lights of one event (`…/event/<event>`). */
-const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page', event: 'cd-game-event-page' });
+const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page', event: 'cd-game-event-page', maker: 'cd-maker-game-page' });
 
 /** A page within a game's, as one element (base/page.js, litPage). @param {HTMLElement} root @param {AbortSignal} signal @param {string[]} rest */
 function subPage(root, signal, rest) {
@@ -942,6 +944,7 @@ PAGES.games = {
   key: (rest) => (ownPage(rest) ? `games:${rest[0]}${SUB_PAGES[rest[1]] ? `:${rest[1]}:${rest[2] ?? ''}` : ''}` : 'games:'),
   mount(root, signal, rest = []) {
     if (ownPage(rest) && SUB_PAGES[rest[1]] && rest[2]) { subPage(root, signal, rest); return undefined; }
+    if (ownPage(rest) && isMakerId(rest[0])) { subPage(root, signal, [rest[0], 'maker']); return undefined; }
     if (ownPage(rest)) { gamePage(root, signal, rest[0]); return undefined; }
     return libraryPage(root, signal, rest);
   },

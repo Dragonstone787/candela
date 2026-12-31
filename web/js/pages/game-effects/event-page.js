@@ -3,7 +3,9 @@
 // (`#/games/<id>/event/<event>`), in the animation editor. The event's reaction in the
 // running profile shows as an animation that looks the same (lib/animations.js,
 // animationOf); the first change makes it an animation reaction, keeping its devices and
-// how long it lasts. Without a reaction the game's own look for the event is the start.
+// how long it lasts. Without a reaction the game's own look for the event is the start;
+// for a name of a game that lights through a maker's program, Candela's look of it
+// (lib/maker-games.js), which shows while the profile has no rule for it.
 // Undo and redo; saved by itself, merged into what the profile has then.
 
 import { CdElement } from '../../base/element.js';
@@ -15,6 +17,7 @@ import { editHistory } from '../../lib/edit-history.js';
 import { animationEffect, animationOf, cleanAnimation, isAnimation } from '../../lib/animations.js';
 import { eventText, lookFor, looksFor, reactionOf, reactionsTo, setLook } from '../../lib/game-library.js';
 import { mergeList, saveMerged } from '../../lib/list-change.js';
+import { isMakerId, nameReaction, namesOf, resetName, startAnimation } from '../../lib/maker-games.js';
 import { loadEditorData, motions } from '../../editors/animation/data.js';
 import { activeProfile, readScene } from './scene.js';
 import '../../editors/animation/editor.js';
@@ -37,6 +40,7 @@ const t = messages('games.effects.event', {
   saveFailed: 'Couldn’t save the lights for {name}',
   unsaved: 'the changes to {name}',
   game: 'The game’s own look',
+  resetMaker: 'Back to Candela’s look',
 });
 
 /** A reaction's key among the profile's: its event. @param {any} r */
@@ -63,6 +67,8 @@ export class CdGameEventPage extends CdElement {
     this._reactions = [];
     this._profile = '';
     this._ready = false;
+    /** The name as a maker's game says it (null: a game of Candela's own). @type {import('../../lib/maker-games.js').MakerName | null} */
+    this._name = null;
     /** The reactions as last read or written, to merge the next write into. @type {any[]} */
     this.saved = [];
     this.history = editHistory();
@@ -91,7 +97,9 @@ export class CdGameEventPage extends CdElement {
   async load() {
     try {
       const profile = await activeProfile();
-      const [scene, games] = await Promise.all([readScene(profile), api.get('/api/games').catch(() => null)]);
+      const [scene, games, view] = await Promise.all([readScene(profile), api.get('/api/games').catch(() => null),
+        isMakerId(this.gameId) ? api.get(`/api/games/${enc(this.gameId)}/names`).catch(() => null) : null]);
+      this._name = namesOf(view).find((n) => n.event === this.eventName) ?? null;
       const entry = (Array.isArray(games?.games) ? games.games : []).find((/** @type {any} */ g) => g?.id === this.gameId) ?? null;
       this._gameName = String(entry?.name || this.gameId);
       this._ev = (Array.isArray(entry?.events) ? entry.events : []).find((/** @type {any} */ e) => isObj(e) && e.name === this.eventName) ?? { name: this.eventName };
@@ -110,6 +118,8 @@ export class CdGameEventPage extends CdElement {
 
   /** The game's own look for the event (as its card switches it on). */
   get gameLook() {
+    const n = this._name;
+    if (n) return { id: 'maker', label: n.label, effect: animationEffect(startAnimation(n)), hold: n.kind === 'state' };
     return lookFor(this.gameId, this._ev, 'recommended') || lookFor(this.gameId, this._ev, 'intense') || looksFor(this.gameId, this._ev)[0];
   }
 
@@ -133,7 +143,7 @@ export class CdGameEventPage extends CdElement {
     const found = this.reaction;
     const effect = animationEffect(cleanAnimation(animation, motions.value));
     if (found) list[found.i] = { ...found.r, effect, enabled: on };
-    else list.push({ ...reactionOf(this.gameLook, this.eventName), effect, enabled: on });
+    else list.push({ ...(this._name ? nameReaction(this._name) : reactionOf(this.gameLook, this.eventName)), effect, enabled: on });
     return list;
   }
 
@@ -192,6 +202,12 @@ export class CdGameEventPage extends CdElement {
   }
 
   reset() {
+    if (this._name) {
+      // No rule at all: Candela's look shows again.
+      this.change(resetName({ reactions: this._reactions }, this._name).reactions);
+      toast(t('resetMaker'));
+      return;
+    }
     const look = this.gameLook;
     if (!look) return;
     this.change(setLook(this._reactions, this.eventName, look));
@@ -202,14 +218,16 @@ export class CdGameEventPage extends CdElement {
     const crumbs = [{ label: t('games'), href: '#/games' }, { label: this._gameName || this.gameId, href: `#/games/${enc(this.gameId)}` }];
     if (!this._ready) return html`<cd-page heading=${t('loading')} .crumbs=${crumbs}><p class="help">${t('loading')}</p></cd-page>`;
     const name = this.title_;
-    const on = !!this.reaction && this.reaction.r.enabled !== false;
+    // A maker's name without a rule shows Candela's look: on.
+    const on = this.reaction ? this.reaction.r.enabled !== false : !!this._name;
     const actions = html`
       <cd-button ghost icon-only icon="undo" label=${t('undo')} data-role="undo" ?disabled=${!this.history.canUndo} @click=${() => this.restore(this.history.undo())}></cd-button>
       <cd-button ghost icon-only icon="redo" label=${t('redo')} data-role="redo" ?disabled=${!this.history.canRedo} @click=${() => this.restore(this.history.redo())}></cd-button>
       <cd-switch .checked=${on} text=${t('on')} data-role="enabled" @change=${(/** @type {any} */ e) => this.change(this.withLook(this.animation, e.currentTarget.checked))}></cd-switch>
       <cd-button icon="bolt" label=${t('try')} full-label=${t('tryLabel')} data-role="try" @click=${() => this.tryIt()}></cd-button>
       <cd-menu placement="bottom-end" label=${t('more', { name })} .items=${[
-        { label: t('reset'), icon: 'reset', disabled: !this.gameLook, run: () => this.reset() },
+        this._name ? { label: t('resetMaker'), icon: 'reset', disabled: !this.reaction, run: () => this.reset() }
+          : { label: t('reset'), icon: 'reset', disabled: !this.gameLook, run: () => this.reset() },
       ]}><cd-button ghost icon-only icon="more" label=${t('more', { name })}></cd-button></cd-menu>`;
     return html`<cd-page heading=${name} .crumbs=${crumbs} .actions=${actions}>
       <cd-animation-editor .animation=${this.animation} label=${name}

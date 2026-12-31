@@ -416,7 +416,9 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await soon(() => sent.length === 1, 'the test event is sent');
     assert.deepEqual(sent[0], { name: 'wt.kill', value: 1, text: 'Test from the website' });
     assert.equal(await page.getByRole('link', { name: 'Fine-tune in Lighting: You destroyed an enemy' }).getAttribute('href'), '#/lighting/reaction/wt.kill');
-    assert.equal(await award.getByRole('link').count(), 0, 'nothing to fine-tune without a reaction');
+    assert.equal(await award.getByRole('link', { name: /^Fine-tune/ }).count(), 0, 'nothing to fine-tune without a reaction');
+    // Its lights can still be made in the animation editor, from the game's look.
+    assert.equal(await award.getByRole('link', { name: /^Edit the lights for/ }).getAttribute('href'), '#/games/wt/event/wt.achievement');
 
     // Another profile: its reactions, saved there; Try it waits for it to run.
     await section.getByRole('combobox', { name: 'The profile whose reactions these are' }).selectOption('Gaming');
