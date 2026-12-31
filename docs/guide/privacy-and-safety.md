@@ -52,8 +52,9 @@ Please read the [Disclaimer](disclaimer.md).
 ## Games and anti-cheat
 
 Candela only reads what a game publishes itself and, for the Keybinds page, the file in which some games keep your key
-bindings. It never changes that file, doesn't read the game's memory and doesn't put anything into it, and the
-on-screen display is a window of its own.
+bindings. It never changes that file, doesn't open the game to read its memory and doesn't put anything into it, and the
+on-screen display is a window of its own. Some racing games and Guild Wars 2 put their values into memory that they share
+with other programs on purpose; Candela reads that.
 
 War Thunder has one exception that is off until you turn it on: with **Read my name from the game's log files**, Candela
 looks up your name in the logs the game keeps on your PC. It takes nothing else from them.

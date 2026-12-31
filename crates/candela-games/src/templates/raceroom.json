@@ -1,0 +1,105 @@
+{
+  "id": "raceroom",
+  "name": "RaceRoom Racing Experience",
+  "type": "shared_memory",
+  "description": "RaceRoom Racing Experience through the memory it shares with other programs. There is nothing to set up: start the game and drive.",
+  "enabled": true,
+  "steam_app": 211500,
+  "map": "$R3E",
+  "magic": "03000000",
+  "layout": [
+    {"name": "paused", "offset": 20, "type": "i32le", "description": "1 while the game is paused", "range": [0, 1]},
+    {"name": "in_menus", "offset": 24, "type": "i32le", "description": "1 while you are in the menus", "range": [0, 1]},
+    {"name": "start_lights", "offset": 800, "type": "i32le", "description": "Start lights on (6 is green)", "range": [0, 6]},
+    {"name": "in_pits", "offset": 848, "type": "i32le", "description": "1 while you are in the pits", "range": [0, 1]},
+    {"name": "yellow_flag", "offset": 932, "type": "i32le", "description": "1 while a yellow flag is out", "range": [0, 1]},
+    {"name": "blue_flag", "offset": 964, "type": "i32le", "description": "1 while a blue flag is shown to you", "range": [0, 1]},
+    {"name": "black_flag", "offset": 968, "type": "i32le", "description": "1 while a black flag is shown to you", "range": [0, 1]},
+    {"name": "chequered_flag", "offset": 976, "type": "i32le", "description": "1 while the chequered flag is out", "range": [0, 1]},
+    {"name": "position", "offset": 988, "type": "i32le", "description": "Race position", "range": [1, 30]},
+    {"name": "penalties", "offset": 1024, "type": "i32le", "description": "Penalties you have to serve", "range": [0, 3]},
+    {"name": "laps_done", "offset": 1028, "type": "i32le", "description": "Laps you have finished", "range": [0, 20]},
+    {"name": "incident_points", "offset": 1172, "type": "i32le", "description": "Your incident points", "range": [0, 20]},
+    {"name": "speed", "offset": 1392, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 350]},
+    {"name": "rpm", "offset": 1396, "type": "f32le", "scale": 9.549297, "description": "Engine revs", "unit": "rpm", "range": [0, 10000]},
+    {
+      "name": "max_rpm",
+      "offset": 1400,
+      "type": "f32le",
+      "scale": 9.549297,
+      "description": "The engine's highest revs",
+      "unit": "rpm",
+      "range": [0, 10000]
+    },
+    {"name": "gear", "offset": 1408, "type": "i32le", "description": "Gear (0 neutral, -1 reverse)", "range": [-1, 8]},
+    {"name": "fuel", "offset": 1456, "type": "f32le", "description": "Fuel in the tank", "unit": "l", "range": [0, 120]},
+    {"name": "fuel_capacity", "offset": 1460, "type": "f32le", "description": "Fuel the tank holds", "unit": "l", "range": [0, 120]},
+    {"name": "engine_temp", "offset": 1480, "type": "f32le", "description": "Engine temperature", "unit": "°C", "range": [0, 130]},
+    {"name": "oil_temp", "offset": 1484, "type": "f32le", "description": "Oil temperature", "unit": "°C", "range": [0, 150]},
+    {"name": "throttle", "offset": 1500, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+    {"name": "brake", "offset": 1508, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+    {"name": "clutch", "offset": 1516, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]},
+    {"name": "drs_open", "offset": 1568, "type": "i32le", "description": "1 while DRS is open", "range": [0, 1]},
+    {"name": "pit_limiter", "offset": 1572, "type": "i32le", "description": "1 while the pit limiter is on", "range": [0, 1]},
+    {"name": "headlights", "offset": 1620, "type": "i32le", "description": "Headlights", "range": [0, 1]},
+    {"name": "engine_health", "offset": 1984, "type": "f32le", "description": "State of the engine (1 is undamaged)", "range": [0, 1]},
+    {"name": "aero_health", "offset": 1992, "type": "f32le", "description": "State of the bodywork (1 is undamaged)", "range": [0, 1]},
+    {"name": "suspension_health", "offset": 1996, "type": "f32le", "description": "State of the suspension (1 is undamaged)", "range": [0, 1]}
+  ],
+  "divide": [
+    {"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"},
+    {"as": "fuel_left", "value": "/fuel", "by": "/fuel_capacity"}
+  ],
+  "signals": [
+    {"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]},
+    {"name": "fuel_left", "path": "/fuel_left", "description": "Fuel left (0 to 1)", "range": [0, 1]}
+  ],
+  "events": [
+    {"name": "start_light", "path": "/start_lights", "on": "above", "threshold": 0.5, "description": "A start light came on"},
+    {"name": "start_light", "path": "/start_lights", "on": "above", "threshold": 1.5},
+    {"name": "start_light", "path": "/start_lights", "on": "above", "threshold": 2.5},
+    {"name": "start_light", "path": "/start_lights", "on": "above", "threshold": 3.5},
+    {"name": "start_light", "path": "/start_lights", "on": "above", "threshold": 4.5},
+    {"name": "lights_out", "path": "/start_lights", "on": "match", "pattern": "^6$", "description": "Lights out: the race is on"},
+    {"name": "yellow_flag", "path": "/yellow_flag", "on": "above", "threshold": 0.5, "description": "A yellow flag is shown to you"},
+    {
+      "name": "blue_flag",
+      "path": "/blue_flag",
+      "on": "above",
+      "threshold": 0.5,
+      "description": "A blue flag is shown to you: let the faster car pass"
+    },
+    {
+      "name": "black_flag",
+      "path": "/black_flag",
+      "on": "above",
+      "threshold": 0.5,
+      "description": "A black flag is shown to you: you are out of the race"
+    },
+    {"name": "chequered_flag", "path": "/chequered_flag", "on": "above", "threshold": 0.5, "description": "The chequered flag is out"},
+    {
+      "name": "collision",
+      "path": "/aero_health",
+      "on": "decrease",
+      "cooldown_ms": 500,
+      "description": "Your car took damage; the value is the health lost (0 to 1)"
+    },
+    {"name": "collision", "path": "/suspension_health", "on": "decrease", "cooldown_ms": 500},
+    {"name": "collision", "path": "/engine_health", "on": "decrease", "cooldown_ms": 500},
+    {"name": "penalty", "path": "/penalties", "on": "increase", "description": "You got a penalty"},
+    {"name": "pit_entry", "path": "/in_pits", "on": "above", "threshold": 0.5, "description": "You drove into the pits"},
+    {"name": "lap", "path": "/laps_done", "on": "increase", "description": "A new lap started"},
+    {"name": "position_gained", "path": "/position", "on": "decrease", "description": "You moved up; the value is the places gained"},
+    {"name": "position_lost", "path": "/position", "on": "increase", "description": "You lost places; the value is the places lost"},
+    {"name": "low_fuel", "path": "/fuel_left", "on": "below", "threshold": 0.1, "cooldown_ms": 5000, "description": "Fuel dropped below 10%"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    },
+    {"name": "drs_open", "path": "/drs_open", "on": "above", "threshold": 0.5, "description": "You opened DRS"}
+  ]
+}

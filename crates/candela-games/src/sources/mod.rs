@@ -3,6 +3,8 @@
 mod file;
 mod http_poll;
 mod http_push;
+mod memory;
+mod pipboy;
 pub(crate) mod rights;
 mod script;
 #[cfg(windows)]
@@ -21,7 +23,7 @@ use std::sync::Arc;
 
 /// Builds the source for an enabled adapter. Push adapters get their inbox in
 /// `ctx.push`. Nothing is started here: UDP adapters bind, file adapters open
-/// their file and script adapters start their program on their first poll
+/// their file, `tcp_json` and `pipboy` adapters connect and script adapters start their program on their first poll
 /// (scripts not at all while Candela has administrator rights, see `rights.rs`).
 pub(crate) fn build(def: AdapterDef, ctx: &GameContext) -> Box<dyn GameSource> {
     let mut core = AdapterCore::new(
@@ -54,11 +56,13 @@ pub(crate) fn build(def: AdapterDef, ctx: &GameContext) -> Box<dyn GameSource> {
         Transport::UdpBinary { bind, packets } => {
             Box::new(udp::UdpSource::new(core, bind, udp::Format::Binary { packets }))
         }
+        Transport::SharedMemory { maps, interval } => Box::new(memory::MemorySource::new(core, maps, interval)),
+        Transport::Pipboy { connect } => Box::new(pipboy::PipboySource::new(core, connect)),
         Transport::TcpJson { connect } => Box::new(tcp::TcpSource::new(core, connect)),
-        Transport::File { path } => Box::new(file::FileSource::new(
+        Transport::File { paths, lines, steam_app } => Box::new(file::FileSource::new(
             core,
-            &path,
-            ctx.adapters_dir.clone(),
+            file::Files { paths, base: ctx.adapters_dir.clone(), steam_app, steam_roots: ctx.steam_roots },
+            lines,
             rights::refuse_links(),
         )),
         Transport::Script(spec) => Box::new(script::ScriptSource::new(

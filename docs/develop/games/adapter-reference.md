@@ -11,8 +11,8 @@ signal called `speed` in the adapter `my_game` is `my_game.speed` everywhere els
 
 On this page: [Rules for the whole file](#rules-for-the-whole-file) · [Fields of every
 adapter](#fields-of-every-adapter) · types [`http_poll`](#type-http_poll), [`http_push`](#type-http_push),
-[`udp_json`](#type-udp_json), [`udp_binary`](#type-udp_binary), [`tcp_json`](#type-tcp_json), [`file`](#type-file),
-[`script`](#type-script) · [Signals](#signals) · [Events](#events) · [Conditions](#conditions-when) ·
+[`udp_json`](#type-udp_json), [`udp_binary`](#type-udp_binary), [`shared_memory`](#type-shared_memory),
+[`tcp_json`](#type-tcp_json), [`pipboy`](#type-pipboy), [`file`](#type-file), [`script`](#type-script) · [Signals](#signals) · [Events](#events) · [Conditions](#conditions-when) ·
 [Reshaping](#reshaping-a-document) · [States and records](#states-and-records) · [Limits](#limits)
 
 ## Rules for the whole file
@@ -31,7 +31,7 @@ adapter](#fields-of-every-adapter) · types [`http_poll`](#type-http_poll), [`ht
 | Field | Type | Default | What it does |
 |---|---|---|---|
 | `id` | text | the file's name | Names the adapter and starts the names of its signals and events. 1 to 64 lowercase letters, digits and `_`. Some are [reserved](#reserved-ids) |
-| `type` | text | needed | Where the data comes from: `http_poll`, `http_push`, `udp_json`, `udp_binary`, `tcp_json`, `file` or `script` |
+| `type` | text | needed | Where the data comes from: `http_poll`, `http_push`, `udp_json`, `udp_binary`, `shared_memory`, `tcp_json`, `pipboy`, `file` or `script` |
 | `name` | text | the id | What people see. At most 100 characters |
 | `description` | text | none | Shown on the game's page. Put the setup steps here: the text before the first empty line is shown as text, the rest as lines to copy |
 | `enabled` | yes/no | `true` | `false` keeps the file without running it |
@@ -39,7 +39,7 @@ adapter](#fields-of-every-adapter) · types [`http_poll`](#type-http_poll), [`ht
 | `steam_app` | number | none | The game's number on Steam. Candela uses it to find the game on this PC and its pictures |
 | `in_match` | pointer | none | "You are playing" while the value there is `true`, a number other than 0, or a text that isn't empty. Without it: whenever data arrives |
 | `detail` | pointer | none | A short text to show, such as the map or the car |
-| `stale_ms` | number | `5000` | After how many milliseconds without data the game counts as not running. 100 to 86,400,000. For the types where the game sends: `http_push`, `udp_json`, `udp_binary`, `script`; for `tcp_json` and `file` see there |
+| `stale_ms` | number | `5000` | After how many milliseconds without data the game counts as not running. 100 to 86,400,000. For the types where the game sends: `http_push`, `udp_json`, `udp_binary`, `script`; for `tcp_json` and `file` see there. `shared_memory` and `pipboy` don't need it |
 | `decode` | pointers | none | Reads a text that holds JSON as JSON. See [`decode`](#decode) |
 | `select` | list | none | Picks one element of a list. See [`select`](#select) |
 | `divide` | list | none | Divides one value by another. See [`divide`](#divide) |
@@ -273,6 +273,65 @@ The list has 1 to 64 entries, with at most 512 values in total:
 Two kinds can only use the same name for a value if both read it from the same `offset`, with the same `type`, `bit` and
 `scale`, and neither has an `array`. With `packets`, each datagram is a [record](#states-and-records).
 
+## Type `shared_memory`
+
+Some games put their values into a piece of memory that they share with other programs, always up to date. Most racing
+simulators do this for dashboards and motion seats, and Guild Wars 2 does it for voice chat. The game makes this memory
+for others and gives it a name, and its makers publish what is where. Candela opens it by that name and only reads it.
+It never opens the game itself.
+
+```json adapter
+{
+  "id": "my_racer", "type": "shared_memory",
+  "map": "$R3E",
+  "layout": [
+    { "name": "speed", "offset": 1392, "type": "f32le", "scale": 3.6, "unit": "km/h", "range": [0, 350] },
+    { "name": "gear", "offset": 1408, "type": "i32le", "range": [-1, 8] }
+  ]
+}
+```
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `map` | text | needed, or `maps` | The memory's name, such as `$R3E` or `Local\\acpmf_physics` (the second `\` is JSON's) |
+| `layout` | list | needed, or `maps` | Where each value is. See [`layout`](#layout) |
+| `magic` | text, object or list | none | Only read memory with these bytes, such as the number of its version. See [`magic`](#magic) |
+| `maps` | list | none | Several pieces of memory. See [`maps`](#maps) |
+| `interval_ms` | number | `50` | How often to look, in milliseconds. 20 to 3,600,000 |
+
+- The game counts as running while the memory is there. If other programs make memory of the same name, add `process`.
+- Candela opens the memory for each look and closes it again, so it doesn't keep it alive after the game.
+- Outside Windows, Candela reads the file of that name in `/dev/shm`.
+
+### `maps`
+
+Some games share several pieces, and some keep a list of all the cars in one. Then use `maps` instead of `map`, `layout`
+and `magic`. All values end up in one document, so each needs a name of its own. The same memory can be there twice,
+once for its single values and once for the list:
+
+```json adapter
+{
+  "id": "my_racer", "type": "shared_memory",
+  "maps": [
+    { "map": "$pcars2$", "layout": [ { "name": "rpm", "offset": 6852, "type": "f32le", "range": [0, 10000] } ] },
+    {
+      "map": "$pcars2$",
+      "array": { "start": 28, "size": 100, "count": 64, "index": { "offset": 20, "type": "i32le" } },
+      "layout": [ { "name": "position", "offset": 84, "type": "u32le", "range": [1, 32] } ]
+    }
+  ]
+}
+```
+
+The list has 1 to 8 entries, with at most 512 values in total:
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `map` | text | needed | The memory's name |
+| `magic` | as above | none | Leave this piece out if it doesn't have these bytes |
+| `array` | object | none | One element of a list, as for [`packets`](#packets). `count` is needed here |
+| `layout` | list | needed | As above. With `array`, offsets count from the start of the chosen element |
+
 ## Type `tcp_json`
 
 Candela connects to a port of the game and reads the JSON it sends. Rocket League's Stats API works like this.
@@ -293,6 +352,28 @@ Candela connects to a port of the game and reads the JSON it sends. Rocket Leagu
 - Without `in_match`, you count as playing as long as messages arrive within `stale_ms`.
 - Each message is a [record](#states-and-records). If one is longer than 1 MiB, Candela closes the connection.
 
+## Type `pipboy`
+
+This type is only for Fallout 4, which can show your Pip-Boy on a phone. Candela connects to the game as the phone's app
+would and only listens.
+
+```json adapter
+{
+  "id": "my_fallout", "type": "pipboy",
+  "process": "Fallout4.exe",
+  "divide": [ { "as": "health", "value": "/PlayerInfo/CurrHP", "by": "/PlayerInfo/MaxHP" } ],
+  "signals": [ { "name": "health", "path": "/health" } ]
+}
+```
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `connect` | port or address | `127.0.0.1:27000` | Where the game listens |
+
+- The document has the parts `/PlayerInfo`, `/Status` and `/Stats` of the Pip-Boy, with the game's own names. The
+  inventory, the map and the quests are left out.
+- The game talks to one app at a time. While another one is connected, Candela says so and tries again every 2 seconds.
+
 ## Type `file`
 
 Candela follows a text file, either a log that the game writes or a file from a mod.
@@ -308,8 +389,12 @@ Candela follows a text file, either a log that the game writes or a file from a 
 
 | Field | Type | Default | What it does |
 |---|---|---|---|
-| `path` | text | needed | The file. `%NAME%` is a Windows variable, `~` at the start is your home folder. `*` and `?` work in the file's name, not in folders; the newest file that fits is followed. Without a folder it is in the `adapters` folder. At most 1024 characters |
+| `path` | text or list | needed | The file. `%NAME%` is a Windows variable, `~` at the start is your home folder. `*` and `?` work in the file's name, not in folders; the newest file that fits is followed. Without a folder it is in the `adapters` folder. At most 1024 characters. A list of up to 8 is for games that write elsewhere when they come from another shop; the newest file of all is followed |
+| `patterns` | list | none | Takes lines of text apart. See [`patterns`](#patterns) |
+| `keep` | list of texts | none | Groups of `patterns` that later lines have too, at most 16 |
 
+- `%GAME%` in a path is the game's folder, which Candela finds with `steam_app`. `%DOCUMENTS%` is your Documents folder,
+  also when Windows keeps it on another drive or in OneDrive.
 - Only new lines count, not what was in the file before Candela opened it. If the game starts a newer file, Candela
   reads that one from the beginning.
 - A line with JSON is a document. Every other line becomes the document `{"line": "the text"}`, so you can look at
@@ -324,6 +409,40 @@ Candela follows a text file, either a log that the game writes or a file from a 
   read.
 - With `process`, the game counts as running while the program runs and the file exists. Without it, lines have to
   arrive within `stale_ms`.
+
+### `patterns`
+
+A combat log says a lot in one line. With `patterns` you give the parts names, using groups of a regular expression:
+
+```json adapter
+{
+  "id": "my_game", "type": "file",
+  "path": "%DOCUMENTS%\\My Game\\combat_*.txt",
+  "patterns": [
+    { "name": "login", "pattern": "^(?<me>\\w+) enters the world$" },
+    { "name": "hit", "pattern": "^(?<from>\\w+) hits (?<to>\\w+) for (?<damage>[0-9]+)$" }
+  ],
+  "keep": ["me"],
+  "events": [
+    {
+      "name": "hurt", "path": "/pattern", "on": "match", "pattern": "^hit$", "value": "/damage", "scale": 0.001,
+      "when": { "path": "/to", "equals_path": "/me" }
+    }
+  ]
+}
+```
+
+| Field | Type | Default | What it does |
+|---|---|---|---|
+| `name` | text | needed | What such a line is called. It is in the document as `/pattern` |
+| `pattern` | text | needed | The regular expression. A group `(?<damage>[0-9]+)` becomes `/damage`. At most 1000 characters |
+
+The first pattern that fits a line reads it. `Rat hits Nova for 35` becomes
+`{"line": "Rat hits Nova for 35", "pattern": "hit", "from": "Rat", "to": "Nova", "damage": "35", "me": "Nova"}`.
+
+`me` isn't in that line. It is there because of `keep`: Candela remembers the last value of such a group and adds it to
+the lines that follow. If Candela starts while you play, it looks for these values in what the file already has, but
+events of that time don't fire. A group can't be called `line` or `pattern`.
 
 ## Type `script`
 
@@ -382,6 +501,7 @@ Each entry watches one value and fires when the rule in `on` is met. There can b
 | `threshold` | number | none | The line for `above` and `below`; needed there |
 | `pattern` | text | none | The regular expression for `match`; needed there. At most 1000 characters |
 | `cooldown_ms` | number | `0` | Ignore repeats for this long. Up to 86,400,000 |
+| `value` | pointer | none | Only for `match`: a number to use as the event's value |
 | `scale` | number | `1` | The event's value is multiplied by this |
 | `description` | text | none | Shown to people, as the event's title. Write what happened: "You got a kill" |
 | `when` | object | always | Only look while a [condition](#conditions-when) holds |
@@ -394,7 +514,7 @@ Each entry watches one value and fires when the rule in `on` is met. There can b
 | `above` | the number crosses `threshold` upwards | the number |
 | `below` | the number crosses `threshold` downwards | the number |
 | `change` | the value is a different one, of any kind | the number, if it is one |
-| `match` | the text starts to fit `pattern` | none, but the event carries the text |
+| `match` | the text starts to fit `pattern` | the number at `value`, if there is one. The event also carries the text |
 
 The first document is only the starting point and doesn't fire anything, so you can start Candela in the middle of a
 match. The exception is `match` with [records](#states-and-records).
@@ -483,7 +603,7 @@ If one of the two values is missing or the one at `by` is 0, there is no result.
 
 ## States and records
 
-With `http_poll`, `http_push`, `udp_json`, `script`, and `udp_binary` with a `layout`, the documents tell you again and
+With `http_poll`, `http_push`, `udp_json`, `shared_memory`, `pipboy`, `script`, and `udp_binary` with a `layout`, the documents tell you again and
 again how things are at the moment. We call these states. With states, `match` fires once when the text starts to fit.
 An event with `above`, `below` or `match` also gives you a signal of the same name, which is 1 while the rule is met and
 0 otherwise. The program uses that signal for looks such as **Red while it lasts, steady**. You don't get it if two
@@ -506,8 +626,9 @@ Those are records, and they work a bit differently:
 | Signals, events | 512 each |
 | Regular expressions | 64 per adapter |
 | One line, message or `decode` text | 1 MiB |
+| Shared memory | the first 1 MiB of each piece |
 | Signals a script or `udp_json` sender names itself, beyond those in the file | 512 |
 | Events in one go | 256; the rest is dropped, with a line in the log |
 
-How quickly a light can follow depends on the type. `http_poll` asks as often as you say in `interval_ms`. While data
+How quickly a light can follow depends on the type. `http_poll` and `shared_memory` look as often as you say in `interval_ms`. While data
 comes in, Candela looks at a `file` 10 times a second and at all other types 20 times a second.

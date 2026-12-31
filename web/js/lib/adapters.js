@@ -12,7 +12,9 @@ const tr = messages('games.adapter-words', {
   'kind.http_push': 'Receives pushed data',
   'kind.udp_json': 'Listens for UDP datagrams',
   'kind.udp_binary': 'Decodes binary UDP datagrams',
+  'kind.shared_memory': 'Reads memory the game shares',
   'kind.tcp_json': 'Reads the game’s TCP data stream',
+  'kind.pipboy': 'Listens as a Pip-Boy app',
   'kind.file': 'Follows a log file',
   'kind.script': 'Runs your script',
   noValues: 'Add at least one value.',
@@ -30,7 +32,9 @@ export const ADAPTER_KINDS = {
   get http_push() { return tr('kind.http_push'); },
   get udp_json() { return tr('kind.udp_json'); },
   get udp_binary() { return tr('kind.udp_binary'); },
+  get shared_memory() { return tr('kind.shared_memory'); },
   get tcp_json() { return tr('kind.tcp_json'); },
+  get pipboy() { return tr('kind.pipboy'); },
   get file() { return tr('kind.file'); },
   get script() { return tr('kind.script'); },
 };
@@ -44,8 +48,10 @@ const TYPE_FIELDS = {
   http_push: ['token'],
   udp_json: ['bind'],
   udp_binary: ['bind', 'layout', 'length', 'magic', 'packets'],
+  shared_memory: ['map', 'layout', 'magic', 'maps', 'interval_ms'],
   tcp_json: ['connect'],
-  file: ['path'],
+  pipboy: ['connect'],
+  file: ['path', 'patterns', 'keep'],
   script: ['command', 'cwd', 'env'],
 };
 
@@ -55,13 +61,15 @@ const TYPE_START = {
   http_push: {},
   udp_json: { bind: '127.0.0.1:4123' },
   udp_binary: { bind: '127.0.0.1:5300', layout: [{ name: 'value', offset: 0, type: 'f32le' }] },
+  shared_memory: { map: '', layout: [{ name: 'value', offset: 0, type: 'f32le' }] },
   tcp_json: { connect: '127.0.0.1:49123' },
+  pipboy: { process: 'Fallout4.exe' },
   file: { path: '' },
   script: { command: [] },
 };
 
 /** The source types in the order the editor offers them. */
-export const SOURCE_TYPES = ['http_poll', 'http_push', 'udp_json', 'udp_binary', 'tcp_json', 'file', 'script'];
+export const SOURCE_TYPES = ['http_poll', 'http_push', 'udp_json', 'udp_binary', 'shared_memory', 'tcp_json', 'pipboy', 'file', 'script'];
 
 /**
  * A definition with another source type: the old type's own fields go, the new

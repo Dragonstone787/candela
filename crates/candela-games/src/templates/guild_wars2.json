@@ -1,0 +1,29 @@
+{
+  "id": "guild_wars2",
+  "name": "Guild Wars 2",
+  "type": "shared_memory",
+  "description": "Guild Wars 2 through the MumbleLink memory it shares for voice chat programs, which its makers describe themselves. There is nothing to set up, and Mumble is not needed. The game tells no more than whether you fight, which mount you ride and which map you are on. It says nothing about your health.",
+  "enabled": true,
+  "process": "Gw2-64.exe",
+  "steam_app": 1284210,
+  "map": "MumbleLink",
+  "in_match": "/map_id",
+  "layout": [
+    {"name": "map_id", "offset": 1136, "type": "u32le", "description": "The map you are on: its number in the game's lists", "range": [0, 2000]},
+    {"name": "in_combat", "offset": 1156, "type": "u32le", "bit": 6, "description": "1 while you fight", "range": [0, 1]},
+    {
+      "name": "mount",
+      "offset": 1192,
+      "type": "u8",
+      "description": "Your mount: 0 none, 1 jackal, 2 griffon, 3 springer, 4 skimmer, 5 raptor, 6 roller beetle, 7 warclaw, 8 skyscale",
+      "range": [0, 8]
+    }
+  ],
+  "events": [
+    {"name": "combat_start", "path": "/in_combat", "on": "above", "threshold": 0.5, "description": "A fight began"},
+    {"name": "combat_end", "path": "/in_combat", "on": "below", "threshold": 0.5, "description": "The fight is over"},
+    {"name": "mounted", "path": "/mount", "on": "above", "threshold": 0.5, "description": "You got on a mount"},
+    {"name": "dismounted", "path": "/mount", "on": "below", "threshold": 0.5, "description": "You got off your mount"},
+    {"name": "map_change", "path": "/map_id", "on": "change", "description": "You came to another map"}
+  ]
+}

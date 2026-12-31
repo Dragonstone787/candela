@@ -18,6 +18,11 @@ test('switching the source type keeps the rules and swaps the source fields', ()
   const tcp = switchType({ ...json, decode: ['/Data'] }, 'tcp_json');
   assert.deepEqual(tcp, { id: 'g', name: 'G', type: 'tcp_json', signals: poll.signals, decode: ['/Data'], connect: '127.0.0.1:49123' });
   assert.equal('packets' in switchType({ ...bin, packets: [] }, 'udp_json'), false);
+  // Memory a game shares: a name instead of an address, the same table of values.
+  const memory = switchType({ ...bin, interval_ms: 100 }, 'shared_memory');
+  assert.deepEqual(memory, { id: 'g', name: 'G', type: 'shared_memory', signals: poll.signals, interval_ms: 100, layout: bin.layout, map: '' });
+  assert.equal('map' in switchType(memory, 'udp_binary'), false);
+  assert.deepEqual(switchType({ id: 'l', type: 'file', path: 'a.log', patterns: [], keep: ['me'] }, 'pipboy'), { id: 'l', type: 'pipboy', process: 'Fallout4.exe' });
 });
 
 test('where a UDP adapter listens', () => {

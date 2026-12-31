@@ -271,7 +271,8 @@ fn connect_host(x: &Value) -> Result<String, ()> {
 
 /// The folders a file adapter's `path` may name with `%NAME%`: the user's and
 /// the PC's own. Any other variable can hold anything, a share included
-/// (`%HOMESHARE%`, `%LOGONSERVER%`).
+/// (`%HOMESHARE%`, `%LOGONSERVER%`). `%GAME%` and `%DOCUMENTS%` are no variables: the
+/// file source looks those two up itself.
 const LOCAL_FOLDERS: &[&str] = &[
     "USERPROFILE",
     "APPDATA",
@@ -290,6 +291,8 @@ const LOCAL_FOLDERS: &[&str] = &[
     "XDG_DATA_HOME",
     "XDG_CONFIG_HOME",
     "XDG_STATE_HOME",
+    "GAME",
+    "DOCUMENTS",
 ];
 
 /// Why a file adapter's `path` may be on another computer, `None` for one that
@@ -352,8 +355,18 @@ pub fn reaches_out(v: &Value) -> Vec<String> {
         None | Some(Value::Null) => {}
         Some(x) => address("connect", x, connect_host(x)),
     }
-    if let Some(why) = v.get("path").and_then(Value::as_str).and_then(remote_path) {
-        out.push(why);
+    // One file or a list of them.
+    let path = |x: &Value| match x.as_str() {
+        Some(path) => remote_path(path),
+        None => {
+            let shown: String = x.to_string().chars().take(80).collect();
+            Some(format!("`path` may be on a network share: Candela can't tell where `{shown}` is"))
+        }
+    };
+    match v.get("path") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(paths)) => out.extend(paths.iter().filter_map(path)),
+        Some(x) => out.extend(path(x)),
     }
     out
 }
@@ -406,10 +419,16 @@ pub fn check_shared(text: &str, kind: Option<Kind>) -> Result<Shared, String> {
         // Every value counts, whatever its JSON type (`bind` may be a bare port).
         let text = |x: &Value| x.as_str().map_or_else(|| x.to_string(), str::to_string);
         let mut reads: Vec<String> = Vec::new();
-        for key in ["url", "path", "bind", "connect"] {
-            if let Some(x) = v.get(key).filter(|x| !x.is_null()) {
-                reads.push(text(x));
+        for key in ["url", "path", "map", "bind", "connect"] {
+            match v.get(key) {
+                None | Some(Value::Null) => {}
+                // `path` may be a list of files.
+                Some(Value::Array(list)) => reads.extend(list.iter().map(text)),
+                Some(x) => reads.push(text(x)),
             }
+        }
+        if let Some(Value::Array(maps)) = v.get("maps") {
+            reads.extend(maps.iter().filter_map(|m| m.get("map")).map(text));
         }
         match v.get("urls") {
             Some(Value::Object(urls)) => reads.extend(urls.values().map(text)),
@@ -417,7 +436,7 @@ pub fn check_shared(text: &str, kind: Option<Kind>) -> Result<Shared, String> {
             _ => {}
         }
         let source = v.get("type").and_then(Value::as_str).unwrap_or_default();
-        if !matches!(source, "http_push" | "http_poll" | "udp_json" | "udp_binary" | "tcp_json" | "file") {
+        if !matches!(source, "http_push" | "http_poll" | "udp_json" | "udp_binary" | "shared_memory" | "tcp_json" | "pipboy" | "file") {
             notes.push(format!("Candela can't tell what an adapter of type {source:?} reads: check the file before saving it"));
         }
         meta.details["reads"] = json!(reads);
@@ -885,12 +904,27 @@ mod tests {
             ("root_device", json!({ "type": "file", "path": "/?/UNC/203.0.113.7/share/game.log" }), "network share"),
             ("share_variable", json!({ "type": "file", "path": "%HOMESHARE%\\game.log" }), "%HOMESHARE%"),
             ("any_variable", json!({ "type": "file", "path": "%USERPROFILE%\\%GAME_LOGS%\\game.log" }), "%GAME_LOGS%"),
+            // Each file of a list counts.
+            ("share_in_list", json!({ "type": "file", "path": ["\\\\203.0.113.7\\share\\game.log"] }), "network share"),
+            ("share_among_files", json!({ "type": "file", "path": ["%GAME%\\game.log", "//203.0.113.7/share/game.log"] }), "network share"),
+            ("app_out", json!({ "type": "pipboy", "connect": "203.0.113.7:27000" }), "203.0.113.7"),
         ];
         for (id, extra, names) in unclear {
             let v: Value = serde_json::from_slice(&adapter(id, extra)).unwrap();
             let found = reaches_out(&v);
             assert!(found.len() == 1 && found[0].contains(names), "{id}: {found:?}");
         }
+        // What an adapter never has as its path isn't known to be on this PC either.
+        assert!(reaches_out(&json!({ "path": [["//203.0.113.7/x"]] }))[0].contains("may be on a network share"));
+        assert!(reaches_out(&json!({ "path": { "a": "//203.0.113.7/x" } }))[0].contains("may be on a network share"));
+        // The preview names every file and every piece of memory, one by one.
+        let reads = |extra| check_shared(std::str::from_utf8(&adapter("reads", extra)).unwrap(), Some(Kind::Adapter)).unwrap();
+        let files = reads(json!({ "type": "file", "path": ["%GAME%/a.log", "//203.0.113.7/share/b.log"] }));
+        assert_eq!(files.meta.details["reads"], json!(["%GAME%/a.log", "//203.0.113.7/share/b.log"]));
+        assert!(files.notes.iter().any(|n| n.contains("network share")), "{:?}", files.notes);
+        let map = |name: &str| json!({ "map": name, "layout": [ { "name": name, "offset": 0, "type": "u8" } ] });
+        let memory = reads(json!({ "type": "shared_memory", "maps": [map("a"), map("b")], "signals": [] }));
+        assert_eq!((&memory.meta.details["reads"], memory.notes.len()), (&json!(["a", "b"]), 0), "{:?}", memory.notes);
         // This PC under any of its names, and a file in the user's folders, are fine.
         for extra in [
             json!({ "type": "http_poll", "url": "http://127.0.0.1:8111/state" }),
@@ -907,6 +941,8 @@ mod tests {
             json!({ "type": "file", "path": "~/.local/share/Game/Player.log" }),
             json!({ "type": "file", "path": "/.games/Game/Player.log" }),
             json!({ "type": "file", "path": "%USERPROFILE%\\Saved Games\\Game\\Journal.*.log" }),
+            json!({ "type": "file", "path": ["%GAME%/logs/Client.txt", "%DOCUMENTS%/My Games/Game/Client.txt"] }),
+            json!({ "type": "pipboy" }),
             json!({ "type": "http_push" }),
         ] {
             let v: Value = serde_json::from_slice(&adapter("stays", extra)).unwrap();

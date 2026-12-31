@@ -13,14 +13,19 @@
 
 use crate::def::{self, Field, FieldType, Magic, SignalRule, check_keys, check_name, full_name, opt_int, opt_str};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 pub(crate) const PACKET_KEYS: &[&str] = &["name", "description", "magic", "length", "array", "layout"];
+pub(crate) const MAP_KEYS: &[&str] = &["map", "magic", "array", "layout"];
 pub(crate) const ARRAY_KEYS: &[&str] = &["start", "size", "count", "index"];
 pub(crate) const INDEX_KEYS: &[&str] = &["offset", "type"];
 /// Most kinds of datagram in `packets`.
 const MAX_PACKETS: usize = 64;
-/// Most values in all `packets` together, as in one `layout`.
+/// Most pieces of shared memory in `maps`.
+const MAX_MAPS: usize = 8;
+/// Most bytes read of one of them, every time it is looked at.
+const MAX_SPAN: usize = 1 << 20;
+/// Most values in all `packets` (or `maps`) together, as in one `layout`.
 const MAX_VALUES: usize = 512;
 /// The key that names the kind of datagram in documents.
 pub(crate) const PACKET_KEY: &str = "packet";
@@ -51,6 +56,17 @@ pub(crate) struct Array {
 }
 
 impl Packet {
+    /// How many bytes hold every value of this kind, its magic bytes, and all of its
+    /// array when that has a `count`.
+    pub(crate) fn span(&self) -> usize {
+        let fields = |base: usize| self.layout.iter().map(|f| base + f.offset + f.ty.size()).max().unwrap_or(0);
+        let values = match &self.array {
+            None => fields(0),
+            Some(a) => (a.index + a.index_type.size()).max(a.start.saturating_add(a.size.saturating_mul(a.count.unwrap_or(1) as usize))),
+        };
+        self.magic.iter().map(|m| m.offset + m.bytes.len()).fold(values, usize::max)
+    }
+
     /// Whether `data` is a datagram of this kind: its length and magic bytes.
     pub(crate) fn matches(&self, data: &[u8]) -> bool {
         (self.lengths.is_empty() || self.lengths.contains(&data.len())) && self.magic.iter().all(|m| m.matches(data))
@@ -112,15 +128,7 @@ pub(crate) fn parse_packets(
                 .fold(e, |e, key| e.replace(&format!("`{key}"), &format!("`{ctx}{key}")))
         })?;
         packet.name = Some(name.to_string());
-        packet.array = match o.get("array") {
-            None | Some(Value::Null) => None,
-            Some(Value::Object(a)) => Some(parse_array(a, &format!("{ctx}array."))?),
-            Some(_) => {
-                return Err(format!(
-                    "`{ctx}array` must be an object such as {{\"start\": 29, \"size\": 60, \"count\": 22, \"index\": {{\"offset\": 27, \"type\": \"u8\"}}}}"
-                ));
-            }
-        };
+        packet.array = parse_opt_array(o, &ctx)?;
         if packet.magic.is_empty() && packet.lengths.is_empty() {
             return Err(format!("`{ctx}`: give `magic` or `length`, so its datagrams can be told apart from the others"));
         }
@@ -143,15 +151,7 @@ pub(crate) fn parse_packets(
                     names.insert(f.name.clone(), read);
                 }
             }
-            if let Some(a) = &packet.array
-                && f.offset + f.ty.size() > a.size
-            {
-                return Err(format!(
-                    "`{ctx}layout[{j}].offset`: the value ends after byte {} of the {}-byte array element (offsets count from the element's start)",
-                    f.offset + f.ty.size(),
-                    a.size
-                ));
-            }
+            check_in_element(&packet, j, &ctx)?;
         }
         if names.len() > MAX_VALUES {
             return Err(format!("`packets`: at most {MAX_VALUES} values in all"));
@@ -159,6 +159,70 @@ pub(crate) fn parse_packets(
         out.push(packet);
     }
     Ok(out)
+}
+
+/// The `j`th value of a layout lies in the array's element, if there is an array.
+fn check_in_element(packet: &Packet, j: usize, ctx: &str) -> Result<(), String> {
+    let f = &packet.layout[j];
+    match &packet.array {
+        Some(a) if f.offset + f.ty.size() > a.size => Err(format!(
+            "`{ctx}layout[{j}].offset`: the value ends after byte {} of the {}-byte array element (offsets count from the element's start)",
+            f.offset + f.ty.size(),
+            a.size
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Parses `maps` of a `shared_memory` adapter: each with its name, and with `layout`,
+/// `magic` and `array` as `packets` have them. The values of all of them go into one
+/// document, so each has a name of its own.
+pub(crate) fn parse_maps(
+    list: &Value,
+    parse_one: impl Fn(&Map<String, Value>) -> Result<Packet, String>,
+) -> Result<Vec<(String, Packet)>, String> {
+    let items = match list {
+        Value::Array(items) if !items.is_empty() && items.len() <= MAX_MAPS => items,
+        _ => return Err(format!("`maps` must list 1 to {MAX_MAPS} pieces of shared memory, each with `map` and `layout`")),
+    };
+    let mut out: Vec<(String, Packet)> = Vec::with_capacity(items.len());
+    let mut names: HashSet<String> = HashSet::new();
+    for (i, item) in items.iter().enumerate() {
+        let ctx = format!("maps[{i}].");
+        let o = item.as_object().ok_or_else(|| format!("`maps[{i}]` must be an object with `map` and `layout`"))?;
+        check_keys(o, MAP_KEYS, &ctx)?;
+        let name = opt_str(o, "map", &ctx)?.ok_or_else(|| format!("`{ctx}map` is missing: the name of the game's shared memory, such as \"$R3E\""))?;
+        let name = def::check_map_name(name, &format!("{ctx}map"))?;
+        let mut packet = parse_one(o).map_err(|e| ["layout", "magic"].iter().fold(e, |e, key| e.replace(&format!("`{key}"), &format!("`{ctx}{key}"))))?;
+        packet.array = parse_opt_array(o, &ctx)?;
+        if packet.array.as_ref().is_some_and(|a| a.count.is_none()) {
+            return Err(format!("`{ctx}array.count` is missing: how many elements the game keeps"));
+        }
+        if packet.span() > MAX_SPAN {
+            return Err(format!("`{ctx}array`: it ends after more than {MAX_SPAN} bytes, which are the most Candela reads"));
+        }
+        for (j, f) in packet.layout.iter().enumerate() {
+            if !names.insert(f.name.clone()) {
+                return Err(format!("`{ctx}layout[{j}].name`: `{}` is already a value of another of the `maps`", f.name));
+            }
+            check_in_element(&packet, j, &ctx)?;
+        }
+        if names.len() > MAX_VALUES {
+            return Err(format!("`maps`: at most {MAX_VALUES} values in all"));
+        }
+        out.push((name, packet));
+    }
+    Ok(out)
+}
+
+fn parse_opt_array(o: &Map<String, Value>, ctx: &str) -> Result<Option<Array>, String> {
+    match o.get("array") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Object(a)) => Ok(Some(parse_array(a, &format!("{ctx}array."))?)),
+        Some(_) => Err(format!(
+            "`{ctx}array` must be an object such as {{\"start\": 29, \"size\": 60, \"count\": 22, \"index\": {{\"offset\": 27, \"type\": \"u8\"}}}}"
+        )),
+    }
 }
 
 fn parse_array(a: &Map<String, Value>, ctx: &str) -> Result<Array, String> {
@@ -190,13 +254,15 @@ fn parse_array(a: &Map<String, Value>, ctx: &str) -> Result<Array, String> {
 
 /// The signals of the layouts: one per value, as `def::layout_signals` makes them
 /// for one layout, then `signals` (which may not reuse their names).
+/// `key` is where the list of them is (`packets`, `maps`).
 pub(crate) fn signals(
     obj: &Map<String, Value>,
-    packets: &[Packet],
+    key: &str,
+    packets: &[&Packet],
     id: &str,
     signals: Vec<SignalRule>,
 ) -> Result<Vec<SignalRule>, String> {
-    let Some(Value::Array(items)) = obj.get("packets") else {
+    let Some(Value::Array(items)) = obj.get(key) else {
         return match packets {
             [one] => def::layout_signals(obj, &one.layout, id, signals),
             _ => Ok(signals),
@@ -207,7 +273,7 @@ pub(crate) fn signals(
             let full = full_name(id, &f.name);
             if let Some(j) = signals.iter().position(|s| s.name == full) {
                 return Err(format!(
-                    "`signals[{j}].name`: `{}` is already a value of `packets[{i}]`; give the signal another name",
+                    "`signals[{j}].name`: `{}` is already a value of `{key}[{i}]`; give the signal another name",
                     f.name
                 ));
             }
@@ -217,8 +283,8 @@ pub(crate) fn signals(
     // own signals.
     let mut out: Vec<SignalRule> = Vec::new();
     for (i, (p, item)) in packets.iter().zip(items).enumerate() {
-        let o = item.as_object().ok_or("`packets` must list objects")?;
-        let ctx = format!("packets[{i}].");
+        let o = item.as_object().ok_or_else(|| format!("`{key}` must list objects"))?;
+        let ctx = format!("{key}[{i}].");
         let rules = def::layout_signals(o, &p.layout, id, Vec::new()).map_err(|e| e.replace("`layout", &format!("`{ctx}layout")))?;
         for rule in rules {
             if !out.iter().any(|r| r.name == rule.name) {

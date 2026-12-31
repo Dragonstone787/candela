@@ -1,0 +1,33 @@
+{
+  "id": "path_of_exile2",
+  "name": "Path of Exile 2",
+  "type": "file",
+  "description": "Path of Exile 2 through the log it writes. There is nothing to set up. The log names everyone in your party the same way, so a death or a new level can also be somebody else's. It says nothing about your health. If the game isn't in its usual folder and not from Steam, change path to its Client.txt.",
+  "enabled": true,
+  "steam_app": 2694490,
+  "stale_ms": 300000,
+  "path": ["%GAME%\\logs\\Client.txt", "%ProgramFiles(x86)%\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt"],
+  "patterns": [
+    {"name": "slain", "pattern": "\\] : (?<who>\\S+) has been slain\\.$"},
+    {"name": "level", "pattern": "\\] : (?<who>\\S+) \\([^)]+\\) is now level (?<level>[0-9]+)$"},
+    {"name": "area", "pattern": "Generating level (?<area_level>[0-9]+) area \"(?<area>[^\"]+)\""}
+  ],
+  "keep": ["area"],
+  "detail": "/area",
+  "signals": [
+    {"name": "area_level", "path": "/area_level", "description": "Level of the area you are in", "range": [1, 100]},
+    {"name": "level", "path": "/level", "description": "Level your character, or one in your party, reached last", "range": [1, 100]}
+  ],
+  "events": [
+    {"name": "died", "path": "/pattern", "on": "match", "pattern": "^slain$", "description": "You, or someone in your party, died"},
+    {
+      "name": "level_up",
+      "path": "/pattern",
+      "on": "match",
+      "pattern": "^level$",
+      "value": "/level",
+      "description": "You, or someone in your party, gained a level; the value is the new level"
+    },
+    {"name": "area", "path": "/pattern", "on": "match", "pattern": "^area$", "description": "You came to another area"}
+  ]
+}

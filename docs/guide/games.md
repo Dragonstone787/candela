@@ -20,17 +20,33 @@ other game, Candela can switch the lighting, the on-screen display and the sound
 
 | Game | What you have to do |
 |---|---|
+| American Truck Simulator, Euro Truck Simulator 2 | Install the [ETS2 Telemetry Server](https://github.com/Funbit/ets2-telemetry-server) and keep it running |
+| Assetto Corsa, Assetto Corsa Competizione | Nothing |
+| Automobilista 2, Project CARS 2 | Set Shared Memory to Project CARS 2 in the game's options |
 | BeamNG.drive | Turn on the OutGauge and MotionSim protocols, address 127.0.0.1, port 4444 |
 | Counter-Strike 2, Dota 2 | Save the text from the game's page as a file in the game's folder |
 | DCS World | Add a script to the game's `Export.lua` |
+| DiRT Rally 2.0 | Change one line in a settings file |
+| EA SPORTS WRC | Save a text from the game's page as a file and add an entry to another one |
 | Elite Dangerous | Nothing |
-| Euro Truck Simulator 2 | Install the [ETS2 Telemetry Server](https://github.com/Funbit/ets2-telemetry-server) and keep it running |
+| EVE Online | Nothing |
 | F1 25 | Turn on UDP Telemetry, address 127.0.0.1, port 20777, format 2025 |
-| Forza Horizon 5, Forza Motorsport | Turn on Data Out, address 127.0.0.1, port 5300 or 5301 |
+| Fallout 4 | Turn on Pip-Boy App Enabled |
+| Forza Horizon 5 and 6, Forza Motorsport | Turn on Data Out, address 127.0.0.1, port 5300, 5302 or 5301 |
+| Guild Wars 2 | Nothing |
+| Live for Speed | Change four lines in a settings file |
 | Minecraft: Java Edition | [Install a mod](#minecraft) |
+| Path of Exile, Path of Exile 2 | Nothing |
+| RaceRoom | Nothing |
 | Rocket League | Turn on the Stats API in a settings file |
+| Star Wars: The Old Republic | Turn on combat logging |
 | Voices of the Void | Install a small mod with UE4SS |
 | War Thunder | Enter your in-game name in its **Settings**, so Candela can tell your kills from everybody else's |
+| Wreckfest 2 | Change one line in a settings file |
+
+Not every game says the same things. A racing game tells nearly everything about the car, Path of Exile only deaths, new
+levels and areas. Many of these games haven't been tried with the real game yet, so if something doesn't react, please
+tell us.
 
 The game's page in Candela has the details and the lines to copy. Games that light Razer, Corsair, Logitech, SteelSeries,
 ASUS or Alienware devices themselves work in another way, see [Game lighting](game-lighting.md).
@@ -78,9 +94,10 @@ If a game publishes its data but isn't in the list, you can connect it without p
 
 ## Is it safe with anti-cheat?
 
-Candela only reads what a game publishes itself and never the game's memory. The exceptions are mods you install
-yourself and the libraries for [game lighting](game-lighting.md#before-you-install-a-library). There is more about this
-in [Privacy and safety](privacy-and-safety.md#games-and-anti-cheat).
+Candela only reads what a game publishes itself and never opens the game to look into its memory. Some racing games and
+Guild Wars 2 put their values into memory they share with other programs, and that is what Candela reads. The exceptions
+are mods you install yourself and the libraries for [game lighting](game-lighting.md#before-you-install-a-library).
+There is more about this in [Privacy and safety](privacy-and-safety.md#games-and-anti-cheat).
 
 ## If it doesn't work
 

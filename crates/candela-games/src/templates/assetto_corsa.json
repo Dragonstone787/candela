@@ -1,0 +1,85 @@
+{
+  "id": "assetto_corsa",
+  "name": "Assetto Corsa",
+  "type": "shared_memory",
+  "description": "Assetto Corsa through the memory it shares with other programs. There is nothing to set up: start the game and drive.",
+  "enabled": true,
+  "process": "acs.exe",
+  "steam_app": 244210,
+  "in_match": "/status",
+  "maps": [
+    {
+      "map": "Local\\acpmf_physics",
+      "layout": [
+        {"name": "throttle", "offset": 4, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+        {"name": "brake", "offset": 8, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+        {"name": "fuel", "offset": 12, "type": "f32le", "description": "Fuel in the tank", "unit": "l", "range": [0, 120]},
+        {
+          "name": "gear_code",
+          "offset": 16,
+          "type": "i32le",
+          "description": "Gear as the game sends it (0 reverse, 1 neutral, 2 first)",
+          "range": [0, 9]
+        },
+        {"name": "rpm", "offset": 20, "type": "i32le", "description": "Engine revs", "unit": "rpm", "range": [0, 10000]},
+        {"name": "speed", "offset": 28, "type": "f32le", "description": "Speed", "unit": "km/h", "range": [0, 350]},
+        {"name": "g_lateral", "offset": 44, "type": "f32le", "description": "Sideways acceleration", "unit": "G", "range": [-3, 3]},
+        {"name": "g_longitudinal", "offset": 52, "type": "f32le", "description": "Acceleration forwards and backwards", "unit": "G", "range": [-3, 3]},
+        {"name": "damage_front", "offset": 224, "type": "f32le", "description": "Damage at the front", "range": [0, 100]},
+        {"name": "damage_rear", "offset": 228, "type": "f32le", "description": "Damage at the rear", "range": [0, 100]},
+        {"name": "damage_left", "offset": 232, "type": "f32le", "description": "Damage on the left", "range": [0, 100]},
+        {"name": "damage_right", "offset": 236, "type": "f32le", "description": "Damage on the right", "range": [0, 100]},
+        {"name": "pit_limiter", "offset": 248, "type": "i32le", "description": "1 while the pit limiter is on", "range": [0, 1]},
+        {"name": "boost", "offset": 276, "type": "f32le", "description": "Turbo boost", "unit": "bar", "range": [0, 2]}
+      ]
+    },
+    {
+      "map": "Local\\acpmf_graphics",
+      "layout": [
+        {"name": "status", "offset": 4, "type": "i32le", "description": "2 while you drive, 3 paused, 1 in a replay, 0 otherwise", "range": [0, 3]},
+        {"name": "laps_done", "offset": 132, "type": "i32le", "description": "Laps you have finished", "range": [0, 20]},
+        {"name": "position", "offset": 136, "type": "i32le", "description": "Race position", "range": [1, 30]},
+        {"name": "in_pits", "offset": 160, "type": "i32le", "description": "1 while you are in the pits", "range": [0, 1]},
+        {
+          "name": "flag",
+          "offset": 268,
+          "type": "i32le",
+          "description": "Flag shown to you: 1 blue, 2 yellow, 3 black, 4 white, 5 chequered, 6 penalty",
+          "range": [0, 8]
+        }
+      ]
+    },
+    {
+      "map": "Local\\acpmf_static",
+      "layout": [{"name": "max_rpm", "offset": 412, "type": "i32le", "description": "The engine's highest revs", "unit": "rpm", "range": [0, 10000]}]
+    }
+  ],
+  "divide": [{"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"}],
+  "signals": [
+    {"name": "gear", "path": "/gear_code", "offset": -1, "description": "Gear (0 neutral, -1 reverse)", "range": [-1, 8]},
+    {"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]}
+  ],
+  "events": [
+    {"name": "collision", "path": "/damage_front", "on": "increase", "cooldown_ms": 500, "description": "Your car took damage"},
+    {"name": "collision", "path": "/damage_rear", "on": "increase", "cooldown_ms": 500},
+    {"name": "collision", "path": "/damage_left", "on": "increase", "cooldown_ms": 500},
+    {"name": "collision", "path": "/damage_right", "on": "increase", "cooldown_ms": 500},
+    {"name": "yellow_flag", "path": "/flag", "on": "match", "pattern": "^2$", "description": "A yellow flag is shown to you"},
+    {"name": "blue_flag", "path": "/flag", "on": "match", "pattern": "^1$", "description": "A blue flag is shown to you: let the faster car pass"},
+    {"name": "black_flag", "path": "/flag", "on": "match", "pattern": "^3$", "description": "A black flag is shown to you: you are out of the race"},
+    {"name": "chequered_flag", "path": "/flag", "on": "match", "pattern": "^5$", "description": "The chequered flag is out"},
+    {"name": "penalty", "path": "/flag", "on": "match", "pattern": "^6$", "description": "You got a penalty"},
+    {"name": "pit_entry", "path": "/in_pits", "on": "above", "threshold": 0.5, "description": "You drove into the pits"},
+    {"name": "lap", "path": "/laps_done", "on": "increase", "description": "A new lap started"},
+    {"name": "position_gained", "path": "/position", "on": "decrease", "description": "You moved up; the value is the places gained"},
+    {"name": "position_lost", "path": "/position", "on": "increase", "description": "You lost places; the value is the places lost"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    }
+  ]
+}

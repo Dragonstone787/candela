@@ -145,10 +145,9 @@ while True:
     time.sleep(0.1)
 "#;
 
-/// Example adapter definitions, at least one per type: `http_poll`,
-/// `http_push`, `udp_json`, `udp_binary`, `tcp_json`, `file` and `script`.
+/// Example adapter definitions, at least one per type.
 pub(crate) fn templates() -> Vec<Value> {
-    let mut list = vec![ets2(), cs2(), dcs(), forza(), elite_journal(), elite(), votv()];
+    let mut list = vec![ets2(), ats(), cs2(), dcs(), forza(), elite_journal(), elite(), votv()];
     list.extend(FILES.iter().filter_map(|text| serde_json::from_str(text).ok()));
     list
 }
@@ -161,6 +160,21 @@ const FILES: &[&str] = &[
     include_str!("templates/forza_motorsport.json"),
     include_str!("templates/minecraft.json"),
     include_str!("templates/beamng.json"),
+    include_str!("templates/wreckfest2.json"),
+    include_str!("templates/forza_horizon6.json"),
+    include_str!("templates/ea_wrc.json"),
+    include_str!("templates/dirt_rally2.json"),
+    include_str!("templates/live_for_speed.json"),
+    include_str!("templates/raceroom.json"),
+    include_str!("templates/automobilista2.json"),
+    include_str!("templates/assetto_corsa.json"),
+    include_str!("templates/assetto_corsa_competizione.json"),
+    include_str!("templates/fallout4.json"),
+    include_str!("templates/guild_wars2.json"),
+    include_str!("templates/eve_online.json"),
+    include_str!("templates/swtor.json"),
+    include_str!("templates/path_of_exile.json"),
+    include_str!("templates/path_of_exile2.json"),
 ];
 
 /// A rule condition: only while the player is not spectating someone else.
@@ -246,21 +260,30 @@ fn cs2() -> Value {
 }
 
 fn ets2() -> Value {
+    truck("ets2", "Euro Truck Simulator 2", "eurotrucks2.exe", 227300)
+}
+
+fn ats() -> Value {
+    truck("ats", "American Truck Simulator", "amtrucks.exe", 270880)
+}
+
+/// One of the two truck games, which the same server reads.
+fn truck(id: &str, name: &str, process: &str, steam_app: u32) -> Value {
     let lamp = |name: &str, path: &str, description: &str| {
         json!({ "name": name, "path": path, "description": description, "unit": "", "range": [0, 1] })
     };
     json!({
-        "id": "ets2",
-        "name": "Euro Truck Simulator 2",
+        "id": id,
+        "name": name,
         "type": "http_poll",
-        "description": "Euro Truck Simulator 2 through the ETS2 Telemetry Server \
+        "description": format!("{name} through the ETS2 Telemetry Server \
             (github.com/Funbit/ets2-telemetry-server), which reads the game's official telemetry SDK. \
             Install the server, run it once so it installs its plugin into the game, and keep it running \
-            while you play. For American Truck Simulator set process to amtrucks.exe. The blinker \
-            signals follow the lamps on the dashboard, so LEDs bound to them blink with the truck.",
+            while you play. The blinker signals follow the lamps on the dashboard, so LEDs bound to them \
+            blink with the truck."),
         "enabled": true,
-        "process": "eurotrucks2.exe",
-        "steam_app": 227300,
+        "process": process,
+        "steam_app": steam_app,
         "url": "http://127.0.0.1:25555/api/ets2/telemetry",
         "interval_ms": 100,
         "timeout_ms": 500,
@@ -599,8 +622,8 @@ mod tests {
         let mut kinds: Vec<&str> = list.iter().map(|t| t["type"].as_str().unwrap()).collect();
         kinds.sort();
         kinds.dedup();
-        assert_eq!(kinds, vec!["file", "http_poll", "http_push", "script", "tcp_json", "udp_binary", "udp_json"]);
-        assert_eq!(list.len(), 7 + FILES.len(), "every file is valid JSON");
+        assert_eq!(kinds, vec!["file", "http_poll", "http_push", "pipboy", "script", "shared_memory", "tcp_json", "udp_binary", "udp_json"]);
+        assert_eq!(list.len(), 8 + FILES.len(), "every file is valid JSON");
         let mut ids: Vec<&str> = list.iter().map(|t| t["id"].as_str().unwrap()).collect();
         ids.sort();
         ids.dedup();
@@ -610,8 +633,11 @@ mod tests {
             assert!(d.enabled);
             assert!(!t["description"].as_str().unwrap().is_empty());
             // Minecraft runs in Java (`javaw.exe`, `java`, whatever the launcher
-            // starts), and its mod only pushes while the game runs.
-            assert!(d.process.is_some() || d.id == "minecraft", "{}: examples only run with their game", d.id);
+            // starts), and its mod only pushes while the game runs. Path of Exile's
+            // program has another name on Steam. Shared memory is only there while the
+            // game runs, unless other programs make it too.
+            let known = d.process.is_some() || ["minecraft", "path_of_exile", "path_of_exile2"].contains(&d.id.as_str()) || matches!(t["map"].as_str(), Some("$R3E")) || t["maps"][0]["map"] == "$pcars2$";
+            assert!(known, "{}: examples only run with their game", d.id);
             assert!(!d.rules.signals.is_empty() && !d.rules.events.is_empty());
             assert!(d.rules.signals.iter().all(|s| !s.description.is_empty()), "{}", d.id);
             assert!(d.rules.events.iter().any(|e| !e.description.is_empty()));
@@ -692,7 +718,7 @@ mod tests {
     fn the_journal_example_follows_the_newest_journal() {
         let t = elite_journal();
         let d = parse(&t, None).unwrap();
-        assert!(matches!(&d.transport, crate::def::Transport::File { path } if path.ends_with("Journal.*.log")));
+        assert!(matches!(&d.transport, crate::def::Transport::File { paths, .. } if paths[0].ends_with("Journal.*.log")));
         assert!(d.rules.records, "journal lines are records");
     }
 

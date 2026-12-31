@@ -1,0 +1,53 @@
+{
+  "id": "dirt_rally2",
+  "name": "DiRT Rally 2.0",
+  "type": "udp_binary",
+  "description": "DiRT Rally 2.0 through its own telemetry. Start the game once, close it and open Documents\\My Games\\DiRT Rally 2.0\\hardwaresettings\\hardware_settings_config.xml. In the line that starts with <udp, set enabled=\"true\", extradata=\"3\", ip=\"127.0.0.1\" and port=\"20777\". If you play in VR, change the file hardware_settings_config_vr.xml beside it as well. Without extradata 3 the game leaves out most of the values.",
+  "enabled": true,
+  "process": "dirtrally2.exe",
+  "steam_app": 690790,
+  "bind": "127.0.0.1:20777",
+  "length": 264,
+  "stale_ms": 2000,
+  "in_match": "/track_length",
+  "layout": [
+    {"name": "progress", "offset": 12, "type": "f32le", "description": "How much of the stage is behind you (0 to 1)", "range": [0, 1]},
+    {"name": "speed", "offset": 28, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 250]},
+    {"name": "throttle", "offset": 116, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+    {"name": "steer", "offset": 120, "type": "f32le", "description": "Steering (-1 to 1)", "range": [-1, 1]},
+    {"name": "brake", "offset": 124, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+    {"name": "clutch", "offset": 128, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]},
+    {"name": "gear", "offset": 132, "type": "f32le", "description": "Gear", "range": [-1, 8]},
+    {"name": "g_lateral", "offset": 136, "type": "f32le", "description": "Sideways acceleration", "unit": "G", "range": [-3, 3]},
+    {"name": "g_longitudinal", "offset": 140, "type": "f32le", "description": "Acceleration forwards and backwards", "unit": "G", "range": [-3, 3]},
+    {"name": "rpm", "offset": 148, "type": "f32le", "scale": 10, "description": "Engine revs", "unit": "rpm", "range": [0, 9000]},
+    {"name": "laps_done", "offset": 236, "type": "f32le", "description": "Laps you have finished", "range": [0, 10]},
+    {"name": "track_length", "offset": 244, "type": "f32le", "description": "Length of the stage", "unit": "m", "range": [0, 30000]},
+    {"name": "max_rpm", "offset": 252, "type": "f32le", "scale": 10, "description": "The engine's highest revs", "unit": "rpm", "range": [0, 9000]}
+  ],
+  "divide": [{"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"}],
+  "signals": [{"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]}],
+  "events": [
+    {
+      "name": "crash",
+      "path": "/g_lateral",
+      "on": "above",
+      "threshold": 6,
+      "scale": 0.0333333,
+      "cooldown_ms": 500,
+      "description": "You crashed; the value is how hard (0 to 1)"
+    },
+    {"name": "crash", "path": "/g_lateral", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/g_longitudinal", "on": "above", "threshold": 6, "scale": 0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/g_longitudinal", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {"name": "finished", "path": "/laps_done", "on": "increase", "description": "You finished the stage, or a lap"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    }
+  ]
+}

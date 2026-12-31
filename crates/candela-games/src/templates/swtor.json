@@ -1,0 +1,105 @@
+{
+  "id": "swtor",
+  "name": "Star Wars: The Old Republic",
+  "type": "file",
+  "description": "Star Wars: The Old Republic through its combat log. In the preferences, turn on combat logging to a file. The log names your character when you come to a new area, so if nothing happens at first, travel once.",
+  "enabled": true,
+  "process": "swtor.exe",
+  "steam_app": 1286830,
+  "path": "%DOCUMENTS%\\Star Wars - The Old Republic\\CombatLogs\\combat_*.txt",
+  "detail": "/area",
+  "patterns": [
+    {"name": "area", "pattern": "^\\[[^\\]]*\\] \\[(?<me>@[^|\\]]+)\\|.*\\[AreaEntered \\{[0-9]+\\}: (?<area>[^{]+?) \\{"},
+    {
+      "name": "event",
+      "pattern": "^\\[[^\\]]*\\] \\[(?<from>[^|\\]]*)(?:\\|[^|\\]]*\\|\\((?<from_health>[0-9]+)/(?<from_max>[0-9]+)\\))?\\] \\[(?<to>[^|\\]]*)(?:\\|[^|\\]]*\\|\\((?<to_health>[0-9]+)/(?<to_max>[0-9]+)\\))?\\] \\[[^\\]]*\\] \\[[^\\]{]*\\{[0-9]+\\}: [^\\]{]*\\{(?<what>[0-9]+)\\}[^\\]]*\\](?: \\((?<amount>[0-9]+))?"
+    }
+  ],
+  "keep": ["me", "area"],
+  "divide": [
+    {"as": "to_part", "value": "/to_health", "by": "/to_max"},
+    {"as": "from_part", "value": "/from_health", "by": "/from_max"},
+    {"as": "part", "value": "/amount", "by": "/to_max"}
+  ],
+  "signals": [
+    {
+      "name": "health",
+      "path": "/from_part",
+      "when": {"path": "/from", "equals_path": "/me"},
+      "description": "Health, as a fraction of the maximum",
+      "range": [0, 1]
+    }
+  ],
+  "events": [
+    {
+      "name": "hurt",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945501$",
+      "value": "/part",
+      "when": {"path": "/to", "equals_path": "/me"},
+      "cooldown_ms": 250,
+      "description": "You took damage; the value is the health lost (0 to 1)"
+    },
+    {
+      "name": "low_health",
+      "path": "/to_part",
+      "on": "below",
+      "threshold": 0.3,
+      "cooldown_ms": 5000,
+      "when": {"path": "/to", "equals_path": "/me"},
+      "description": "Your health dropped to 30 % or less"
+    },
+    {
+      "name": "hit",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945501$",
+      "when": {"path": "/from", "equals_path": "/me"},
+      "cooldown_ms": 500,
+      "description": "You hit something"
+    },
+    {
+      "name": "healed",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945500$",
+      "value": "/part",
+      "when": {"path": "/to", "equals_path": "/me"},
+      "cooldown_ms": 500,
+      "description": "You were healed; the value is the health gained (0 to 1)"
+    },
+    {
+      "name": "died",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945493$",
+      "when": {"path": "/to", "equals_path": "/me"},
+      "description": "You died"
+    },
+    {
+      "name": "kill",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945493$",
+      "when": {"path": "/from", "equals_path": "/me"},
+      "description": "You got a kill"
+    },
+    {
+      "name": "combat_start",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945489$",
+      "when": {"path": "/from", "equals_path": "/me"},
+      "description": "A fight began"
+    },
+    {
+      "name": "combat_end",
+      "path": "/what",
+      "on": "match",
+      "pattern": "^836045448945490$",
+      "when": {"path": "/from", "equals_path": "/me"},
+      "description": "The fight is over"
+    }
+  ]
+}

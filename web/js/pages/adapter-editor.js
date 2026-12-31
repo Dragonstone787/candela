@@ -27,7 +27,7 @@ const tr = messages('games.adapter-editor', {
   'value.removeNamed': 'Remove value {n} ({name})',
   'value.remove': 'Remove value {n}',
   bytes: 'bytes',
-  fields: 'Fields: id, name, description, type (http_poll, http_push, udp_json, udp_binary, tcp_json, file or script), enabled, process, steam_app, in_match and detail (JSON Pointers), stale_ms; url or urls, interval_ms and timeout_ms for http_poll; token for http_push; bind for UDP; layout [{name, offset, type, bit, scale, description, unit, range}], length and magic, or packets, for udp_binary; connect for tcp_json; path for file; command, cwd and env for script; decode, select and divide to shape each document; signals [{name, path, scale, offset, description, unit, range, when}] and events [{name, path, on, threshold, pattern, cooldown_ms, scale, description, when, key}]. Press Ctrl+S to save.',
+  fields: 'Fields: id, name, description, type (http_poll, http_push, udp_json, udp_binary, shared_memory, tcp_json, pipboy, file or script), enabled, process, steam_app, in_match and detail (JSON Pointers), stale_ms; url or urls, interval_ms and timeout_ms for http_poll; token for http_push; bind for UDP; layout [{name, offset, type, bit, scale, description, unit, range}], length and magic, or packets, for udp_binary; map, layout and magic, or maps, and interval_ms for shared_memory; connect for tcp_json and pipboy; path, patterns and keep for file; command, cwd and env for script; decode, select and divide to shape each document; signals [{name, path, scale, offset, description, unit, range, when}] and events [{name, path, on, threshold, pattern, cooldown_ms, scale, value, description, when, key}]. Press Ctrl+S to save.',
   thisPcOnly: 'Adapters can only be changed on the PC Candela runs on.',
   jsonLabel: 'Adapter definition as JSON',
   mustBeObject: 'The definition must be a JSON object, in braces { }.',
@@ -38,6 +38,9 @@ const tr = messages('games.adapter-editor', {
   addressHelp: 'A web address on this PC that the game or a tool serves its data at.',
   addresses: 'Addresses',
   addressesHelp: 'Several addresses: edit them in the JSON below.',
+  memory: 'Memory',
+  memoryHelp: 'The name the game gives the memory it shares with other programs, such as $R3E.',
+  memoryPieces: 'Several pieces of memory: edit them in the JSON below.',
   every: 'Every',
   everyMs: 'Every, in milliseconds',
   pushAddress: 'Push address',
@@ -48,6 +51,7 @@ const tr = messages('games.adapter-editor', {
   gameAddressHelp: 'Where the game offers its data: an address and port, or just the port for a game on this PC. Candela connects to it while the game runs.',
   file: 'File',
   fileHelp: 'The log file the game writes. %USERPROFILE% and other %VARIABLES%, ~ for your home folder, and * or ? in the file name work; the newest file that matches is followed.',
+  filesHelp: 'Several files: edit them in the JSON below.',
   command: 'Command',
   commandHelp: 'The program and its arguments are command, a list in the JSON below, such as ["python", "my_game.py"].',
   program: 'Program',
@@ -69,10 +73,11 @@ const tr = messages('games.adapter-editor', {
   sizesHelp: 'Datagrams of other sizes are ignored, and the data source says so. Several sizes: 311, 331.',
   magicBytes: 'Magic bytes',
   atByte: 'at byte',
-  magicHelp: 'Optional. Only datagrams with these bytes at that place count, as a check that they come from the game.',
+  magicHelp: 'Optional. Only data with these bytes at that place counts, as a check that it comes from the game.',
   valuesInEachDatagram: 'Values in each datagram',
+  valuesInMemory: 'Values in the memory',
   valuesHelp: 'Each value is a signal, named id.name; events and the other rules read it as /name.',
-  valuesAbout: 'Offsets count in bytes from the datagram’s start. Types: u8 to u64 are whole numbers, i8 to i64 whole numbers with a sign, f32 and f64 decimals; le means little-endian (most games), be big-endian. Each value is multiplied by its scale.',
+  valuesAbout: 'Offsets count in bytes from the start. Types: u8 to u64 are whole numbers, i8 to i64 whole numbers with a sign, f32 and f64 decimals; le means little-endian (most games), be big-endian. Each value is multiplied by its scale.',
   aboutTheValues: 'About the values',
   'value.name': 'Value {n}: name',
   'value.offset': 'Value {n}: offset in bytes',
@@ -248,18 +253,23 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
       if (typeof v.url === 'string' || !v.urls) {
         rows.push(kitRow(tr('address'), textField(tr('address'), v.url ?? '', 'http://127.0.0.1:8080/', (t) => edit((d) => { d.url = t; }), 'url'), tr('addressHelp')));
       } else rows.push(kitRow(tr('addresses'), h('p', { class: 'help' }, tr('addressesHelp'))));
-      rows.push(kitRow(tr('every'), numField(v.interval_ms, { label: tr('everyMs'), min: 20, max: 60000, placeholder: '250', unit: 'ms', role: 'interval' }, (n) => edit((d) => { if (n === null) delete d.interval_ms; else d.interval_ms = n; }))));
+      rows.push(everyRow(v, '250'));
     } else if (type === 'http_push') {
       rows.push(kitRow(tr('pushAddress'), h('p', { class: 'help' }, push?.url
         ? tr('pushHelp')
         : tr('pushLater'))));
     } else if (type === 'udp_json' || type === 'udp_binary') {
       rows.push(kitRow(tr('port'), bindField(v.bind)));
+    } else if (type === 'shared_memory') {
+      rows.push(kitRow(tr('memory'), Array.isArray(v.maps)
+        ? h('p', { class: 'help' }, tr('memoryPieces'))
+        : textField(tr('memory'), v.map ?? '', '$R3E', (t) => edit((d) => { d.map = t.trim(); }), 'map'), tr('memoryHelp')));
+      rows.push(everyRow(v, '50'));
     } else if (type === 'tcp_json') {
       rows.push(kitRow(tr('gameAddress'), textField(tr('gameAddress'), v.connect == null ? '' : String(v.connect), '127.0.0.1:49123', (t) => edit((d) => { d.connect = t.trim(); }), 'connect'),
         tr('gameAddressHelp')));
     } else if (type === 'file') {
-      const path = textField(tr('file'), v.path ?? '', '%USERPROFILE%\\Saved Games\\…\\Journal.*.log', (t) => edit((d) => { d.path = t; }), 'path');
+      const path = Array.isArray(v.path) ? h('p', { class: 'help' }, tr('filesHelp')) : textField(tr('file'), v.path ?? '', '%USERPROFILE%\\Saved Games\\…\\Journal.*.log', (t) => edit((d) => { d.path = t; }), 'path');
       path.classList.add('ad-path');
       rows.push(kitRow(tr('file'), path, tr('fileHelp')));
     } else if (type === 'script') {
@@ -270,9 +280,12 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
     // Several kinds of datagram (`packets`, such as F1's) are edited as JSON.
     if (type === 'udp_binary' && Array.isArray(v.packets)) {
       rows.push(kitRow(tr('datagrams'), h('p', { class: 'help' }, tr('packets', { n: v.packets.length }))));
-    } else if (type === 'udp_binary') rows.push(...datagramRows(v));
+    } else if (type === 'udp_binary' || (type === 'shared_memory' && !Array.isArray(v.maps))) rows.push(...datagramRows(v));
     return h('cd-form', {}, rows);
   }
+
+  /** How often a source looks. */
+  const everyRow = (v, usual) => kitRow(tr('every'), numField(v.interval_ms, { label: tr('everyMs'), min: 20, max: 60000, placeholder: usual, unit: 'ms', role: 'interval' }, (n) => edit((d) => { if (n === null) delete d.interval_ms; else d.interval_ms = n; })));
 
   function textField(label, value, placeholder, onInput, role) {
     // An address or a path with a user name in it stays blurred until a click.
@@ -315,7 +328,7 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
       warn);
   }
 
-  /* ─── Binary datagrams: which ones count, and where each value is ─── */
+  /* ─── Binary datagrams and shared memory: which ones count, and where each value is ─── */
 
   function datagramRows(v) {
     const lenErr = h('p', { class: 'field-error', 'aria-live': 'polite' });
@@ -352,13 +365,13 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
     const table = layoutTable(v.layout, paintProblems);
     paintProblems();
     return [
-      kitRow(tr('sizes'), h('div', { class: 'stack' }, h('span', { class: 'inline' }, len, h('span', { class: 'unit' }, tr('bytes'))), lenErr),
+      v.type === 'shared_memory' ? null : kitRow(tr('sizes'), h('div', { class: 'stack' }, h('span', { class: 'inline' }, len, h('span', { class: 'unit' }, tr('bytes'))), lenErr),
         tr('sizesHelp')),
       kitRow(tr('magicBytes'), Array.isArray(v.magic)
         ? h('p', { class: 'help' }, tr('magicPlaces', { n: v.magic.length }))
         : h('div', { class: 'stack' }, h('span', { class: 'inline ad-magic' }, magicHex, h('span', { class: 'muted' }, tr('atByte')), magicOff), magicErr),
         tr('magicHelp')),
-      h('div', { class: 'full stack' }, h('div', { class: 'ad-layout-head' }, h('h3', { class: 'sec-title' }, tr('valuesInEachDatagram'), infoTip([
+      h('div', { class: 'full stack' }, h('div', { class: 'ad-layout-head' }, h('h3', { class: 'sec-title' }, tr(v.type === 'shared_memory' ? 'valuesInMemory' : 'valuesInEachDatagram'), infoTip([
         tr('valuesHelp'),
         tr('valuesAbout')], tr('aboutTheValues')))), table, problems),
     ];

@@ -82,9 +82,10 @@ impl RegexShare {
     }
 }
 
-/// How many regular expressions `signals` and `events` hold, counted before they
-/// are checked (a value that is no regular expression's place isn't counted).
-fn count_regexes(signals: Option<&Value>, events: Option<&Value>) -> usize {
+/// How many regular expressions `signals`, `events` and `patterns` hold, counted
+/// before they are checked (a value that is no regular expression's place isn't
+/// counted).
+fn count_regexes(signals: Option<&Value>, events: Option<&Value>, patterns: Option<&Value>) -> usize {
     fn items(v: Option<&Value>) -> &[Value] {
         v.and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default()
     }
@@ -92,13 +93,14 @@ fn count_regexes(signals: Option<&Value>, events: Option<&Value>) -> usize {
     let when = |item: &Value| text(item.get("when").and_then(|w| w.get("matches")));
     let in_signals: usize = items(signals).iter().map(when).sum();
     let in_events: usize = items(events).iter().map(|e| text(e.get("pattern")) + when(e)).sum();
-    in_signals + in_events
+    let in_patterns: usize = items(patterns).iter().map(|p| text(p.get("pattern"))).sum();
+    in_signals + in_events + in_patterns
 }
 
-/// The share each regular expression of `signals` and `events` gets, or why there
-/// are too many of them.
-fn regex_share(signals: Option<&Value>, events: Option<&Value>) -> Result<RegexShare, String> {
-    let count = count_regexes(signals, events);
+/// The share each regular expression of `signals`, `events` and `patterns` gets, or
+/// why there are too many of them.
+fn regex_share(signals: Option<&Value>, events: Option<&Value>, patterns: Option<&Value>) -> Result<RegexShare, String> {
+    let count = count_regexes(signals, events, patterns);
     if count > MAX_REGEXES {
         return Err(format!(
             "at most {MAX_REGEXES} regular expressions (`pattern` and `matches`) per adapter; this one has {count}"
@@ -134,6 +136,10 @@ const TOP_KEYS: &[&str] = &[
     "length",
     "magic",
     "packets",
+    "map",
+    "maps",
+    "patterns",
+    "keep",
     "connect",
     "decode",
     "select",
@@ -142,7 +148,8 @@ const TOP_KEYS: &[&str] = &[
 const LAYOUT_KEYS: &[&str] = &["name", "offset", "type", "bit", "scale", "description", "unit", "range"];
 const MAGIC_KEYS: &[&str] = &["offset", "hex"];
 /// The `type` values, for messages.
-const TYPES: &str = "\"http_poll\", \"http_push\", \"udp_json\", \"udp_binary\", \"tcp_json\", \"file\" or \"script\"";
+const TYPES: &str = "\"http_poll\", \"http_push\", \"udp_json\", \"udp_binary\", \"shared_memory\", \"tcp_json\", \"pipboy\", \"file\" or \"script\"";
+pub(crate) const PATTERN_KEYS: &[&str] = &["name", "pattern"];
 const SIGNAL_KEYS: &[&str] = &[
     "name",
     "path",
@@ -164,6 +171,7 @@ const EVENT_KEYS: &[&str] = &[
     "description",
     "when",
     "key",
+    "value",
 ];
 const WHEN_KEYS: &[&str] = &["path", "equals", "equals_path", "matches", "not"];
 
@@ -174,7 +182,9 @@ pub(crate) enum Kind {
     HttpPush,
     UdpJson,
     UdpBinary,
+    SharedMemory,
     TcpJson,
+    Pipboy,
     File,
     Script,
 }
@@ -187,7 +197,9 @@ impl Kind {
             Kind::HttpPush => "http_push",
             Kind::UdpJson => "udp_json",
             Kind::UdpBinary => "udp_binary",
+            Kind::SharedMemory => "shared_memory",
             Kind::TcpJson => "tcp_json",
+            Kind::Pipboy => "pipboy",
             Kind::File => "file",
             Kind::Script => "script",
         }
@@ -199,7 +211,9 @@ impl Kind {
             "http_push" => Kind::HttpPush,
             "udp_json" => Kind::UdpJson,
             "udp_binary" => Kind::UdpBinary,
+            "shared_memory" => Kind::SharedMemory,
             "tcp_json" => Kind::TcpJson,
+            "pipboy" => Kind::Pipboy,
             "file" => Kind::File,
             "script" => Kind::Script,
             _ => return None,
@@ -267,12 +281,36 @@ pub(crate) enum Transport {
         /// The game's address: it sends its data on a connection Candela makes.
         connect: SocketAddr,
     },
+    /// Memory the game shares with other programs under a name.
+    SharedMemory {
+        /// Each piece of memory by its name, and what is read from it. All of them
+        /// together make one document.
+        maps: Vec<(String, crate::binary::Packet)>,
+        interval: Duration,
+    },
+    /// Fallout 4, as its companion app on a phone would ask it.
+    Pipboy {
+        connect: SocketAddr,
+    },
     File {
-        /// The file to follow as written (`%VAR%`, `~` and a `*` in the file
-        /// name are resolved when it is opened).
-        path: String,
+        /// The files to follow as written (`%VAR%`, `~` and a `*` in the file
+        /// name are resolved when one is opened); the newest there is counts.
+        paths: Vec<String>,
+        /// How lines that aren't JSON are read.
+        lines: LineRules,
+        /// The game on Steam, for `%GAME%` in a path.
+        steam_app: Option<u32>,
     },
     Script(ScriptSpec),
+}
+
+/// `patterns` and `keep` of a file adapter: how a line of text becomes values.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct LineRules {
+    /// Tried in this order, each with its name; the first that fits a line reads it.
+    pub patterns: Vec<(String, Regex)>,
+    /// Values (names of groups) that later lines have too, until one says otherwise.
+    pub keep: Vec<String>,
 }
 
 /// One value in a binary datagram.
@@ -460,6 +498,8 @@ pub(crate) struct EventRule {
     pub when: Option<Condition>,
     /// The rule starts over (sets a new baseline) when the value here changes.
     pub key: Option<String>,
+    /// Where a `match` event's value is.
+    pub value: Option<String>,
 }
 
 /// What an event rule reacts to.
@@ -647,11 +687,18 @@ pub(crate) fn parse(def: &Value, default_id: Option<&str>) -> Result<AdapterDef,
         }
         Some(p) => Some(p.trim().to_string()),
     };
-    // Only for the games page (the game's icon from its Steam install): checked here.
-    opt_int(obj, "steam_app", "", 1, u64::from(u32::MAX), "a Steam app id")?;
+    // For the games page (the game's icon from its Steam install), and `%GAME%`.
+    let steam_app = opt_int(obj, "steam_app", "", 1, u64::from(u32::MAX), "a Steam app id")?.map(|n| n as u32);
     let stale_ms =
         opt_int(obj, "stale_ms", "", 100, 86_400_000, "milliseconds")?.unwrap_or(DEFAULT_STALE_MS);
 
+    // Counted (and capped) before any is compiled.
+    let share = regex_share(obj.get("signals"), obj.get("events"), obj.get("patterns"))?;
+    if kind != Kind::File
+        && let Some(key) = ["patterns", "keep"].into_iter().find(|k| obj.get(*k).is_some_and(|v| !v.is_null()))
+    {
+        return Err(format!("`{key}` is only for adapters of type \"file\""));
+    }
     let transport = match kind {
         Kind::HttpPoll => parse_http_poll(obj)?,
         Kind::HttpPush => {
@@ -677,11 +724,20 @@ pub(crate) fn parse(def: &Value, default_id: Option<&str>) -> Result<AdapterDef,
             bind: parse_bind(obj)?,
         },
         Kind::UdpBinary => parse_udp_binary(obj)?,
+        Kind::SharedMemory => parse_shared_memory(obj)?,
         Kind::TcpJson => Transport::TcpJson {
             connect: parse_connect(obj)?,
         },
+        Kind::Pipboy => Transport::Pipboy {
+            connect: match obj.get("connect") {
+                None | Some(Value::Null) => SocketAddr::from((DEFAULT_UDP_HOST, crate::pipboy::PORT)),
+                Some(_) => parse_connect(obj)?,
+            },
+        },
         Kind::File => Transport::File {
-            path: parse_file_path(obj)?,
+            paths: parse_file_paths(obj)?,
+            lines: parse_line_rules(obj, share)?,
+            steam_app,
         },
         Kind::Script => Transport::Script(parse_script(obj)?),
     };
@@ -704,11 +760,15 @@ pub(crate) fn parse(def: &Value, default_id: Option<&str>) -> Result<AdapterDef,
 
     let in_match = opt_pointer(obj, "in_match", "", &pointers)?;
     let detail = opt_pointer(obj, "detail", "", &pointers)?;
-    // Counted (and capped) before any is compiled.
-    let share = regex_share(obj.get("signals"), obj.get("events"))?;
     let mut signals = parse_signals(obj.get("signals"), &id, kind, &pointers, share)?;
-    if let Transport::UdpBinary { packets, .. } = &transport {
-        signals = crate::binary::signals(obj, packets, &id, signals)?;
+    match &transport {
+        Transport::UdpBinary { packets, .. } => {
+            signals = crate::binary::signals(obj, "packets", &packets.iter().collect::<Vec<_>>(), &id, signals)?;
+        }
+        Transport::SharedMemory { maps, .. } => {
+            signals = crate::binary::signals(obj, "maps", &maps.iter().map(|(_, p)| p).collect::<Vec<_>>(), &id, signals)?;
+        }
+        _ => {}
     }
     // Datagrams of several kinds, and the messages of a stream, are records.
     let records = match &transport {
@@ -768,29 +828,124 @@ fn parse_bind(obj: &Map<String, Value>) -> Result<SocketAddr, String> {
     Ok(addr)
 }
 
-/// `path` of a file adapter: the file to follow, with `%VAR%` (environment
-/// variables), `~` (the home folder) and `*` or `?` in the file name allowed.
-fn parse_file_path(obj: &Map<String, Value>) -> Result<String, String> {
+/// `path` of a file adapter: the file to follow, or a list of files of which the
+/// newest is followed.
+fn parse_file_paths(obj: &Map<String, Value>) -> Result<Vec<String>, String> {
     let example = "such as \"%USERPROFILE%\\\\Saved Games\\\\Frontier Developments\\\\Elite Dangerous\\\\Journal.*.log\"";
-    let path = opt_str(obj, "path", "")?.ok_or_else(|| format!("`path` is missing: the file to follow, {example}"))?;
+    match obj.get("path") {
+        None | Some(Value::Null) => Err(format!("`path` is missing: the file to follow, {example}")),
+        Some(Value::String(p)) => Ok(vec![check_file_path(p, "path", example)?]),
+        Some(Value::Array(list)) if !list.is_empty() && list.len() <= 8 => list
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let field = format!("path[{i}]");
+                check_file_path(p.as_str().ok_or_else(|| format!("`{field}` must be a string, {example}"))?, &field, example)
+            })
+            .collect(),
+        Some(Value::Array(_)) => Err("`path` must list 1 to 8 files".into()),
+        Some(_) => Err(format!("`path` must be a string, {example}, or a list of them")),
+    }
+}
+
+/// One file to follow, with `%VAR%` (environment variables), `~` (the home folder)
+/// and `*` or `?` in the file name allowed.
+fn check_file_path(path: &str, field: &str, example: &str) -> Result<String, String> {
     let p = path.trim();
     if p.is_empty() {
-        return Err(format!("`path` is empty: give the file to follow, {example}"));
+        return Err(format!("`{field}` is empty: give the file to follow, {example}"));
     }
     if p.contains('\0') || p.chars().count() > 1024 {
-        return Err("`path` must be at most 1024 characters, without NUL characters".into());
+        return Err(format!("`{field}` must be at most 1024 characters, without NUL characters"));
     }
     let (dir, file) = match p.rfind(['/', '\\']) {
         Some(i) => (&p[..i], &p[i + 1..]),
         None => ("", p),
     };
     if file.is_empty() {
-        return Err(format!("`path`: `{p}` names a folder; add the file name, {example}"));
+        return Err(format!("`{field}`: `{p}` names a folder; add the file name, {example}"));
     }
     if dir.contains(['*', '?']) {
-        return Err(format!("`path`: `*` and `?` may only appear in the file name, not in the folders ({p})"));
+        return Err(format!("`{field}`: `*` and `?` may only appear in the file name, not in the folders ({p})"));
     }
     Ok(p.to_string())
+}
+
+/// `patterns` and `keep`.
+fn parse_line_rules(obj: &Map<String, Value>, share: RegexShare) -> Result<LineRules, String> {
+    let example = "[{\"name\": \"hit\", \"pattern\": \"took (?<damage>[0-9]+) damage\"}]";
+    let mut rules = LineRules::default();
+    match obj.get("patterns") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) if !items.is_empty() && items.len() <= MAX_REGEXES => {
+            for (i, item) in items.iter().enumerate() {
+                let ctx = format!("patterns[{i}].");
+                let o = item.as_object().ok_or_else(|| format!("`patterns[{i}]` must be an object with `name` and `pattern`"))?;
+                check_keys(o, PATTERN_KEYS, &ctx)?;
+                let name = opt_str(o, "name", &ctx)?.ok_or_else(|| format!("`{ctx}name` is missing: what such a line is called"))?;
+                check_name(name).map_err(|e| format!("`{ctx}name`: {e}"))?;
+                let pattern = opt_str(o, "pattern", &ctx)?.ok_or_else(|| format!("`{ctx}pattern` is missing: a regular expression, such as {example}"))?;
+                let re = compile_regex(pattern, &format!("{ctx}pattern"), share)?;
+                if let Some(taken) = re.capture_names().flatten().find(|n| RESERVED_GROUPS.contains(n)) {
+                    return Err(format!("`{ctx}pattern`: `{taken}` is what Candela calls something itself; give the group another name"));
+                }
+                rules.patterns.push((name.to_string(), re));
+            }
+        }
+        Some(_) => return Err(format!("`patterns` must list 1 to {MAX_REGEXES} kinds of lines, such as {example}")),
+    }
+    match obj.get("keep") {
+        None | Some(Value::Null) => {}
+        Some(Value::Array(items)) if items.len() <= 16 => {
+            for (i, item) in items.iter().enumerate() {
+                let name = item.as_str().ok_or_else(|| format!("`keep[{i}]` must be the name of a group in `patterns`"))?;
+                if !rules.patterns.iter().any(|(_, re)| re.capture_names().flatten().any(|n| n == name)) {
+                    return Err(format!("`keep[{i}]`: no pattern has a group called `{name}`"));
+                }
+                rules.keep.push(name.to_string());
+            }
+        }
+        Some(_) => return Err("`keep` must list at most 16 names of groups in `patterns`".into()),
+    }
+    Ok(rules)
+}
+
+/// What a line's document has besides its groups.
+const RESERVED_GROUPS: &[&str] = &["line", "pattern"];
+
+/// `map` with `layout`, or `maps`: which shared memory is read, and how.
+fn parse_shared_memory(obj: &Map<String, Value>) -> Result<Transport, String> {
+    let interval = opt_int(obj, "interval_ms", "", 20, 3_600_000, "milliseconds")?.unwrap_or(DEFAULT_MEMORY_INTERVAL_MS);
+    let maps = match obj.get("maps") {
+        None | Some(Value::Null) => {
+            let name = opt_str(obj, "map", "")?.ok_or("`map` is missing: the name of the game's shared memory, such as \"$R3E\" (or `maps` for several)")?;
+            if obj.get("length").is_some_and(|v| !v.is_null()) {
+                return Err("`length` is for datagrams; shared memory is read as far as `layout` goes".into());
+            }
+            vec![(check_map_name(name, "map")?, parse_packet(obj)?)]
+        }
+        Some(list) => {
+            if let Some(key) = ["map", "layout", "length", "magic"].into_iter().find(|k| obj.get(*k).is_some_and(|v| !v.is_null())) {
+                return Err(format!("use either `map` (with `layout` and `magic`) or `maps`, not both: move `{key}` into each of the `maps`"));
+            }
+            crate::binary::parse_maps(list, parse_packet)?
+        }
+    };
+    Ok(Transport::SharedMemory { maps, interval: Duration::from_millis(interval) })
+}
+
+/// Default for `interval_ms` (`shared_memory`).
+const DEFAULT_MEMORY_INTERVAL_MS: u64 = 50;
+
+/// The name of a piece of shared memory, as the game makes it: at most 200
+/// characters, no `\` but after `Local` or `Global`.
+pub(crate) fn check_map_name(name: &str, field: &str) -> Result<String, String> {
+    let n = name.trim();
+    let own = ["Local\\", "Global\\"].iter().find_map(|p| n.strip_prefix(p)).unwrap_or(n);
+    if own.is_empty() || n.chars().count() > 200 || own.contains(['\\', '/', '\0']) {
+        return Err(format!("`{field}`: `{name}` is not the name of shared memory, such as \"$R3E\" or \"Local\\acpmf_physics\""));
+    }
+    Ok(n.to_string())
 }
 
 fn parse_udp_binary(obj: &Map<String, Value>) -> Result<Transport, String> {
@@ -1024,7 +1179,7 @@ pub(crate) fn layout_signals(
 /// values or fires the events itself).
 pub(crate) fn parse_builtin_rules(id: &str, signals: &Value, events: &Value) -> Result<Rules, String> {
     let pointers = PointerCheck { url_names: None };
-    let share = regex_share(Some(signals), Some(events))?;
+    let share = regex_share(Some(signals), Some(events), None)?;
     Ok(Rules {
         signals: parse_signals(Some(signals), id, Kind::Script, &pointers, share)?,
         events: parse_events(Some(events), id, Kind::Script, &pointers, share)?,
@@ -1382,6 +1537,10 @@ fn parse_events(
         let description = opt_str(obj, "description", &ctx)?.unwrap_or_default().to_string();
         let when = parse_when(obj.get("when"), &ctx, pointers, share)?;
         let key = opt_pointer(obj, "key", &ctx, pointers)?;
+        let value = opt_pointer(obj, "value", &ctx, pointers)?;
+        if value.is_some() && !matches!(on, Some(Trigger::Match(_))) {
+            return Err(format!("`{ctx}value` is for \"match\" rules; the others have the number they watch as their value"));
+        }
         out.push(EventRule {
             name: full_name(id, name),
             path,
@@ -1391,6 +1550,7 @@ fn parse_events(
             description,
             when,
             key,
+            value,
         });
     }
     Ok(out)
@@ -1927,7 +2087,7 @@ mod tests {
         assert!(file(json!("/logs/*/game.log")).unwrap_err().contains("only appear in the file name"));
         let d = file(json!("%USERPROFILE%\\Saved Games\\Journal.*.log")).unwrap();
         assert!(d.rules.records);
-        assert!(matches!(d.transport, Transport::File { path } if path.ends_with("Journal.*.log")));
+        assert!(matches!(d.transport, Transport::File { ref paths, .. } if paths[0].ends_with("Journal.*.log")));
         assert!(file(json!("100% done.log")).is_ok(), "a lone % is just a character");
         // Rules need paths: lines are documents, not the line protocol.
         assert!(err(json!({ "id": "f", "type": "file", "path": "x.log", "signals": [ { "name": "a" } ] })).contains("path` is missing"));
@@ -2066,8 +2226,8 @@ mod tests {
             "signals": [ { "when": { "matches": "a" } }, { "when": { "matches": 5 } }, { "when": "x" }, 7 ],
             "events": [ { "pattern": "a", "when": { "matches": "b" } }, { "pattern": ["a"] }, { "matches": "c" } ]
         });
-        assert_eq!(count_regexes(def.get("signals"), def.get("events")), 3);
-        assert_eq!(count_regexes(Some(&json!("not a list")), None), 0);
+        assert_eq!(count_regexes(def.get("signals"), def.get("events"), None), 3);
+        assert_eq!(count_regexes(Some(&json!("not a list")), None, Some(&json!([{ "pattern": 1 }]))), 0);
         // The budget is shared, and a few get the most one may have.
         assert_eq!(RegexShare::of(0).limit, REGEX_SIZE_LIMIT);
         assert_eq!(RegexShare::of(8).limit, REGEX_SIZE_LIMIT);

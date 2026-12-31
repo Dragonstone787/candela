@@ -63,6 +63,7 @@ pub mod files;
 mod http;
 mod json;
 pub mod gamesense;
+mod pipboy;
 mod process;
 mod prepare;
 mod push;
@@ -443,6 +444,8 @@ pub struct GameContext {
     pub processes: Arc<ProcessWatcher>,
     /// Inboxes of `http_push` adapters, filled by `POST /api/adapters/{id}/push`.
     pub push: PushRegistry,
+    /// Where Steam is on this PC (asked when a file adapter looks for a game's folder).
+    pub steam_roots: fn() -> Vec<PathBuf>,
 }
 
 /// One integration as listed on the adapters page.
@@ -837,6 +840,7 @@ mod tests {
             adapters_dir: dir.to_path_buf(),
             processes: ProcessWatcher::spawn(Duration::from_secs(60)),
             push: PushRegistry::new(),
+            steam_roots: Vec::new,
         }
     }
 
