@@ -33,6 +33,7 @@ const OURS = 'candela.';
  * @property {any[]} alerts  The rules.
  * @property {{ values: { [id: string]: any }, presets: { [id: string]: any[] }, at_start: boolean, after_sleep: boolean }} gpu  What is set on each graphics card, and its presets.
  * @property {{ [id: string]: number }} monitors  Each monitor's brightness, in percent.
+ * @property {{ own: any[], areas: any[] }} animations  The visitor's own animations and areas.
  */
 
 /** A short name for the recorded data, so changes to another version's data aren't taken for this one's. @param {string} text */

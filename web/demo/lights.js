@@ -11,6 +11,8 @@
 import { shownEffect } from '../js/lib/accent.js';
 import { bindingInput, fallbackValue, holdInput, mapBinding, smoothingSeconds } from '../js/lib/bindings.js';
 import { clamp01, cloud, colour, hash, hsv, mix, noise, palette, saturated, scale, toByte, toLinear, wrap } from './colour.js';
+import { Effects, paint, takenOver } from './effects.js';
+import { placeOf } from '../js/lib/key-places.js';
 
 /** @typedef {import('./colour.js').Rgb} Rgb */
 /** @typedef {Record<string, number>} Signals */
@@ -249,7 +251,7 @@ const REACTIONS = {
 };
 const LENGTHS = { flash: 450, ripple: 900, strobe: 600, sweep: 700, solid: 1000 };
 /** @param {any} e  Seconds a reaction plays. */
-const lengthOf = (e) => (e.type === 'pulse' ? number(e.count, 3) * number(e.period_ms, 300) : number(e.duration_ms, LENGTHS[/** @type {keyof typeof LENGTHS} */ (e.type)] ?? 500)) / 1000;
+const lengthOf = (e) => (e.type === 'animation' ? number(e.duration_ms, 1200) / 1000 : e.type === 'pulse' ? number(e.count, 3) * number(e.period_ms, 300) : number(e.duration_ms, LENGTHS[/** @type {keyof typeof LENGTHS} */ (e.type)] ?? 500)) / 1000;
 
 /** @type {Record<string, (d: number, s: number) => number>} */
 const BLEND = {
@@ -340,12 +342,23 @@ export class Lights {
     /** Devices shown in plain colours for a while. @type {Map<string, { fill: number[], ranges: { from: number, to: number, color: number[] }[], until: number }>} */
     this.shown = new Map();
     this.groups = groups;
+    /** Game effects, animation reactions, the maker games' own looks and the editor's trials (effects.js). */
+    this.effects = new Effects();
+    /** The keys' names of each keyboard's lights, by device id. @type {Record<string, string[]>} */
+    this.names = {};
     this.setLayout(layout);
+  }
+
+  /** The lights' names of the devices (`GET /api/devices`), so that areas of keys find them. @param {Record<string, string[]>} names */
+  setNames(names) {
+    this.names = names;
+    this.setLayout({ devices: this.devices, leds: this.leds });
   }
 
   /** @param {any} layout */
   setLayout(layout) {
     this.devices = layout.devices;
+    this.leds = layout.leds;
     /** @type {Point[]} */
     this.points = [];
     /** The same LEDs where they are in their own device. @type {Point[]} */
@@ -361,6 +374,11 @@ export class Lights {
         }
       }
     }
+    // The same lights as the animations' drawing takes them (js/lib/animation.js).
+    this.effects?.setCells(this.own.map((p, i) => {
+      const device = this.devices[p.device], kind = String(device.kind ?? 'other'), name = this.names?.[device.id]?.[p.led];
+      return { x: p.x, y: p.y, cx: this.points[i].x, cy: this.points[i].y, device: device.id, kind, led: p.led, key: kind === 'keyboard' && name ? placeOf(name) : null, keys: kind === 'keyboard' };
+    }));
   }
 
   /** @param {any} scene @param {any} [quick]  The quick lighting over the linked layers. */
@@ -378,12 +396,24 @@ export class Lights {
     this.stacks = new Map(lists.map(([key, specs]) => [key, relayer(this.stacks.get(key) ?? [], specs)]));
   }
 
-  /** An event happened: its reactions play. @param {string} name */
-  event(name) {
+  /** An event happened: its reactions play, and the game effects that count it. @param {string} name @param {number} [value] */
+  event(name, value = 1) {
     const hit = (/** @type {string} */ p) => p === '*' || p === name || (p.endsWith('*') && name.startsWith(p.slice(0, -1)));
     const rules = (this.scene.reactions ?? []).filter((/** @type {any} */ r) => r.enabled !== false && hit(r.event));
     this.playing.push(...rules.map((/** @type {any} */ rule) => ({ rule, start: this.time })));
+    this.effects.event(this.scene.game_effects ?? [], name, value, this.time);
     return rules.length;
+  }
+
+  /** The editor tries an animation, or an effect at a value (`POST /api/lighting/animations/try`). @param {any} body */
+  tryOut(body) {
+    if (body?.stop) { this.effects.trial = null; return; }
+    if (body?.animation) this.effects.trial = { animation: body.animation, at: this.time, until: this.time + number(body.animation.duration_ms, 1200) / 1000 + 0.5 };
+    else if (body?.game_effect) {
+      const was = this.effects.trial;
+      const same = was?.effect?.id === body.game_effect.id && was?.value === body.value;
+      this.effects.trial = { effect: body.game_effect, value: number(body.value, 0), at: same ? was.at : this.time, until: this.time + 10 };
+    }
   }
 
   /** Shows a device in plain colours for a while (docs/develop/api/devices.md, `POST /api/devices/{id}/highlight`). @param {string} id @param {{ ranges?: { start: number, count?: number, color?: string }[], fill?: string, ms?: number }} what */
@@ -402,7 +432,10 @@ export class Lights {
     this.time += dt;
     this.signals = signals;
     for (const stack of this.stacks.values()) for (const l of stack) l.step(dt * this.speed, signals, this.accent, this.album);
-    this.playing = this.playing.filter((p) => this.time - p.start < lengthOf(p.rule.effect));
+    this.effects.step(this.scene.game_effects ?? [], signals, this.time);
+    // A reaction held while its state lasts goes on until the state ends.
+    const lasts = (/** @type {any} */ r) => typeof r.hold === 'string' && (signals[r.hold] ?? 0) > 0;
+    this.playing = this.playing.filter((p) => this.time - p.start < lengthOf(p.rule.effect) || lasts(p.rule));
   }
 
   /** The linked layers over some points; `limit` leaves out those only for some devices. @param {Point[]} points @param {Float32Array} out @param {(i: number) => boolean} lit */
@@ -417,6 +450,13 @@ export class Lights {
   /** @param {Point[]} points @param {Float32Array} out */
   react(points, out) {
     for (const { rule, start } of this.playing) {
+      if (rule.effect?.type === 'animation') {
+        if (points !== this.points) continue;
+        const held = typeof rule.hold === 'string' && (this.signals?.[rule.hold] ?? 0) > 0, keep = rule.devices ? out.slice() : null;
+        paint(out, rule.effect, this.effects.cells, (this.time - start) * 1000, held);
+        if (keep) for (let i = 0; i < points.length; i++) if (!rule.devices.includes(this.devices[points[i].device].id)) out.set(keep.subarray(i * 3, i * 3 + 3), i * 3);
+        continue;
+      }
       const e = rule.effect, t = this.time - start, u = clamp01(t / lengthOf(e)), c = colour(e.color, '#ffbe00'), at = REACTIONS[e.type];
       if (!at || (rule.devices && points[0]?.device === -1)) continue;
       for (let i = 0; i < points.length; i++) {
@@ -457,7 +497,13 @@ export class Lights {
       const d = this.devices.findIndex((/** @type {any} */ x) => x.id === id);
       if (d >= 0) draw(stack, `devices/${id}`, this.own, (i) => this.own[i].device === d);
     }
+    // What lies over the layers: `under` game effects, the game's own lighting, game effects, reactions, a trial.
+    const effects = this.scene.game_effects ?? [], signals2 = this.signals ?? {};
+    this.effects.draw(out, effects, signals2, this.time, true);
+    this.effects.drawOwn(out, takenOver(this.scene), signals2, this.time);
+    this.effects.draw(out, effects, signals2, this.time, false);
     this.react(this.points, out);
+    this.effects.drawTrial(out, this.time);
     for (const [id, { fill, ranges, until }] of this.shown) {
       if (until <= this.time) { this.shown.delete(id); continue; }
       for (const [i, p] of this.points.entries()) if (this.devices[p.device].id === id) out.set(ranges.findLast((r) => p.led >= r.from && p.led < r.to)?.color ?? fill, i * 3);
