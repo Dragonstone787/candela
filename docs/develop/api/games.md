@@ -73,6 +73,104 @@ can trigger reactions. It returns `{"queued": true}`.
 The same limits apply to events from every source, game adapters included. At most 1024 events wait for the render loop.
 Beyond that, new ones are dropped.
 
+## Games that light through a maker's program
+
+Some games light the devices through iCUE, SteelSeries GG or ASUS' service, and some of them only say what happens:
+names such as `FC6_Spotted`, for which the maker's program has the colours. While Candela stands in for that program
+(see [Games that light the devices](game-lighting.md)), each of these games is a game of its own in the list, with
+`source: "maker"`:
+
+```json
+{ "id": "icue_farcry6", "name": "Far Cry 6", "kind": "maker", "source": "maker", "maker": "corsair",
+  "calls_itself": "FarCry6", "steam_app": 2369390, "program": null, "seen": "2026-12-30T21:10:00Z", "sends": "names",
+  "status": { "game": "icue_farcry6", "running": true, "in_match": false, "detail": null },
+  "signals": [ { "name": "icue_farcry6.fc_day", "description": "Day", "unit": "", "range": [0, 1] } ],
+  "events": [ { "name": "icue_farcry6.fc_day", "description": "Day", "state": "icue_farcry6.fc_day" },
+              { "name": "icue_farcry6.fc6_spotted", "description": "Spotted" } ],
+  "values": { "icue_farcry6.fc_day": 1 } }
+```
+
+- `id`: `icue_`, `steelseries_` or `aura_`, then the name the game gives itself in small letters and digits only.
+  ASUS' games give none, so theirs is the name of their program without `.exe`.
+- `maker`: `corsair`, `steelseries` or `asus`. `calls_itself`: that name as the game spells it.
+- `seen`: when the game last said something (UTC), `null` for a game Candela knows of but hasn't heard on this PC.
+- `sends`: `names` (it only names what happens), `values` (it also sends numbers, such as health) or `colours` (it
+  lights the devices itself, so Candela has no looks to show for it).
+- `steam_app` and `program`: how Candela recognises the game on this PC, `null` when it doesn't know.
+- `running`: the game is saying something now, its source is on and the settings don't block it (`games.chroma.blocked`,
+  by the name `GET /api/chroma` lists for it).
+
+Each name the game says becomes `<id>.<name>`, in small letters, digits and `_`, so `FC6_Spotted` is
+`icue_farcry6.fc6_spotted`. The kinds are:
+
+- An event is a moment, and goes onto the bus as an event (with the value the game gave, if any).
+- A state holds until the game ends it. Its signal is 1 while it lasts, 0 once it's over, and an event of the same name
+  marks its start, so a reaction can `hold` on it.
+- A value is a signal with the number the game sent (SteelSeries' events with a range of more than 0 to 1, and ASUS'
+  health, which is 100, 58 or 25 for high, medium and low).
+
+The values stay on the bus for 3 seconds and are set again every second while the game runs. They go at once when the
+game ends or says it gives the lighting back, when its source is switched off, and when the settings block it. An event
+of one name goes onto the bus at most every 334 ms, and a game's events at most 20 times a second, so a game that names
+every bullet doesn't flood the event list.
+
+The list also has games Candela knows of before they ever ran: about 40 games with Corsair's game state SDK, found on
+this PC by their Steam app, their program or their title. Another computer on the network only sees the games heard on
+this one.
+
+Candela keeps the games it heard in `maker-games.json` next to the game log, at most 128 games with 512 names each. It
+writes the file at most every 30 seconds and when the service stops, never from the render loop or while answering a
+request. A game that sends more names makes room by dropping the one it said longest ago, leaving out names that are on
+now or that the running profile reacts to. A full list drops the game heard longest ago, and the known games last.
+Names are cut to 64 bytes and the names games give themselves to 48, control characters taken out, before they are kept
+or written to a log. A name without a letter or a digit is left out.
+
+### The names of one game
+
+`GET /api/games/{id}/names` lists what one of these games says, heard or known (404 for other ids):
+
+```js
+{ "maker": "corsair", "calls_itself": "FarCry6", "seen": "2026-12-30T21:10:00Z", "sends": "names",
+  "names": [ { "name": "FC6_Spotted", "event": "icue_farcry6.fc6_spotted", "label": "Spotted", "kind": "event",
+               "heard": 3, "on": false, "under": false, "animation": { "duration_ms": 1200, "tracks": [ … ] } },
+             { "name": "FC_Day", "event": "icue_farcry6.fc_day", "label": "Day", "kind": "state",
+               "heard": 1, "on": true, "under": true, "animation": { … } } ] }
+```
+
+A SteelSeries game's value looks like this: `{"name": "HEALTH", "event": "steelseries_demoracer.health", "label":
+"Health", "kind": "value", "range": [0, 100], "heard": 4, "on": false, "under": false, "value": 75, "animation": {…}}`.
+
+- `name`: as the game sends it. `event`: the name on the bus. `label`: its words, without the game's mark in front
+  (`FC6_MenuMain` is `Menu main`).
+- `kind`: `event`, `state` or `value`. A value has its `range` (0 to 100 when the game gave none) and, while the game
+  runs, its `value`.
+- `heard`: how often it was said on this PC, counting a value once per change. Names Candela only knows of have 0.
+- `on`: a state that holds now. `under`: the name is a surrounding (time of day, place, weather), which Candela draws
+  beneath the rest.
+- `animation`: how Candela shows the name unless the profile does (see [Scene](scene.md) for the format). It's left
+  out when Candela shows nothing for the name, and for games that send their own colours.
+
+A reaction in the running profile whose event, or the state it holds for, is exactly one of these names takes the place
+of Candela's look for it. A pattern such as `icue_farcry6.*` takes nothing over, and a reaction that is switched off
+leaves the name dark. When every look of the game that is on is taken over, the game lights nothing itself and the
+profile's own lighting shows. When a taken name is a surrounding, or a reaction is drawn beneath the game's lighting
+(`under`, patterns included), the game leaves the lights it has nothing for as they are, so what lies beneath shows
+there.
+
+### Trying a name
+
+`POST /api/games/{id}/names/try` with `{"name": "FC6_Spotted"}` plays a name as if the game had said it. `name` may
+also be the `event`. A value takes `"value"`, or the top of its range without one. An event goes onto the bus once, a
+state is on for 3 seconds, and a value is set for 3 seconds. The answer is:
+
+```json
+{ "event": "icue_farcry6.fc6_spotted", "kind": "event", "taken": false, "lit": true }
+```
+
+`lit` says whether Candela's own look plays on the lights, for 3 seconds. It doesn't when the profile takes the name
+over (`taken`), when Candela has no look for it, and while the game's source is switched off. A name the game doesn't
+have, and an id that isn't one of these games, get 404.
+
 ## Game catalogue and icons
 
 `GET /api/games/catalog` lists every game Candela can follow: the built-in integrations, the user's adapters, and the

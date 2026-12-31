@@ -1,7 +1,7 @@
 //! `GET /api/games`, and the games that light through a maker's program (iCUE,
 //! SteelSeries GG, ASUS' service): `GET /api/games/{id}/names` lists what one of them
 //! says, `POST /api/games/{id}/names/try` plays a name as if the game had said it. See
-//! `docs/develop/api/game-lighting.md`.
+//! `docs/develop/api/games.md`.
 
 use super::{ApiError, ApiJson, ApiResult, Peer, St, from_this_pc};
 use crate::chroma::makers::{self, KIND};
