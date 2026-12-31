@@ -188,7 +188,7 @@ async fn until(what: &str, done: impl Fn() -> bool) {
 
 fn start(pc: &Fake) -> (Corsair, Arc<ChromaHub>) {
     let (mut corsair, hub) = (Corsair::default(), Arc::new(ChromaHub::new()));
-    corsair.start(pc.clone(), &hub, TIMING);
+    corsair.start(pc.clone(), &hub, &Arc::default(), TIMING);
     (corsair, hub)
 }
 
@@ -352,7 +352,7 @@ async fn off_and_on_again() {
     old.set("1,255,0,0").await;
     corsair.stop();
     assert_eq!(corsair.status(false), json!({ "enabled": false, "listening": false, "error": null, "reason": null, "clients": 0 }));
-    corsair.start(pc.clone(), &hub, TIMING);
+    corsair.start(pc.clone(), &hub, &Arc::default(), TIMING);
     until("listening", || {
         assert_eq!(corsair.status(true)["error"], Value::Null, "it saw its own pipes as another's");
         corsair.status(true)["listening"] == true
@@ -467,7 +467,7 @@ mod real {
         let _ = tracing_subscriber::fmt().with_max_level(tracing::Level::DEBUG).with_ansi(false).with_writer(io::stdout).try_init();
         let seconds = std::env::var("CANDELA_CORSAIR_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
         let (mut corsair, hub) = (Corsair::default(), Arc::new(ChromaHub::new()));
-        corsair.start(Loud, &hub, Timing::default());
+        corsair.start(Loud, &hub, &Arc::default(), Timing::default());
         let mut last = String::new();
         for _ in 0..seconds {
             tokio::time::sleep(Duration::from_secs(1)).await;

@@ -15,6 +15,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, put};
 use candela_core::{ChromaFrame, LightingSdk};
 use candela_games::chroma::{ChromaHub, GameLighting, REST_PORT, full_order, rest, wire};
+use candela_games::maker_games::MakerGames;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -28,6 +29,7 @@ mod corsair;
 pub mod library;
 mod local;
 mod logitech_registry;
+pub mod makers;
 mod steelseries;
 
 /// Most REST sessions open at once (each has its own listener).
@@ -75,6 +77,8 @@ struct Inner {
 /// The games that light the devices, as the service serves them.
 pub struct ChromaService {
     pub hub: Arc<ChromaHub>,
+    /// The games that light through a maker's program, as games of their own.
+    pub makers: Arc<MakerGames>,
     cfg: Mutex<GameLighting>,
     inner: Mutex<Inner>,
     /// The open REST sessions.
@@ -89,6 +93,7 @@ impl ChromaService {
         hub.configure(cfg);
         Self {
             hub: Arc::new(hub),
+            makers: Arc::new(MakerGames::new()),
             cfg: Mutex::new(cfg.clone()),
             inner: Mutex::new(Inner::default()),
             sessions: Sessions::default(),
@@ -108,9 +113,9 @@ impl ChromaService {
         if cfg.any_library_enabled() != inner.receiver.is_some() {
             if cfg.any_library_enabled() { self.start_receiver(&mut inner) } else { stop_receiver(&mut inner) }
         }
-        inner.corsair.set(cfg.corsair.enabled, &self.hub);
-        inner.steelseries.set(cfg.steelseries.enabled, || steelseries::SteelSeries::new(&self.hub));
-        inner.asus.set(cfg.asus.enabled, || asus::Asus::new(&self.hub));
+        inner.corsair.set(cfg.corsair.enabled, &self.hub, &self.makers);
+        inner.steelseries.set(cfg.steelseries.enabled, || steelseries::SteelSeries::new(&self.hub, &self.makers));
+        inner.asus.set(cfg.asus.enabled, || asus::Asus::new(&self.hub, &self.makers));
         self.hub.configure(cfg);
     }
 
@@ -235,6 +240,11 @@ impl ChromaService {
             *fg = (Some(now), foreground_pid());
         }
         fg.1
+    }
+
+    /// The settings of the games' lighting now.
+    pub fn lighting(&self) -> GameLighting {
+        lock(&self.cfg).clone()
     }
 
     /// The lighting to show now, if an app is in charge. Called every frame.

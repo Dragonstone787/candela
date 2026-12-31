@@ -244,3 +244,28 @@ fn games_that_end_are_forgotten() {
     pc.server.clear();
     assert!(pc.frame().is_none());
 }
+
+#[test]
+fn what_a_game_says_becomes_a_game_of_its_own_named_after_its_program() {
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = Aura::new(Arc::clone(&hub), Box::new(|_: &str| None)).with_register(Arc::clone(&makers));
+    let now = Instant::now();
+    let sender = Sender { pid: Some(7), exe: "Game.exe".into() };
+    let send = |path: &str, body: Value| server.request("POST", path, body.to_string().as_bytes(), &sender, now).status;
+    for event in ["Menu_Idle", "Attacked", "Game_Idle"] {
+        assert_eq!(send("/AuraSDK/Event", json!({ "event": event })), 200);
+    }
+    assert_eq!(send("/AuraSDK/Event", json!({ "event": "Health", "health_data": "medium" })), 200);
+    let out = makers.take(&|_, app| app == "Game.exe");
+    let events: Vec<_> = out.events.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(events, ["aura_game.menu_idle", "aura_game.attacked", "aura_game.game_idle"]);
+    // One loop at a time: the menu's is over.
+    assert!(out.values.contains(&("aura_game.menu_idle".into(), 0.0)));
+    assert!(out.values.contains(&("aura_game.game_idle".into(), 1.0)));
+    assert!(out.values.contains(&("aura_game.health".into(), 58.0)));
+    let names = makers.names("aura_game").unwrap();
+    assert!(names.names.iter().find(|n| n.name == "Game_Idle").is_some_and(|n| n.kind == crate::maker_games::Kind::State && n.look.is_some()));
+    server.clear();
+    assert_eq!(makers.take(&|_, _| true).gone, ["aura_game."]);
+}

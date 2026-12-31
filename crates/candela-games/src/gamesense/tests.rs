@@ -344,3 +344,31 @@ fn nothing_grows_without_end() {
         assert_eq!(pc.post("/register_game_event", body), if i < MOST_EVENTS - 1 { 200 } else { 400 }, "{i}");
     }
 }
+
+#[test]
+fn what_a_game_posts_becomes_events_states_and_values_of_a_game_of_its_own() {
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let now = Instant::now();
+    let sender = Sender { pid: Some(77), exe: "demo.exe".into() };
+    let post = |path: &str, body: Value| server.request("POST", path, body.to_string().as_bytes(), &sender, now).status;
+    assert_eq!(post("/game_metadata", json!({ "game": "DEMO-GAME", "game_display_name": "Demo" })), 200);
+    assert_eq!(post("/register_game_event", json!({ "game": "DEMO-GAME", "event": "HEALTH", "min_value": 0, "max_value": 150 })), 200);
+    assert_eq!(post("/register_game_event", json!({ "game": "DEMO-GAME", "event": "BURNING", "min_value": 0, "max_value": 1 })), 200);
+    for (event, value) in [("HEALTH", 80), ("KILLS", 1), ("BURNING", 1), ("HEALTH", 80)] {
+        assert_eq!(post("/game_event", json!({ "game": "DEMO-GAME", "event": event, "data": { "value": value } })), 200);
+    }
+    let out = makers.take(&|_, app| app == "Demo");
+    let events: Vec<_> = out.events.iter().map(|e| (e.name.as_str(), e.value)).collect();
+    assert_eq!(events, [("steelseries_demogame.kills", Some(1.0)), ("steelseries_demogame.burning", None)]);
+    assert!(out.values.contains(&("steelseries_demogame.health".into(), 80.0)));
+    assert!(out.values.contains(&("steelseries_demogame.burning".into(), 1.0)));
+    let names = makers.names("steelseries_demogame").unwrap();
+    let health = names.names.iter().find(|n| n.name == "HEALTH").unwrap();
+    assert_eq!((health.kind, health.range, health.heard), (Kind::Value, Some([0.0, 150.0]), 1), "the same value counts once");
+    assert_eq!(names.sends, crate::maker_games::Sends::Values);
+    // It stops: it goes from the bus.
+    assert_eq!(post("/stop_game", json!({ "game": "DEMO-GAME" })), 200);
+    assert_eq!(makers.take(&|_, _| true).gone, ["steelseries_demogame."]);
+}

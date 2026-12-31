@@ -21,6 +21,7 @@ use crate::chroma::canvas::{Canvas, Flash, Light, Spot, Surface, paint};
 use crate::chroma::served::{Reply, Sender};
 use crate::chroma::{Act, ChromaHub, Player};
 use crate::corsair::{Look, Stage};
+use crate::maker_games::{Maker, MakerGames, Said, Who};
 use crate::signs;
 use candela_core::{ChromaDevice, ChromaFrame, LightingSdk, Rgb};
 use events::{Course, HEALTH, HOTKEY};
@@ -177,6 +178,19 @@ struct Game {
     films: Vec<Running>,
     hotkeys: Vec<Hotkey>,
     health: Vec<Light>,
+    /// The loop it is in, by its name.
+    looping: Option<String>,
+    /// What it said since the register was last told.
+    told: Vec<Told>,
+}
+
+/// What a game said, for the register.
+enum Told {
+    Event(String),
+    State(String),
+    Over(String),
+    Value(String, f32),
+    Colours,
 }
 
 #[derive(Default)]
@@ -189,6 +203,8 @@ struct State {
 pub struct Aura {
     hub: Arc<ChromaHub>,
     load: Load,
+    /// Where the games and what they say are noted, as games of their own.
+    makers: Option<Arc<MakerGames>>,
     state: Mutex<State>,
 }
 
@@ -219,7 +235,33 @@ pub fn is_film_path(path: &str) -> bool {
 
 impl Aura {
     pub fn new(hub: Arc<ChromaHub>, load: Load) -> Self {
-        Self { hub, load, state: Mutex::default() }
+        Self { hub, load, makers: None, state: Mutex::default() }
+    }
+
+    /// Notes the games and what they say in `makers` too.
+    pub fn with_register(mut self, makers: Arc<MakerGames>) -> Self {
+        self.makers = Some(makers);
+        self
+    }
+
+    /// Tells the register what a game said. ASUS' games give no name: their program's
+    /// stands for it.
+    fn tell(&self, g: &mut Game, now: Instant) {
+        let told = std::mem::take(&mut g.told);
+        let Some(makers) = &self.makers else { return };
+        let Some(calls_itself) = program_name(&g.sender.exe) else { return };
+        let app = app_name(g);
+        let who = Who { maker: Maker::Asus, calls_itself, title: "", app: &app };
+        for t in &told {
+            let said = match t {
+                Told::Event(name) => Said::Event(name, None),
+                Told::State(name) => Said::State(name),
+                Told::Over(name) => Said::StateOver(name),
+                Told::Value(name, v) => Said::Value(name, *v),
+                Told::Colours => Said::Colours,
+            };
+            makers.hear(&who, &said, now);
+        }
     }
 
     /// Games that have said something and are still there.
@@ -291,6 +333,7 @@ impl Aura {
         g.heard = now;
         g.event = None;
         let done = f(g);
+        self.tell(g, now);
         let board = Arc::new(g.board(now));
         let player = Player { source: LightingSdk::Asus, number: g.number, pid: g.sender.pid, title: "", exe: &g.sender.exe };
         self.hub.play(&player, board, g.event.as_deref(), now);
@@ -323,6 +366,9 @@ impl Aura {
             let gone = which(g);
             if gone {
                 self.hub.stop(LightingSdk::Asus, g.number);
+                if let (Some(makers), Some(name)) = (&self.makers, program_name(&g.sender.exe)) {
+                    makers.leave(Maker::Asus, name);
+                }
             }
             !gone
         });
@@ -341,6 +387,18 @@ impl Aura {
     pub fn clear(&self) {
         self.forget(|_| true);
     }
+}
+
+/// A program's name without its folder and ending (`C:\Games\Game.exe` is `Game`).
+fn program_name(exe: &str) -> Option<&str> {
+    let file = exe.rsplit(['\\', '/']).next()?.trim();
+    let name = file.rsplit_once('.').filter(|(_, end)| end.eq_ignore_ascii_case("exe")).map_or(file, |(n, _)| n);
+    (!name.is_empty()).then_some(name)
+}
+
+/// A game's name as the lighting's status lists it.
+fn app_name(g: &Game) -> String {
+    if g.sender.exe.trim().is_empty() { format!("asus game {}", g.number) } else { g.sender.exe.trim().to_string() }
 }
 
 /// Whether two requests are one game's: by its process, where that is known.
@@ -390,12 +448,15 @@ impl Game {
             films: Vec::new(),
             hotkeys: Vec::new(),
             health: Vec::new(),
+            looping: None,
+            told: Vec::new(),
         }
     }
 
     /// Takes colours for lights.
     fn paint(&mut self, b: &Map<String, Value>) -> Done {
         let list = b.get("data").and_then(Value::as_array).ok_or(Code::InvalidParameter)?;
+        self.told.push(Told::Colours);
         let mut problem = Ok(());
         for one in list.iter().filter_map(Value::as_object) {
             if let Err(code) = self.paint_one(one) {
@@ -453,8 +514,11 @@ impl Game {
             let key = |i: usize| keys::key(if i < 10 { 59 + i as u16 } else { 77 + i as u16 });
             let cells = (0..12).filter_map(|i| Some((key(i)?, if i < lit { color } else { Rgb::BLACK }))).collect();
             self.health = vec![Light { cells, since: now, flash: None }];
+            // As much as the bar shows.
+            self.told.push(Told::Value(HEALTH.to_string(), (lit as f32 * 100.0 / 12.0).round()));
         } else if name.eq_ignore_ascii_case(HOTKEY) {
             self.hotkeys(b, now)?;
+            self.told.push(Told::Colours);
         } else if let Some((name, course, look)) = events::preset(&name) {
             self.show(name, course, &Shows::Look(look), now);
         } else {
@@ -469,6 +533,15 @@ impl Game {
     fn show(&mut self, name: &str, course: Course, shows: &Shows, now: Instant) {
         self.films.retain(|f| !f.over(now));
         let once = course == Course::Once;
+        if once {
+            self.told.push(Told::Event(name.to_string()));
+        } else if self.looping.as_deref() != Some(name) {
+            // One loop at a time.
+            if let Some(before) = self.looping.replace(name.to_string()) {
+                self.told.push(Told::Over(before));
+            }
+            self.told.push(Told::State(name.to_string()));
+        }
         if !once {
             // Said again, the loop goes on.
             if self.films.iter().any(|f| !f.once && f.name == name) {
@@ -539,6 +612,10 @@ impl Game {
                 return Err(Code::NoEvent);
             }
             let name = known.unwrap_or(name);
+            if self.looping.as_deref() == Some(name) {
+                self.looping = None;
+                self.told.push(Told::Over(name.to_string()));
+            }
             self.own.retain(|o| o.name != name);
             self.films.retain(|f| f.name != name);
             self.stage.forget(name, now);

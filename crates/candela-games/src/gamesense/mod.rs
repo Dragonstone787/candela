@@ -27,6 +27,7 @@ use crate::chroma::canvas::{Light, Spot, paint};
 use crate::chroma::served::{Reply, Sender};
 use crate::chroma::{Act, ChromaHub, Player};
 use crate::corsair::Stage;
+use crate::maker_games::{Kind, Maker, MakerGames, Said, Who};
 use candela_core::{ChromaFrame, LightingSdk};
 use handlers::{Handler, Problem, Update, number, object};
 use own::Sign;
@@ -76,6 +77,10 @@ struct Event {
     handlers: Vec<Handler>,
     /// What Candela shows for it, when the game leaves that open.
     sign: Option<Sign>,
+    /// What it stands for, as Candela's games have it.
+    kind: Kind,
+    /// Its values, from the least to the most.
+    range: [f32; 2],
     /// The last update since the game's lighting began, when it changed something, and its
     /// place among those of the other events.
     last: Option<(Update, Instant, u64)>,
@@ -105,6 +110,8 @@ struct State {
 /// Every game that posts events, and their lighting.
 pub struct GameSense {
     hub: Arc<ChromaHub>,
+    /// Where the games and what they say are noted, as games of their own.
+    makers: Option<Arc<MakerGames>>,
     state: Mutex<State>,
 }
 
@@ -133,7 +140,30 @@ fn bad(problem: Problem) -> Reply {
 
 impl GameSense {
     pub fn new(hub: Arc<ChromaHub>) -> Self {
-        Self { hub, state: Mutex::default() }
+        Self { hub, makers: None, state: Mutex::default() }
+    }
+
+    /// Notes the games and what they say in `makers` too.
+    pub fn with_register(mut self, makers: Arc<MakerGames>) -> Self {
+        self.makers = Some(makers);
+        self
+    }
+
+    /// Tells the register what a game said.
+    fn tell(&self, g: &Game, said: &[Said<'_>], now: Instant) {
+        let Some(makers) = &self.makers else { return };
+        let named = title_of(&g.name);
+        let title = if g.title.is_empty() { &named } else { &g.title };
+        let who = Who { maker: Maker::SteelSeries, calls_itself: &g.name, title: &g.title, app: title };
+        for s in said {
+            makers.hear(&who, s, now);
+        }
+    }
+
+    fn told_gone(&self, game: &str) {
+        if let Some(makers) = &self.makers {
+            makers.leave(Maker::SteelSeries, game);
+        }
     }
 
     /// Games whose lighting shows now.
@@ -188,6 +218,7 @@ impl GameSense {
                 if let Some(at) = state.games.iter().position(|g| g.name == game) {
                     self.hub.stop(LightingSdk::SteelSeries, state.games.remove(at).number);
                 }
+                self.told_gone(game);
                 return Ok(());
             }
             "/stop_game" => {
@@ -210,14 +241,21 @@ impl GameSense {
                     g.timeout = Duration::from_secs_f64(ms.clamp(*TIMEOUTS.start(), *TIMEOUTS.end()) / 1000.0);
                 }
             }
-            "/register_game_event" => g.declare(body, Vec::new())?,
+            "/register_game_event" => {
+                let at = g.declare(body, Vec::new())?;
+                let e = &g.events[at];
+                self.tell(g, &[Said::Declared(&e.name, e.kind, Some(e.range))], now);
+            }
             "/bind_game_event" => {
                 let handlers = body.get("handlers").and_then(Value::as_array).filter(|h| !h.is_empty());
                 let handlers = handlers.ok_or("handlers is missing or empty")?;
                 if handlers.len() > MOST_HANDLERS {
                     return Err("too many handlers".into());
                 }
-                g.declare(body, Handler::read_all(handlers)?)?;
+                let at = g.declare(body, Handler::read_all(handlers)?)?;
+                let e = &g.events[at];
+                // It says how its lighting looks.
+                self.tell(g, &[Said::Declared(&e.name, e.kind, Some(e.range)), Said::Colours], now);
             }
             "/remove_game_event" => {
                 let event = name(body, "event")?;
@@ -228,7 +266,9 @@ impl GameSense {
             }
             "/game_event" => {
                 let event = name(body, "event")?.to_string();
-                g.update(body, now)?;
+                if let Some(at) = g.update(body, now)? {
+                    self.tell(g, &[g.said(at)], now);
+                }
                 self.show(g, Some(&event), now);
             }
             "/multiple_game_events" => {
@@ -238,7 +278,9 @@ impl GameSense {
                 let mut problem = None;
                 for event in events.iter().take(MOST_EVENTS) {
                     let read = object(event).and_then(|e| {
-                        g.update(&e, now)?;
+                        if let Some(at) = g.update(&e, now)? {
+                            self.tell(g, &[g.said(at)], now);
+                        }
                         Ok(name(&e, "event")?.to_string())
                     });
                     match read {
@@ -267,7 +309,9 @@ impl GameSense {
         if state.games.len() >= MOST_GAMES
             && let Some(at) = (0..state.games.len()).min_by_key(|&i| (state.games[i].on, state.games[i].heard))
         {
-            self.hub.stop(LightingSdk::SteelSeries, state.games.remove(at).number);
+            let gone = state.games.remove(at);
+            self.told_gone(&gone.name);
+            self.hub.stop(LightingSdk::SteelSeries, gone.number);
         }
         state.numbers += 1;
         state.games.push(Game {
@@ -302,6 +346,7 @@ impl GameSense {
 
     /// Ends a game's lighting. What it declared stays for its next event.
     fn end(&self, g: &mut Game) {
+        self.told_gone(&g.name);
         g.on = false;
         g.stage = Stage::default();
         for e in &mut g.events {
@@ -324,6 +369,22 @@ impl GameSense {
         for g in std::mem::take(&mut *lock(&self.state)).games {
             self.hub.stop(LightingSdk::SteelSeries, g.number);
         }
+        if let Some(makers) = &self.makers {
+            makers.leave_all(Maker::SteelSeries);
+        }
+    }
+}
+
+/// What an event stands for: a number with steps unless Candela shows it as something
+/// that happens (each change) or that is so (while it isn't 0).
+fn kind_of(sign: Option<&Sign>, every: bool, steps: bool) -> Kind {
+    match sign {
+        _ if every => Kind::Event,
+        Some(Sign::Moment(_)) => Kind::Event,
+        Some(Sign::While(_)) => Kind::State,
+        Some(Sign::Bar(_)) => Kind::Value,
+        None if steps => Kind::Value,
+        None => Kind::State,
     }
 }
 
@@ -334,47 +395,66 @@ fn title_of(name: &str) -> String {
 }
 
 impl Game {
-    /// Takes an event's declaration, in place of an earlier one.
-    fn declare(&mut self, body: &Map<String, Value>, handlers: Vec<Handler>) -> Result<(), Problem> {
+    /// Takes an event's declaration, in place of an earlier one; returns its place.
+    fn declare(&mut self, body: &Map<String, Value>, handlers: Vec<Handler>) -> Result<usize, Problem> {
         let name = name(body, "event")?;
         let of = |key: &str, or: f64| body.get(key).and_then(number).unwrap_or(or);
         let every = body.get("value_optional").and_then(number).is_some_and(|n| n != 0.0);
         // The rest of an event with a screen is for the screen.
         let bound = body.contains_key("handlers");
-        let sign = (!bound).then(|| Sign::of(name, of("icon_id", 0.0) as i64, of("min_value", 0.0), of("max_value", 100.0))).flatten();
+        let (min, max) = (of("min_value", 0.0), of("max_value", 100.0));
+        let sign = (!bound).then(|| Sign::of(name, of("icon_id", 0.0) as i64, min, max)).flatten();
+        let kind = kind_of(sign.as_ref(), every, max - min > 1.0);
+        let range = if min < max { [min as f32, max as f32] } else { [0.0, 100.0] };
         let at = self.events.iter().position(|e| e.name == name);
         let last = at.and_then(|i| self.events[i].last.take());
-        let event = Event { name: name.to_string(), every, handlers, sign, last };
+        let event = Event { name: name.to_string(), every, handlers, sign, kind, range, last };
         match at {
             // Registered again, it keeps the lighting it was bound to.
             Some(i) if !bound && !self.events[i].handlers.is_empty() => {
                 self.events[i].last = event.last;
                 self.events[i].every = every;
+                Ok(i)
             }
-            Some(i) => self.events[i] = event,
-            None if self.events.len() < MOST_EVENTS => self.events.push(event),
-            None => return Err("too many events".into()),
+            Some(i) => {
+                self.events[i] = event;
+                Ok(i)
+            }
+            None if self.events.len() < MOST_EVENTS => {
+                self.events.push(event);
+                Ok(self.events.len() - 1)
+            }
+            None => Err("too many events".into()),
         }
-        Ok(())
     }
 
-    /// Takes one update of an event, declared or not.
-    fn update(&mut self, body: &Map<String, Value>, now: Instant) -> Result<(), Problem> {
+    /// What the last update of an event says, for the register.
+    fn said(&self, at: usize) -> Said<'_> {
+        let e = &self.events[at];
+        let value = e.last.as_ref().and_then(|(u, ..)| u.value).map(|v| v as f32);
+        match e.kind {
+            Kind::Value => Said::Value(&e.name, value.unwrap_or(0.0)),
+            Kind::State if value.unwrap_or(1.0) != 0.0 => Said::State(&e.name),
+            Kind::State => Said::StateOver(&e.name),
+            Kind::Event => Said::Event(&e.name, value),
+        }
+    }
+
+    /// Takes one update of an event, declared or not; returns the event's place when
+    /// its value changed, or it counts each time.
+    fn update(&mut self, body: &Map<String, Value>, now: Instant) -> Result<Option<usize>, Problem> {
         let name = name(body, "event")?;
         let data = object(body.get("data").ok_or("data is missing")?)?;
         let update = Update::read(&data);
         let at = match self.events.iter().position(|e| e.name == name) {
             Some(at) => at,
-            None => {
-                self.declare(&Map::from_iter([("event".to_string(), name.into())]), Vec::new())?;
-                self.events.len() - 1
-            }
+            None => self.declare(&Map::from_iter([("event".to_string(), name.into())]), Vec::new())?,
         };
         let event = &mut self.events[at];
         let before = event.last.as_ref().map(|(u, ..)| u);
         let changed = before.is_none_or(|b| b.value != update.value);
         if !(changed || event.every || before.is_some_and(|b| *b != update)) {
-            return Ok(());
+            return Ok(None);
         }
         // Flashing begins anew with a new value, not with a new colour.
         let since = event.last.as_ref().filter(|_| !changed && !event.every).map_or(now, |(_, since, _)| *since);
@@ -382,8 +462,9 @@ impl Game {
             sign.play(&mut self.stage, name, update.value, now);
         }
         self.updates += 1;
+        let news = changed || event.every;
         event.last = Some((update, since, self.updates));
-        Ok(())
+        Ok(news.then_some(at))
     }
 
     /// All its lighting as it is now.

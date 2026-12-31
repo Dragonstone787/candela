@@ -9,7 +9,8 @@ use super::super::lock;
 use super::Status;
 use candela_core::LightingSdk;
 use candela_games::chroma::{ChromaHub, GameApp, wire::clip};
-use candela_games::corsair::{BOOTSTRAP, CALLBACK, IN, KeyboardLayout, Look, OUT, Session, session_name, wire};
+use candela_games::corsair::{BOOTSTRAP, CALLBACK, IN, KeyboardLayout, Look, OUT, Says, Session, session_name, wire};
+use candela_games::maker_games::{Maker, MakerGames, Said, Who};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::io;
@@ -104,6 +105,8 @@ struct GamePipes<P> {
 pub(super) struct Server<T: Transport> {
     transport: T,
     hub: Arc<ChromaHub>,
+    /// Where the games and what they say are noted, as games of their own.
+    makers: Arc<MakerGames>,
     status: Arc<Mutex<Status>>,
     timing: Timing,
     held: Mutex<Vec<Held<T::Pipe>>>,
@@ -115,10 +118,11 @@ pub(super) struct Server<T: Transport> {
 }
 
 impl<T: Transport> Server<T> {
-    pub(super) fn new(transport: T, hub: Arc<ChromaHub>, status: Arc<Mutex<Status>>, timing: Timing) -> Self {
+    pub(super) fn new(transport: T, hub: Arc<ChromaHub>, makers: Arc<MakerGames>, status: Arc<Mutex<Status>>, timing: Timing) -> Self {
         Self {
             transport,
             hub,
+            makers,
             status,
             timing,
             held: Mutex::default(),
@@ -326,13 +330,26 @@ impl<T: Transport> Server<T> {
         let mut version = None;
         let mut unknown = 0;
         let mut names = HashSet::new();
-        while let Some(request) = read_message(&mut input).await? {
+        // What the register knows the game by, once it has said something.
+        let mut known_as: Option<String> = None;
+        let ended = loop {
+            let request = match read_message(&mut input).await {
+                Ok(Some(request)) => request,
+                Ok(None) => break Ok(()),
+                Err(e) => break Err(e),
+            };
             let answer = session.handle(&request);
             // First the reply, which the game's thread waits for.
-            self.patiently(send(&mut output, &answer.reply)).await?;
+            if let Err(e) = self.patiently(send(&mut output, &answer.reply)).await {
+                break Err(e);
+            }
             let app = GameApp { source: LightingSdk::Corsair, pid, title: session.game(), exe: &exe };
+            let colours = answer.show.as_ref().is_some_and(|grids| !grids.is_empty());
             if let Some(grids) = answer.show {
                 self.hub.show(&app, grids, Instant::now());
+            }
+            if colours || answer.says.is_some() {
+                known_as = self.tell(&app, answer.says.as_ref(), known_as);
             }
             if let Some(says) = answer.says {
                 self.hub.hear(&app, &says, Instant::now());
@@ -355,8 +372,41 @@ impl<T: Transport> Server<T> {
                 unknown += 1;
                 tracing::info!("Corsair SDK: {exe:?} asks for {:?}, which Candela doesn't know", clip(&name, 80));
             }
+        };
+        if let Some(name) = known_as {
+            self.makers.leave(Maker::Corsair, &name);
         }
-        Ok(())
+        ended
+    }
+
+    /// Tells the register what a game said (`None`: it set colours). A game is known by
+    /// the name it gives itself, else by its program's. Returns the name it is known by
+    /// now; one it was known by before leaves.
+    fn tell(&self, app: &GameApp<'_>, says: Option<&Says>, before: Option<String>) -> Option<String> {
+        let program = app.exe.rsplit_once('.').map_or(app.exe, |(name, _)| name);
+        let calls_itself = if app.title.trim().is_empty() { program } else { app.title };
+        if calls_itself.trim().is_empty() {
+            return before;
+        }
+        if let Some(before) = before.filter(|b| b != calls_itself) {
+            self.makers.leave(Maker::Corsair, &before);
+        }
+        // As the lighting's status lists it.
+        let listed = if app.title.trim().is_empty() { app.exe.trim() } else { app.title.trim() };
+        let who = Who { maker: Maker::Corsair, calls_itself, title: "", app: listed };
+        let said = match says {
+            None => Some(Said::Colours),
+            Some(Says::State(name)) => Some(Said::State(name)),
+            Some(Says::StateOver(name)) => Some(Said::StateOver(name)),
+            Some(Says::Event(name)) => Some(Said::Event(name, None)),
+            Some(Says::StatesOver) => Some(Said::StatesOver),
+            Some(Says::Nothing) => Some(Said::Nothing),
+            Some(Says::EventsOver) => None,
+        };
+        if let Some(said) = said {
+            self.makers.hear(&who, &said, Instant::now());
+        }
+        Some(calls_itself.to_string())
     }
 
     /// Counts a connection of the game until the guard drops.
