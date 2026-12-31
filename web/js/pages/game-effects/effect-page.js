@@ -23,6 +23,7 @@ import { confirmDialog } from '../../kit/dialog.js';
 import { loadEditorData, motions } from '../../editors/animation/data.js';
 import { choosePreset } from '../../editors/animation/presets.js';
 import { activeProfile, readScene, saveEffects, sceneEffects, tryEffect } from './scene.js';
+import { exportPack } from '../../editors/pack.js';
 import { eventName, levelColours, levelName, signalName, valueText } from './words.js';
 import './level-bar.js';
 import '../../editors/animation/editor.js';
@@ -100,6 +101,7 @@ const t = messages('games.effects.page', {
   more: 'More for {name}',
   rename: 'Rename',
   duplicate: 'Duplicate',
+  export: 'Export…',
   delete: 'Delete',
   deleteHeading: 'Delete {name}?',
   deleteText: 'It goes from the profile {profile}.',
@@ -373,6 +375,14 @@ export class CdGameEffectPage extends CdElement {
     } catch (e) { reportError(e, t('saveFailed', { name: copy.name })); }
   }
 
+  /** A pack of this effect alone, as saved (a change still waiting is saved first). */
+  async exportIt() {
+    const e = this._effect;
+    if (!e || !this._game) return;
+    if (this.dirty) await this.saveNow();
+    exportPack({ game: { id: this._game.id, name: this._game.name }, effect: { id: e.id, name: e.name } });
+  }
+
   async deleteEffect() {
     const e = this._effect;
     if (!(await confirmDialog({ heading: t('deleteHeading', { name: e.name }), message: t('deleteText', { profile: this._profile }) }))) return;
@@ -551,6 +561,7 @@ export class CdGameEffectPage extends CdElement {
       <cd-menu placement="bottom-end" label=${t('more', { name: e.name })} .items=${[
         { label: t('rename'), icon: 'edit', run: () => this.rename() },
         { label: t('duplicate'), icon: 'dup', run: () => this.duplicate() },
+        { label: t('export'), icon: 'upload', run: () => this.exportIt() },
         { separator: true },
         { label: t('delete'), icon: 'trash', danger: true, run: () => this.deleteEffect() },
       ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu>`;

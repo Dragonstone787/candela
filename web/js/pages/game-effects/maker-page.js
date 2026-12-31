@@ -20,6 +20,7 @@ import {
   makerMark, makerOfId, NAME_FILTERS, nameState, namesOf, resetName, rulesFor, shownNames, startAnimation, switchName, valueEffect,
 } from '../../lib/maker-games.js';
 import { activeProfile, byId, keptEffect, readScene, sceneEffects } from './scene.js';
+import { exportPack, openPackFile } from '../../editors/pack.js';
 import './card.js';
 import '../../editors/animation/tiles.js';
 import '../../kit/layout.js';
@@ -71,6 +72,9 @@ const t = messages('games.makers', {
   turnOn: 'Turn on',
   turnedOn: '{program} games are on',
   turnOnFailed: 'Couldn’t turn on {program} games',
+  export: 'Export…',
+  exportLabel: 'Export what you changed for {game}',
+  import: 'Import…',
 });
 
 /** A reaction's key among the profile's: its event. @param {any} r */
@@ -313,7 +317,10 @@ export class CdMakerGamePage extends CdElement {
     const { counts, list } = shownNames(names, this._scene, this._filter, this._query);
     const heardNone = !this._view.seen && names.every((n) => n.heard === 0);
     const values = (Array.isArray(this._game?.signals) ? this._game.signals : []).filter((/** @type {any} */ s) => isObj(s) && names.some((n) => n.kind === 'value' && n.event === s.name));
-    return html`<cd-page heading=${this.name} .crumbs=${crumbs} .status=${status}>
+    const actions = html`<cd-button ghost icon="upload" label=${t('export')} full-label=${t('exportLabel', { game: this.name })} data-role="export"
+        @click=${() => exportPack({ game: { id: this.gameId, name: this.name } })}></cd-button>
+      <cd-button ghost icon="download" label=${t('import')} data-role="import" @click=${() => openPackFile({ onAdded: () => this.loadScene() })}></cd-button>`;
+    return html`<cd-page heading=${this.name} .crumbs=${crumbs} .status=${status} .actions=${actions}>
       ${this.makerNote()}
       <section class="panel mk-card" aria-labelledby="mk-head">
         <div class="mk-head">

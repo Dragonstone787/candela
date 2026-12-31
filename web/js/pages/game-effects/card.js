@@ -18,6 +18,7 @@ import { effectsOf, levelStrip, MOST_EFFECTS, moveEffect, newEffectId, withEffec
 import { emptyName, emptyStart, startsFor } from '../../lib/game-effect-starts.js';
 import { openDialog } from '../../kit/dialog.js';
 import { activeProfile, readScene, saveEffects, sceneEffects, tryEffect } from './scene.js';
+import { exportPack, openPackFile } from '../../editors/pack.js';
 import { effectLine } from './words.js';
 import '../../editors/animation/tiles.js';
 import '../../kit/button.js';
@@ -49,6 +50,9 @@ const t = messages('games.effects.card', {
   trying: 'On your lights for ten seconds',
   newTitle: 'New effect',
   cancel: 'Cancel',
+  menu: 'More for the effects of {game}',
+  export: 'Export…',
+  import: 'Import…',
   inProfile: 'In {profile}',
 });
 
@@ -219,6 +223,10 @@ export class CdGameEffects extends CdElement {
         ${this._profile && active && this._profile !== active ? html`<span class="gfx-profile">${t('inProfile', { profile: this._profile })}</span>` : nothing}
         <span class="gfx-gap"></span>
         <cd-button small icon="plus" label=${t('add')} data-role="new-effect" ?disabled=${!this._scene} @click=${() => this.openStarts()}></cd-button>
+        <cd-menu placement="bottom-end" label=${t('menu', { game: this.game.name })} .items=${[
+          { label: t('export'), icon: 'upload', run: () => exportPack({ game: this.game }) },
+          { label: t('import'), icon: 'download', run: () => openPackFile({ onAdded: () => this.load() }) },
+        ]}><cd-button small ghost icon-only icon="more" label=${t('menu', { game: this.game.name })} data-role="effects-menu"></cd-button></cd-menu>
       </header>
       ${this._error && !this._scene ? html`<p class="grx-error" role="alert">${t('failed', { why: this._error })}</p>`
         : !this._scene ? html`<p class="help">${t('loading')}</p>`

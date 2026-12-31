@@ -35,6 +35,8 @@ const t = messages('editors.animation.presets', {
   saveTitle: 'Save as preset',
   saved: 'Kept as {name}.',
   cancel: 'Close',
+  export: 'Export…',
+  exportHelp: 'Your own animations and areas in a pack, for another PC',
   full: 'You have {n} presets of your own, as many as there can be. Delete one first.',
   tooMany: 'Only {n} tracks fit: the last ones were left out.',
 });
@@ -132,7 +134,9 @@ export function choosePreset() {
     };
     const dlg = openDialog({
       heading: t('title'), wide: true, tall: true, body,
-      footer: () => html`<cd-button label=${t('cancel')} @click=${() => dlg.close()}></cd-button>`,
+      footer: () => html`${library.value.own.length || library.value.areas.length ? html`<cd-button ghost icon="upload" label=${t('export')} title=${t('exportHelp')}
+          data-role="export-animations" @click=${() => import('../pack.js').then((m) => m.exportPack({ animations: true }))}></cd-button>` : nothing}
+        <cd-button label=${t('cancel')} @click=${() => dlg.close()}></cd-button>`,
       onClose: () => { if (!done) resolve(null); },
     });
     loadLibrary().then(() => dlg.requestUpdate());
