@@ -24,6 +24,8 @@ const BY_PART: &[(&str, &[&str])] = &[
     ("candela::capture", &["name", r#"names.join(", ")"#]),
     ("candela::chroma", &["msg", "session"]),
     ("candela::chroma::library", &["library", "file", "programs", "path", "op.reg_exe()", "names(f.library).0"]),
+    // Why the makers' stand-ins don't answer: Candela's own words, a port, a system error; `own` is an address of this PC.
+    ("candela::chroma::local", &["why.text", "own"]),
     ("candela::config::lenient", &["back - again"]),
     ("candela::desktop", &["whose"]),
     ("candela::devices", &["channel", "said", "s.name", r#"ids.join(", ")"#, "worker::plain(pause)"]),
