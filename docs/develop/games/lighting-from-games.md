@@ -120,11 +120,12 @@ What these games say also goes to `candela-games/src/maker_games/`, the register
 - `view.rs` answers the API, with each name's look as an `Animation` (`Look::animation()` for Corsair's names,
   `gamesense::animation_of` and `aura::animation_of` for the others' bars and presets).
 
-When the scene changes, the thread asks `candela_core::game::names_taken` which names the profile's rules name exactly,
-and hands them to the register (`MakerGames::take_over`). The register shares them as `Taken` with the hub and the
-servers, and each game's `Stage` gets a `Skip` that leaves those names out of what it draws and of whether it lights
-anything. A taken surrounding, or a rule drawn beneath the game (`under`), makes the stage draw with `draw_over`, so
-the lights it has nothing for stay as they are. SteelSeries' bars and ASUS' health bar and films go by the same `Skip`.
+When the scene changes, the thread asks `candela_core::game::names_taken` which names the profile's reactions and game
+effects name exactly, and hands them to the register (`MakerGames::take_over`). The register shares them as `Taken`
+with the hub and the servers, and each game's `Stage` gets a `Skip` that leaves those names out of what it draws and of
+whether it lights anything. A taken surrounding, or any switched-on rule drawn beneath the games (`under`, what
+`Engine::draws_under` says), makes the stage draw as `draw_over` does, so the lights it has nothing for stay as they
+are. SteelSeries' bars and ASUS' health bar and films go by the same `Skip`.
 The hub keys its kept frame on how often the taken names changed, so a change shows at once.
 
 `--demo` has two of these games, as if they had run: Far Cry 6 with a few of its names, and a made-up racing game that

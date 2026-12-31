@@ -12,8 +12,8 @@ struct Names {
     taken: HashSet<String>,
     /// Those whose rule draws beneath what the game lights itself.
     under: HashSet<String>,
-    /// Patterns of rules drawn beneath (`"*"`, `"icue_farcry6.*"`).
-    patterns: Vec<String>,
+    /// A rule of the profile is drawn beneath every game's lighting.
+    all: bool,
 }
 
 /// The full names taken over, shared by the register, the hub and the sources.
@@ -26,12 +26,12 @@ pub struct Taken {
 
 impl Taken {
     /// Takes the profile's names; returns whether that changed anything.
-    pub fn set(&self, taken: HashSet<String>, under: HashSet<String>, patterns: Vec<String>) -> bool {
+    pub fn set(&self, taken: HashSet<String>, under: HashSet<String>, all: bool) -> bool {
         let mut names = self.names.write().unwrap_or_else(|e| e.into_inner());
-        if names.taken == taken && names.under == under && names.patterns == patterns {
+        if names.taken == taken && names.under == under && names.all == all {
             return false;
         }
-        *names = Names { taken, under, patterns };
+        *names = Names { taken, under, all };
         self.changes.fetch_add(1, Ordering::SeqCst);
         true
     }
@@ -40,13 +40,12 @@ impl Taken {
         self.names.read().unwrap_or_else(|e| e.into_inner()).taken.contains(full)
     }
 
-    /// Whether a rule on this game's names draws beneath the game's lighting, or one of
-    /// them is a surrounding the profile took over.
+    /// Whether something of the profile is drawn beneath this game's lighting, or one of
+    /// its names the profile took over is a surrounding.
     pub fn under(&self, game: &str) -> bool {
         let names = self.names.read().unwrap_or_else(|e| e.into_inner());
         let any_name = format!("{game}.");
-        names.under.iter().any(|n| n.starts_with(&any_name))
-            || names.patterns.iter().any(|p| candela_core::signals::event_matches(p, &any_name))
+        names.all || names.under.iter().any(|n| n.starts_with(&any_name))
     }
 
     pub fn changes(&self) -> u64 {

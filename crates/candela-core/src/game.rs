@@ -113,21 +113,34 @@ pub struct NamesTaken {
     pub taken: HashSet<String>,
     /// Those of them whose rule draws beneath what the game lights itself.
     pub under: HashSet<String>,
-    /// The patterns of switched-on rules drawn beneath what a game lights itself: the
-    /// games they match must leave dark lights as they are, so that they show there.
-    pub under_patterns: Vec<String>,
+    /// A switched-on rule is drawn beneath what a game lights itself (as
+    /// [`crate::engine::Engine::draws_under`] says): the games must leave the lights they
+    /// have nothing for as they are, so that it shows there.
+    pub draws_under: bool,
 }
 
-/// What a scene's rules take over: each reaction's event and the state it holds for.
-/// A pattern (`"wt.*"`, `"*"`) takes nothing over: it reacts to everything of a game,
-/// beside what the game shows itself.
+/// What a scene's rules take over: each reaction's event and the state it holds for, and
+/// each game effect's signal or event. A pattern (`"wt.*"`, `"*"`) takes nothing over:
+/// it reacts to everything of a game, beside what the game shows itself.
 pub fn names_taken(scene: &SceneSpec) -> NamesTaken {
+    use crate::game_effects::When;
     let mut out = NamesTaken::default();
     let exact = |name: &str| !name.is_empty() && !name.contains('*');
-    for rule in &scene.reactions {
-        if rule.enabled && rule.under && !exact(&rule.event) && !out.under_patterns.contains(&rule.event) {
-            out.under_patterns.push(rule.event.clone());
+    for effect in &scene.game_effects {
+        let name = match &effect.when {
+            When::Value { signal, .. } | When::Change { signal, .. } => signal,
+            When::Event { event, .. } => event,
+        };
+        if exact(name) {
+            out.taken.insert(name.clone());
+            if effect.under {
+                out.under.insert(name.clone());
+            }
         }
+        out.draws_under |= effect.enabled && effect.under;
+    }
+    for rule in &scene.reactions {
+        out.draws_under |= rule.enabled && rule.under;
         for name in std::iter::once(rule.event.as_str()).chain(rule.hold.as_deref()).filter(|n| exact(n)) {
             out.taken.insert(name.to_string());
             if rule.under {
@@ -163,7 +176,6 @@ mod tests {
                 ReactionRule { under: true, ..rule("icue_farcry6.fc6_spotted", None, true) },
                 rule("icue_farcry6.fc6_combat", Some("icue_farcry6.fc6_in_combat"), false),
                 rule("icue_farcry6.*", None, true),
-                ReactionRule { under: true, ..rule("icue_farcry6.*", None, true) },
                 ReactionRule { under: true, ..rule("*", None, false) },
                 rule("*", None, true),
                 rule("", None, true),
@@ -175,7 +187,18 @@ mod tests {
         taken.sort_unstable();
         assert_eq!(taken, ["icue_farcry6.fc6_combat", "icue_farcry6.fc6_in_combat", "icue_farcry6.fc6_spotted"]);
         assert_eq!(names.under, HashSet::from(["icue_farcry6.fc6_spotted".to_string()]));
-        assert_eq!(names.under_patterns, ["icue_farcry6.*"], "only those switched on");
+        assert!(names.draws_under);
+        let off = SceneSpec { reactions: vec![ReactionRule { under: true, ..rule("*", None, false) }], ..SceneSpec::default() };
+        assert!(!names_taken(&off).draws_under, "only one switched on draws");
+        let effects = serde_json::json!({ "game_effects": [
+            { "when": { "type": "value", "signal": "steelseries_demoracer.health" }, "levels": [ { "from": 0 } ] },
+            { "when": { "type": "event", "event": "icue_farcry6.fc_melee" }, "levels": [ { "from": 1 } ], "under": true },
+        ] });
+        let names = names_taken(&serde_json::from_value(effects).unwrap());
+        let mut taken: Vec<&str> = names.taken.iter().map(String::as_str).collect();
+        taken.sort_unstable();
+        assert_eq!(taken, ["icue_farcry6.fc_melee", "steelseries_demoracer.health"]);
+        assert!(names.draws_under && names.under.contains("icue_farcry6.fc_melee"));
         assert_eq!(names_taken(&SceneSpec::default()), NamesTaken::default());
     }
 }

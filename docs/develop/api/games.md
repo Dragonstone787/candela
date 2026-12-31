@@ -151,11 +151,11 @@ A SteelSeries game's value looks like this: `{"name": "HEALTH", "event": "steels
   out when Candela shows nothing for the name, and for games that send their own colours.
 
 A reaction in the running profile whose event, or the state it holds for, is exactly one of these names takes the place
-of Candela's look for it. A pattern such as `icue_farcry6.*` takes nothing over, and a reaction that is switched off
-leaves the name dark. When every look of the game that is on is taken over, the game lights nothing itself and the
-profile's own lighting shows. When a taken name is a surrounding, or a reaction is drawn beneath the game's lighting
-(`under`, patterns included), the game leaves the lights it has nothing for as they are, so what lies beneath shows
-there.
+of Candela's look for it, and so does a game effect whose signal or event is. A pattern such as `icue_farcry6.*` takes
+nothing over, and a rule that is switched off leaves the name dark. When every look of the game that is on is taken
+over, the game lights nothing itself and the profile's own lighting shows. When a taken name is a surrounding, or a
+switched-on reaction or game effect is drawn beneath the games' lighting (`under`), the game leaves the lights it has
+nothing for as they are, so what lies beneath shows there.
 
 ### Trying a name
 

@@ -451,7 +451,7 @@ impl MakerGames {
             let Some(view) = self.names(game) else { continue };
             under.extend(view.names.into_iter().filter(|n| n.under && taken.contains(&n.event)).map(|n| n.event));
         }
-        self.taken.set(taken, under, names.under_patterns.clone())
+        self.taken.set(taken, under, names.draws_under)
     }
 
     /// Whether the running profile takes this full name over.
