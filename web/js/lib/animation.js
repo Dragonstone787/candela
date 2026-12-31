@@ -108,7 +108,7 @@ const band = (d, width, soft) => {
 /**
  * What one motion draws: for a cell (its place in the picture, `x`, `y`), the colour
  * and how much it covers, at `u` (0..1 of its run) and `s` (seconds into the track).
- * @type {Record<string, (o: any) => (x: number, y: number, i: number) => [number, number, number, number]>}
+ * @type {Record<string, (o: any) => (x: number, y: number, i: number) => number[]>}
  */
 const DRAW = {
   still: ({ cs }) => () => [...cs[0], 1],

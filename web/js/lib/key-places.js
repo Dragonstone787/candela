@@ -119,5 +119,13 @@ export function placeLabel(place) {
   if (/^Digit\d$/.test(p)) return p.slice(5);
   if (/^Numpad\d$/.test(p)) return `Num ${p.slice(6)}`;
   if (/^Arrow/.test(p)) return { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[p] ?? p;
-  return p.replace(/(Left|Right)$/, '').replace(/^Numpad/, 'Num ');
+  const bare = p.replace(/(Left|Right)$/, '');
+  return SHORT[bare] ?? bare.replace(/^Numpad/, 'Num ');
 }
+
+/** Short words for keys with long names, as keycaps say them. */
+const SHORT = /** @type {Record<string, string>} */ ({
+  Control: 'Ctrl', Escape: 'Esc', Backspace: 'Bksp', CapsLock: 'Caps', PrintScreen: 'Prt', ScrollLock: 'Scr', Insert: 'Ins', Delete: 'Del',
+  PageUp: 'PgUp', PageDown: 'PgDn', NumLock: 'Num', ContextMenu: 'Menu', Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[',
+  BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Space: 'Space', Meta: 'Win',
+});

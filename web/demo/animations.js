@@ -17,8 +17,12 @@ const at = (/** @type {string} */ path) => new RegExp(`^${path.replaceAll('{}', 
 /** The most own animations and areas kept. */
 const MOST = 128;
 
-/** The presets: the engine's file when the demo has it, else the stand-in ones. @param {DemoService} s */
+/** Whether the demo has the presets' file (data/animations.json); asking for one it lacks shows an error. */
+const PRESETS_FILE = false;
+
+/** The presets: the presets' file when the demo has it, else the stand-in ones. @param {DemoService} s */
 async function presetsOf(s) {
+  if (!s.presets && !PRESETS_FILE) s.presets = PRESETS;
   if (!s.presets) {
     try {
       const got = await s.load('animations.json');

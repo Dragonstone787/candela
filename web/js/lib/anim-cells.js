@@ -6,7 +6,7 @@
 // js/lib/animation.js draws. No DOM.
 
 import { isObj, num } from './util.js';
-import { placeOf } from './key-places.js';
+import { placeLabel, placeOf } from './key-places.js';
 import { boardOf } from './board.js';
 
 /**
@@ -56,7 +56,7 @@ export function piecesOf({ devices, layout, drawings }) {
       const y = l ? num(l.y) / H : Number.isFinite(own[1]) ? own[1] : 0.5;
       const keyName = typeof names[i] === 'string' ? names[i] : '';
       const key = kind === 'keyboard' && keyName ? placeOf(keyName) : null;
-      lights.push({ x: l ? num(l.x) : x * W, y: l ? num(l.y) : y * H, w: l ? num(l.w) : 0, h: l ? num(l.h) : 0, shape: l?.shape === 'key' ? 'key' : l?.shape === 'rect' ? 'rect' : 'dot', key, label: kind === 'keyboard' ? keyName : undefined });
+      lights.push({ x: l ? num(l.x) : x * W, y: l ? num(l.y) : y * H, w: l ? num(l.w) : 0, h: l ? num(l.h) : 0, shape: l?.shape === 'key' ? 'key' : l?.shape === 'rect' ? 'rect' : 'dot', key, label: kind === 'keyboard' ? (key ? placeLabel(key) : keyName) : undefined });
       cells.push({ x, y, cx: num(at[0], x), cy: num(at[1], y), device: d.id, kind, led: i, key, keys: kind === 'keyboard' });
     }
     const body = dr?.paths?.find((/** @type {any} */ p) => p.role === 'body')?.d ?? null;

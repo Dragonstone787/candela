@@ -101,6 +101,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "css/kit/tile.css",
     "css/kit/timeline.css",
     "css/kit/tooltip.css",
+    "css/pages/animation.css",
     "css/pages/appearance.css",
     "css/pages/audio.css",
     "css/pages/devices.css",
@@ -608,6 +609,16 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/updates.js",
     "vendor/lit-all.min.js",
     "vendor/signals-core.js",
+    "js/editors/animation/areas.js",
+    "js/editors/animation/data.js",
+    "js/editors/animation/draw.js",
+    "js/editors/animation/editor.js",
+    "js/editors/animation/inspector.js",
+    "js/editors/animation/presets.js",
+    "js/editors/animation/preview.js",
+    "js/editors/animation/tiles.js",
+    "js/editors/animation/timeline.js",
+    "js/editors/animation/words.js",
 ];
 
 /// What a phone or a browser reads to put Candela on its home screen, with its type:
