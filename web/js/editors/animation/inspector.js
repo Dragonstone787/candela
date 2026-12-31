@@ -54,8 +54,21 @@ const t = messages('editors.animation.inspector', {
 /** The blend modes when the service names none. */
 const BLENDS = ['normal', 'add', 'multiply', 'screen', 'lighten', 'darken'];
 
-/** A track's whole time and the fields it takes as numbers. @param {number} ms */
+/** Milliseconds as seconds for a number field. @param {number} ms */
 const s = (ms) => Math.round(ms) / 1000;
+
+/**
+ * The fields for a new area. A track that showed everything and gets an area has its
+ * picture fitted to the area (a ring on WASD rings round WASD, not round the middle of
+ * the keyboard); back to everything, it fits each device again.
+ * @param {any} tr @param {any[] | undefined} area
+ */
+export function areaFields(tr, area) {
+  const all = !Array.isArray(area) || !area.length;
+  const was = !Array.isArray(tr?.area) || !tr.area.length;
+  if (all) return { area: null, ...(tr?.fit === 'area' ? { fit: null } : {}) };
+  return { area, ...(was && !tr?.fit ? { fit: 'area' } : {}) };
+}
 
 export class CdAnimInspector extends CdElement {
   static properties = {
@@ -162,7 +175,7 @@ export class CdAnimInspector extends CdElement {
         @change=${(/** @type {any} */ e) => this.set({ colors: e.target.colours }, 'colors')}></cd-swatches>
       <div class="anim-insp-area">
         <cd-anim-areas .area=${tr.area} .pieces=${this.pieces} .own=${this.own}
-          @change=${(/** @type {any} */ e) => { e.stopPropagation(); if (e.detail) this.set({ area: e.detail.area ?? null }, 'area'); }}></cd-anim-areas>
+          @change=${(/** @type {any} */ e) => { e.stopPropagation(); if (e.detail) this.set(areaFields(tr, e.detail.area), 'area'); }}></cd-anim-areas>
         <cd-segmented small label=${t('fit')} help=${t('fitHelp')} .value=${tr.fit ?? 'device'}
           .options=${[{ value: 'device', label: t('fitDevice') }, { value: 'area', label: t('fitArea') }, { value: 'canvas', label: t('fitCanvas') }]}
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.set({ fit: e.target.value === 'device' ? null : e.target.value }, 'fit'); }}></cd-segmented>

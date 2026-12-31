@@ -41,6 +41,8 @@ import '../kit/help.js';
 import '../kit/select.js';
 import '../kit/swatches.js';
 import '../kit/switch.js';
+import './game-effects/card.js';
+import './game-effects/effect-page.js';
 
 const tr = messages('games.page', {
   rangeOf: '{from} to {to}',
@@ -681,6 +683,8 @@ function gamePage(root, signal, id) {
   let reactionsKey = '';
   /** Its last sessions (game-sessions.js), made once it is added. @type {any} */
   let sessions = null;
+  /** Its own effects from its values (game-effects/card.js), made once it is added. @type {any} */
+  let effects = null;
   /** Whether the program of a game that was neither found here nor added runs: the catalog and `GET /api/games` can't say. */
   let runsHere = false;
 
@@ -807,7 +811,10 @@ function gamePage(root, signal, id) {
       sessions.game = g.process;
     }
     if (play) play.game = { id: g.id, name: g.name || g.id };
-    fill(body, ...first, toAdd ? steps : null, play, os?.el, og?.el, hasSource() ? sessions : null, cardBox, toAdd ? null : steps);
+    if (hasSource() && !effects) effects = document.createElement('cd-game-effects');
+    if (effects) effects.game = { id: g.id, name: g.name || g.id };
+    fill(body, ...first, toAdd ? steps : null, play, hasSource() ? effects : null, os?.el, og?.el, hasSource() ? sessions : null, cardBox, toAdd ? null : steps);
+    if (effects && lastLive) setLive(lastLive);
     if (play && lastLive) setEvents(lastLive);
     if (!first.length && !lastLive && hasSource()) {
       cardBox.append(h('p', { class: 'help' }, tr('liveValuesShowHereOnce')));
@@ -826,6 +833,16 @@ function gamePage(root, signal, id) {
     fill(sideBox, details.el, hasSource() ? sourcePanel.el : null);
   }
 
+  /** The game's values, signals and events for its own effects. @param {any} game */
+  function setLive(game) {
+    if (!effects) return;
+    const signals = Array.isArray(game?.signals) ? game.signals : [];
+    const events = Array.isArray(game?.events) ? game.events : [];
+    if (JSON.stringify(signals) !== JSON.stringify(effects.signals)) effects.signals = signals;
+    if (JSON.stringify(events) !== JSON.stringify(effects.events)) effects.events = events;
+    effects.values = game?.values ?? null;
+  }
+
   /** The game's events for its reactions, when they changed. @param {any} game */
   function setEvents(game) {
     if (!reactions) return;
@@ -839,6 +856,7 @@ function gamePage(root, signal, id) {
   function live(game) {
     if (!g) return;
     setEvents(game);
+    setLive(game);
     const box = body.querySelector('.ggame-live');
     if (!box) return;
     const key = JSON.stringify([game.signals, game.events]);
@@ -900,11 +918,26 @@ function gamePage(root, signal, id) {
 /** Whether an address after `#/games/` is a game's own page (not the library, nor a game's sheet in it). @param {string[]} rest */
 const ownPage = (rest) => !!rest[0] && rest[0] !== SHEET_PART;
 
+/** The pages within a game's: one of its own effects (`#/games/<id>/effect/<effect id>`). */
+const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page' });
+
+/** A page within a game's, as one element (base/page.js, litPage). @param {HTMLElement} root @param {AbortSignal} signal @param {string[]} rest */
+function subPage(root, signal, rest) {
+  const el = /** @type {HTMLElement & { route: string[] }} */ (document.createElement(SUB_PAGES[rest[1]]));
+  el.classList.add('boxless');
+  root.classList.add('page-kit');
+  el.route = rest;
+  root.append(el);
+  signal.addEventListener('abort', () => el.remove(), { once: true });
+}
+
 PAGES.games = {
   get title() { return tr('games'); },
-  // The library and its sheets (`#/games/this-pc/<program>`) are one view.
-  key: (rest) => `games:${ownPage(rest) ? rest[0] : ''}`,
+  // The library and its sheets (`#/games/this-pc/<program>`) are one view; a game's
+  // page and each page within it are views of their own.
+  key: (rest) => (ownPage(rest) ? `games:${rest[0]}${SUB_PAGES[rest[1]] ? `:${rest[1]}:${rest[2] ?? ''}` : ''}` : 'games:'),
   mount(root, signal, rest = []) {
+    if (ownPage(rest) && SUB_PAGES[rest[1]] && rest[2]) { subPage(root, signal, rest); return undefined; }
     if (ownPage(rest)) { gamePage(root, signal, rest[0]); return undefined; }
     return libraryPage(root, signal, rest);
   },

@@ -3,8 +3,13 @@
    the Draw… map, the motion and preset tiles. Only the lights are colourful: what is
    around them takes the theme's roles. */
 
-cd-animation-editor { display: block; min-width: 0; }
-.anim-editor { display: grid; gap: var(--sp-12); min-width: 0; }
+cd-animation-editor { display: block; min-width: 0; container-type: inline-size; }
+/* The preview, its bar and the timeline beside the chosen track's fields; one under the
+   other where there is no room. */
+.anim-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--sp-16); align-items: start; min-width: 0; }
+.anim-main { display: grid; gap: var(--sp-12); min-width: 0; }
+@container (max-width: 879px) { .anim-editor { grid-template-columns: minmax(0, 1fr); } }
+@container (min-width: 2200px) { .anim-editor { grid-template-columns: minmax(0, 1fr) 420px; } }
 
 /* The preview: the devices on the stage. */
 .anim-stage { padding: var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--stage); min-width: 0; }
@@ -15,14 +20,9 @@ cd-anim-preview { display: block; min-width: 0; }
 .anim-time { min-width: 11ch; font: var(--type-label); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .anim-bar-gap { flex: 1 1 0; }
 .anim-bar cd-number { flex: none; }
-@media (max-width: 599px) {
+@container (max-width: 599px) {
   .anim-bar-gap { flex-basis: 100%; height: 0; }
 }
-
-/* The timeline beside the fields; one under the other where there is no room. */
-.anim-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: var(--sp-16); align-items: start; min-width: 0; }
-@media (max-width: 1099px) { .anim-work { grid-template-columns: minmax(0, 1fr); } }
-@media (min-width: 2400px) { .anim-work { grid-template-columns: minmax(0, 1fr) 440px; } }
 
 /* ─── Timeline ─── */
 

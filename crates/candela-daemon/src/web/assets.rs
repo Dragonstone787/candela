@@ -105,6 +105,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "css/pages/appearance.css",
     "css/pages/audio.css",
     "css/pages/devices.css",
+    "css/pages/game-effects.css",
     "css/pages/game-sessions.css",
     "css/pages/games.css",
     "css/pages/gpu.css",
@@ -375,6 +376,8 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/lib/format.js",
     "js/lib/frames.js",
     "js/lib/game-diagnostics.js",
+    "js/lib/game-effect-starts.js",
+    "js/lib/game-effects.js",
     "js/lib/game-hold.js",
     "js/lib/game-keys.js",
     "js/lib/game-library.js",
@@ -619,6 +622,11 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/editors/animation/tiles.js",
     "js/editors/animation/timeline.js",
     "js/editors/animation/words.js",
+    "js/pages/game-effects/card.js",
+    "js/pages/game-effects/effect-page.js",
+    "js/pages/game-effects/level-bar.js",
+    "js/pages/game-effects/scene.js",
+    "js/pages/game-effects/words.js",
 ];
 
 /// What a phone or a browser reads to put Candela on its home screen, with its type:

@@ -157,7 +157,7 @@ test('Lit code sets no style attribute and uses neither styleMap nor unsafeHTML'
 // canvas gives the page's scrolling back while all of it shows, but for what is dragged.
 test('the kit’s sheets set touch-action only on what a finger drags', () => {
   const allowed = new Set(['.kit-colour-area', '.kit-sheet-handle', '.kit-graph-plot', '.home-grip', '.pfr-grip', '.gl-grip', '.edge-knob', '.eq-handle', 'cd-shape-area[data-touch] canvas', '.pf-stage-box .stage', '.lt-stage > .stage.at-fit', '.lt-stage > .stage.editable .dev-box',
-    '.atl-scale', '.atl-end', '.atl-name', '.atl-bar', '.atl-head', '.anim-origin', '.anim-draw-canvas']);
+    '.atl-scale', '.atl-end', '.atl-name', '.atl-bar', '.atl-head', '.anim-origin', '.anim-draw-canvas', '.lvb-handle']);
   const found = [];
   for (const sheet of ['kit.css', ...sheets()]) {
     for (const [, selector, body] of uncommented(read(sheet)).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

@@ -120,8 +120,19 @@ export function placeLabel(place) {
   if (/^Numpad\d$/.test(p)) return `Num ${p.slice(6)}`;
   if (/^Arrow/.test(p)) return { ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' }[p] ?? p;
   const bare = p.replace(/(Left|Right)$/, '');
-  return SHORT[bare] ?? bare.replace(/^Numpad/, 'Num ');
+  return SHORT[p] ?? SHORT[bare] ?? bare.replace(/^Numpad/, 'Num ');
 }
+
+/** What a keycap says, as short as it goes: the number pad's keys without "Num". @param {string} place */
+export function capLabel(place) {
+  const p = String(place);
+  if (/^Numpad\d$/.test(p)) return p.slice(6);
+  return NUMPAD[p] ?? placeLabel(p);
+}
+
+const NUMPAD = /** @type {Record<string, string>} */ ({
+  NumpadDivide: '/', NumpadMultiply: '*', NumpadSubtract: '-', NumpadAdd: '+', NumpadEnter: 'Ent', NumpadDecimal: '.', NumpadEqual: '=',
+});
 
 /** Short words for keys with long names, as keycaps say them. */
 const SHORT = /** @type {Record<string, string>} */ ({

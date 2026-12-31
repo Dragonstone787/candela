@@ -153,6 +153,7 @@ export class CdAnimationEditor extends CdElement {
     const shown = { ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ i) => (this._hidden.has(i) ? { ...tr, hidden: true } : tr)) };
     const d = durationOf(a);
     return html`<div class="anim-editor">
+      <div class="anim-main">
       <div class="anim-stage">
         <cd-anim-preview .animation=${shown} ?playing=${this._playing} ?loop=${this._loop} .outline=${this._outline}
           label=${t('preview', { name: this.label || motionName(a.tracks[0]?.motion ?? '') })}
@@ -176,19 +177,18 @@ export class CdAnimationEditor extends CdElement {
         <cd-button icon="plus" label=${t('add')} full-label=${t('addLabel')} data-role="add-track" ?disabled=${a.tracks.length >= LIMITS.tracks}
           @click=${() => this.addTrack()}></cd-button>
       </div>
-      <div class="anim-work">
-        <cd-anim-timeline .animation=${a} .selected=${sel} .off=${this._hidden}
+      <cd-anim-timeline .animation=${a} .selected=${sel} .off=${this._hidden}
           .names=${(/** @type {any} */ tr) => ({ title: motionName(tr.motion), sub: areaName(tr.area, own) })}
           @pick=${(/** @type {any} */ e) => { this._selected = e.detail.index; }}
           @edit=${(/** @type {any} */ e) => { e.stopPropagation(); this.edit(e.detail.value, e.detail.merge, e.detail.done); }}
           @hide=${(/** @type {any} */ e) => { const h = new Set(this._hidden); if (h.has(e.detail.index)) h.delete(e.detail.index); else h.add(e.detail.index); this._hidden = h; }}
           @seek=${(/** @type {any} */ e) => { this.preview?.seek(e.detail.ms); this.showTime(e.detail.ms); }}
           @action=${(/** @type {any} */ e) => this.act(e.detail.action, e.detail.index)}></cd-anim-timeline>
-        <cd-anim-inspector .track=${a.tracks[sel]} .duration=${d} .pieces=${pieces.value} .own=${own} .blends=${this.blends}
+      </div>
+      <cd-anim-inspector .track=${a.tracks[sel]} .duration=${d} .pieces=${pieces.value} .own=${own} .blends=${this.blends}
           @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.edit({ ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ i) => (i === sel ? e.detail.track : tr)) }, `${e.detail.merge}:${sel}`, e.detail.done); }}
           @outline=${(/** @type {any} */ e) => { this._outline = e.detail.area; }}
           @keep=${(/** @type {any} */ e) => this.keepArea(e.detail.name, e.detail.area)}></cd-anim-inspector>
-      </div>
     </div>`;
   }
 }

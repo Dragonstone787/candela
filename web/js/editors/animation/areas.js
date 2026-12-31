@@ -174,7 +174,7 @@ export function drawArea({ area, pieces }) {
   const fit = () => {
     if (!canvas) return;
     const w = Math.round(canvas.parentElement?.getBoundingClientRect().width || 600);
-    arranged = arrange(pieces, w, { tall: Math.min(260, w / 3), gap: 18 });
+    arranged = arrange(pieces, w, { tall: Math.min(260, w / 3), gap: 18, most: Math.max(220, globalThis.innerHeight * 0.5) });
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     canvas.width = Math.round(arranged.width * dpr);
     canvas.height = Math.round(arranged.height * dpr);
