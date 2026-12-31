@@ -273,14 +273,14 @@ impl RuleEngine {
                     if !text.as_deref().is_some_and(|t| re.is_match(t)) {
                         continue;
                     }
-                    event(rule, None, text.map(|t| json::truncate(&t, 120)))
+                    event(rule, value_of(rule, doc), text.map(|t| json::truncate(&t, 120)))
                 }
                 _ if !st.ready => {
                     baseline(st, trigger, value);
                     st.ready = true;
                     continue;
                 }
-                _ => match step(st, rule, trigger, value) {
+                _ => match step(st, rule, trigger, value, doc) {
                     Some(event) => event,
                     None => continue,
                 },
@@ -347,7 +347,7 @@ fn baseline(st: &mut RuleState, trigger: &Trigger, value: Option<&Value>) {
 
 /// Compares a new value with the rule's state, updates the state and returns the
 /// event if the rule fires.
-fn step(st: &mut RuleState, rule: &EventRule, trigger: &Trigger, value: Option<&Value>) -> Option<Event> {
+fn step(st: &mut RuleState, rule: &EventRule, trigger: &Trigger, value: Option<&Value>, doc: &Value) -> Option<Event> {
     let v = value?;
     match trigger {
         Trigger::Increase | Trigger::Decrease | Trigger::Above(_) | Trigger::Below(_) => {
@@ -374,9 +374,14 @@ fn step(st: &mut RuleState, rule: &EventRule, trigger: &Trigger, value: Option<&
             let text = match_text(v);
             let now_matching = text.as_deref().is_some_and(|s| re.is_match(s));
             let was = std::mem::replace(&mut st.matching, now_matching);
-            (!was && now_matching).then(|| event(rule, None, text.map(|t| json::truncate(&t, 120))))
+            (!was && now_matching).then(|| event(rule, value_of(rule, doc), text.map(|t| json::truncate(&t, 120))))
         }
     }
+}
+
+/// The number a `match` rule's event has, where its `value` points.
+fn value_of(rule: &EventRule, doc: &Value) -> Option<f64> {
+    doc.pointer(rule.value.as_deref()?).and_then(json::number)
 }
 
 fn event(rule: &EventRule, value: Option<f64>, text: Option<String>) -> Event {

@@ -7,8 +7,9 @@
 //! rights without the Windows prompt. So the adapter says why it doesn't run
 //! instead (see `script.rs`).
 //!
-//! And whether the user's account may read a file without those rights, which file
-//! adapters ask before they read one with them (see `file.rs`).
+//! And whether the user's account may read a file or a game's shared memory without
+//! those rights, which adapters ask before they read one with them (see `file.rs` and
+//! `memory.rs`).
 
 /// Whether links (symbolic links, junctions) in the adapters folder are refused:
 /// while Candela has administrator rights (Windows) or runs as root (Unix), a
@@ -67,6 +68,15 @@ pub(crate) fn account_may_read(file: &std::fs::File) -> std::io::Result<bool> {
     }
 }
 
+/// The same for shared memory, by its open handle.
+#[cfg(windows)]
+pub(crate) fn account_may_read_memory(memory: windows_sys::Win32::Foundation::HANDLE) -> std::io::Result<bool> {
+    match unelevated_token()? {
+        Some(token) => may_read_memory(memory, &token),
+        None => Ok(true),
+    }
+}
+
 /// A token's handle, closed when dropped.
 #[cfg(windows)]
 struct Token(windows_sys::Win32::Foundation::HANDLE);
@@ -117,18 +127,12 @@ fn unelevated_token() -> std::io::Result<Option<Token>> {
     }
 }
 
-/// Whether `token` may read the file, by the file's own access list, read through
-/// its open handle.
+/// Whether `token` may read the file.
 #[cfg(windows)]
 fn may_read(file: &std::fs::File, token: &Token) -> std::io::Result<bool> {
     use std::os::windows::io::AsRawHandle;
-    use std::ptr::null_mut;
-    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
-    use windows_sys::Win32::Security::Authorization::{GetSecurityInfo, SE_FILE_OBJECT};
-    use windows_sys::Win32::Security::{
-        AccessCheck, DACL_SECURITY_INFORMATION, GENERIC_MAPPING, GROUP_SECURITY_INFORMATION,
-        OWNER_SECURITY_INFORMATION, PRIVILEGE_SET, PSECURITY_DESCRIPTOR,
-    };
+    use windows_sys::Win32::Security::Authorization::SE_FILE_OBJECT;
+    use windows_sys::Win32::Security::GENERIC_MAPPING;
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_DATA,
     };
@@ -138,18 +142,53 @@ fn may_read(file: &std::fs::File, token: &Token) -> std::io::Result<bool> {
         GenericExecute: FILE_GENERIC_EXECUTE,
         GenericAll: FILE_ALL_ACCESS,
     };
+    has_access(file.as_raw_handle(), SE_FILE_OBJECT, FILE_READ_DATA, &mapping, token)
+}
+
+/// Whether `token` may read shared memory.
+#[cfg(windows)]
+fn may_read_memory(memory: windows_sys::Win32::Foundation::HANDLE, token: &Token) -> std::io::Result<bool> {
+    use windows_sys::Win32::Security::Authorization::SE_KERNEL_OBJECT;
+    use windows_sys::Win32::Security::GENERIC_MAPPING;
+    use windows_sys::Win32::System::Memory::{SECTION_ALL_ACCESS, SECTION_MAP_EXECUTE, SECTION_MAP_READ, SECTION_MAP_WRITE};
+    let mapping = GENERIC_MAPPING {
+        GenericRead: SECTION_MAP_READ,
+        GenericWrite: SECTION_MAP_WRITE,
+        GenericExecute: SECTION_MAP_EXECUTE,
+        GenericAll: SECTION_ALL_ACCESS,
+    };
+    has_access(memory, SE_KERNEL_OBJECT, SECTION_MAP_READ, &mapping, token)
+}
+
+/// Whether `token` has the right `wanted` on an open object, by the object's own
+/// access list, read through its handle.
+#[cfg(windows)]
+fn has_access(
+    object: windows_sys::Win32::Foundation::HANDLE,
+    kind: windows_sys::Win32::Security::Authorization::SE_OBJECT_TYPE,
+    wanted: u32,
+    mapping: &windows_sys::Win32::Security::GENERIC_MAPPING,
+    token: &Token,
+) -> std::io::Result<bool> {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Foundation::{ERROR_SUCCESS, LocalFree};
+    use windows_sys::Win32::Security::Authorization::GetSecurityInfo;
+    use windows_sys::Win32::Security::{
+        AccessCheck, DACL_SECURITY_INFORMATION, GROUP_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PRIVILEGE_SET,
+        PSECURITY_DESCRIPTOR,
+    };
     // Room for the privileges the check names, aligned for the structure.
     let mut privileges = [0u32; 64];
     let mut privileges_len = std::mem::size_of_val(&privileges) as u32;
     let (mut granted, mut allowed) = (0u32, 0);
     // SAFETY: Windows allocates the security descriptor (owner, group and access
-    // list, which an access check needs) for the open file; it is freed once, after
+    // list, which an access check needs) for the open object; it is freed once, after
     // the check, which gets a token for access checks and buffers of the sizes given.
     unsafe {
         let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
         let got = GetSecurityInfo(
-            file.as_raw_handle(),
-            SE_FILE_OBJECT,
+            object,
+            kind,
             OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
             null_mut(),
             null_mut(),
@@ -163,8 +202,8 @@ fn may_read(file: &std::fs::File, token: &Token) -> std::io::Result<bool> {
         let checked = AccessCheck(
             descriptor,
             token.0,
-            FILE_READ_DATA,
-            &mapping,
+            wanted,
+            mapping,
             privileges.as_mut_ptr().cast::<PRIVILEGE_SET>(),
             &mut privileges_len,
             &mut granted,

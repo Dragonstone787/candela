@@ -1,8 +1,13 @@
 //! The game templates of `templates/*.json` against messages made by hand from
 //! each game's documentation, sent over loopback the way the games send them:
 //! Rocket League's Stats API (TCP), F1 25's UDP telemetry, Forza Motorsport's Data
-//! Out and BeamNG.drive's OutGauge and MotionSim (UDP).
+//! Out and BeamNG.drive's OutGauge and MotionSim (UDP). The other racing games' UDP,
+//! what games share in memory, Fallout 4's Pip-Boy and the logs of online games are
+//! further down.
 
+use super::file::{FileSource, Files};
+use super::memory::MemorySource;
+use super::pipboy::PipboySource;
 use super::tcp::TcpSource;
 use super::udp::{Format, UdpSource};
 use crate::core::AdapterCore;
@@ -331,4 +336,400 @@ fn beamng_outgauge_and_motion_sim() {
     }
     let crash = u.events.iter().find(|e| e.name == "beamng.crash");
     assert!(crash.is_none_or(|e| e.value.is_some_and(|v| (v - 0.5).abs() < 1e-2)), "half of 30 G: {crash:?}");
+}
+
+/// Bytes as a game lays them out: numbers at offsets.
+struct Bytes(Vec<u8>);
+
+impl Bytes {
+    fn new(len: usize) -> Self {
+        Self(vec![0; len])
+    }
+
+    fn put<const N: usize>(&mut self, at: usize, bytes: [u8; N]) -> &mut Self {
+        self.0[at..at + N].copy_from_slice(&bytes);
+        self
+    }
+
+    fn f(&mut self, at: usize, v: f32) -> &mut Self {
+        self.put(at, v.to_le_bytes())
+    }
+
+    fn i(&mut self, at: usize, v: i32) -> &mut Self {
+        self.put(at, v.to_le_bytes())
+    }
+
+    fn b(&mut self, at: usize, v: u8) -> &mut Self {
+        self.put(at, [v])
+    }
+}
+
+/// A UDP template and a socket to send it datagrams with.
+fn udp(id: &str) -> (UdpSource, impl Fn(&Bytes)) {
+    let (d, core) = template(id, json!({}));
+    let Transport::UdpBinary { bind, packets } = d.transport else { panic!("{id}") };
+    assert!(bind.ip().is_loopback());
+    let mut s = UdpSource::new(core, "127.0.0.1:0".parse().unwrap(), Format::Binary { packets });
+    s.poll();
+    let addr = s.local_addr().unwrap();
+    let tx = UdpSocket::bind("127.0.0.1:0").unwrap();
+    (s, move |b: &Bytes| {
+        tx.send_to(&b.0, addr).unwrap();
+    })
+}
+
+/// The events until the one called `last`, without the template's id.
+fn events_until(s: &mut dyn GameSource, id: &str, last: &str) -> (GameUpdate, Vec<String>) {
+    let last = format!("{id}.{last}");
+    let (u, events) = poll_until(s, |u| u.events.iter().any(|e| e.name == last));
+    (u, events.iter().map(|e| e.strip_prefix(id).unwrap()[1..].to_string()).collect())
+}
+
+fn check(u: &GameUpdate, id: &str, wanted: &[(&str, f32)]) {
+    for (name, v) in wanted {
+        let got = value(u, &format!("{id}.{name}")).unwrap_or_else(|| panic!("no {name}: {u:?}"));
+        assert!((got - v).abs() < 1e-2 * v.abs().max(1.0), "{id}.{name}: {got} != {v}");
+    }
+}
+
+fn event_value(u: &GameUpdate, name: &str) -> f32 {
+    u.events.iter().find(|e| e.name == name).and_then(|e| e.value).unwrap_or_else(|| panic!("{name}: {u:?}"))
+}
+
+#[test]
+fn wreckfest_2_main_packet() {
+    let (mut s, send) = udp("wreckfest2");
+    let mut p = Bytes::new(1218);
+    p.0[..4].copy_from_slice(b"pkro");
+    p.b(5, 32).b(16, 2).b(18, 1).b(20, 5).b(21, 100).b(411, 3).f(413, 20.0).b(434, 1).i(435, 4000).i(439, 8000).f(463, 88.0).f(490, 1.0).f(502, 0.0);
+    send(&p);
+    // The other packets (type 1 and on) have other values in these places.
+    let mut other = Bytes::new(900);
+    other.0[..5].copy_from_slice(b"pkro\x01");
+    other.b(21, 3);
+    send(&other);
+    send(p.b(14, 1));
+    send(p.b(14, 1 | 2).b(18, 2).b(20, 4).b(21, 60).b(24, 1));
+    send(p.b(21, 10));
+    send(p.b(21, 0).b(16, 8));
+    let (u, events) = events_until(&mut s, "wreckfest2", "wrecked");
+    assert!(u.status.running && u.status.in_match);
+    check(&u, "wreckfest2", &[("speed", 72.0), ("gear", 2.0), ("rpm", 4000.0), ("rpm_ratio", 0.5), ("engine_temp", 88.0), ("throttle", 1.0), ("lap", 2.0), ("position", 4.0), ("health", 0.0), ("frags", 1.0), ("last_lap", 1.0)]);
+    for wanted in ["race_start", "hurt", "kill", "lap", "last_lap", "position_gained", "low_health"] {
+        assert_eq!(events.iter().filter(|e| *e == wanted).count(), 1, "{wanted}: {events:?}");
+    }
+    assert!(!events.iter().any(|e| ["finished", "position_lost", "misfire"].contains(&e.as_str())), "{events:?}");
+}
+
+#[test]
+fn forza_horizon_6_data_out() {
+    let (mut s, send) = udp("forza_horizon6");
+    let mut p = Bytes::new(324);
+    p.f(8, 8000.0).f(16, 1000.0);
+    send(&p);
+    send(p.i(0, 1).f(16, 4000.0).f(256, 50.0).f(288, 0.5).b(312, 1).b(315, 255).b(319, 4).b(320, 127));
+    send(p.b(312, 2).f(28, -15.0));
+    send(p.f(16, 7900.0));
+    let (u, events) = events_until(&mut s, "forza_horizon6", "redline");
+    assert_eq!(events, ["race_start", "lap", "lap", "hard_braking", "redline"]);
+    check(&u, "forza_horizon6", &[("speed", 180.0), ("fuel", 0.5), ("throttle", 1.0), ("gear", 4.0), ("steer", 1.0), ("rpm_ratio", 0.9875)]);
+}
+
+/// The file the description has the player save makes the packet the layout reads.
+#[test]
+fn ea_wrc_with_its_own_structure() {
+    let t = crate::templates::templates().into_iter().find(|t| t["id"] == "ea_wrc").unwrap();
+    // The page shows what is after the empty line as text to copy.
+    let (intro, file) = t["description"].as_str().unwrap().split_once("\n\n").unwrap();
+    let structure: Value = serde_json::from_str(file).unwrap();
+    let line: Value = serde_json::from_str(&intro[intro.find('{').unwrap()..]).unwrap();
+    assert_eq!((&line["structure"], &line["packet"]), (&structure["id"], &structure["packets"][0]["id"]));
+    assert_eq!(t["bind"], format!("{}:{}", line["ip"].as_str().unwrap(), line["port"]));
+    let mut at = 0;
+    let mut offsets = Vec::new();
+    for channel in structure["packets"][0]["channels"].as_array().unwrap() {
+        let name = channel.as_str().unwrap();
+        offsets.push((name, at));
+        at += match name {
+            "vehicle_gear_index" => 1,
+            "stage_current_distance" | "stage_length" => 8,
+            _ => 4,
+        };
+    }
+    assert_eq!(t["length"], at);
+    let of = |name: &str| offsets.iter().find(|(n, _)| *n == name).unwrap().1;
+    for (value, channel) in [("shift_lights", "shiftlights_fraction"), ("gear", "vehicle_gear_index"), ("speed", "vehicle_speed"),
+                             ("accel_x", "vehicle_acceleration_x"), ("accel_z", "vehicle_acceleration_z"), ("max_rpm", "vehicle_engine_rpm_max"),
+                             ("rpm", "vehicle_engine_rpm_current"), ("throttle", "vehicle_throttle"), ("brake", "vehicle_brake"),
+                             ("clutch", "vehicle_clutch"), ("steer", "vehicle_steering"), ("handbrake", "vehicle_handbrake"),
+                             ("distance", "stage_current_distance"), ("stage_length", "stage_length")] {
+        let field = t["layout"].as_array().unwrap().iter().find(|f| f["name"] == value).unwrap();
+        assert_eq!(field["offset"], of(channel), "{value}");
+    }
+
+    let (mut s, send) = udp("ea_wrc");
+    let mut p = Bytes::new(at);
+    p.f(of("vehicle_engine_rpm_max"), 8000.0).f(of("vehicle_engine_rpm_current"), 2000.0).put(of("stage_length"), 5000f64.to_le_bytes());
+    send(&p);
+    send(p.put(of("stage_current_distance"), 100f64.to_le_bytes()).f(of("vehicle_speed"), 30.0).b(8, 3).f(of("shiftlights_fraction"), 1.0));
+    send(p.f(of("vehicle_acceleration_x"), -147.1).f(of("vehicle_handbrake"), 1.0));
+    send(p.f(of("vehicle_acceleration_x"), 0.0).put(of("stage_current_distance"), 5000.2f64.to_le_bytes()));
+    let (u, events) = events_until(&mut s, "ea_wrc", "finished");
+    assert_eq!(events, ["stage_start", "shift_light", "crash", "handbrake", "finished"]);
+    check(&u, "ea_wrc", &[("speed", 108.0), ("gear", 3.0), ("rpm_ratio", 0.25), ("progress", 1.0), ("accel_x", 0.0)]);
+}
+
+#[test]
+fn dirt_rally_2_with_extradata_3() {
+    let (mut s, send) = udp("dirt_rally2");
+    let mut p = Bytes::new(264);
+    p.f(4 * 61, 9000.0).f(4 * 63, 780.0).f(4 * 64, 90.0);
+    send(&p);
+    send(p.f(4 * 7, 25.0).f(4 * 29, 0.8).f(4 * 33, 2.0).f(4 * 37, 390.0).f(4 * 3, 0.4).f(4 * 53, 250.0));
+    send(p.f(4 * 35, 12.0));
+    send(p.f(4 * 35, 0.0).f(4 * 37, 770.0));
+    send(p.f(4 * 59, 1.0).f(4 * 37, 390.0));
+    let (u, events) = events_until(&mut s, "dirt_rally2", "finished");
+    assert_eq!(events, ["crash", "redline", "finished"]);
+    check(&u, "dirt_rally2", &[("speed", 90.0), ("throttle", 0.8), ("gear", 2.0), ("rpm", 3900.0), ("max_rpm", 7800.0), ("rpm_ratio", 0.5), ("progress", 0.4), ("track_length", 9000.0)]);
+}
+
+#[test]
+fn live_for_speed_outgauge() {
+    let (mut s, send) = udp("live_for_speed");
+    let mut p = Bytes::new(92);
+    p.b(10, 0).f(12, 10.0).f(16, 1500.0).f(28, 0.5);
+    send(&p);
+    // Bit 40 on says which lamps the car has; which are lit is at 44.
+    send(p.i(40, 0x7ff).i(44, 1 | 1 << 3 | 1 << 6).b(10, 3));
+    send(p.i(44, 1 << 8).f(28, 0.05));
+    let (u, events) = events_until(&mut s, "live_for_speed", "low_fuel");
+    assert_eq!(events, ["shift_light", "oil_warning", "low_fuel"]);
+    check(&u, "live_for_speed", &[("speed", 36.0), ("rpm", 1500.0), ("gear", 2.0), ("fuel", 0.05), ("pit_limiter", 0.0), ("oil_warning", 1.0)]);
+}
+
+thread_local! {
+    /// What the pretended games share.
+    static SHARED: std::cell::RefCell<std::collections::HashMap<String, Vec<u8>>> = std::cell::RefCell::default();
+}
+
+fn share(name: &str, b: &Bytes) {
+    SHARED.with_borrow_mut(|m| m.insert(name.into(), b.0.clone()));
+}
+
+fn memory(id: &str) -> MemorySource {
+    let (d, core) = template(id, json!({}));
+    let Transport::SharedMemory { maps, .. } = d.transport else { panic!("{id}") };
+    MemorySource::pretended(core, maps, |name, most| {
+        SHARED.with_borrow(|m| m.get(name).map(|b| b[..b.len().min(most)].to_vec())).ok_or_else(|| std::io::ErrorKind::NotFound.into())
+    })
+}
+
+fn polled(s: &mut MemorySource, id: &str) -> (GameUpdate, Vec<String>) {
+    let u = s.poll();
+    let events = u.events.iter().map(|e| e.name.strip_prefix(id).unwrap()[1..].to_string()).collect();
+    (u, events)
+}
+
+#[test]
+fn raceroom_shared_memory() {
+    let mut s = memory("raceroom");
+    assert!(!s.poll().status.running, "the game isn't there");
+    let mut m = Bytes::new(44024);
+    m.i(0, 3).i(780, 2).i(988, 8).f(1392, 0.0).f(1396, 100.0).f(1400, 800.0).i(1408, 0).f(1456, 40.0).f(1460, 80.0);
+    m.f(1984, 1.0).f(1992, 1.0).f(1996, 1.0);
+    share("$R3E", &m);
+    let (u, events) = polled(&mut s, "raceroom");
+    assert!(u.status.running && events.is_empty());
+    for lit in 1..=5 {
+        share("$R3E", m.i(800, lit));
+        assert_eq!(polled(&mut s, "raceroom").1, ["start_light"]);
+    }
+    share("$R3E", m.i(800, 6).f(1392, 50.0).f(1396, 400.0).i(1408, 3));
+    let (u, events) = polled(&mut s, "raceroom");
+    assert_eq!(events, ["lights_out"]);
+    check(&u, "raceroom", &[("speed", 180.0), ("rpm", 3819.7), ("rpm_ratio", 0.5), ("gear", 3.0), ("fuel_left", 0.5), ("position", 8.0)]);
+    share("$R3E", m.i(932, 1).f(1992, 0.7).i(988, 6).i(1568, 1));
+    let (u, events) = polled(&mut s, "raceroom");
+    assert_eq!(events, ["yellow_flag", "collision", "position_gained", "drs_open"]);
+    assert!((event_value(&u, "raceroom.collision") - 0.3).abs() < 1e-3);
+    share("$R3E", m.i(932, 0).i(1024, 1).i(848, 1).f(1456, 7.0).i(1028, 1));
+    assert_eq!(polled(&mut s, "raceroom").1, ["penalty", "pit_entry", "lap", "low_fuel"]);
+    // Another version of the game's memory is not read.
+    share("$R3E", m.i(0, 4));
+    assert!(!s.poll().status.running);
+}
+
+#[test]
+fn automobilista_2_shared_memory() {
+    let mut s = memory("automobilista2");
+    let mut m = Bytes::new(20700);
+    let car = |n: usize| 28 + 100 * n;
+    // The player is the third of the list; the first one is somebody else.
+    m.i(8, 2).i(12, 5).i(16, 1).i(20, 2).i(car(0) + 84, 1).i(car(2) + 84, 7).f(6852, 1000.0).f(6856, 8000.0).f(6840, 0.5);
+    share("$pcars2$", &m);
+    let (u, events) = polled(&mut s, "automobilista2");
+    assert!(events.is_empty() && u.status.in_match);
+    share("$pcars2$", m.i(16, 2).f(6848, 40.0).i(6876, 4).i(6816, 1 | 1 << 5));
+    let (u, events) = polled(&mut s, "automobilista2");
+    assert_eq!(events, ["race_start"]);
+    check(&u, "automobilista2", &[("speed", 144.0), ("gear", 4.0), ("rpm_ratio", 0.125), ("position", 7.0), ("headlights", 1.0), ("handbrake", 1.0), ("abs", 0.0)]);
+    share("$pcars2$", m.i(6800, 6).i(car(0) + 84, 2).i(car(2) + 84, 5).f(7284, 0.2).i(7280, 3));
+    let (u, events) = polled(&mut s, "automobilista2");
+    assert_eq!(events, ["yellow_flag", "collision", "spin", "position_gained"]);
+    assert!((event_value(&u, "automobilista2.collision") - 0.2).abs() < 1e-3);
+    share("$pcars2$", m.i(6800, 11).i(6808, 1).i(car(2) + 88, 1).i(6816, 1 << 2));
+    assert_eq!(polled(&mut s, "automobilista2").1, ["chequered_flag", "pit_entry", "lap", "engine_warning"]);
+}
+
+#[test]
+fn assetto_corsa_shared_memory() {
+    for (id, flag) in [("assetto_corsa", 268), ("assetto_corsa_competizione", 1228)] {
+        SHARED.with_borrow_mut(|m| m.clear());
+        let mut s = memory(id);
+        let (mut physics, mut graphics, mut fixed) = (Bytes::new(800), Bytes::new(1500), Bytes::new(820));
+        fixed.i(412, 8000);
+        physics.f(4, 1.0).i(16, 0).i(20, 2000).f(28, 0.0);
+        graphics.i(4, 2).i(136, 4);
+        let show = |p: &Bytes, g: &Bytes| {
+            share("Local\\acpmf_physics", p);
+            share("Local\\acpmf_graphics", g);
+        };
+        share("Local\\acpmf_static", &fixed);
+        show(&physics, &graphics);
+        assert!(polled(&mut s, id).1.is_empty());
+        show(physics.i(16, 3).i(20, 4000).f(28, 120.0), graphics.i(flag, 2));
+        let (u, events) = polled(&mut s, id);
+        assert_eq!(events, ["yellow_flag"]);
+        check(&u, id, &[("speed", 120.0), ("gear", 2.0), ("rpm_ratio", 0.5), ("throttle", 1.0), ("position", 4.0)]);
+        show(physics.f(232, 12.0), graphics.i(flag, 5).i(132, 1).i(136, 5).i(160, 1));
+        assert_eq!(polled(&mut s, id).1, ["collision", "chequered_flag", "pit_entry", "lap", "position_lost"]);
+    }
+}
+
+#[test]
+fn guild_wars_2_mumble_link() {
+    let mut s = memory("guild_wars2");
+    let mut m = Bytes::new(5460);
+    m.i(1136, 50);
+    share("MumbleLink", &m);
+    assert!(polled(&mut s, "guild_wars2").0.status.in_match);
+    share("MumbleLink", m.i(1156, 1 << 6).b(1192, 5));
+    let (u, events) = polled(&mut s, "guild_wars2");
+    assert_eq!(events, ["combat_start", "mounted"]);
+    check(&u, "guild_wars2", &[("in_combat", 1.0), ("mount", 5.0)]);
+    share("MumbleLink", m.i(1156, 1).b(1192, 0).i(1136, 15));
+    assert_eq!(polled(&mut s, "guild_wars2").1, ["combat_end", "dismounted", "map_change"]);
+}
+
+#[test]
+fn fallout_4_as_its_pip_boy_app() {
+    use crate::pipboy::made;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (d, core) = template("fallout4", json!({ "connect": addr.to_string() }));
+    assert!(matches!(d.transport, Transport::Pipboy { connect } if connect == addr));
+    let mut s = PipboySource::new(core, addr);
+    s.poll();
+    let (mut game, _) = listener.accept().unwrap();
+    let mut tell = |hp: f32, xp: u32, vats: bool, arm: f32, dead: bool| {
+        let all = json!({
+            "PlayerInfo": { "CurrHP": hp, "MaxHP": 150.0, "CurrAP": 45.0, "MaxAP": 90.0, "CurrWeight": 100.0, "MaxWeight": 200.0, "Caps": 512, "TimeHour": 13.5, "XPLevel": xp, "PlayerName": "Nora" },
+            "Status": { "IsInVats": vats, "IsPlayerDead": dead },
+            "Stats": { "HeadCondition": 100.0, "TorsoCondition": 100.0, "LArmCondition": arm, "RArmCondition": 100.0, "LLegCondition": 100.0, "RLegCondition": 100.0, "StimpakCount": 6 } });
+        let mut data = Vec::new();
+        made::entries(&all, 0, &mut 0, &mut data);
+        game.write_all(&made::message(3, &data)).unwrap();
+    };
+    tell(150.0, 7, false, 100.0, false);
+    let (u, events) = poll_until(&mut s, |u| value(u, "fallout4.health").is_some());
+    assert!(events.is_empty() && u.status.in_match);
+    assert_eq!(u.status.detail.as_deref(), Some("Nora"));
+    check(&u, "fallout4", &[("health", 1.0), ("action_points", 0.5), ("weight", 0.5), ("level", 7.0), ("caps", 512.0), ("stimpaks", 6.0), ("time", 13.5)]);
+    tell(30.0, 8, true, 0.0, false);
+    let (u, events) = events_until(&mut s, "fallout4", "hurt");
+    assert_eq!(events, ["hurt", "low_health", "level_up", "vats", "crippled"]);
+    assert!((event_value(&u, "fallout4.hurt") - 0.8).abs() < 1e-3);
+    tell(0.0, 8, false, 0.0, true);
+    assert!(events_until(&mut s, "fallout4", "died").1.contains(&"died".to_string()));
+}
+
+/// A log of template `id`: the source, and a way to write lines to it. What `before`
+/// says was written before Candela started.
+fn log(id: &str, before: &str) -> (FileSource, impl Fn(&str)) {
+    let dir = std::env::temp_dir().join(format!("candela-sample-{id}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("game.txt");
+    std::fs::write(&path, before).unwrap();
+    let (d, core) = template(id, json!({ "path": path.to_str().unwrap() }));
+    let Transport::File { paths, lines, .. } = d.transport else { panic!("{id}") };
+    let mut s = FileSource::new(core, Files { paths, base: dir, steam_app: None, steam_roots: Vec::new }, lines, false);
+    assert!(s.poll().events.is_empty(), "nothing of before fires");
+    (s, move |line: &str| {
+        let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        f.write_all(format!("{line}\r\n").as_bytes()).unwrap();
+    })
+}
+
+fn heard(s: &mut FileSource) -> (GameUpdate, Vec<(String, Option<f32>)>) {
+    let u = s.poll();
+    let events = u.events.iter().map(|e| (e.name.split_once('.').unwrap().1.to_string(), e.value)).collect();
+    (u, events)
+}
+
+#[test]
+fn eve_online_game_log() {
+    let (mut s, write) = log("eve_online", "\u{feff}------------------------------------------------------------\n  Gamelog\n  Listener: Someone\n");
+    write("[ 2026.12.30 20:15:01 ] (combat) <color=0xffcc0000><b>375</b> <color=0x77ffffff><font size=10>from</font> <b><color=0xffffffff>Pith Eliminator</b><font size=10><color=0x77ffffff> - Scourge Heavy Missile - Hits");
+    write("[ 2026.12.30 20:15:03 ] (combat) <color=0xff00ffff><b>1200</b> <color=0x77ffffff><font size=10>to</font> <b><color=0xffffffff>Pith Eliminator</b><font size=10><color=0x77ffffff> - Mega Pulse Laser II - Penetrates");
+    write("[ 2026.12.30 20:15:04 ] (combat) Pith Eliminator misses you completely");
+    write("[ 2026.12.30 20:15:05 ] (notify) You deserve <b>375</b> medals.");
+    let (u, events) = heard(&mut s);
+    assert_eq!(events, [("hurt".into(), Some(0.75)), ("hit".into(), Some(2.4))]);
+    check(&u, "eve_online", &[("damage_taken", 375.0), ("damage_dealt", 1200.0)]);
+}
+
+#[test]
+fn swtor_combat_log() {
+    let me = |hp: u32| format!("[@Nova Ray#690123456789|(4650.02,4694.84,710.07,-1.09)|({hp}/400000)]");
+    let foe = |hp: u32| format!("[Sand Demon {{3153493213380608}}:20857000012345|(4640.00,4690.10,710.07,88.01)|({hp}/90000)]");
+    let line = |from: &str, to: &str, ability: &str, effect: &str, amount: &str| format!("[20:15:01.123] {from} {to} [{ability}] [{effect}] {amount}").trim_end().to_string();
+    let area = format!("[20:00:00.001] {} [] [] [AreaEntered {{836045448953664}}: Tatooine {{137438953503}}] (he3000) <v7.0.0b>\n", me(400000));
+    let (mut s, write) = log("swtor", &area);
+    let damage = "ApplyEffect {836045448945477}: Damage {836045448945501}";
+    let event = |what: &str| format!("Event {{836045448945472}}: {what}");
+    write(&line(&me(400000), "[]", "", &event("EnterCombat {836045448945489}"), ""));
+    write(&line(&foe(90000), &me(300000), "Claw {3153497508347904}", damage, "(100000 kinetic {836045448940873}) <100000>"));
+    write(&line(&me(300000), &foe(0), "Double Strike {807801313959936}", damage, "(90000* energy {836045448940874}) <90000>"));
+    write(&line(&me(300000), &foe(0), "", &event("Death {836045448945493}"), ""));
+    let (u, events) = heard(&mut s);
+    assert_eq!(events, [("combat_start".into(), None), ("hurt".into(), Some(0.25)), ("hit".into(), None), ("kill".into(), None)]);
+    check(&u, "swtor", &[("health", 0.75)]);
+    assert_eq!(u.status.detail.as_deref(), Some("Tatooine"));
+    // Somebody else's fight, healing oneself (the target is `=`), and the end.
+    let friend = "[@Luna#690000000001|(1.0,2.0,3.0,4.0)|(1000/2000)]";
+    write(&line(&foe(90000), friend, "Claw {3153497508347904}", damage, "(1000 kinetic {836045448940873}) <1000>"));
+    write(&line(friend, &me(400000), "Heal {1}", "ApplyEffect {836045448945477}: Heal {836045448945500}", "(100000) <45000>"));
+    write(&line(&foe(90000), &me(100000), "Claw {3153497508347904}", damage, "(~300000 kinetic {836045448940873})"));
+    write(&line(&foe(90000), &me(0), "", &event("Death {836045448945493}"), ""));
+    write(&line(&me(400000), "[]", "", &event("ExitCombat {836045448945490}"), ""));
+    let (_, events) = heard(&mut s);
+    let names: Vec<&str> = events.iter().map(|(n, _)| n.as_str()).collect();
+    assert_eq!(names, ["healed", "low_health", "died", "combat_end"]);
+}
+
+#[test]
+fn path_of_exile_client_log() {
+    for id in ["path_of_exile", "path_of_exile2"] {
+        let (mut s, write) = log(id, "2026/12/30 19:00:00 1000 1186a0 [DEBUG Client 200] Generating level 65 area \"HideoutLuxurious\" with seed 1\n");
+        write("2026/12/30 20:15:01 1234 1186a0 [DEBUG Client 200] Generating level 68 area \"MapWorldsStrand\" with seed 3456");
+        write("2026/12/30 20:15:20 1235 1186a1 [INFO Client 200] #Someone: ] : Nova has been slain, she said.");
+        write("2026/12/30 20:15:30 1236 1186a1 [INFO Client 200] : Nova has been slain.");
+        write("2026/12/30 20:15:40 1237 1186a1 [INFO Client 200] : Nova (Deadeye) is now level 91");
+        let (u, events) = heard(&mut s);
+        assert_eq!(events, [("area".into(), None), ("died".into(), None), ("level_up".into(), Some(91.0))]);
+        check(&u, id, &[("area_level", 68.0), ("level", 91.0)]);
+        assert_eq!(u.status.detail.as_deref(), Some("MapWorldsStrand"));
+    }
 }

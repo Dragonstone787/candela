@@ -15,6 +15,10 @@ messages('games.diagnostics', {
   exited: 'the script exited ({status}) after {n} s; restarting in {again} s',
   refusedTcp: '{address}: connection refused (the game is not running, or its data output is off)',
   refused: '{address}: connection refused (the game is not running)',
+  noMemory: 'the game has no shared memory called {name} (yet)',
+  otherMemory: 'the shared memory {name} was ignored: it doesn\'t have the `magic` bytes',
+  pipboyOff: '{address}: connection refused (the game is not running, or Pip-Boy App Enabled is off in its settings)',
+  pipboyBusy: 'the game already talks to another Pip-Boy app: close that one',
   wtDown: 'War Thunder is not running (nothing answers at {address})',
   wtOther: 'War Thunder is not running: something answers at {address}, but not like the game\'s telemetry ({reason}). Another program may use the port.',
 });

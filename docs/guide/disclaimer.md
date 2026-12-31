@@ -40,9 +40,9 @@ then neither of them knows what the device is really doing.
 
 ## Games and anti-cheat
 
-Candela reads what a game publishes itself and never its memory. Still, every anti-cheat decides for itself what it
-accepts, and nobody can promise you the result. [Privacy and safety](privacy-and-safety.md#games-and-anti-cheat) says what
-you can switch off.
+Candela reads what a game publishes itself and never opens the game to look into its memory. Still, every anti-cheat
+decides for itself what it accepts, and nobody can promise you the result. [Privacy and
+safety](privacy-and-safety.md#games-and-anti-cheat) says what you can switch off.
 
 ## Names and trademarks
 

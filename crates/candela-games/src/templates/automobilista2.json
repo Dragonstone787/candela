@@ -1,0 +1,112 @@
+{
+  "id": "automobilista2",
+  "name": "Automobilista 2 and Project CARS 2",
+  "type": "shared_memory",
+  "description": "Automobilista 2 and Project CARS 2 through the memory they share with other programs. In the options, under System, set Shared Memory to Project CARS 2 and start the game again. Both games use the same format, so this works with either of them.",
+  "enabled": true,
+  "steam_app": 1066890,
+  "in_match": "/session",
+  "maps": [
+    {
+      "map": "$pcars2$",
+      "layout": [
+        {"name": "game_state", "offset": 8, "type": "u32le", "description": "2 while you drive, 3 paused, 1 in the menus", "range": [0, 7]},
+        {
+          "name": "session",
+          "offset": 12,
+          "type": "u32le",
+          "description": "The session: 0 none, 1 practice, 2 test, 3 qualifying, 4 formation lap, 5 race, 6 time attack",
+          "range": [0, 6]
+        },
+        {"name": "race_state", "offset": 16, "type": "u32le", "description": "2 racing, 3 finished, 4 disqualified, 5 retired", "range": [0, 6]},
+        {
+          "name": "flag",
+          "offset": 6800,
+          "type": "u32le",
+          "description": "Flag shown to you: 2 blue, 5 red, 6 or 7 yellow, 10 black, 11 chequered",
+          "range": [0, 11]
+        },
+        {
+          "name": "pit_mode",
+          "offset": 6808,
+          "type": "u32le",
+          "description": "0 on track, 1 driving into the pits, 2 in the pit area",
+          "range": [0, 3]
+        },
+        {"name": "headlights", "offset": 6816, "type": "u32le", "bit": 0, "description": "Headlights", "range": [0, 1]},
+        {"name": "engine_warning", "offset": 6816, "type": "u32le", "bit": 2, "description": "1 while the engine warning is on", "range": [0, 1]},
+        {"name": "pit_limiter", "offset": 6816, "type": "u32le", "bit": 3, "description": "1 while the pit limiter is on", "range": [0, 1]},
+        {"name": "abs", "offset": 6816, "type": "u32le", "bit": 4, "description": "1 while the ABS works", "range": [0, 1]},
+        {"name": "handbrake", "offset": 6816, "type": "u32le", "bit": 5, "description": "Handbrake", "range": [0, 1]},
+        {"name": "oil_temp", "offset": 6820, "type": "f32le", "description": "Oil temperature", "unit": "°C", "range": [0, 150]},
+        {"name": "engine_temp", "offset": 6828, "type": "f32le", "description": "Engine temperature", "unit": "°C", "range": [0, 130]},
+        {"name": "fuel", "offset": 6840, "type": "f32le", "description": "Fuel left (0 to 1)", "range": [0, 1]},
+        {"name": "speed", "offset": 6848, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 350]},
+        {"name": "rpm", "offset": 6852, "type": "f32le", "description": "Engine revs", "unit": "rpm", "range": [0, 10000]},
+        {"name": "max_rpm", "offset": 6856, "type": "f32le", "description": "The engine's highest revs", "unit": "rpm", "range": [0, 10000]},
+        {"name": "brake", "offset": 6860, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+        {"name": "throttle", "offset": 6864, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+        {"name": "clutch", "offset": 6868, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]},
+        {"name": "gear", "offset": 6876, "type": "i32le", "description": "Gear (0 neutral, -1 reverse)", "range": [-1, 8]},
+        {
+          "name": "crash_state",
+          "offset": 7280,
+          "type": "u32le",
+          "description": "0 none, 1 off the track, 2 hit something big, 3 spinning, 4 rolling over",
+          "range": [0, 4]
+        },
+        {"name": "aero_damage", "offset": 7284, "type": "f32le", "description": "Damage to the bodywork (0 to 1)", "range": [0, 1]},
+        {"name": "engine_damage", "offset": 7288, "type": "f32le", "description": "Damage to the engine (0 to 1)", "range": [0, 1]},
+        {"name": "rain", "offset": 7300, "type": "f32le", "description": "How hard it rains (0 to 1)", "range": [0, 1]}
+      ]
+    },
+    {
+      "map": "$pcars2$",
+      "array": {"start": 28, "size": 100, "count": 64, "index": {"offset": 20, "type": "i32le"}},
+      "layout": [
+        {"name": "position", "offset": 84, "type": "u32le", "description": "Race position", "range": [1, 32]},
+        {"name": "laps_done", "offset": 88, "type": "u32le", "description": "Laps you have finished", "range": [0, 20]}
+      ]
+    }
+  ],
+  "divide": [{"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"}],
+  "signals": [{"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]}],
+  "events": [
+    {
+      "name": "race_start",
+      "path": "/race_state",
+      "on": "match",
+      "pattern": "^2$",
+      "when": {"path": "/session", "equals": 5},
+      "description": "Lights out: the race is on"
+    },
+    {"name": "yellow_flag", "path": "/flag", "on": "match", "pattern": "^[67]$", "description": "A yellow flag is shown to you"},
+    {"name": "blue_flag", "path": "/flag", "on": "match", "pattern": "^2$", "description": "A blue flag is shown to you: let the faster car pass"},
+    {"name": "red_flag", "path": "/flag", "on": "match", "pattern": "^5$", "description": "Red flag"},
+    {"name": "black_flag", "path": "/flag", "on": "match", "pattern": "^10$", "description": "A black flag is shown to you: you are out of the race"},
+    {"name": "chequered_flag", "path": "/flag", "on": "match", "pattern": "^11$", "description": "The chequered flag is out"},
+    {
+      "name": "collision",
+      "path": "/aero_damage",
+      "on": "increase",
+      "cooldown_ms": 500,
+      "description": "Your car took damage; the value is the health lost (0 to 1)"
+    },
+    {"name": "collision", "path": "/engine_damage", "on": "increase", "cooldown_ms": 500},
+    {"name": "spin", "path": "/crash_state", "on": "match", "pattern": "^[34]$", "cooldown_ms": 2000, "description": "You spun, or rolled over"},
+    {"name": "pit_entry", "path": "/pit_mode", "on": "match", "pattern": "^1$", "description": "You drove into the pits"},
+    {"name": "lap", "path": "/laps_done", "on": "increase", "description": "A new lap started"},
+    {"name": "position_gained", "path": "/position", "on": "decrease", "description": "You moved up; the value is the places gained"},
+    {"name": "position_lost", "path": "/position", "on": "increase", "description": "You lost places; the value is the places lost"},
+    {"name": "engine_warning", "path": "/engine_warning", "on": "above", "threshold": 0.5, "description": "The engine warning came on"},
+    {"name": "low_fuel", "path": "/fuel", "on": "below", "threshold": 0.1, "cooldown_ms": 5000, "description": "Fuel dropped below 10%"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    }
+  ]
+}

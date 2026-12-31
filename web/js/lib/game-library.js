@@ -617,6 +617,31 @@ const BY_MEANING = {
   other: [null, null, 'white_flash'],
 };
 
+/** The flags, laps and knocks of circuit racing, the same in every racing simulator. @type {Readonly<Record<string, Row>>} */
+const ON_THE_TRACK = {
+  collision: [null, 'red_flash', 'red_flash'],
+  yellow_flag: [null, 'yellow_pulses', 'yellow_pulses'],
+  blue_flag: [null, 'blue_sweep', 'blue_sweep'],
+  black_flag: ['soft_red_sweep', 'red_sweep', 'red_sweep'],
+  chequered_flag: [null, 'start_sweep', 'start_sweep'],
+  penalty: [null, 'amber_pulses', 'amber_pulses'],
+  low_fuel: [null, null, 'amber_pulses'],
+  pit_entry: [null, null, 'blue_ring'],
+  lap: [null, null, 'soft_white_flash'],
+  redline: [null, null, 'short_red_flash'],
+  // Every place: too often for lights.
+  position_gained: [null, null, null],
+  position_lost: [null, null, null],
+};
+
+/** What Path of Exile's log says, the same in both games. @type {Readonly<Record<string, Row>>} */
+const IN_EXILE = {
+  died: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+  level_up: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
+  // Every door and waypoint: only in Intense.
+  area: [null, null, 'soft_white_flash'],
+};
+
 /**
  * The packs of the games Candela knows, by game id, then by event (without the
  * game's prefix), in the order reactions are added.
@@ -775,6 +800,97 @@ export const GAME_PACKS = Object.freeze({
     // Every parking place: too often for lights.
     handbrake: [null, null, null],
   },
+  wreckfest2: {
+    kill: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
+    hurt: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    low_health: [null, 'slow_red_pulses', 'slow_red_pulses'],
+    wrecked: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+    race_start: ['soft_start_sweep', 'start_sweep', 'start_sweep'],
+    last_lap: [null, 'amber_pulses', 'amber_pulses'],
+    finished: ['soft_green_sweep', 'green_sweep', 'green_pulses'],
+    lap: [null, null, 'soft_white_flash'],
+    redline: [null, null, 'short_red_flash'],
+    // Places change all the time in a derby race: too often for lights.
+    position_gained: [null, null, null],
+    position_lost: [null, null, null],
+  },
+  forza_horizon6: {
+    race_start: ['soft_start_sweep', 'start_sweep', 'start_sweep'],
+    lap: [null, 'soft_white_flash', 'white_flash'],
+    hard_braking: [null, null, 'red_flash'],
+    redline: [null, null, 'short_red_flash'],
+    race_end: [null, null, null],
+  },
+  ea_wrc: {
+    crash: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    stage_start: ['soft_start_sweep', 'start_sweep', 'start_sweep'],
+    finished: ['soft_green_sweep', 'green_sweep', 'green_pulses'],
+    shift_light: [null, null, 'short_red_flash'],
+    // Every hairpin: too often for lights.
+    handbrake: [null, null, null],
+  },
+  dirt_rally2: {
+    crash: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    finished: ['soft_green_sweep', 'green_sweep', 'green_pulses'],
+    redline: [null, null, 'short_red_flash'],
+  },
+  live_for_speed: {
+    oil_warning: [null, 'amber_pulses', 'amber_pulses'],
+    low_fuel: [null, null, 'amber_pulses'],
+    battery_warning: [null, null, 'amber_pulses'],
+    shift_light: [null, null, 'short_red_flash'],
+    handbrake: [null, null, null],
+  },
+  raceroom: {
+    start_light: [null, 'short_red_flash', 'short_red_flash'],
+    lights_out: [null, 'green_flash', 'green_flash'],
+    ...ON_THE_TRACK,
+    drs_open: [null, null, 'cyan_sweep'],
+  },
+  automobilista2: {
+    race_start: [null, 'green_flash', 'green_flash'],
+    ...ON_THE_TRACK,
+    red_flag: [null, 'red_sweep', 'red_sweep'],
+    spin: [null, null, 'white_flash'],
+    engine_warning: [null, 'amber_pulses', 'amber_pulses'],
+  },
+  assetto_corsa: { ...ON_THE_TRACK },
+  assetto_corsa_competizione: { ...ON_THE_TRACK },
+  fallout4: {
+    hurt: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    low_health: [null, 'slow_red_pulses', 'slow_red_pulses'],
+    died: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+    level_up: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
+    crippled: [null, 'amber_pulses', 'amber_pulses'],
+    // The Pip-Boy's own green.
+    vats: [null, 'green_flash', 'green_flash'],
+    overweight: [null, null, 'amber_pulses'],
+  },
+  guild_wars2: {
+    combat_start: [null, 'orange_flash', 'orange_flash'],
+    mounted: [null, null, 'cyan_sweep'],
+    map_change: [null, null, 'soft_start_sweep'],
+    combat_end: [null, null, null],
+    dismounted: [null, null, null],
+  },
+  eve_online: {
+    hurt: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    // Every shot of every gun: only in Intense.
+    hit: [null, null, 'warm_flash'],
+  },
+  swtor: {
+    kill: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
+    hurt: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    low_health: [null, 'slow_red_pulses', 'slow_red_pulses'],
+    died: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+    healed: [null, null, 'green_flash'],
+    combat_start: [null, null, 'orange_flash'],
+    // Every blow: too often for lights.
+    hit: [null, null, null],
+    combat_end: [null, null, null],
+  },
+  path_of_exile: { ...IN_EXILE },
+  path_of_exile2: { ...IN_EXILE },
 });
 
 /* ─── Events: names and meanings ─── */

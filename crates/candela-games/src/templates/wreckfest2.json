@@ -1,0 +1,71 @@
+{
+  "id": "wreckfest2",
+  "name": "Wreckfest 2",
+  "type": "udp_binary",
+  "description": "Wreckfest 2 through its own telemetry. Start the game once, then close it and open the file telemetry/config.json, which it made in its folder of saved games. Set \"enabled\" to 1 there. If the address and the port are others than 127.0.0.1 and 23123, set those too, or change bind here to the port in the file.",
+  "enabled": true,
+  "process": "Wreckfest2.exe",
+  "steam_app": 1203190,
+  "bind": "127.0.0.1:23123",
+  "magic": "706b726f00",
+  "stale_ms": 2000,
+  "in_match": "/in_race",
+  "layout": [
+    {"name": "in_race", "offset": 5, "type": "u8", "bit": 5, "description": "1 when a race is on, 0 in menus or when stopped", "range": [0, 1]},
+    {"name": "paused", "offset": 5, "type": "u8", "bit": 0, "description": "1 while the game is paused", "range": [0, 1]},
+    {"name": "green", "offset": 14, "type": "u16le", "bit": 0, "description": "1 while the green flag is out", "range": [0, 1]},
+    {"name": "last_lap", "offset": 14, "type": "u16le", "bit": 1, "description": "1 in the last lap", "range": [0, 1]},
+    {"name": "racer", "offset": 16, "type": "u8", "description": "2 racing, 3 finished, 5 disqualified, 6 retired, 8 wrecked", "range": [0, 8]},
+    {"name": "lap", "offset": 18, "type": "u16le", "description": "Lap number", "range": [0, 10]},
+    {"name": "position", "offset": 20, "type": "u8", "description": "Race position", "range": [1, 24]},
+    {"name": "health", "offset": 21, "type": "u8", "scale": 0.01, "description": "Your car's health", "range": [0, 1]},
+    {"name": "frags", "offset": 24, "type": "u16le", "description": "Cars you wrecked", "range": [0, 20]},
+    {"name": "gear_code", "offset": 411, "type": "u8", "description": "Gear as the game sends it (0 reverse, 1 neutral, 2 first)", "range": [0, 8]},
+    {"name": "speed", "offset": 413, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 300]},
+    {"name": "rpm", "offset": 435, "type": "i32le", "description": "Engine revs", "unit": "rpm", "range": [0, 9000]},
+    {"name": "max_rpm", "offset": 439, "type": "i32le", "description": "The engine's highest revs", "unit": "rpm", "range": [0, 9000]},
+    {"name": "engine_temp", "offset": 463, "type": "f32le", "description": "Engine temperature", "unit": "°C", "range": [0, 130]},
+    {"name": "throttle", "offset": 490, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+    {"name": "brake", "offset": 494, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+    {"name": "clutch", "offset": 498, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]},
+    {"name": "handbrake", "offset": 502, "type": "f32le", "description": "Handbrake", "range": [0, 1]}
+  ],
+  "divide": [{"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"}],
+  "signals": [
+    {"name": "gear", "path": "/gear_code", "offset": -1, "description": "Gear (0 neutral, -1 reverse)", "range": [-1, 8]},
+    {"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]}
+  ],
+  "events": [
+    {"name": "race_start", "path": "/green", "on": "above", "threshold": 0.5, "description": "Lights out: the race is on"},
+    {
+      "name": "hurt",
+      "path": "/health",
+      "on": "decrease",
+      "cooldown_ms": 250,
+      "description": "Your car took damage; the value is the health lost (0 to 1)"
+    },
+    {
+      "name": "low_health",
+      "path": "/health",
+      "on": "below",
+      "threshold": 0.25,
+      "cooldown_ms": 5000,
+      "description": "Your car's health dropped below 25%"
+    },
+    {"name": "wrecked", "path": "/racer", "on": "match", "pattern": "^8$", "description": "Your car is a wreck"},
+    {"name": "kill", "path": "/frags", "on": "increase", "description": "You wrecked another car"},
+    {"name": "lap", "path": "/lap", "on": "increase", "description": "A new lap started"},
+    {"name": "last_lap", "path": "/last_lap", "on": "above", "threshold": 0.5, "description": "The last lap began"},
+    {"name": "finished", "path": "/racer", "on": "match", "pattern": "^3$", "description": "You finished the race"},
+    {"name": "position_gained", "path": "/position", "on": "decrease", "description": "You moved up; the value is the places gained"},
+    {"name": "position_lost", "path": "/position", "on": "increase", "description": "You lost places; the value is the places lost"},
+    {
+      "name": "redline",
+      "path": "/rpm_ratio",
+      "on": "above",
+      "threshold": 0.95,
+      "cooldown_ms": 500,
+      "description": "The revs reached 95 % of the most"
+    }
+  ]
+}

@@ -5,13 +5,20 @@
 //!   folder, and `*` or `?` in the file name: then the newest matching file is
 //!   followed, and a newer one that appears is switched to (Elite starts a new
 //!   journal for every game session). A relative path is relative to the adapters
-//!   folder.
+//!   folder. `%GAME%` is the folder of the adapter's `steam_app`, `%DOCUMENTS%` the
+//!   user's Documents folder wherever Windows keeps it.
+//! - `path` may also list several files, for a game that writes elsewhere when it's
+//!   from another shop: the newest one there is followed.
 //! - Lines written before the adapter started are skipped, so old events never
 //!   fire. A file that appears later, or one that starts over (truncated, or
 //!   replaced by a new file of the same name), is read from its start.
 //! - Each line that is JSON goes through the rules as a document; any other line
 //!   becomes `{"line": "<text>"}`, for `match` rules on `/line`. Lines are records
 //!   (see `rules.rs`): every matching line fires.
+//! - `patterns` take such a line apart: the first regular expression that fits gives
+//!   the document its name (`/pattern`) and its groups. Groups listed in `keep` stay
+//!   in the documents of later lines too, such as the player's own name, which a
+//!   combat log says once. For these alone the lines written before are looked at.
 //! - With a `process` filter the file is only open while that process runs, and
 //!   the adapter counts as running while it runs and the file is found. Without
 //!   one it counts as running while lines arrived within `stale_ms`.
@@ -29,6 +36,7 @@
 //!   writes for its player is.
 
 use crate::core::{AdapterCore, MAX_LINE_BYTES};
+use crate::def::LineRules;
 use candela_core::{EventDesc, GameSource, GameStatus, GameUpdate, SignalDesc, SourceDiagnostics};
 use serde_json::{Map, Value};
 use std::fs::{File, Metadata};
@@ -47,6 +55,9 @@ const ACTIVE_FOR: Duration = Duration::from_secs(2);
 const SCAN_INTERVAL: Duration = Duration::from_secs(2);
 /// Most bytes read per poll; the rest follows on the next ones.
 const MAX_READ: u64 = 1 << 20;
+/// How much of the start and of the end of the lines written before is looked at for
+/// the values to keep.
+const LOOK_BACK: u64 = 1 << 20;
 
 /// What tells two files at the same path apart: the device and inode on Unix; on
 /// Windows the volume's serial number and the file's index on it. (Not the
@@ -110,13 +121,118 @@ struct Known {
     pos: u64,
 }
 
+/// Which files an adapter may follow.
+pub(crate) struct Files {
+    /// `path` as written in the adapter file, or the paths of its list.
+    pub paths: Vec<String>,
+    /// The adapters folder, the base of a relative path.
+    pub base: PathBuf,
+    /// The game on Steam, for `%GAME%`.
+    pub steam_app: Option<u32>,
+    pub steam_roots: fn() -> Vec<PathBuf>,
+}
+
+impl Files {
+    /// The file to follow now: the newest of those that exist, else why the first
+    /// one isn't there.
+    fn newest(&self) -> Result<PathBuf, String> {
+        let mut why = None;
+        let mut found: Option<(SystemTime, PathBuf)> = None;
+        for path in &self.paths {
+            match self.newest_match(path) {
+                Ok(file) if found.as_ref().is_none_or(|f| file.0 > f.0) => found = Some(file),
+                Ok(_) => {}
+                Err(e) => why = why.or(Some(e)),
+            }
+        }
+        found.map(|(_, path)| path).ok_or_else(|| why.unwrap_or_default())
+    }
+
+    /// The newest file `path` stands for, and when it was written last.
+    fn newest_match(&self, path: &str) -> Result<(SystemTime, PathBuf), String> {
+        let path = PathBuf::from(expand(path, |name| self.folder(name))?);
+        let path = if path.is_absolute() { path } else { self.base.join(path) };
+        let written = |m: &Metadata| m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        if !name.contains(['*', '?']) {
+            return match std::fs::metadata(&path) {
+                Ok(m) if m.is_file() => Ok((written(&m), path)),
+                Ok(_) => Err(format!("{} is not a file", path.display())),
+                Err(_) => Err(format!("{} doesn't exist (yet)", path.display())),
+            };
+        }
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let entries =
+            std::fs::read_dir(dir).map_err(|e| format!("cannot read the folder {}: {e}", dir.display()))?;
+        entries
+            .filter_map(Result::ok)
+            .filter(|e| glob(&name, &e.file_name().to_string_lossy()))
+            .filter_map(|e| {
+                let meta = e.metadata().ok().filter(Metadata::is_file)?;
+                Some((written(&meta), e.path()))
+            })
+            .max()
+            .ok_or_else(|| format!("no file matches {}", path.display()))
+    }
+
+    /// The folders Candela finds itself: `None` for any other name.
+    fn folder(&self, name: &str) -> Option<Result<PathBuf, String>> {
+        let game = || {
+            let app = self.steam_app.ok_or("%GAME% needs `steam_app`, the game's number on Steam")?;
+            crate::installed::steam_app_folder(app, &(self.steam_roots)())
+                .ok_or_else(|| format!("Steam app {app} isn't installed on this PC"))
+        };
+        match name {
+            "GAME" => Some(game()),
+            "DOCUMENTS" => Some(self.documents(game().ok())),
+            _ => None,
+        }
+    }
+
+    /// The user's Documents folder, where Windows keeps it now (OneDrive or another
+    /// drive, often).
+    #[cfg(windows)]
+    fn documents(&self, _game: Option<PathBuf>) -> Result<PathBuf, String> {
+        use std::os::windows::ffi::OsStringExt;
+        use windows_sys::Win32::System::Com::CoTaskMemFree;
+        use windows_sys::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath};
+        // SAFETY: Windows allocates the path, a string that ends with NUL; it is copied
+        // and freed once, also after a failure, as the function's description asks.
+        unsafe {
+            let mut raw = std::ptr::null_mut();
+            let result = SHGetKnownFolderPath(&FOLDERID_Documents, 0, std::ptr::null_mut(), &mut raw);
+            let path = (result == 0 && !raw.is_null()).then(|| {
+                let len = (0..).take_while(|i| *raw.add(*i) != 0).count();
+                PathBuf::from(std::ffi::OsString::from_wide(std::slice::from_raw_parts(raw, len)))
+            });
+            CoTaskMemFree(raw.cast());
+            path.ok_or_else(|| "Windows doesn't say where the Documents folder is".to_string())
+        }
+    }
+
+    /// The Documents folder of the game's own Windows folders when Steam runs it with
+    /// Proton, else the user's.
+    #[cfg(not(windows))]
+    fn documents(&self, game: Option<PathBuf>) -> Result<PathBuf, String> {
+        let proton = game.zip(self.steam_app).and_then(|(game, app)| {
+            // steamapps/common/<game>
+            let user = game.parent()?.parent()?.join(format!("compatdata/{app}/pfx/drive_c/users/steamuser"));
+            ["Documents", "My Documents"].iter().map(|n| user.join(n)).find(|d| d.is_dir())
+        });
+        match proton {
+            Some(dir) => Ok(dir),
+            None => home().map(|h| Path::new(&h).join("Documents")),
+        }
+    }
+}
+
 /// Follows a log file.
 pub(crate) struct FileSource {
     core: AdapterCore,
-    /// `path` as written in the adapter file.
-    pattern: String,
-    /// The adapters folder, the base of a relative `path`.
-    base_dir: PathBuf,
+    files: Files,
+    lines: LineRules,
+    /// The last value of each group in `lines.keep`.
+    kept: Map<String, Value>,
     tail: Option<Tail>,
     known: Option<Known>,
     /// The files that existed at the start have been looked at.
@@ -136,11 +252,12 @@ pub(crate) struct FileSource {
 impl FileSource {
     /// `refuse_links`: the file and its folder must not be links, and the user must
     /// be allowed to read it (while Candela has administrator rights).
-    pub(crate) fn new(core: AdapterCore, pattern: &str, base_dir: PathBuf, refuse_links: bool) -> Self {
+    pub(crate) fn new(core: AdapterCore, files: Files, lines: LineRules, refuse_links: bool) -> Self {
         Self {
             core,
-            pattern: pattern.to_string(),
-            base_dir,
+            files,
+            lines,
+            kept: Map::new(),
             tail: None,
             known: None,
             started: false,
@@ -152,49 +269,10 @@ impl FileSource {
         }
     }
 
-    /// The file to follow now: `path` resolved, the newest match for a pattern.
-    fn target(&self) -> Result<PathBuf, String> {
-        let expanded = expand(&self.pattern)?;
-        let path = PathBuf::from(&expanded);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            self.base_dir.join(path)
-        };
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if !name.contains(['*', '?']) {
-            return match std::fs::metadata(&path) {
-                Ok(m) if m.is_file() => Ok(path),
-                Ok(_) => Err(format!("{} is not a file", path.display())),
-                Err(_) => Err(format!("{} doesn't exist (yet)", path.display())),
-            };
-        }
-        let dir = path.parent().unwrap_or(Path::new("."));
-        let entries = std::fs::read_dir(dir)
-            .map_err(|e| format!("cannot read the folder {}: {e}", dir.display()))?;
-        entries
-            .filter_map(Result::ok)
-            .filter(|e| glob(&name, &e.file_name().to_string_lossy()))
-            .filter_map(|e| {
-                let meta = e.metadata().ok().filter(Metadata::is_file)?;
-                Some((
-                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-                    e.file_name(),
-                    e.path(),
-                ))
-            })
-            .max()
-            .map(|(_, _, p)| p)
-            .ok_or_else(|| format!("no file matches {}", path.display()))
-    }
-
     /// At the first poll: the file to follow, as it is, so nothing written before
     /// the adapter started fires.
     fn remember_existing(&mut self) {
-        let Ok(path) = self.target() else { return };
+        let Ok(path) = self.files.newest() else { return };
         if let Some((id, len)) = id_at(&path) {
             self.known = Some(Known { id, pos: len, path });
         }
@@ -202,7 +280,7 @@ impl FileSource {
 
     /// Opens or switches to the file to follow.
     fn follow(&mut self, now: Instant) {
-        let path = match self.target() {
+        let path = match self.files.newest() {
             Ok(p) => p,
             Err(why) => {
                 // A file being read stays open (it may be gone from the folder but
@@ -273,6 +351,12 @@ impl FileSource {
             if pos == 0 { " from its start" } else { "" }
         ));
         self.problem = None;
+        if pos == 0 {
+            // Another file: another session, perhaps another character.
+            self.kept.clear();
+        } else if self.kept.is_empty() && !self.lines.keep.is_empty() {
+            self.look_back(&file, pos);
+        }
         self.tail = Some(Tail {
             path,
             file,
@@ -281,6 +365,29 @@ impl FileSource {
             partial: Vec::new(),
             skipping: false,
         });
+    }
+
+    /// Finds the values to keep in the lines written before `end`: near the start,
+    /// where a session begins, and in the latest ones. Nothing fires.
+    fn look_back(&mut self, file: &File, end: u64) {
+        let last = end.saturating_sub(LOOK_BACK);
+        let first = last.min(LOOK_BACK);
+        for (from, to) in [(0, first), (last, end)] {
+            let mut buf = Vec::new();
+            let mut reader = file;
+            let read = reader.seek(SeekFrom::Start(from)).and_then(|_| reader.take(to - from).read_to_end(&mut buf));
+            if read.is_err() {
+                return;
+            }
+            // A piece may begin and end inside a line, which then fits no pattern or
+            // one it shouldn't: only whole lines count.
+            let whole = if from == 0 { 0 } else { buf.iter().position(|b| *b == b'\n').map_or(buf.len(), |i| i + 1) };
+            for line in buf[whole..].split_inclusive(|b| *b == b'\n').filter(|l| l.ends_with(b"\n") && l.len() <= MAX_LINE_BYTES) {
+                if let Some(text) = line_text(line).as_deref() {
+                    self.document(text);
+                }
+            }
+        }
     }
 
     /// Closes the file, remembering where reading stopped.
@@ -369,24 +476,45 @@ impl FileSource {
         }
     }
 
-    /// One whole line: a JSON document, or `{"line": "<text>"}`.
+    /// One whole line.
     fn line(&mut self, bytes: &[u8], now: Instant) {
-        let text = String::from_utf8_lossy(bytes);
-        let text = text.trim_start_matches('\u{feff}').trim();
-        if text.is_empty() {
-            return;
-        }
-        let doc = match serde_json::from_str::<Value>(text) {
-            Ok(doc @ (Value::Object(_) | Value::Array(_))) => doc,
-            _ => {
-                let mut m = Map::new();
-                m.insert("line".into(), Value::String(text.to_string()));
-                Value::Object(m)
-            }
-        };
+        let Some(text) = line_text(bytes) else { return };
+        let doc = self.document(&text);
         self.last_line = Some(now);
         self.core.document(&doc, now);
     }
+
+    /// A line's document: its JSON, or `{"line": "<text>"}` with what the first
+    /// fitting pattern finds in it and the values kept from earlier lines.
+    fn document(&mut self, text: &str) -> Value {
+        if let Ok(doc @ (Value::Object(_) | Value::Array(_))) = serde_json::from_str::<Value>(text) {
+            return doc;
+        }
+        let mut doc = self.kept.clone();
+        doc.insert("line".into(), Value::from(text));
+        let Some((name, re, found)) = self.lines.patterns.iter().find_map(|(name, re)| Some((name, re, re.captures(text)?)))
+        else {
+            return Value::Object(doc);
+        };
+        doc.insert("pattern".into(), Value::from(name.as_str()));
+        for group in re.capture_names().flatten() {
+            let Some(value) = found.name(group) else { continue };
+            let value = Value::from(value.as_str());
+            if self.lines.keep.iter().any(|k| k == group) {
+                self.kept.insert(group.to_string(), value.clone());
+            }
+            doc.insert(group.to_string(), value);
+        }
+        Value::Object(doc)
+    }
+}
+
+/// A line without its end, a byte order mark and the space around it; `None` when
+/// nothing is left.
+fn line_text(bytes: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.trim_start_matches('\u{feff}').trim();
+    (!text.is_empty()).then(|| text.to_string())
 }
 
 impl GameSource for FileSource {
@@ -459,9 +587,10 @@ impl GameSource for FileSource {
     }
 }
 
-/// `path` with `%NAME%` replaced by environment variables and a leading `~` by
-/// the home folder. A `%` that doesn't start a variable name stays as it is.
-fn expand(pattern: &str) -> Result<String, String> {
+/// `path` with `%NAME%` replaced by a folder Candela finds (`folder`) or an
+/// environment variable, and a leading `~` by the home folder. A `%` that doesn't
+/// start a name stays as it is.
+fn expand(pattern: &str, folder: impl Fn(&str) -> Option<Result<PathBuf, String>>) -> Result<String, String> {
     let mut out = String::with_capacity(pattern.len());
     let mut rest = pattern;
     while let Some(i) = rest.find('%') {
@@ -475,8 +604,10 @@ fn expand(pattern: &str) -> Result<String, String> {
                         .all(|c| c.is_ascii_alphanumeric() || "_()".contains(c)) =>
             {
                 let name = &after[..j];
-                let value = std::env::var(name)
-                    .map_err(|_| format!("the environment variable {name} is not set"))?;
+                let value = match folder(name) {
+                    Some(found) => found?.to_string_lossy().into_owned(),
+                    None => std::env::var(name).map_err(|_| format!("the environment variable {name} is not set"))?,
+                };
                 out.push_str(&value);
                 rest = &after[j + 1..];
             }
@@ -488,12 +619,15 @@ fn expand(pattern: &str) -> Result<String, String> {
     }
     out.push_str(rest);
     if out == "~" || out.starts_with("~/") || out.starts_with("~\\") {
-        let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-        let home = std::env::var(var)
-            .map_err(|_| format!("`~` needs the environment variable {var}, which is not set"))?;
-        out = format!("{home}{}", &out[1..]);
+        out = format!("{}{}", home()?, &out[1..]);
     }
     Ok(out)
+}
+
+/// The home folder.
+fn home() -> Result<String, String> {
+    let var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+    std::env::var(var).map_err(|_| format!("the home folder needs the environment variable {var}, which is not set"))
 }
 
 /// Whether `name` matches `pattern`, where `*` stands for any run of characters
@@ -569,7 +703,11 @@ mod tests {
         for (k, v) in extra.as_object().unwrap() {
             def[k] = v.clone();
         }
-        FileSource::new(core("file", def), path, std::env::temp_dir(), false)
+        FileSource::new(core("file", def), files(path, std::env::temp_dir()), LineRules::default(), false)
+    }
+
+    fn files(path: &str, base: PathBuf) -> Files {
+        Files { paths: vec![path.to_string()], base, steam_app: None, steam_roots: Vec::new }
     }
 
     fn names(u: &GameUpdate) -> Vec<String> {
@@ -586,8 +724,8 @@ mod tests {
         std::os::unix::fs::symlink(&secret, &log).unwrap();
         let def = json!({ "path": log.to_str().unwrap(),
             "events": [ { "name": "error", "path": "/line", "on": "match", "pattern": "." } ] });
-        let mut refused = FileSource::new(core("file", def.clone()), log.to_str().unwrap(), dir.clone(), true);
-        let mut followed = FileSource::new(core("file", def), log.to_str().unwrap(), dir.clone(), false);
+        let mut refused = FileSource::new(core("file", def.clone()), files(log.to_str().unwrap(), dir.clone()), LineRules::default(), true);
+        let mut followed = FileSource::new(core("file", def), files(log.to_str().unwrap(), dir.clone()), LineRules::default(), false);
         refused.poll();
         followed.poll();
         append(&secret, "a line of another file\n");
@@ -607,7 +745,7 @@ mod tests {
         let def = json!({ "path": log.to_str().unwrap(),
             "events": [ { "name": "error", "path": "/line", "on": "match", "pattern": "." } ] });
         let make = |elevated: bool, may_read: fn(&File) -> std::io::Result<bool>| {
-            let mut s = FileSource::new(core("file", def.clone()), log.to_str().unwrap(), dir.clone(), elevated);
+            let mut s = FileSource::new(core("file", def.clone()), files(log.to_str().unwrap(), dir.clone()), LineRules::default(), elevated);
             s.may_read = may_read;
             s.poll();
             s
@@ -803,21 +941,113 @@ mod tests {
 
     #[test]
     fn paths_expand_variables_and_home() {
+        let expand = |p: &str| super::expand(p, |_| None);
         // SAFETY (set_var): only this test reads or writes this variable.
         unsafe { std::env::set_var("CANDELA_TEST_GAME_DIR", "/games/elite") };
-        assert_eq!(
-            expand("%CANDELA_TEST_GAME_DIR%/Journal.*.log").unwrap(),
-            "/games/elite/Journal.*.log"
-        );
+        assert_eq!(expand("%CANDELA_TEST_GAME_DIR%/Journal.*.log").unwrap(), "/games/elite/Journal.*.log");
         assert_eq!(expand("100% sure/%x").unwrap(), "100% sure/%x");
-        assert!(
-            expand("%CANDELA_SURELY_UNSET_VAR%/x")
-                .unwrap_err()
-                .contains("CANDELA_SURELY_UNSET_VAR")
-        );
+        assert!(expand("%CANDELA_SURELY_UNSET_VAR%/x").unwrap_err().contains("CANDELA_SURELY_UNSET_VAR"));
         let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap();
         assert_eq!(expand("~/x.log").unwrap(), format!("{home}/x.log"));
         assert_eq!(expand("a~b").unwrap(), "a~b");
+        let found = |name: &str| (name == "GAME").then(|| Ok(PathBuf::from("/games/path")));
+        assert_eq!(super::expand("%GAME%/logs/Client.txt", found).unwrap(), "/games/path/logs/Client.txt");
+    }
+
+    /// A game's folder is where Steam has it, and the newest of several files counts.
+    #[test]
+    fn the_newest_of_several_files_is_followed() {
+        thread_local!(static STEAM: std::cell::RefCell<PathBuf> = std::cell::RefCell::default());
+        let dir = temp_dir("several");
+        STEAM.set(dir.join("steam"));
+        let game = dir.join("steam/steamapps/common/Path of Exile");
+        std::fs::create_dir_all(game.join("logs")).unwrap();
+        std::fs::write(dir.join("steam/steamapps/appmanifest_238960.acf"), "\"AppState\"\n{\n\t\"installdir\"\t\t\"Path of Exile\"\n}\n").unwrap();
+        let other = dir.join("shop").join("Client.txt");
+        std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+        let files = Files {
+            paths: vec!["%GAME%/logs/Client.txt".into(), other.to_str().unwrap().into()],
+            base: dir.clone(),
+            steam_app: Some(238960),
+            steam_roots: || vec![STEAM.with_borrow(Clone::clone)],
+        };
+        assert!(files.newest().unwrap_err().contains("doesn't exist"));
+        append(&game.join("logs/Client.txt"), "a\n");
+        assert_eq!(files.newest().unwrap(), game.join("logs/Client.txt"));
+        std::thread::sleep(Duration::from_millis(20));
+        append(&other, "b\n");
+        assert_eq!(files.newest().unwrap(), other);
+        let missing = Files { paths: vec!["%GAME%/x.txt".into()], steam_app: Some(1), ..files };
+        assert!(missing.newest().unwrap_err().contains("Steam app 1 isn't installed"));
+        let none = Files { steam_app: None, ..missing };
+        assert!(none.newest().unwrap_err().contains("needs `steam_app`"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_documents_folder_is_found() {
+        let files = files("%DOCUMENTS%/EVE/logs/Gamelogs/*.txt", PathBuf::new());
+        let folder = files.folder("DOCUMENTS").unwrap().unwrap();
+        assert!(folder.is_absolute(), "{}", folder.display());
+        #[cfg(not(windows))]
+        {
+            // A game Proton runs keeps them in Windows folders of its own.
+            let dir = temp_dir("proton");
+            let own = dir.join("steamapps/compatdata/8500/pfx/drive_c/users/steamuser/Documents");
+            std::fs::create_dir_all(&own).unwrap();
+            let files = Files { steam_app: Some(8500), ..files };
+            assert_eq!(files.documents(Some(dir.join("steamapps/common/EVE Online"))).unwrap(), own);
+            assert_eq!(files.documents(None).unwrap(), folder);
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// A combat log: who the player is is said once, long before the hits.
+    #[test]
+    fn patterns_take_lines_apart_and_keep_who_the_player_is() {
+        let dir = temp_dir("patterns");
+        let log = dir.join("combat.txt");
+        let def = json!({ "id": "t", "type": "file", "path": log.to_str().unwrap(),
+            "patterns": [ { "name": "zone", "pattern": "^(?<me>\\w+) enters (?<zone>.+)$" },
+                          { "name": "hit", "pattern": "^(?<from>\\w+) hits (?<to>\\w+) for (?<damage>\\d+)$" } ],
+            "keep": ["me"],
+            "signals": [ { "name": "last", "path": "/damage" } ],
+            "events": [ { "name": "taken", "path": "/pattern", "on": "match", "pattern": "^hit$", "value": "/damage",
+                          "when": { "path": "/to", "equals_path": "/me" } },
+                        { "name": "dealt", "path": "/pattern", "on": "match", "pattern": "^hit$", "value": "/damage",
+                          "when": { "path": "/from", "equals_path": "/me" } } ] });
+        let make = || {
+            let parsed = crate::def::parse(&def, None).unwrap();
+            let crate::def::Transport::File { lines, .. } = parsed.transport else { panic!() };
+            let mut def = def.clone();
+            for key in ["id", "type"] {
+                def.as_object_mut().unwrap().remove(key);
+            }
+            FileSource::new(core("file", def), files(log.to_str().unwrap(), dir.clone()), lines, false)
+        };
+        // The name is behind more than is looked at from the end, near the start.
+        append(&log, "Nova enters Tython\nNova hits Rat for 1\n");
+        append(&log, &"Rat hits Cat for 1\n".repeat(LOOK_BACK as usize / 19 * 3));
+        let mut s = make();
+        assert!(s.poll().events.is_empty(), "nothing of before fires");
+        append(&log, "Rat hits Nova for 35\nNova hits Rat for 120\nRat hits Cat for 7\nno pattern\n");
+        let u = s.poll();
+        assert_eq!(names(&u), ["t.taken", "t.dealt"]);
+        assert_eq!(u.events.iter().map(|e| e.value).collect::<Vec<_>>(), [Some(35.0), Some(120.0)]);
+        // Later lines without a number leave the last one.
+        assert_eq!(u.signals, [("t.last".to_string(), 7.0)]);
+        // Another character in the same log.
+        append(&log, "Luna enters Tython\nRat hits Nova for 1\nRat hits Luna for 2\n");
+        assert_eq!(s.poll().events.iter().map(|e| e.value).collect::<Vec<_>>(), [Some(2.0)]);
+        // A new log knows nobody until it says so.
+        std::fs::write(&log, "").unwrap();
+        s.poll();
+        s.release();
+        s.known = None;
+        s.next_scan = Instant::now();
+        append(&log, "Rat hits Luna for 2\n");
+        assert!(s.poll().events.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

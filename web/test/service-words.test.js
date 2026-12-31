@@ -317,12 +317,13 @@ test('a screen’s layout: the copy of a built-in one is saved under its English
 
 test('why a game has no data: said in the language on show, word for word the service’s', () => {
   const games = rust('candela-games/src/wt/mod.rs', 'candela-games/src/sources/http_poll.rs', 'candela-games/src/sources/http_push.rs',
-    'candela-games/src/sources/udp.rs', 'candela-games/src/sources/tcp.rs', 'candela-games/src/sources/file.rs', 'candela-games/src/sources/script.rs');
+    'candela-games/src/sources/udp.rs', 'candela-games/src/sources/memory.rs', 'candela-games/src/sources/tcp.rs', 'candela-games/src/sources/pipboy.rs', 'candela-games/src/sources/file.rs', 'candela-games/src/sources/script.rs');
   const service = shape(games.replaceAll('{:.1}', '{}')
     .replaceAll('/api/adapters/{id}/push', '{}').replaceAll('udp://{}', '{}').replaceAll('tcp://{}', '{}'));
   for (const [key, text] of Object.entries(catalogue()['games.diagnostics'])) assert.ok(service.includes(shape(String(text))), `${key}: ${text}`);
   setLanguage('de', gamesDe);
   assert.equal(diagnosticText('waiting for cs2.exe to run'), 'wartet, bis cs2.exe läuft');
+  assert.equal(diagnosticText('the game has no shared memory called $R3E (yet)'), 'das Spiel hat (noch) keinen gemeinsamen Speicher namens $R3E');
   assert.equal(diagnosticText('no data within 5 s: is the game set up to send to /api/adapters/minecraft/push?'), 'seit 5 s keine Daten: Ist das Spiel so eingerichtet, dass es an /api/adapters/minecraft/push sendet?');
   assert.equal(diagnosticText('tcp://127.0.0.1:20777: connection refused (the game is not running, or its data output is off)'),
     'tcp://127.0.0.1:20777: Verbindung abgelehnt (das Spiel läuft nicht oder seine Datenausgabe ist aus)');

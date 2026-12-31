@@ -78,7 +78,8 @@ fn blocks(page: &str) -> Vec<(String, String)> {
     out
 }
 
-const TYPE_NAMES: [&str; 7] = ["http_poll", "http_push", "udp_json", "udp_binary", "tcp_json", "file", "script"];
+const TYPE_NAMES: [&str; 9] =
+    ["http_poll", "http_push", "udp_json", "udp_binary", "shared_memory", "tcp_json", "pipboy", "file", "script"];
 
 #[test]
 fn every_field_is_in_the_reference() {
@@ -90,6 +91,8 @@ fn every_field_is_in_the_reference() {
         ("Events", EVENT_KEYS),
         ("Conditions: `when`", WHEN_KEYS),
         ("`divide`", prepare::DIVIDE_KEYS),
+        ("`maps`", binary::MAP_KEYS),
+        ("`patterns`", PATTERN_KEYS),
     ] {
         assert_eq!(names(&rows(&p, heading, "Field")), keys.iter().copied().collect(), "{heading}");
     }
@@ -173,8 +176,12 @@ fn the_limits_in_the_reference_are_the_real_ones() {
         let r = rows(&p, heading, "Field").into_iter().find(|(n, _)| n == field).unwrap().1;
         (numbers(r"^`([\d,]+)`$", &r[2])[0], r[3].clone())
     };
-    let loads = |field: &str, v: i64| {
-        let mut d = json!({ "id": "t", "type": "http_poll", "url": "http://127.0.0.1:1/" });
+    let loads = |memory: bool, field: &str, v: i64| {
+        let mut d = if memory {
+            json!({ "id": "t", "type": "shared_memory", "map": "x", "layout": [{ "name": "a", "offset": 0, "type": "u8" }] })
+        } else {
+            json!({ "id": "t", "type": "http_poll", "url": "http://127.0.0.1:1/" })
+        };
         if field == "cooldown_ms" {
             d["events"] = json!([{ "name": "e", "path": "/x", "on": "change", "cooldown_ms": v }]);
         } else {
@@ -186,17 +193,19 @@ fn the_limits_in_the_reference_are_the_real_ones() {
         ("Fields of every adapter", "stale_ms", DEFAULT_STALE_MS),
         ("Type `http_poll`", "interval_ms", DEFAULT_INTERVAL_MS),
         ("Type `http_poll`", "timeout_ms", DEFAULT_TIMEOUT_MS),
+        ("Type `shared_memory`", "interval_ms", DEFAULT_MEMORY_INTERVAL_MS),
     ] {
         let (said, text) = row(heading, field);
+        let memory = heading.contains("shared_memory");
         assert_eq!(said as u64, default, "{field}");
         let [low, high] = numbers(r"([\d,]+) to ([\d,]*\d)", &text)[..] else { unreachable!() };
-        assert!(loads(field, low) && !loads(field, low - 1), "{field}: from {low}");
-        assert!(loads(field, high) && !loads(field, high + 1), "{field}: to {high}");
+        assert!(loads(memory, field, low) && !loads(memory, field, low - 1), "{field}: from {low}");
+        assert!(loads(memory, field, high) && !loads(memory, field, high + 1), "{field}: to {high}");
     }
     let (said, text) = row("Events", "cooldown_ms");
     let high = numbers(r"Up to ([\d,]*\d)", &text)[0];
     assert_eq!(said, 0);
-    assert!(loads("cooldown_ms", high) && !loads("cooldown_ms", high + 1));
+    assert!(loads(false, "cooldown_ms", high) && !loads(false, "cooldown_ms", high + 1));
 }
 
 #[test]

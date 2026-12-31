@@ -60,6 +60,7 @@ pub fn context(dir: &Path) -> GameContext {
         adapters_dir: dir.to_path_buf(),
         processes: ProcessWatcher::spawn(Duration::from_secs(2)),
         push: PushRegistry::new(),
+        steam_roots: Vec::new,
     }
 }
 

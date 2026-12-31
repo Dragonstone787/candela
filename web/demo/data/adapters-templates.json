@@ -1,7 +1,7 @@
 {
  "templates":[
   {
-   "description":"Euro Truck Simulator 2 through the ETS2 Telemetry Server (github.com/Funbit/ets2-telemetry-server), which reads the game's official telemetry SDK. Install the server, run it once so it installs its plugin into the game, and keep it running while you play. For American Truck Simulator set process to amtrucks.exe. The blinker signals follow the lamps on the dashboard, so LEDs bound to them blink with the truck.",
+   "description":"Euro Truck Simulator 2 through the ETS2 Telemetry Server (github.com/Funbit/ets2-telemetry-server), which reads the game's official telemetry SDK. Install the server, run it once so it installs its plugin into the game, and keep it running while you play. The blinker signals follow the lamps on the dashboard, so LEDs bound to them blink with the truck.",
    "detail":"/truck/make",
    "enabled":true,
    "events":[
@@ -31,6 +31,41 @@
     {"description":"Engine wear","name":"engine_wear","path":"/truck/wearEngine","range":[0,1],"unit":""}
    ],
    "steam_app":227300,
+   "timeout_ms":500,
+   "type":"http_poll",
+   "url":"http://127.0.0.1:25555/api/ets2/telemetry"
+  },
+  {
+   "description":"American Truck Simulator through the ETS2 Telemetry Server (github.com/Funbit/ets2-telemetry-server), which reads the game's official telemetry SDK. Install the server, run it once so it installs its plugin into the game, and keep it running while you play. The blinker signals follow the lamps on the dashboard, so LEDs bound to them blink with the truck.",
+   "detail":"/truck/make",
+   "enabled":true,
+   "events":[
+    {"description":"The engine was started","name":"engine_start","on":"above","path":"/truck/engineOn","threshold":0.5},
+    {"description":"The engine was stopped","name":"engine_stop","on":"below","path":"/truck/engineOn","threshold":0.5},
+    {"description":"The low fuel warning came on","name":"fuel_warning","on":"above","path":"/truck/fuelWarningOn","threshold":0.5},
+    {"description":"The parking brake was set","name":"parking_brake","on":"above","path":"/truck/parkBrakeOn","threshold":0.5},
+    {"description":"The game was paused","name":"paused","on":"above","path":"/game/paused","threshold":0.5}
+   ],
+   "id":"ats",
+   "in_match":"/game/connected",
+   "interval_ms":100,
+   "name":"American Truck Simulator",
+   "process":"amtrucks.exe",
+   "signals":[
+    {"description":"Speed","name":"speed","path":"/truck/speed","range":[0,120],"unit":"km/h"},
+    {"description":"Engine speed","name":"rpm","path":"/truck/engineRpm","range":[0,2500],"unit":"rpm"},
+    {"description":"Throttle","name":"throttle","path":"/truck/gameThrottle","range":[0,1],"unit":""},
+    {"description":"Brake","name":"brake","path":"/truck/gameBrake","range":[0,1],"unit":""},
+    {"description":"Gear (0 neutral, below 0 reverse)","name":"gear","path":"/truck/displayedGear","range":[-2,12],"unit":""},
+    {"description":"Fuel in the tank","name":"fuel","path":"/truck/fuel","range":[0,1000],"unit":"l"},
+    {"description":"Left blinker lamp (1 while lit)","name":"blinker_left","path":"/truck/blinkerLeftOn","range":[0,1],"unit":""},
+    {"description":"Right blinker lamp (1 while lit)","name":"blinker_right","path":"/truck/blinkerRightOn","range":[0,1],"unit":""},
+    {"description":"Beacon lights","name":"beacon","path":"/truck/lightsBeaconOn","range":[0,1],"unit":""},
+    {"description":"Brake lights","name":"brake_lights","path":"/truck/lightsBrakeOn","range":[0,1],"unit":""},
+    {"description":"High beam","name":"high_beam","path":"/truck/lightsBeamHighOn","range":[0,1],"unit":""},
+    {"description":"Engine wear","name":"engine_wear","path":"/truck/wearEngine","range":[0,1],"unit":""}
+   ],
+   "steam_app":270880,
    "timeout_ms":500,
    "type":"http_poll",
    "url":"http://127.0.0.1:25555/api/ets2/telemetry"
@@ -1054,6 +1089,766 @@
    "stale_ms":2000,
    "steam_app":284160,
    "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:23123",
+   "description":"Wreckfest 2 through its own telemetry. Start the game once, then close it and open the file telemetry/config.json, which it made in its folder of saved games. Set \"enabled\" to 1 there. If the address and the port are others than 127.0.0.1 and 23123, set those too, or change bind here to the port in the file.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"description":"Lights out: the race is on","name":"race_start","on":"above","path":"/green","threshold":0.5},
+    {"cooldown_ms":250,"description":"Your car took damage; the value is the health lost (0 to 1)","name":"hurt","on":"decrease","path":"/health"},
+    {"cooldown_ms":5000,"description":"Your car's health dropped below 25%","name":"low_health","on":"below","path":"/health","threshold":0.25},
+    {"description":"Your car is a wreck","name":"wrecked","on":"match","path":"/racer","pattern":"^8$"},
+    {"description":"You wrecked another car","name":"kill","on":"increase","path":"/frags"},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/lap"},
+    {"description":"The last lap began","name":"last_lap","on":"above","path":"/last_lap","threshold":0.5},
+    {"description":"You finished the race","name":"finished","on":"match","path":"/racer","pattern":"^3$"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95}
+   ],
+   "id":"wreckfest2",
+   "in_match":"/in_race",
+   "layout":[
+    {"bit":5,"description":"1 when a race is on, 0 in menus or when stopped","name":"in_race","offset":5,"range":[0,1],"type":"u8"},
+    {"bit":0,"description":"1 while the game is paused","name":"paused","offset":5,"range":[0,1],"type":"u8"},
+    {"bit":0,"description":"1 while the green flag is out","name":"green","offset":14,"range":[0,1],"type":"u16le"},
+    {"bit":1,"description":"1 in the last lap","name":"last_lap","offset":14,"range":[0,1],"type":"u16le"},
+    {"description":"2 racing, 3 finished, 5 disqualified, 6 retired, 8 wrecked","name":"racer","offset":16,"range":[0,8],"type":"u8"},
+    {"description":"Lap number","name":"lap","offset":18,"range":[0,10],"type":"u16le"},
+    {"description":"Race position","name":"position","offset":20,"range":[1,24],"type":"u8"},
+    {"description":"Your car's health","name":"health","offset":21,"range":[0,1],"scale":0.01,"type":"u8"},
+    {"description":"Cars you wrecked","name":"frags","offset":24,"range":[0,20],"type":"u16le"},
+    {"description":"Gear as the game sends it (0 reverse, 1 neutral, 2 first)","name":"gear_code","offset":411,"range":[0,8],"type":"u8"},
+    {"description":"Speed","name":"speed","offset":413,"range":[0,300],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine revs","name":"rpm","offset":435,"range":[0,9000],"type":"i32le","unit":"rpm"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":439,"range":[0,9000],"type":"i32le","unit":"rpm"},
+    {"description":"Engine temperature","name":"engine_temp","offset":463,"range":[0,130],"type":"f32le","unit":"°C"},
+    {"description":"Throttle (0 to 1)","name":"throttle","offset":490,"range":[0,1],"type":"f32le"},
+    {"description":"Brake (0 to 1)","name":"brake","offset":494,"range":[0,1],"type":"f32le"},
+    {"description":"Clutch (0 to 1)","name":"clutch","offset":498,"range":[0,1],"type":"f32le"},
+    {"description":"Handbrake","name":"handbrake","offset":502,"range":[0,1],"type":"f32le"}
+   ],
+   "magic":"706b726f00",
+   "name":"Wreckfest 2",
+   "process":"Wreckfest2.exe",
+   "signals":[
+    {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":-1,"path":"/gear_code","range":[-1,8]},
+    {"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}
+   ],
+   "stale_ms":2000,
+   "steam_app":1203190,
+   "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:5302",
+   "description":"Forza Horizon 6 through its Data Out telemetry. In the game: Settings, HUD and Gameplay, Data Out On, Data Out IP Address 127.0.0.1, Data Out IP Port 5302. The game sends the same 324-byte datagrams as Forza Horizon 5. Port 5302 leaves 5300 and 5301 to Forza Horizon 5 and Forza Motorsport, so all three can be added. If the Microsoft Store version runs another program, change process to its name, or remove process.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"description":"A race (or a drive) started","name":"race_start","on":"above","path":"/race_on","threshold":0.5},
+    {"description":"Back in a menu, or stopped","name":"race_end","on":"below","path":"/race_on","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/lap"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95},
+    {"cooldown_ms":2000,"description":"Braking harder than 1 G","name":"hard_braking","on":"below","path":"/g_longitudinal","threshold":-1}
+   ],
+   "id":"forza_horizon6",
+   "in_match":"/race_on",
+   "layout":[
+    {"description":"1 when a race is on, 0 in menus or when stopped","name":"race_on","offset":0,"range":[0,1],"type":"i32le"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":8,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Engine revs","name":"rpm","offset":16,"range":[0,10000],"type":"f32le","unit":"rpm"},
+    {"description":"Sideways acceleration (right is positive)","name":"g_lateral","offset":20,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Acceleration forwards (braking is negative)","name":"g_longitudinal","offset":28,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Rear left tyre slip (above 1 the tyre lets go)","name":"slip_rear_left","offset":188,"range":[0,2],"type":"f32le"},
+    {"description":"Rear right tyre slip (above 1 the tyre lets go)","name":"slip_rear_right","offset":192,"range":[0,2],"type":"f32le"},
+    {"description":"Speed","name":"speed","offset":256,"range":[0,400],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine power","name":"power","offset":260,"range":[0,1000],"scale":0.001,"type":"f32le","unit":"kW"},
+    {"description":"Turbo boost","name":"boost","offset":284,"range":[0,30],"type":"f32le"},
+    {"description":"Fuel left (0 to 1)","name":"fuel","offset":288,"range":[0,1],"type":"f32le"},
+    {"description":"Lap number","name":"lap","offset":312,"range":[0,10],"type":"u16le"},
+    {"description":"Race position","name":"position","offset":314,"range":[1,12],"type":"u8"},
+    {"description":"Throttle","name":"throttle","offset":315,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Brake","name":"brake","offset":316,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Handbrake","name":"handbrake","offset":318,"range":[0,1],"scale":0.00392157,"type":"u8"},
+    {"description":"Gear","name":"gear","offset":319,"range":[0,10],"type":"u8"},
+    {"description":"Steering (-1 to 1)","name":"steer","offset":320,"range":[-1,1],"scale":0.007874016,"type":"i8"}
+   ],
+   "length":324,
+   "name":"Forza Horizon 6",
+   "process":"ForzaHorizon6.exe",
+   "signals":[{"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}],
+   "stale_ms":2000,
+   "steam_app":2483190,
+   "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:20790",
+   "description":"EA SPORTS WRC through its own telemetry. Start the game once, so it makes the folder Documents\\My Games\\WRC\\telemetry, and close it. Save the text below as candela.json in the folder udp in there. It says which values the game sends and in which order, so keep it as it is. Then open config.json in the telemetry folder and add this entry to the list \"packets\" under \"udp\", with a comma between it and the one before: { \"structure\": \"candela\", \"packet\": \"session_update\", \"ip\": \"127.0.0.1\", \"port\": 20790, \"frequencyHz\": 60, \"bEnabled\": true }\n\n{\n  \"versions\": { \"schema\": 1, \"data\": 3 },\n  \"id\": \"candela\",\n  \"header\": { \"channels\": [] },\n  \"packets\": [\n    {\n      \"id\": \"session_update\",\n      \"channels\": [\n        \"packet_4cc\",\n        \"shiftlights_fraction\",\n        \"vehicle_gear_index\",\n        \"vehicle_speed\",\n        \"vehicle_acceleration_x\",\n        \"vehicle_acceleration_z\",\n        \"vehicle_engine_rpm_max\",\n        \"vehicle_engine_rpm_idle\",\n        \"vehicle_engine_rpm_current\",\n        \"vehicle_throttle\",\n        \"vehicle_brake\",\n        \"vehicle_clutch\",\n        \"vehicle_steering\",\n        \"vehicle_handbrake\",\n        \"stage_current_distance\",\n        \"stage_length\"\n      ]\n    }\n  ]\n}",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"},{"as":"progress","by":"/stage_length","value":"/distance"}],
+   "enabled":true,
+   "events":[
+    {
+     "cooldown_ms":500,
+     "description":"You crashed; the value is how hard (0 to 1)",
+     "name":"crash",
+     "on":"above",
+     "path":"/accel_x",
+     "scale":0.0333333,
+     "threshold":6
+    },
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/accel_x","scale":-0.0333333,"threshold":-6},
+    {"cooldown_ms":500,"name":"crash","on":"above","path":"/accel_z","scale":0.0333333,"threshold":6},
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/accel_z","scale":-0.0333333,"threshold":-6},
+    {"description":"You left the start","name":"stage_start","on":"above","path":"/distance","threshold":5},
+    {"description":"You reached the end of the stage","name":"finished","on":"above","path":"/progress","threshold":0.999},
+    {"description":"The shift light came on","name":"shift_light","on":"above","path":"/shift_lights","threshold":0.99},
+    {"description":"You pulled the handbrake","name":"handbrake","on":"above","path":"/handbrake","threshold":0.5}
+   ],
+   "id":"ea_wrc",
+   "in_match":"/stage_length",
+   "layout":[
+    {"description":"How many of the shift lights are on (0 to 1)","name":"shift_lights","offset":4,"range":[0,1],"type":"f32le"},
+    {"description":"Gear","name":"gear","offset":8,"range":[0,8],"type":"u8"},
+    {"description":"Speed","name":"speed","offset":9,"range":[0,250],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Acceleration along the game's X axis","name":"accel_x","offset":13,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"Acceleration along the game's Z axis","name":"accel_z","offset":17,"range":[-3,3],"scale":0.1019716,"type":"f32le","unit":"G"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":21,"range":[0,9000],"type":"f32le","unit":"rpm"},
+    {"description":"Engine revs","name":"rpm","offset":29,"range":[0,9000],"type":"f32le","unit":"rpm"},
+    {"description":"Throttle (0 to 1)","name":"throttle","offset":33,"range":[0,1],"type":"f32le"},
+    {"description":"Brake (0 to 1)","name":"brake","offset":37,"range":[0,1],"type":"f32le"},
+    {"description":"Clutch (0 to 1)","name":"clutch","offset":41,"range":[0,1],"type":"f32le"},
+    {"description":"Steering (-1 to 1)","name":"steer","offset":45,"range":[-1,1],"type":"f32le"},
+    {"description":"Handbrake","name":"handbrake","offset":49,"range":[0,1],"type":"f32le"},
+    {"description":"How far you have driven on the stage","name":"distance","offset":53,"range":[0,30000],"type":"f64le","unit":"m"},
+    {"description":"Length of the stage","name":"stage_length","offset":61,"range":[0,30000],"type":"f64le","unit":"m"}
+   ],
+   "length":69,
+   "name":"EA SPORTS WRC",
+   "process":"WRC.exe",
+   "signals":[
+    {"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]},
+    {"description":"How much of the stage is behind you (0 to 1)","name":"progress","path":"/progress","range":[0,1]}
+   ],
+   "stale_ms":2000,
+   "steam_app":1849250,
+   "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:20777",
+   "description":"DiRT Rally 2.0 through its own telemetry. Start the game once, close it and open Documents\\My Games\\DiRT Rally 2.0\\hardwaresettings\\hardware_settings_config.xml. In the line that starts with <udp, set enabled=\"true\", extradata=\"3\", ip=\"127.0.0.1\" and port=\"20777\". If you play in VR, change the file hardware_settings_config_vr.xml beside it as well. Without extradata 3 the game leaves out most of the values.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {
+     "cooldown_ms":500,
+     "description":"You crashed; the value is how hard (0 to 1)",
+     "name":"crash",
+     "on":"above",
+     "path":"/g_lateral",
+     "scale":0.0333333,
+     "threshold":6
+    },
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/g_lateral","scale":-0.0333333,"threshold":-6},
+    {"cooldown_ms":500,"name":"crash","on":"above","path":"/g_longitudinal","scale":0.0333333,"threshold":6},
+    {"cooldown_ms":500,"name":"crash","on":"below","path":"/g_longitudinal","scale":-0.0333333,"threshold":-6},
+    {"description":"You finished the stage, or a lap","name":"finished","on":"increase","path":"/laps_done"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95}
+   ],
+   "id":"dirt_rally2",
+   "in_match":"/track_length",
+   "layout":[
+    {"description":"How much of the stage is behind you (0 to 1)","name":"progress","offset":12,"range":[0,1],"type":"f32le"},
+    {"description":"Speed","name":"speed","offset":28,"range":[0,250],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Throttle (0 to 1)","name":"throttle","offset":116,"range":[0,1],"type":"f32le"},
+    {"description":"Steering (-1 to 1)","name":"steer","offset":120,"range":[-1,1],"type":"f32le"},
+    {"description":"Brake (0 to 1)","name":"brake","offset":124,"range":[0,1],"type":"f32le"},
+    {"description":"Clutch (0 to 1)","name":"clutch","offset":128,"range":[0,1],"type":"f32le"},
+    {"description":"Gear","name":"gear","offset":132,"range":[-1,8],"type":"f32le"},
+    {"description":"Sideways acceleration","name":"g_lateral","offset":136,"range":[-3,3],"type":"f32le","unit":"G"},
+    {"description":"Acceleration forwards and backwards","name":"g_longitudinal","offset":140,"range":[-3,3],"type":"f32le","unit":"G"},
+    {"description":"Engine revs","name":"rpm","offset":148,"range":[0,9000],"scale":10,"type":"f32le","unit":"rpm"},
+    {"description":"Laps you have finished","name":"laps_done","offset":236,"range":[0,10],"type":"f32le"},
+    {"description":"Length of the stage","name":"track_length","offset":244,"range":[0,30000],"type":"f32le","unit":"m"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":252,"range":[0,9000],"scale":10,"type":"f32le","unit":"rpm"}
+   ],
+   "length":264,
+   "name":"DiRT Rally 2.0",
+   "process":"dirtrally2.exe",
+   "signals":[{"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}],
+   "stale_ms":2000,
+   "steam_app":690790,
+   "type":"udp_binary"
+  },
+  {
+   "bind":"127.0.0.1:30000",
+   "description":"Live for Speed through OutGauge, the game's own protocol for dashboards. Close the game and open cfg.txt in its folder. Set these lines: OutGauge Mode 1, OutGauge Delay 1, OutGauge IP 127.0.0.1 and OutGauge Port 30000. The game sends the values while you sit in a car.",
+   "enabled":true,
+   "events":[
+    {"description":"The shift light came on","name":"shift_light","on":"above","path":"/shift_light","threshold":0.5},
+    {"description":"The oil pressure warning came on","name":"oil_warning","on":"above","path":"/oil_warning","threshold":0.5},
+    {"cooldown_ms":5000,"description":"Fuel dropped below 10%","name":"low_fuel","on":"below","path":"/fuel","threshold":0.1},
+    {"description":"The battery warning came on","name":"battery_warning","on":"above","path":"/battery_warning","threshold":0.5},
+    {"description":"You pulled the handbrake","name":"handbrake","on":"above","path":"/handbrake","threshold":0.5}
+   ],
+   "id":"live_for_speed",
+   "layout":[
+    {"description":"Gear as the game sends it (0 reverse, 1 neutral, 2 first)","name":"gear_code","offset":10,"range":[0,10],"type":"u8"},
+    {"description":"Speed","name":"speed","offset":12,"range":[0,300],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine revs","name":"rpm","offset":16,"range":[0,9000],"type":"f32le","unit":"rpm"},
+    {"description":"Turbo boost","name":"boost","offset":20,"range":[0,2],"type":"f32le","unit":"bar"},
+    {"description":"Engine temperature","name":"engine_temp","offset":24,"range":[0,130],"type":"f32le","unit":"°C"},
+    {"description":"Fuel left (0 to 1)","name":"fuel","offset":28,"range":[0,1],"type":"f32le"},
+    {"description":"Oil temperature","name":"oil_temp","offset":36,"range":[0,150],"type":"f32le","unit":"°C"},
+    {"bit":0,"description":"1 while the shift light is on","name":"shift_light","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":1,"description":"High beam","name":"high_beam","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":2,"description":"Handbrake","name":"handbrake","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":3,"description":"1 while the pit limiter is on","name":"pit_limiter","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":4,"description":"1 while the traction control works, or is switched off","name":"traction_control","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":5,"description":"Left blinker lamp (1 while lit)","name":"blinker_left","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":6,"description":"Right blinker lamp (1 while lit)","name":"blinker_right","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":8,"description":"1 while the oil pressure warning is on","name":"oil_warning","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":9,"description":"1 while the battery warning is on","name":"battery_warning","offset":44,"range":[0,1],"type":"u32le"},
+    {"bit":10,"description":"1 while the ABS works, or is switched off","name":"abs","offset":44,"range":[0,1],"type":"u32le"},
+    {"description":"Throttle (0 to 1)","name":"throttle","offset":48,"range":[0,1],"type":"f32le"},
+    {"description":"Brake (0 to 1)","name":"brake","offset":52,"range":[0,1],"type":"f32le"},
+    {"description":"Clutch (0 to 1)","name":"clutch","offset":56,"range":[0,1],"type":"f32le"}
+   ],
+   "length":[92,96],
+   "name":"Live for Speed",
+   "process":"LFS.exe",
+   "signals":[{"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":-1,"path":"/gear_code","range":[-1,8]}],
+   "stale_ms":2000,
+   "type":"udp_binary"
+  },
+  {
+   "description":"RaceRoom Racing Experience through the memory it shares with other programs. There is nothing to set up: start the game and drive.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"},{"as":"fuel_left","by":"/fuel_capacity","value":"/fuel"}],
+   "enabled":true,
+   "events":[
+    {"description":"A start light came on","name":"start_light","on":"above","path":"/start_lights","threshold":0.5},
+    {"name":"start_light","on":"above","path":"/start_lights","threshold":1.5},
+    {"name":"start_light","on":"above","path":"/start_lights","threshold":2.5},
+    {"name":"start_light","on":"above","path":"/start_lights","threshold":3.5},
+    {"name":"start_light","on":"above","path":"/start_lights","threshold":4.5},
+    {"description":"Lights out: the race is on","name":"lights_out","on":"match","path":"/start_lights","pattern":"^6$"},
+    {"description":"A yellow flag is shown to you","name":"yellow_flag","on":"above","path":"/yellow_flag","threshold":0.5},
+    {"description":"A blue flag is shown to you: let the faster car pass","name":"blue_flag","on":"above","path":"/blue_flag","threshold":0.5},
+    {"description":"A black flag is shown to you: you are out of the race","name":"black_flag","on":"above","path":"/black_flag","threshold":0.5},
+    {"description":"The chequered flag is out","name":"chequered_flag","on":"above","path":"/chequered_flag","threshold":0.5},
+    {"cooldown_ms":500,"description":"Your car took damage; the value is the health lost (0 to 1)","name":"collision","on":"decrease","path":"/aero_health"},
+    {"cooldown_ms":500,"name":"collision","on":"decrease","path":"/suspension_health"},
+    {"cooldown_ms":500,"name":"collision","on":"decrease","path":"/engine_health"},
+    {"description":"You got a penalty","name":"penalty","on":"increase","path":"/penalties"},
+    {"description":"You drove into the pits","name":"pit_entry","on":"above","path":"/in_pits","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/laps_done"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"cooldown_ms":5000,"description":"Fuel dropped below 10%","name":"low_fuel","on":"below","path":"/fuel_left","threshold":0.1},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95},
+    {"description":"You opened DRS","name":"drs_open","on":"above","path":"/drs_open","threshold":0.5}
+   ],
+   "id":"raceroom",
+   "layout":[
+    {"description":"1 while the game is paused","name":"paused","offset":20,"range":[0,1],"type":"i32le"},
+    {"description":"1 while you are in the menus","name":"in_menus","offset":24,"range":[0,1],"type":"i32le"},
+    {"description":"Start lights on (6 is green)","name":"start_lights","offset":800,"range":[0,6],"type":"i32le"},
+    {"description":"1 while you are in the pits","name":"in_pits","offset":848,"range":[0,1],"type":"i32le"},
+    {"description":"1 while a yellow flag is out","name":"yellow_flag","offset":932,"range":[0,1],"type":"i32le"},
+    {"description":"1 while a blue flag is shown to you","name":"blue_flag","offset":964,"range":[0,1],"type":"i32le"},
+    {"description":"1 while a black flag is shown to you","name":"black_flag","offset":968,"range":[0,1],"type":"i32le"},
+    {"description":"1 while the chequered flag is out","name":"chequered_flag","offset":976,"range":[0,1],"type":"i32le"},
+    {"description":"Race position","name":"position","offset":988,"range":[1,30],"type":"i32le"},
+    {"description":"Penalties you have to serve","name":"penalties","offset":1024,"range":[0,3],"type":"i32le"},
+    {"description":"Laps you have finished","name":"laps_done","offset":1028,"range":[0,20],"type":"i32le"},
+    {"description":"Your incident points","name":"incident_points","offset":1172,"range":[0,20],"type":"i32le"},
+    {"description":"Speed","name":"speed","offset":1392,"range":[0,350],"scale":3.6,"type":"f32le","unit":"km/h"},
+    {"description":"Engine revs","name":"rpm","offset":1396,"range":[0,10000],"scale":9.549297,"type":"f32le","unit":"rpm"},
+    {"description":"The engine's highest revs","name":"max_rpm","offset":1400,"range":[0,10000],"scale":9.549297,"type":"f32le","unit":"rpm"},
+    {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":1408,"range":[-1,8],"type":"i32le"},
+    {"description":"Fuel in the tank","name":"fuel","offset":1456,"range":[0,120],"type":"f32le","unit":"l"},
+    {"description":"Fuel the tank holds","name":"fuel_capacity","offset":1460,"range":[0,120],"type":"f32le","unit":"l"},
+    {"description":"Engine temperature","name":"engine_temp","offset":1480,"range":[0,130],"type":"f32le","unit":"°C"},
+    {"description":"Oil temperature","name":"oil_temp","offset":1484,"range":[0,150],"type":"f32le","unit":"°C"},
+    {"description":"Throttle (0 to 1)","name":"throttle","offset":1500,"range":[0,1],"type":"f32le"},
+    {"description":"Brake (0 to 1)","name":"brake","offset":1508,"range":[0,1],"type":"f32le"},
+    {"description":"Clutch (0 to 1)","name":"clutch","offset":1516,"range":[0,1],"type":"f32le"},
+    {"description":"1 while DRS is open","name":"drs_open","offset":1568,"range":[0,1],"type":"i32le"},
+    {"description":"1 while the pit limiter is on","name":"pit_limiter","offset":1572,"range":[0,1],"type":"i32le"},
+    {"description":"Headlights","name":"headlights","offset":1620,"range":[0,1],"type":"i32le"},
+    {"description":"State of the engine (1 is undamaged)","name":"engine_health","offset":1984,"range":[0,1],"type":"f32le"},
+    {"description":"State of the bodywork (1 is undamaged)","name":"aero_health","offset":1992,"range":[0,1],"type":"f32le"},
+    {"description":"State of the suspension (1 is undamaged)","name":"suspension_health","offset":1996,"range":[0,1],"type":"f32le"}
+   ],
+   "magic":"03000000",
+   "map":"$R3E",
+   "name":"RaceRoom Racing Experience",
+   "signals":[
+    {"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]},
+    {"description":"Fuel left (0 to 1)","name":"fuel_left","path":"/fuel_left","range":[0,1]}
+   ],
+   "steam_app":211500,
+   "type":"shared_memory"
+  },
+  {
+   "description":"Automobilista 2 and Project CARS 2 through the memory they share with other programs. In the options, under System, set Shared Memory to Project CARS 2 and start the game again. Both games use the same format, so this works with either of them.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"description":"Lights out: the race is on","name":"race_start","on":"match","path":"/race_state","pattern":"^2$","when":{"equals":5,"path":"/session"}},
+    {"description":"A yellow flag is shown to you","name":"yellow_flag","on":"match","path":"/flag","pattern":"^[67]$"},
+    {"description":"A blue flag is shown to you: let the faster car pass","name":"blue_flag","on":"match","path":"/flag","pattern":"^2$"},
+    {"description":"Red flag","name":"red_flag","on":"match","path":"/flag","pattern":"^5$"},
+    {"description":"A black flag is shown to you: you are out of the race","name":"black_flag","on":"match","path":"/flag","pattern":"^10$"},
+    {"description":"The chequered flag is out","name":"chequered_flag","on":"match","path":"/flag","pattern":"^11$"},
+    {"cooldown_ms":500,"description":"Your car took damage; the value is the health lost (0 to 1)","name":"collision","on":"increase","path":"/aero_damage"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/engine_damage"},
+    {"cooldown_ms":2000,"description":"You spun, or rolled over","name":"spin","on":"match","path":"/crash_state","pattern":"^[34]$"},
+    {"description":"You drove into the pits","name":"pit_entry","on":"match","path":"/pit_mode","pattern":"^1$"},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/laps_done"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"description":"The engine warning came on","name":"engine_warning","on":"above","path":"/engine_warning","threshold":0.5},
+    {"cooldown_ms":5000,"description":"Fuel dropped below 10%","name":"low_fuel","on":"below","path":"/fuel","threshold":0.1},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95}
+   ],
+   "id":"automobilista2",
+   "in_match":"/session",
+   "maps":[
+    {
+     "layout":[
+      {"description":"2 while you drive, 3 paused, 1 in the menus","name":"game_state","offset":8,"range":[0,7],"type":"u32le"},
+      {
+       "description":"The session: 0 none, 1 practice, 2 test, 3 qualifying, 4 formation lap, 5 race, 6 time attack",
+       "name":"session",
+       "offset":12,
+       "range":[0,6],
+       "type":"u32le"
+      },
+      {"description":"2 racing, 3 finished, 4 disqualified, 5 retired","name":"race_state","offset":16,"range":[0,6],"type":"u32le"},
+      {"description":"Flag shown to you: 2 blue, 5 red, 6 or 7 yellow, 10 black, 11 chequered","name":"flag","offset":6800,"range":[0,11],"type":"u32le"},
+      {"description":"0 on track, 1 driving into the pits, 2 in the pit area","name":"pit_mode","offset":6808,"range":[0,3],"type":"u32le"},
+      {"bit":0,"description":"Headlights","name":"headlights","offset":6816,"range":[0,1],"type":"u32le"},
+      {"bit":2,"description":"1 while the engine warning is on","name":"engine_warning","offset":6816,"range":[0,1],"type":"u32le"},
+      {"bit":3,"description":"1 while the pit limiter is on","name":"pit_limiter","offset":6816,"range":[0,1],"type":"u32le"},
+      {"bit":4,"description":"1 while the ABS works","name":"abs","offset":6816,"range":[0,1],"type":"u32le"},
+      {"bit":5,"description":"Handbrake","name":"handbrake","offset":6816,"range":[0,1],"type":"u32le"},
+      {"description":"Oil temperature","name":"oil_temp","offset":6820,"range":[0,150],"type":"f32le","unit":"°C"},
+      {"description":"Engine temperature","name":"engine_temp","offset":6828,"range":[0,130],"type":"f32le","unit":"°C"},
+      {"description":"Fuel left (0 to 1)","name":"fuel","offset":6840,"range":[0,1],"type":"f32le"},
+      {"description":"Speed","name":"speed","offset":6848,"range":[0,350],"scale":3.6,"type":"f32le","unit":"km/h"},
+      {"description":"Engine revs","name":"rpm","offset":6852,"range":[0,10000],"type":"f32le","unit":"rpm"},
+      {"description":"The engine's highest revs","name":"max_rpm","offset":6856,"range":[0,10000],"type":"f32le","unit":"rpm"},
+      {"description":"Brake (0 to 1)","name":"brake","offset":6860,"range":[0,1],"type":"f32le"},
+      {"description":"Throttle (0 to 1)","name":"throttle","offset":6864,"range":[0,1],"type":"f32le"},
+      {"description":"Clutch (0 to 1)","name":"clutch","offset":6868,"range":[0,1],"type":"f32le"},
+      {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":6876,"range":[-1,8],"type":"i32le"},
+      {"description":"0 none, 1 off the track, 2 hit something big, 3 spinning, 4 rolling over","name":"crash_state","offset":7280,"range":[0,4],"type":"u32le"},
+      {"description":"Damage to the bodywork (0 to 1)","name":"aero_damage","offset":7284,"range":[0,1],"type":"f32le"},
+      {"description":"Damage to the engine (0 to 1)","name":"engine_damage","offset":7288,"range":[0,1],"type":"f32le"},
+      {"description":"How hard it rains (0 to 1)","name":"rain","offset":7300,"range":[0,1],"type":"f32le"}
+     ],
+     "map":"$pcars2$"
+    },
+    {
+     "array":{"count":64,"index":{"offset":20,"type":"i32le"},"size":100,"start":28},
+     "layout":[
+      {"description":"Race position","name":"position","offset":84,"range":[1,32],"type":"u32le"},
+      {"description":"Laps you have finished","name":"laps_done","offset":88,"range":[0,20],"type":"u32le"}
+     ],
+     "map":"$pcars2$"
+    }
+   ],
+   "name":"Automobilista 2 and Project CARS 2",
+   "signals":[{"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}],
+   "steam_app":1066890,
+   "type":"shared_memory"
+  },
+  {
+   "description":"Assetto Corsa through the memory it shares with other programs. There is nothing to set up: start the game and drive.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"cooldown_ms":500,"description":"Your car took damage","name":"collision","on":"increase","path":"/damage_front"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_rear"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_left"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_right"},
+    {"description":"A yellow flag is shown to you","name":"yellow_flag","on":"match","path":"/flag","pattern":"^2$"},
+    {"description":"A blue flag is shown to you: let the faster car pass","name":"blue_flag","on":"match","path":"/flag","pattern":"^1$"},
+    {"description":"A black flag is shown to you: you are out of the race","name":"black_flag","on":"match","path":"/flag","pattern":"^3$"},
+    {"description":"The chequered flag is out","name":"chequered_flag","on":"match","path":"/flag","pattern":"^5$"},
+    {"description":"You got a penalty","name":"penalty","on":"match","path":"/flag","pattern":"^6$"},
+    {"description":"You drove into the pits","name":"pit_entry","on":"above","path":"/in_pits","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/laps_done"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95}
+   ],
+   "id":"assetto_corsa",
+   "in_match":"/status",
+   "maps":[
+    {
+     "layout":[
+      {"description":"Throttle (0 to 1)","name":"throttle","offset":4,"range":[0,1],"type":"f32le"},
+      {"description":"Brake (0 to 1)","name":"brake","offset":8,"range":[0,1],"type":"f32le"},
+      {"description":"Fuel in the tank","name":"fuel","offset":12,"range":[0,120],"type":"f32le","unit":"l"},
+      {"description":"Gear as the game sends it (0 reverse, 1 neutral, 2 first)","name":"gear_code","offset":16,"range":[0,9],"type":"i32le"},
+      {"description":"Engine revs","name":"rpm","offset":20,"range":[0,10000],"type":"i32le","unit":"rpm"},
+      {"description":"Speed","name":"speed","offset":28,"range":[0,350],"type":"f32le","unit":"km/h"},
+      {"description":"Sideways acceleration","name":"g_lateral","offset":44,"range":[-3,3],"type":"f32le","unit":"G"},
+      {"description":"Acceleration forwards and backwards","name":"g_longitudinal","offset":52,"range":[-3,3],"type":"f32le","unit":"G"},
+      {"description":"Damage at the front","name":"damage_front","offset":224,"range":[0,100],"type":"f32le"},
+      {"description":"Damage at the rear","name":"damage_rear","offset":228,"range":[0,100],"type":"f32le"},
+      {"description":"Damage on the left","name":"damage_left","offset":232,"range":[0,100],"type":"f32le"},
+      {"description":"Damage on the right","name":"damage_right","offset":236,"range":[0,100],"type":"f32le"},
+      {"description":"1 while the pit limiter is on","name":"pit_limiter","offset":248,"range":[0,1],"type":"i32le"},
+      {"description":"Turbo boost","name":"boost","offset":276,"range":[0,2],"type":"f32le","unit":"bar"}
+     ],
+     "map":"Local\\acpmf_physics"
+    },
+    {
+     "layout":[
+      {"description":"2 while you drive, 3 paused, 1 in a replay, 0 otherwise","name":"status","offset":4,"range":[0,3],"type":"i32le"},
+      {"description":"Laps you have finished","name":"laps_done","offset":132,"range":[0,20],"type":"i32le"},
+      {"description":"Race position","name":"position","offset":136,"range":[1,30],"type":"i32le"},
+      {"description":"1 while you are in the pits","name":"in_pits","offset":160,"range":[0,1],"type":"i32le"},
+      {"description":"Flag shown to you: 1 blue, 2 yellow, 3 black, 4 white, 5 chequered, 6 penalty","name":"flag","offset":268,"range":[0,8],"type":"i32le"}
+     ],
+     "map":"Local\\acpmf_graphics"
+    },
+    {
+     "layout":[{"description":"The engine's highest revs","name":"max_rpm","offset":412,"range":[0,10000],"type":"i32le","unit":"rpm"}],
+     "map":"Local\\acpmf_static"
+    }
+   ],
+   "name":"Assetto Corsa",
+   "process":"acs.exe",
+   "signals":[
+    {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":-1,"path":"/gear_code","range":[-1,8]},
+    {"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}
+   ],
+   "steam_app":244210,
+   "type":"shared_memory"
+  },
+  {
+   "description":"Assetto Corsa Competizione through the memory it shares with other programs. There is nothing to set up: start the game and drive.",
+   "divide":[{"as":"rpm_ratio","by":"/max_rpm","value":"/rpm"}],
+   "enabled":true,
+   "events":[
+    {"cooldown_ms":500,"description":"Your car took damage","name":"collision","on":"increase","path":"/damage_front"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_rear"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_left"},
+    {"cooldown_ms":500,"name":"collision","on":"increase","path":"/damage_right"},
+    {"description":"A yellow flag is shown to you","name":"yellow_flag","on":"match","path":"/flag","pattern":"^2$"},
+    {"description":"A blue flag is shown to you: let the faster car pass","name":"blue_flag","on":"match","path":"/flag","pattern":"^1$"},
+    {"description":"A black flag is shown to you: you are out of the race","name":"black_flag","on":"match","path":"/flag","pattern":"^3$"},
+    {"description":"The chequered flag is out","name":"chequered_flag","on":"match","path":"/flag","pattern":"^5$"},
+    {"description":"You got a penalty","name":"penalty","on":"match","path":"/flag","pattern":"^6$"},
+    {"description":"You drove into the pits","name":"pit_entry","on":"above","path":"/in_pits","threshold":0.5},
+    {"description":"A new lap started","name":"lap","on":"increase","path":"/laps_done"},
+    {"description":"You moved up; the value is the places gained","name":"position_gained","on":"decrease","path":"/position"},
+    {"description":"You lost places; the value is the places lost","name":"position_lost","on":"increase","path":"/position"},
+    {"cooldown_ms":500,"description":"The revs reached 95 % of the most","name":"redline","on":"above","path":"/rpm_ratio","threshold":0.95}
+   ],
+   "id":"assetto_corsa_competizione",
+   "in_match":"/status",
+   "maps":[
+    {
+     "layout":[
+      {"description":"Throttle (0 to 1)","name":"throttle","offset":4,"range":[0,1],"type":"f32le"},
+      {"description":"Brake (0 to 1)","name":"brake","offset":8,"range":[0,1],"type":"f32le"},
+      {"description":"Fuel in the tank","name":"fuel","offset":12,"range":[0,120],"type":"f32le","unit":"l"},
+      {"description":"Gear as the game sends it (0 reverse, 1 neutral, 2 first)","name":"gear_code","offset":16,"range":[0,9],"type":"i32le"},
+      {"description":"Engine revs","name":"rpm","offset":20,"range":[0,10000],"type":"i32le","unit":"rpm"},
+      {"description":"Speed","name":"speed","offset":28,"range":[0,350],"type":"f32le","unit":"km/h"},
+      {"description":"Sideways acceleration","name":"g_lateral","offset":44,"range":[-3,3],"type":"f32le","unit":"G"},
+      {"description":"Acceleration forwards and backwards","name":"g_longitudinal","offset":52,"range":[-3,3],"type":"f32le","unit":"G"},
+      {"description":"Damage at the front","name":"damage_front","offset":224,"range":[0,100],"type":"f32le"},
+      {"description":"Damage at the rear","name":"damage_rear","offset":228,"range":[0,100],"type":"f32le"},
+      {"description":"Damage on the left","name":"damage_left","offset":232,"range":[0,100],"type":"f32le"},
+      {"description":"Damage on the right","name":"damage_right","offset":236,"range":[0,100],"type":"f32le"},
+      {"description":"1 while the pit limiter is on","name":"pit_limiter","offset":248,"range":[0,1],"type":"i32le"},
+      {"description":"Turbo boost","name":"boost","offset":276,"range":[0,2],"type":"f32le","unit":"bar"}
+     ],
+     "map":"Local\\acpmf_physics"
+    },
+    {
+     "layout":[
+      {"description":"2 while you drive, 3 paused, 1 in a replay, 0 otherwise","name":"status","offset":4,"range":[0,3],"type":"i32le"},
+      {"description":"Laps you have finished","name":"laps_done","offset":132,"range":[0,20],"type":"i32le"},
+      {"description":"Race position","name":"position","offset":136,"range":[1,30],"type":"i32le"},
+      {"description":"1 while you are in the pits","name":"in_pits","offset":160,"range":[0,1],"type":"i32le"},
+      {"description":"Flag shown to you: 1 blue, 2 yellow, 3 black, 4 white, 5 chequered, 6 penalty","name":"flag","offset":1228,"range":[0,8],"type":"i32le"}
+     ],
+     "map":"Local\\acpmf_graphics"
+    },
+    {
+     "layout":[{"description":"The engine's highest revs","name":"max_rpm","offset":412,"range":[0,10000],"type":"i32le","unit":"rpm"}],
+     "map":"Local\\acpmf_static"
+    }
+   ],
+   "name":"Assetto Corsa Competizione",
+   "process":"AC2-Win64-Shipping.exe",
+   "signals":[
+    {"description":"Gear (0 neutral, -1 reverse)","name":"gear","offset":-1,"path":"/gear_code","range":[-1,8]},
+    {"description":"Revs out of the most (0 to 1), for shift lights","name":"rpm_ratio","path":"/rpm_ratio","range":[0,1]}
+   ],
+   "steam_app":805550,
+   "type":"shared_memory"
+  },
+  {
+   "connect":"127.0.0.1:27000",
+   "description":"Fallout 4 the way it talks to the Pip-Boy app of a phone, without a mod. In the game: Settings, Gameplay: turn on Pip-Boy App Enabled, then load a save. The game talks to one app at a time, so close the app on your phone. Candela only listens: it reads your health, your action points and what your Pip-Boy shows about you, and never sends a command.",
+   "detail":"/PlayerInfo/PlayerName",
+   "divide":[
+    {"as":"health","by":"/PlayerInfo/MaxHP","value":"/PlayerInfo/CurrHP"},
+    {"as":"action_points","by":"/PlayerInfo/MaxAP","value":"/PlayerInfo/CurrAP"},
+    {"as":"weight","by":"/PlayerInfo/MaxWeight","value":"/PlayerInfo/CurrWeight"}
+   ],
+   "enabled":true,
+   "events":[
+    {"cooldown_ms":250,"description":"You took damage; the value is the health lost (0 to 1)","name":"hurt","on":"decrease","path":"/health"},
+    {"cooldown_ms":5000,"description":"Your health dropped to 30 % or less","name":"low_health","on":"below","path":"/health","threshold":0.3},
+    {"description":"You died","name":"died","on":"above","path":"/Status/IsPlayerDead","threshold":0.5},
+    {"description":"You reached a new experience level; the value is the levels gained","name":"level_up","on":"increase","path":"/PlayerInfo/XPLevel"},
+    {"description":"You opened V.A.T.S. to aim","name":"vats","on":"above","path":"/Status/IsInVats","threshold":0.5},
+    {"description":"One of your limbs, or your head, is crippled","name":"crippled","on":"below","path":"/Stats/HeadCondition","threshold":0.5},
+    {"name":"crippled","on":"below","path":"/Stats/TorsoCondition","threshold":0.5},
+    {"name":"crippled","on":"below","path":"/Stats/LArmCondition","threshold":0.5},
+    {"name":"crippled","on":"below","path":"/Stats/RArmCondition","threshold":0.5},
+    {"name":"crippled","on":"below","path":"/Stats/LLegCondition","threshold":0.5},
+    {"name":"crippled","on":"below","path":"/Stats/RLegCondition","threshold":0.5},
+    {"description":"You carry too much to run","name":"overweight","on":"above","path":"/weight","threshold":1}
+   ],
+   "id":"fallout4",
+   "in_match":"/PlayerInfo/PlayerName",
+   "name":"Fallout 4",
+   "process":"Fallout4.exe",
+   "signals":[
+    {"description":"Health, as a fraction of the maximum","name":"health","path":"/health","range":[0,1]},
+    {"description":"Action points, as a fraction of the maximum","name":"action_points","path":"/action_points","range":[0,1]},
+    {"description":"What you carry (above 1 it is too much to run)","name":"weight","path":"/weight","range":[0,1.2]},
+    {"description":"Experience level","name":"level","path":"/PlayerInfo/XPLevel","range":[1,50]},
+    {"description":"Money","name":"caps","path":"/PlayerInfo/Caps","range":[0,10000]},
+    {"description":"Time of day in the game","name":"time","path":"/PlayerInfo/TimeHour","range":[0,24],"unit":"h"},
+    {"description":"Stimpaks you have left","name":"stimpaks","path":"/Stats/StimpakCount","range":[0,20]},
+    {"description":"1 while you aim in V.A.T.S.","name":"vats","path":"/Status/IsInVats","range":[0,1]},
+    {"description":"1 while you are dead (the death screen)","name":"dead","path":"/Status/IsPlayerDead","range":[0,1]}
+   ],
+   "steam_app":377160,
+   "type":"pipboy"
+  },
+  {
+   "description":"Guild Wars 2 through the MumbleLink memory it shares for voice chat programs, which its makers describe themselves. There is nothing to set up, and Mumble is not needed. The game tells no more than whether you fight, which mount you ride and which map you are on. It says nothing about your health.",
+   "enabled":true,
+   "events":[
+    {"description":"A fight began","name":"combat_start","on":"above","path":"/in_combat","threshold":0.5},
+    {"description":"The fight is over","name":"combat_end","on":"below","path":"/in_combat","threshold":0.5},
+    {"description":"You got on a mount","name":"mounted","on":"above","path":"/mount","threshold":0.5},
+    {"description":"You got off your mount","name":"dismounted","on":"below","path":"/mount","threshold":0.5},
+    {"description":"You came to another map","name":"map_change","on":"change","path":"/map_id"}
+   ],
+   "id":"guild_wars2",
+   "in_match":"/map_id",
+   "layout":[
+    {"description":"The map you are on: its number in the game's lists","name":"map_id","offset":1136,"range":[0,2000],"type":"u32le"},
+    {"bit":6,"description":"1 while you fight","name":"in_combat","offset":1156,"range":[0,1],"type":"u32le"},
+    {
+     "description":"Your mount: 0 none, 1 jackal, 2 griffon, 3 springer, 4 skimmer, 5 raptor, 6 roller beetle, 7 warclaw, 8 skyscale",
+     "name":"mount",
+     "offset":1192,
+     "range":[0,8],
+     "type":"u8"
+    }
+   ],
+   "map":"MumbleLink",
+   "name":"Guild Wars 2",
+   "process":"Gw2-64.exe",
+   "steam_app":1284210,
+   "type":"shared_memory"
+  },
+  {
+   "description":"EVE Online through the log of fights it writes. EVE writes it unless you turned that off in its settings. It says what you hit and what hits you, but not how much of your shields, armor and hull is left. With several characters at once, the log written last counts.",
+   "enabled":true,
+   "events":[
+    {
+     "cooldown_ms":250,
+     "description":"You were hit; the value is the damage, 1 for 500 points and more",
+     "name":"hurt",
+     "on":"match",
+     "path":"/pattern",
+     "pattern":"^taken$",
+     "scale":0.002,
+     "value":"/damage_taken"
+    },
+    {
+     "cooldown_ms":250,
+     "description":"You hit something; the value is the damage, 1 for 500 points and more",
+     "name":"hit",
+     "on":"match",
+     "path":"/pattern",
+     "pattern":"^dealt$",
+     "scale":0.002,
+     "value":"/damage_dealt"
+    }
+   ],
+   "id":"eve_online",
+   "name":"EVE Online",
+   "path":"%DOCUMENTS%\\EVE\\logs\\Gamelogs\\*.txt",
+   "patterns":[
+    {"name":"taken","pattern":"\\(combat\\) <color=0xffcc0000><b>(?<damage_taken>[0-9]+)</b>"},
+    {"name":"dealt","pattern":"\\(combat\\) <color=0xff00ffff><b>(?<damage_dealt>[0-9]+)</b>"}
+   ],
+   "process":"exefile.exe",
+   "signals":[
+    {"description":"Damage of the last hit you took","name":"damage_taken","path":"/damage_taken","range":[0,1000]},
+    {"description":"Damage of your last hit","name":"damage_dealt","path":"/damage_dealt","range":[0,1000]}
+   ],
+   "steam_app":8500,
+   "type":"file"
+  },
+  {
+   "description":"Star Wars: The Old Republic through its combat log. In the preferences, turn on combat logging to a file. The log names your character when you come to a new area, so if nothing happens at first, travel once.",
+   "detail":"/area",
+   "divide":[
+    {"as":"to_part","by":"/to_max","value":"/to_health"},
+    {"as":"from_part","by":"/from_max","value":"/from_health"},
+    {"as":"part","by":"/to_max","value":"/amount"}
+   ],
+   "enabled":true,
+   "events":[
+    {
+     "cooldown_ms":250,
+     "description":"You took damage; the value is the health lost (0 to 1)",
+     "name":"hurt",
+     "on":"match",
+     "path":"/what",
+     "pattern":"^836045448945501$",
+     "value":"/part",
+     "when":{"equals_path":"/me","path":"/to"}
+    },
+    {
+     "cooldown_ms":5000,
+     "description":"Your health dropped to 30 % or less",
+     "name":"low_health",
+     "on":"below",
+     "path":"/to_part",
+     "threshold":0.3,
+     "when":{"equals_path":"/me","path":"/to"}
+    },
+    {
+     "cooldown_ms":500,
+     "description":"You hit something",
+     "name":"hit",
+     "on":"match",
+     "path":"/what",
+     "pattern":"^836045448945501$",
+     "when":{"equals_path":"/me","path":"/from"}
+    },
+    {
+     "cooldown_ms":500,
+     "description":"You were healed; the value is the health gained (0 to 1)",
+     "name":"healed",
+     "on":"match",
+     "path":"/what",
+     "pattern":"^836045448945500$",
+     "value":"/part",
+     "when":{"equals_path":"/me","path":"/to"}
+    },
+    {"description":"You died","name":"died","on":"match","path":"/what","pattern":"^836045448945493$","when":{"equals_path":"/me","path":"/to"}},
+    {"description":"You got a kill","name":"kill","on":"match","path":"/what","pattern":"^836045448945493$","when":{"equals_path":"/me","path":"/from"}},
+    {"description":"A fight began","name":"combat_start","on":"match","path":"/what","pattern":"^836045448945489$","when":{"equals_path":"/me","path":"/from"}},
+    {
+     "description":"The fight is over",
+     "name":"combat_end",
+     "on":"match",
+     "path":"/what",
+     "pattern":"^836045448945490$",
+     "when":{"equals_path":"/me","path":"/from"}
+    }
+   ],
+   "id":"swtor",
+   "keep":["me","area"],
+   "name":"Star Wars: The Old Republic",
+   "path":"%DOCUMENTS%\\Star Wars - The Old Republic\\CombatLogs\\combat_*.txt",
+   "patterns":[
+    {"name":"area","pattern":"^\\[[^\\]]*\\] \\[(?<me>@[^|\\]]+)\\|.*\\[AreaEntered \\{[0-9]+\\}: (?<area>[^{]+?) \\{"},
+    {
+     "name":"event",
+     "pattern":"^\\[[^\\]]*\\] \\[(?<from>[^|\\]]*)(?:\\|[^|\\]]*\\|\\((?<from_health>[0-9]+)/(?<from_max>[0-9]+)\\))?\\] \\[(?<to>[^|\\]]*)(?:\\|[^|\\]]*\\|\\((?<to_health>[0-9]+)/(?<to_max>[0-9]+)\\))?\\] \\[[^\\]]*\\] \\[[^\\]{]*\\{[0-9]+\\}: [^\\]{]*\\{(?<what>[0-9]+)\\}[^\\]]*\\](?: \\((?<amount>[0-9]+))?"
+    }
+   ],
+   "process":"swtor.exe",
+   "signals":[{"description":"Health, as a fraction of the maximum","name":"health","path":"/from_part","range":[0,1],"when":{"equals_path":"/me","path":"/from"}}],
+   "steam_app":1286830,
+   "type":"file"
+  },
+  {
+   "description":"Path of Exile through the log it writes. There is nothing to set up. The log names everyone in your party the same way, so a death or a new level can also be somebody else's. It says nothing about your health. If the game isn't in its usual folder and not from Steam, change path to its Client.txt.",
+   "detail":"/area",
+   "enabled":true,
+   "events":[
+    {"description":"You, or someone in your party, died","name":"died","on":"match","path":"/pattern","pattern":"^slain$"},
+    {
+     "description":"You, or someone in your party, gained a level; the value is the new level",
+     "name":"level_up",
+     "on":"match",
+     "path":"/pattern",
+     "pattern":"^level$",
+     "value":"/level"
+    },
+    {"description":"You came to another area","name":"area","on":"match","path":"/pattern","pattern":"^area$"}
+   ],
+   "id":"path_of_exile",
+   "keep":["area"],
+   "name":"Path of Exile",
+   "path":["%GAME%\\logs\\Client.txt","%ProgramFiles(x86)%\\Grinding Gear Games\\Path of Exile\\logs\\Client.txt"],
+   "patterns":[
+    {"name":"slain","pattern":"\\] : (?<who>\\S+) has been slain\\.$"},
+    {"name":"level","pattern":"\\] : (?<who>\\S+) \\([^)]+\\) is now level (?<level>[0-9]+)$"},
+    {"name":"area","pattern":"Generating level (?<area_level>[0-9]+) area \"(?<area>[^\"]+)\""}
+   ],
+   "signals":[
+    {"description":"Level of the area you are in","name":"area_level","path":"/area_level","range":[1,100]},
+    {"description":"Level your character, or one in your party, reached last","name":"level","path":"/level","range":[1,100]}
+   ],
+   "stale_ms":300000,
+   "steam_app":238960,
+   "type":"file"
+  },
+  {
+   "description":"Path of Exile 2 through the log it writes. There is nothing to set up. The log names everyone in your party the same way, so a death or a new level can also be somebody else's. It says nothing about your health. If the game isn't in its usual folder and not from Steam, change path to its Client.txt.",
+   "detail":"/area",
+   "enabled":true,
+   "events":[
+    {"description":"You, or someone in your party, died","name":"died","on":"match","path":"/pattern","pattern":"^slain$"},
+    {
+     "description":"You, or someone in your party, gained a level; the value is the new level",
+     "name":"level_up",
+     "on":"match",
+     "path":"/pattern",
+     "pattern":"^level$",
+     "value":"/level"
+    },
+    {"description":"You came to another area","name":"area","on":"match","path":"/pattern","pattern":"^area$"}
+   ],
+   "id":"path_of_exile2",
+   "keep":["area"],
+   "name":"Path of Exile 2",
+   "path":["%GAME%\\logs\\Client.txt","%ProgramFiles(x86)%\\Grinding Gear Games\\Path of Exile 2\\logs\\Client.txt"],
+   "patterns":[
+    {"name":"slain","pattern":"\\] : (?<who>\\S+) has been slain\\.$"},
+    {"name":"level","pattern":"\\] : (?<who>\\S+) \\([^)]+\\) is now level (?<level>[0-9]+)$"},
+    {"name":"area","pattern":"Generating level (?<area_level>[0-9]+) area \"(?<area>[^\"]+)\""}
+   ],
+   "signals":[
+    {"description":"Level of the area you are in","name":"area_level","path":"/area_level","range":[1,100]},
+    {"description":"Level your character, or one in your party, reached last","name":"level","path":"/level","range":[1,100]}
+   ],
+   "stale_ms":300000,
+   "steam_app":2694490,
+   "type":"file"
   }
  ]
 }

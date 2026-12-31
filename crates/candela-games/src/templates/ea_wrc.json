@@ -1,0 +1,71 @@
+{
+  "id": "ea_wrc",
+  "name": "EA SPORTS WRC",
+  "type": "udp_binary",
+  "description": "EA SPORTS WRC through its own telemetry. Start the game once, so it makes the folder Documents\\My Games\\WRC\\telemetry, and close it. Save the text below as candela.json in the folder udp in there. It says which values the game sends and in which order, so keep it as it is. Then open config.json in the telemetry folder and add this entry to the list \"packets\" under \"udp\", with a comma between it and the one before: { \"structure\": \"candela\", \"packet\": \"session_update\", \"ip\": \"127.0.0.1\", \"port\": 20790, \"frequencyHz\": 60, \"bEnabled\": true }\n\n{\n  \"versions\": { \"schema\": 1, \"data\": 3 },\n  \"id\": \"candela\",\n  \"header\": { \"channels\": [] },\n  \"packets\": [\n    {\n      \"id\": \"session_update\",\n      \"channels\": [\n        \"packet_4cc\",\n        \"shiftlights_fraction\",\n        \"vehicle_gear_index\",\n        \"vehicle_speed\",\n        \"vehicle_acceleration_x\",\n        \"vehicle_acceleration_z\",\n        \"vehicle_engine_rpm_max\",\n        \"vehicle_engine_rpm_idle\",\n        \"vehicle_engine_rpm_current\",\n        \"vehicle_throttle\",\n        \"vehicle_brake\",\n        \"vehicle_clutch\",\n        \"vehicle_steering\",\n        \"vehicle_handbrake\",\n        \"stage_current_distance\",\n        \"stage_length\"\n      ]\n    }\n  ]\n}",
+  "enabled": true,
+  "process": "WRC.exe",
+  "steam_app": 1849250,
+  "bind": "127.0.0.1:20790",
+  "length": 69,
+  "stale_ms": 2000,
+  "in_match": "/stage_length",
+  "layout": [
+    {"name": "shift_lights", "offset": 4, "type": "f32le", "description": "How many of the shift lights are on (0 to 1)", "range": [0, 1]},
+    {"name": "gear", "offset": 8, "type": "u8", "description": "Gear", "range": [0, 8]},
+    {"name": "speed", "offset": 9, "type": "f32le", "scale": 3.6, "description": "Speed", "unit": "km/h", "range": [0, 250]},
+    {
+      "name": "accel_x",
+      "offset": 13,
+      "type": "f32le",
+      "scale": 0.1019716,
+      "description": "Acceleration along the game's X axis",
+      "unit": "G",
+      "range": [-3, 3]
+    },
+    {
+      "name": "accel_z",
+      "offset": 17,
+      "type": "f32le",
+      "scale": 0.1019716,
+      "description": "Acceleration along the game's Z axis",
+      "unit": "G",
+      "range": [-3, 3]
+    },
+    {"name": "max_rpm", "offset": 21, "type": "f32le", "description": "The engine's highest revs", "unit": "rpm", "range": [0, 9000]},
+    {"name": "rpm", "offset": 29, "type": "f32le", "description": "Engine revs", "unit": "rpm", "range": [0, 9000]},
+    {"name": "throttle", "offset": 33, "type": "f32le", "description": "Throttle (0 to 1)", "range": [0, 1]},
+    {"name": "brake", "offset": 37, "type": "f32le", "description": "Brake (0 to 1)", "range": [0, 1]},
+    {"name": "clutch", "offset": 41, "type": "f32le", "description": "Clutch (0 to 1)", "range": [0, 1]},
+    {"name": "steer", "offset": 45, "type": "f32le", "description": "Steering (-1 to 1)", "range": [-1, 1]},
+    {"name": "handbrake", "offset": 49, "type": "f32le", "description": "Handbrake", "range": [0, 1]},
+    {"name": "distance", "offset": 53, "type": "f64le", "description": "How far you have driven on the stage", "unit": "m", "range": [0, 30000]},
+    {"name": "stage_length", "offset": 61, "type": "f64le", "description": "Length of the stage", "unit": "m", "range": [0, 30000]}
+  ],
+  "divide": [
+    {"as": "rpm_ratio", "value": "/rpm", "by": "/max_rpm"},
+    {"as": "progress", "value": "/distance", "by": "/stage_length"}
+  ],
+  "signals": [
+    {"name": "rpm_ratio", "path": "/rpm_ratio", "description": "Revs out of the most (0 to 1), for shift lights", "range": [0, 1]},
+    {"name": "progress", "path": "/progress", "description": "How much of the stage is behind you (0 to 1)", "range": [0, 1]}
+  ],
+  "events": [
+    {
+      "name": "crash",
+      "path": "/accel_x",
+      "on": "above",
+      "threshold": 6,
+      "scale": 0.0333333,
+      "cooldown_ms": 500,
+      "description": "You crashed; the value is how hard (0 to 1)"
+    },
+    {"name": "crash", "path": "/accel_x", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/accel_z", "on": "above", "threshold": 6, "scale": 0.0333333, "cooldown_ms": 500},
+    {"name": "crash", "path": "/accel_z", "on": "below", "threshold": -6, "scale": -0.0333333, "cooldown_ms": 500},
+    {"name": "stage_start", "path": "/distance", "on": "above", "threshold": 5, "description": "You left the start"},
+    {"name": "finished", "path": "/progress", "on": "above", "threshold": 0.999, "description": "You reached the end of the stage"},
+    {"name": "shift_light", "path": "/shift_lights", "on": "above", "threshold": 0.99, "description": "The shift light came on"},
+    {"name": "handbrake", "path": "/handbrake", "on": "above", "threshold": 0.5, "description": "You pulled the handbrake"}
+  ]
+}

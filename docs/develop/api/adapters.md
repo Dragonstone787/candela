@@ -133,6 +133,7 @@ adapter's `error`), so a program of the user can't point an elevated Candela at 
 | Id | Game | Type |
 |---|---|---|
 | `ets2` | Euro Truck Simulator 2 | `http_poll` |
+| `ats` | American Truck Simulator | `http_poll` |
 | `cs2` | Counter-Strike 2 | `http_push` |
 | `dcs` | DCS World | `udp_json` |
 | `forza` | Forza Horizon 5 | `udp_binary` |
@@ -145,6 +146,21 @@ adapter's `error`), so a program of the user can't point an elevated Candela at 
 | `forza_motorsport` | Forza Motorsport | `udp_binary` |
 | `minecraft` | Minecraft | `http_push` |
 | `beamng` | BeamNG.drive | `udp_binary` |
+| `wreckfest2` | Wreckfest 2 | `udp_binary` |
+| `forza_horizon6` | Forza Horizon 6 | `udp_binary` |
+| `ea_wrc` | EA SPORTS WRC | `udp_binary` |
+| `dirt_rally2` | DiRT Rally 2.0 | `udp_binary` |
+| `live_for_speed` | Live for Speed | `udp_binary` |
+| `raceroom` | RaceRoom Racing Experience | `shared_memory` |
+| `automobilista2` | Automobilista 2 and Project CARS 2 | `shared_memory` |
+| `assetto_corsa` | Assetto Corsa | `shared_memory` |
+| `assetto_corsa_competizione` | Assetto Corsa Competizione | `shared_memory` |
+| `fallout4` | Fallout 4 | `pipboy` |
+| `guild_wars2` | Guild Wars 2 | `shared_memory` |
+| `eve_online` | EVE Online | `file` |
+| `swtor` | Star Wars: The Old Republic | `file` |
+| `path_of_exile` | Path of Exile | `file` |
+| `path_of_exile2` | Path of Exile 2 | `file` |
 
 A template's `description` holds the setup steps. The game's page shows the text before the first blank line, and what
 follows it as lines to copy. For the `http_push` templates the description has the file to install; put the adapter's

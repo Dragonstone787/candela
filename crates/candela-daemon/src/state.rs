@@ -388,6 +388,7 @@ impl AppState {
             adapters_dir,
             processes: candela_games::ProcessWatcher::spawn(std::time::Duration::from_secs(2)),
             push: candela_games::PushRegistry::new(),
+            steam_roots: crate::game_icons::steam_roots,
         };
         let profile = ProfileState::new(config.active_profile.clone());
         let screen = screen_controller(&config, &overrides);

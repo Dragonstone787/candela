@@ -26,7 +26,9 @@ sysinfo.workspace = true
 # Job objects, so stopping a script adapter also ends the programs it started;
 # the process list; the token check for administrator rights; file attributes
 # (links in the adapters folder); comparing paths as Windows does. 0.61 is the version the workspace already uses.
-# Authorization: the access list of files only the user may read.
+# Authorization: the access list of files only the user may read. Memory: what games
+# share with other programs (Diagnostics_Debug: copying it so that a page that can't be
+# read is an error); Com and UI_Shell: where the user's Documents folder is.
 windows-sys = { version = "0.101", features = [
     "Wdk_System_SystemInformation",
     "Win32_Foundation",
@@ -34,10 +36,14 @@ windows-sys = { version = "0.101", features = [
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_Debug",
     "Win32_System_JobObjects",
+    "Win32_System_Memory",
     "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
 ] }
 
 [target.'cfg(unix)'.dependencies]

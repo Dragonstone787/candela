@@ -1,0 +1,40 @@
+{
+  "id": "eve_online",
+  "name": "EVE Online",
+  "type": "file",
+  "description": "EVE Online through the log of fights it writes. EVE writes it unless you turned that off in its settings. It says what you hit and what hits you, but not how much of your shields, armor and hull is left. With several characters at once, the log written last counts.",
+  "enabled": true,
+  "process": "exefile.exe",
+  "steam_app": 8500,
+  "path": "%DOCUMENTS%\\EVE\\logs\\Gamelogs\\*.txt",
+  "patterns": [
+    {"name": "taken", "pattern": "\\(combat\\) <color=0xffcc0000><b>(?<damage_taken>[0-9]+)</b>"},
+    {"name": "dealt", "pattern": "\\(combat\\) <color=0xff00ffff><b>(?<damage_dealt>[0-9]+)</b>"}
+  ],
+  "signals": [
+    {"name": "damage_taken", "path": "/damage_taken", "description": "Damage of the last hit you took", "range": [0, 1000]},
+    {"name": "damage_dealt", "path": "/damage_dealt", "description": "Damage of your last hit", "range": [0, 1000]}
+  ],
+  "events": [
+    {
+      "name": "hurt",
+      "path": "/pattern",
+      "on": "match",
+      "pattern": "^taken$",
+      "value": "/damage_taken",
+      "scale": 0.002,
+      "cooldown_ms": 250,
+      "description": "You were hit; the value is the damage, 1 for 500 points and more"
+    },
+    {
+      "name": "hit",
+      "path": "/pattern",
+      "on": "match",
+      "pattern": "^dealt$",
+      "value": "/damage_dealt",
+      "scale": 0.002,
+      "cooldown_ms": 250,
+      "description": "You hit something; the value is the damage, 1 for 500 points and more"
+    }
+  ]
+}

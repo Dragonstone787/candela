@@ -1,0 +1,60 @@
+{
+  "id": "fallout4",
+  "name": "Fallout 4",
+  "type": "pipboy",
+  "description": "Fallout 4 the way it talks to the Pip-Boy app of a phone, without a mod. In the game: Settings, Gameplay: turn on Pip-Boy App Enabled, then load a save. The game talks to one app at a time, so close the app on your phone. Candela only listens: it reads your health, your action points and what your Pip-Boy shows about you, and never sends a command.",
+  "enabled": true,
+  "process": "Fallout4.exe",
+  "steam_app": 377160,
+  "connect": "127.0.0.1:27000",
+  "in_match": "/PlayerInfo/PlayerName",
+  "detail": "/PlayerInfo/PlayerName",
+  "divide": [
+    {"as": "health", "value": "/PlayerInfo/CurrHP", "by": "/PlayerInfo/MaxHP"},
+    {"as": "action_points", "value": "/PlayerInfo/CurrAP", "by": "/PlayerInfo/MaxAP"},
+    {"as": "weight", "value": "/PlayerInfo/CurrWeight", "by": "/PlayerInfo/MaxWeight"}
+  ],
+  "signals": [
+    {"name": "health", "path": "/health", "description": "Health, as a fraction of the maximum", "range": [0, 1]},
+    {"name": "action_points", "path": "/action_points", "description": "Action points, as a fraction of the maximum", "range": [0, 1]},
+    {"name": "weight", "path": "/weight", "description": "What you carry (above 1 it is too much to run)", "range": [0, 1.2]},
+    {"name": "level", "path": "/PlayerInfo/XPLevel", "description": "Experience level", "range": [1, 50]},
+    {"name": "caps", "path": "/PlayerInfo/Caps", "description": "Money", "range": [0, 10000]},
+    {"name": "time", "path": "/PlayerInfo/TimeHour", "description": "Time of day in the game", "unit": "h", "range": [0, 24]},
+    {"name": "stimpaks", "path": "/Stats/StimpakCount", "description": "Stimpaks you have left", "range": [0, 20]},
+    {"name": "vats", "path": "/Status/IsInVats", "description": "1 while you aim in V.A.T.S.", "range": [0, 1]},
+    {"name": "dead", "path": "/Status/IsPlayerDead", "description": "1 while you are dead (the death screen)", "range": [0, 1]}
+  ],
+  "events": [
+    {"name": "hurt", "path": "/health", "on": "decrease", "cooldown_ms": 250, "description": "You took damage; the value is the health lost (0 to 1)"},
+    {
+      "name": "low_health",
+      "path": "/health",
+      "on": "below",
+      "threshold": 0.3,
+      "cooldown_ms": 5000,
+      "description": "Your health dropped to 30 % or less"
+    },
+    {"name": "died", "path": "/Status/IsPlayerDead", "on": "above", "threshold": 0.5, "description": "You died"},
+    {
+      "name": "level_up",
+      "path": "/PlayerInfo/XPLevel",
+      "on": "increase",
+      "description": "You reached a new experience level; the value is the levels gained"
+    },
+    {"name": "vats", "path": "/Status/IsInVats", "on": "above", "threshold": 0.5, "description": "You opened V.A.T.S. to aim"},
+    {
+      "name": "crippled",
+      "path": "/Stats/HeadCondition",
+      "on": "below",
+      "threshold": 0.5,
+      "description": "One of your limbs, or your head, is crippled"
+    },
+    {"name": "crippled", "path": "/Stats/TorsoCondition", "on": "below", "threshold": 0.5},
+    {"name": "crippled", "path": "/Stats/LArmCondition", "on": "below", "threshold": 0.5},
+    {"name": "crippled", "path": "/Stats/RArmCondition", "on": "below", "threshold": 0.5},
+    {"name": "crippled", "path": "/Stats/LLegCondition", "on": "below", "threshold": 0.5},
+    {"name": "crippled", "path": "/Stats/RLegCondition", "on": "below", "threshold": 0.5},
+    {"name": "overweight", "path": "/weight", "on": "above", "threshold": 1, "description": "You carry too much to run"}
+  ]
+}
