@@ -689,9 +689,13 @@ impl Description {
     }
 
     /// The words for action `id`. An id of a section and an action (Star Citizen's
-    /// `spaceship_movement/v_eject`) is tidied from the action's part.
+    /// `spaceship_movement/v_eject`) is tidied from the action's part. Elsewhere a `/`
+    /// belongs to the name (a Minecraft mod's `Open/Close Map`).
     pub(crate) fn name_of(&self, id: &str) -> String {
-        let own = id.rsplit_once('/').map_or(id, |(_, a)| a);
+        let own = match self.format {
+            Format::ScActionmaps => id.split_once('/').map_or(id, |(_, a)| a),
+            _ => id,
+        };
         self.actions.get(id).and_then(|a| a.name.clone()).unwrap_or_else(|| super::tidy(own, &self.strip))
     }
 }
