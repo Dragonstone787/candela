@@ -624,6 +624,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/editors/animation/words.js",
     "js/pages/game-effects/card.js",
     "js/pages/game-effects/effect-page.js",
+    "js/pages/game-effects/event-page.js",
     "js/pages/game-effects/level-bar.js",
     "js/pages/game-effects/scene.js",
     "js/pages/game-effects/words.js",

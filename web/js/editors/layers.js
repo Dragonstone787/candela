@@ -35,6 +35,8 @@ import {
 } from '../lib/effect-words.js';
 import { effectText } from '../lib/effect-catalogue.js';
 import { language, messages } from '../lib/i18n.js';
+import { animationEffect, animationOf, isAnimation } from '../lib/animations.js';
+import './animation/preview.js';
 import { zoneName } from '../lib/reading-names.js';
 import { ledFilter } from './led-filter.js';
 import '../kit/help.js';
@@ -76,6 +78,7 @@ const tr = messages('lighting.layers', {
   deletedReactionTo: 'Deleted the reaction to an event',
   aboutThe: 'About {label}',
   itsSettings: 'its settings',
+  editAnimation: 'Edit the animation',
   'edge.top': 'Top',
   'edge.right': 'Right',
   'edge.bottom': 'Bottom',
@@ -1890,6 +1893,8 @@ export function sceneEditor({
       label: tr('animation'), value: r.effect.type,
       options: kinds.map((k) => ({ value: k.kind, label: k.name, title: k.description })),
       onChange: (kind) => {
+        // An animation starts as the look it had (lib/animations.js).
+        if (kind === 'animation') { r.effect = animationEffect(animationOf(r)); changed({ list: true }); renderInspector(); return; }
         const info = reactionInfo(kind);
         const color = r.effect.color;
         r.effect = clone(info?.example) || { type: kind };
@@ -1910,6 +1915,7 @@ export function sceneEditor({
       formRow(tr('animation'), kindCtl, kindInfo?.description),
     ]);
     body.append(form);
+    if (isAnimation(r.effect)) { body.append(animationPart(r)); return; }
     body.append(h('div', { class: 'insp-sub' }, h('h3', {}, `${kindInfo?.name || humanize(r.effect.type)}, ${colourName(r.effect.color || '') || tr('itsSettings')}`)));
     const pf = h('div', { class: 'form' });
     let params;
@@ -1934,6 +1940,24 @@ export function sceneEditor({
       holdRow(r),
     ]);
     body.append(pf);
+  }
+
+  /**
+   * An animation reaction: its look playing on the user's devices, and Edit, which opens
+   * it in the animation editor (`#/games/<game>/event/<event>`); who sees it and how long
+   * it lasts stay here.
+   */
+  function animationPart(r) {
+    const preview = /** @type {any} */ (h('cd-anim-preview', { class: 'insp-anim' }));
+    Object.assign(preview, { animation: animationOf(r.effect), playing: true, loop: true, label: eventWords(r.event, eventContext()).text });
+    const game = String(r.event || '').split('.')[0];
+    const edit = h('a', { class: 'btn', href: `#/games/${enc(game)}/event/${enc(r.event || '')}` }, icon('edit'), tr('editAnimation'));
+    const pf = h('div', { class: 'form' });
+    append(pf, [
+      formRow(tr('devices'), deviceFilter({ value: r.devices, devices: store.devices || [], onChange: (v) => { r.devices = v; changed(); } })),
+      holdRow(r),
+    ]);
+    return h('div', { class: 'stack' }, h('div', { class: 'anim-stage' }, preview), r.event && !String(r.event).includes('*') ? edit : null, pf);
   }
 
   /**

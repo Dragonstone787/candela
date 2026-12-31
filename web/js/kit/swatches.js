@@ -397,6 +397,8 @@ export class CdReactionSwatch extends CdElement {
   /** The kind drawn, or '' for none. */
   get kind() {
     const t = isObj(this.effect) ? this.effect.type : '';
+    // An animation plays as a flash of its first colour: the plate is too small for more.
+    if (t === 'animation') return 'flash';
     return KINDS.has(t) ? t : '';
   }
 
@@ -408,7 +410,7 @@ export class CdReactionSwatch extends CdElement {
   /** The colour and timings go through the CSSOM (the content security policy allows it). */
   updated() {
     const e = isObj(this.effect) ? this.effect : {};
-    const colour = normHex(String(e.color || ''));
+    const colour = normHex(String(e.color || (e.type === 'animation' ? e.tracks?.find((/** @type {any} */ x) => x?.colors?.length)?.colors[0] : '') || ''));
     if (colour) this.style.setProperty('--rx-c', colour); else this.style.removeProperty('--rx-c');
     const ms = Math.max(200, Math.min(4000, playMs(e)));
     this.style.setProperty('--rx-d', `${ms}ms`);

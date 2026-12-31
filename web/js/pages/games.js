@@ -43,6 +43,7 @@ import '../kit/swatches.js';
 import '../kit/switch.js';
 import './game-effects/card.js';
 import './game-effects/effect-page.js';
+import './game-effects/event-page.js';
 
 const tr = messages('games.page', {
   rangeOf: '{from} to {to}',
@@ -262,6 +263,8 @@ const rx = messages('games.reactions', {
   tryLabel: 'Try it: {what}',
   fineTune: 'Fine-tune in Lighting',
   fineTuneOne: 'Fine-tune in Lighting: {what}',
+  edit: 'Edit the lights',
+  editOne: 'Edit the lights for {what}',
   look: 'Look for: {what}',
   use: 'React to: {what}',
   loading: 'Loading the reactions…',
@@ -560,6 +563,7 @@ export class CdGameReactions extends CdElement {
           ?disabled=${!this._scene} @change=${(/** @type {any} */ e) => this.choose(ev, e.currentTarget.value, e.currentTarget.closest('li'))}></cd-select>
         <cd-button small icon="bolt" label=${rx('try')} full-label=${rx('tryLabel', { what: title })} ?disabled=${!here}
           @click=${(/** @type {any} */ e) => this.tryIt(ev, e.currentTarget.closest('li'))}></cd-button>
+        <a class="icon-btn sm grx-edit" href=${`#/games/${enc(id)}/event/${enc(ev.name)}`} aria-label=${rx('editOne', { what: title })} title=${rx('edit')}>${litIcon('edit')}</a>
         ${r ? html`<a class="icon-btn sm grx-tune" href=${`#/lighting/reaction/${enc(ev.name)}`} aria-label=${rx('fineTuneOne', { what: title })} title=${rx('fineTune')}>${litIcon('sliders')}</a>`
           : html`<span class="grx-tune-gap" aria-hidden="true"></span>`}
       </span>
@@ -918,8 +922,8 @@ function gamePage(root, signal, id) {
 /** Whether an address after `#/games/` is a game's own page (not the library, nor a game's sheet in it). @param {string[]} rest */
 const ownPage = (rest) => !!rest[0] && rest[0] !== SHEET_PART;
 
-/** The pages within a game's: one of its own effects (`#/games/<id>/effect/<effect id>`). */
-const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page' });
+/** The pages within a game's: one of its own effects (`#/games/<id>/effect/<effect id>`) and the lights of one event (`…/event/<event>`). */
+const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page', event: 'cd-game-event-page' });
 
 /** A page within a game's, as one element (base/page.js, litPage). @param {HTMLElement} root @param {AbortSignal} signal @param {string[]} rest */
 function subPage(root, signal, rest) {
