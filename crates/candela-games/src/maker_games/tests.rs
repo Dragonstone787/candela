@@ -1,5 +1,6 @@
 use super::*;
 use crate::corsair::Look;
+use candela_core::game::NamesTaken;
 
 fn far_cry() -> Who<'static> {
     Who { maker: Maker::Corsair, calls_itself: "FarCry6", title: "", app: "FarCry6" }
@@ -89,7 +90,8 @@ fn rubbish_and_thousands_of_names_do_not_fill_the_register() {
     let kept: Vec<_> = reg.names("icue_farcry6").unwrap().names.into_iter().filter(|n| n.heard > 0).collect();
     assert_eq!(kept.len(), 1, "only the long one, cut");
     assert_eq!(kept[0].name.len(), words::LONGEST_NAME);
-    reg.take_over(HashSet::from(["icue_farcry6.keep_me".to_string()]));
+    let names = NamesTaken { taken: HashSet::from(["icue_farcry6.keep_me".to_string()]), ..NamesTaken::default() };
+    reg.take_over(&names);
     reg.hear_at(&far_cry(), &Said::Event("Keep_Me", None), t, clock);
     for i in 0..2000u64 {
         let later = clock + Duration::from_secs(i + 1);
@@ -172,6 +174,9 @@ fn ids_go_by_maker_and_by_what_a_game_calls_itself() {
     assert_eq!(Maker::of_id("steelseries_csgo"), Some(Maker::SteelSeries));
     assert_eq!(Maker::of_id("icue_"), None);
     assert_eq!(Maker::of_id("cs2"), None);
+    assert_eq!(calls_itself(" FarCry6 ", "x.exe"), "FarCry6");
+    assert_eq!(calls_itself("", r"C:\Games\Game.EXE"), "Game");
+    assert_eq!(calls_itself("", "game"), "game");
 }
 
 #[test]
@@ -195,4 +200,42 @@ fn every_name_has_the_nearest_animation_to_candelas_look() {
         assert!(track.area.as_ref().unwrap()[0].keys.as_ref().unwrap().iter().any(|k| k == key), "{name}");
     }
     assert!(anim("aura_game", "Scene_snow").is_some());
+}
+
+#[test]
+fn a_name_the_profile_takes_over_is_left_out_and_a_taken_surrounding_lets_the_scene_show() {
+    use crate::corsair::{Says, Stage};
+    use candela_core::{ChromaDevice, ChromaFrame};
+    let reg = MakerGames::default();
+    let now = Instant::now();
+    reg.hear_at(&far_cry(), &Said::State("FC_Day"), now, SystemTime::now());
+    let taken = |names: &[&str]| NamesTaken { taken: names.iter().map(|n| n.to_string()).collect(), ..NamesTaken::default() };
+    // Other games' names and Candela's own are left aside.
+    assert!(reg.take_over(&taken(&["icue_farcry6.fc_day", "wt.kill", "cs2.health"])));
+    assert!(!reg.take_over(&taken(&["icue_farcry6.fc_day"])), "the same again changes nothing");
+    assert!(reg.is_taken("icue_farcry6.fc_day") && !reg.is_taken("wt.kill"));
+
+    let mut stage = Stage::default();
+    stage.set_skip(Skip::of(Maker::Corsair, "FarCry6", &reg.taken()));
+    stage.hear(&Says::State("FC_Day".into()), now);
+    assert!(stage.is_empty(), "all that is on is taken over: the game lights nothing");
+    assert!(!stage.lit_at(now));
+    let mut frame = ChromaFrame::new("FarCry6");
+    stage.draw(&mut frame, now);
+    assert!(frame.grid(ChromaDevice::Keyboard).is_none(), "the PC's own lighting shows");
+
+    // A hit still shows, over the scene: the day it lay on is the profile's now.
+    stage.hear(&Says::Event("FC_Melee".into()), now);
+    assert!(!stage.is_empty() && stage.skip().see_through());
+    let mut frame = ChromaFrame::new("FarCry6");
+    stage.draw(&mut frame, now);
+    let keys = frame.grid(ChromaDevice::Keyboard).expect("the hit is drawn");
+    let (rows, cols) = (keys.rows() as usize, keys.cols() as usize);
+    assert!((0..rows).any(|r| (0..cols).any(|c| keys.cover(r, c) < u8::MAX)), "drawn over, not in place of the scene");
+
+    // Taken back: Candela's look again, in place of the scene.
+    let before = reg.taken().changes();
+    assert!(reg.take_over(&NamesTaken::default()));
+    assert!(reg.taken().changes() > before);
+    assert!(!stage.skip().see_through() && !stage.skip().skips("FC_Day"));
 }

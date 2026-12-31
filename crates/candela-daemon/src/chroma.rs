@@ -91,9 +91,12 @@ impl ChromaService {
     pub fn new(cfg: &GameLighting) -> Self {
         let hub = ChromaHub::new();
         hub.configure(cfg);
+        let makers = Arc::new(MakerGames::new());
+        // The stages leave out what the running profile shows its own way.
+        hub.take_over(makers.taken());
         Self {
             hub: Arc::new(hub),
-            makers: Arc::new(MakerGames::new()),
+            makers,
             cfg: Mutex::new(cfg.clone()),
             inner: Mutex::new(Inner::default()),
             sessions: Sessions::default(),

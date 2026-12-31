@@ -73,8 +73,10 @@ fn run(state: &AppState, stop: &AtomicBool) {
     let makers = Arc::clone(&state.chroma.makers);
     let mut saved = Instant::now();
     let mut listed: Option<Instant> = None;
+    let mut scene = None;
     while !stop.load(Ordering::SeqCst) && !state.shutdown.load(Ordering::Relaxed) {
         makers.wait(BEAT);
+        take_over(state, &mut scene);
         sync(state);
         if listed.is_none_or(|t| t.elapsed() >= BEAT) {
             list(state);
@@ -92,6 +94,22 @@ fn run(state: &AppState, stop: &AtomicBool) {
     sync(state);
     list(state);
     save(&makers);
+}
+
+/// Tells the register what the running profile shows its own way, once its scene is
+/// another one.
+pub fn take_over(state: &AppState, seen: &mut Option<u32>) {
+    let names = {
+        let engine = lock(&state.engine);
+        if *seen == Some(engine.scene_gen()) {
+            return;
+        }
+        *seen = Some(engine.scene_gen());
+        candela_core::game::names_taken(engine.scene())
+    };
+    if state.chroma.makers.take_over(&names) {
+        tracing::debug!(names = names.taken.len(), "names of makers' games taken over by the profile");
+    }
 }
 
 /// Whether a known game is on this PC: by its Steam app, its program, or a title that

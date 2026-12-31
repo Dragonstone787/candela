@@ -21,7 +21,7 @@ use crate::chroma::canvas::{Canvas, Flash, Light, Spot, Surface, paint};
 use crate::chroma::served::{Reply, Sender};
 use crate::chroma::{Act, ChromaHub, Player};
 use crate::corsair::{Look, Stage};
-use crate::maker_games::{Maker, MakerGames, Said, Who};
+use crate::maker_games::{Maker, MakerGames, Said, Skip, Who};
 use crate::signs;
 use candela_core::{ChromaDevice, ChromaFrame, LightingSdk, Rgb};
 use events::{Course, HEALTH, HOTKEY};
@@ -337,7 +337,11 @@ impl Aura {
                 }
                 state.numbers += 1;
                 let number = state.numbers;
-                state.games.push(Game::new(number, sender.clone(), now));
+                let mut game = Game::new(number, sender.clone(), now);
+                if let (Some(makers), Some(calls_itself)) = (&self.makers, program_name(&sender.exe)) {
+                    game.stage.set_skip(Skip::of(Maker::Asus, calls_itself, &makers.taken()));
+                }
+                state.games.push(game);
                 state.games.len() - 1
             }
         };
@@ -642,7 +646,8 @@ impl Game {
             colors: self.colors.iter().filter(|(_, shown, _)| !shown.is_empty()).map(|(_, shown, _)| shown.clone()).collect(),
             films: self.films.clone(),
             stage: self.stage.clone(),
-            keys: self.health.iter().chain(self.hotkeys.iter().map(|h| &h.light)).cloned().collect(),
+            health: self.health.clone(),
+            keys: self.hotkeys.iter().map(|h| h.light.clone()).collect(),
         }
     }
 }
@@ -653,24 +658,35 @@ struct Board {
     colors: Vec<Canvas>,
     films: Vec<Running>,
     stage: Stage,
+    /// Not drawn when the running profile shows health its own way.
+    health: Vec<Light>,
     keys: Vec<Light>,
 }
 
 impl Board {
+    /// The films going on, but those the running profile shows its own way.
     fn films(&self, once: bool, now: Instant) -> impl Iterator<Item = &Running> {
-        self.films.iter().filter(move |f| f.once == once && !f.over(now))
+        self.films.iter().filter(move |f| f.once == once && !f.over(now) && !self.stage.skip().skips(&f.name))
+    }
+
+    fn keys(&self) -> impl Iterator<Item = &Light> {
+        let health = if self.stage.skip().skips(HEALTH) { &[][..] } else { &self.health[..] };
+        health.iter().chain(&self.keys)
     }
 }
 
 impl Act for Board {
     fn shows(&self, now: Instant) -> bool {
-        !self.colors.is_empty() || !self.keys.is_empty() || self.films.iter().any(|f| !f.over(now)) || !self.stage.over(now)
+        !self.colors.is_empty()
+            || self.keys().next().is_some()
+            || self.films(false, now).chain(self.films(true, now)).next().is_some()
+            || !self.stage.over(now)
     }
 
     fn lit(&self, now: Instant) -> bool {
         self.colors.iter().any(Canvas::lit)
-            || self.keys.iter().any(Light::lit)
-            || self.films.iter().any(|f| !f.over(now) && f.film.lit())
+            || self.keys().any(Light::lit)
+            || self.films(false, now).chain(self.films(true, now)).any(|f| f.film.lit())
             || self.stage.lit_at(now)
     }
 
@@ -684,7 +700,8 @@ impl Act for Board {
             self.stage.draw_over(frame, now);
         }
         self.films(true, now).for_each(|f| f.film.draw(frame, at(f)));
-        paint(&self.keys, frame, now);
+        let keys: Vec<Light> = self.keys().cloned().collect();
+        paint(&keys, frame, now);
     }
 }
 

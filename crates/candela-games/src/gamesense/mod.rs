@@ -27,7 +27,7 @@ use crate::chroma::canvas::{Light, Spot, paint};
 use crate::chroma::served::{Reply, Sender};
 use crate::chroma::{Act, ChromaHub, Player};
 use crate::corsair::Stage;
-use crate::maker_games::{Kind, Maker, MakerGames, Said, Who};
+use crate::maker_games::{Kind, Maker, MakerGames, Said, Skip, Who};
 use candela_core::{ChromaFrame, LightingSdk};
 use handlers::{Handler, Problem, Update, number, object};
 use own::Sign;
@@ -167,6 +167,16 @@ impl GameSense {
         for s in said {
             makers.hear(&who, s, now);
         }
+    }
+
+    /// A new stage for a game, which leaves out what the running profile shows its own
+    /// way.
+    fn stage_for(&self, game: &str) -> Stage {
+        let mut stage = Stage::default();
+        if let Some(makers) = &self.makers {
+            stage.set_skip(Skip::of(Maker::SteelSeries, game, &makers.taken()));
+        }
+        stage
     }
 
     fn told_gone(&self, game: &str) {
@@ -332,7 +342,7 @@ impl GameSense {
             heard: now,
             on: false,
             events: Vec::new(),
-            stage: Stage::default(),
+            stage: self.stage_for(name),
             updates: 0,
         });
         state.games.last_mut().expect("just pushed")
@@ -357,7 +367,7 @@ impl GameSense {
     fn end(&self, g: &mut Game) {
         self.told_gone(&g.name);
         g.on = false;
-        g.stage = Stage::default();
+        g.stage = self.stage_for(&g.name);
         for e in &mut g.events {
             e.last = None;
         }
@@ -504,40 +514,53 @@ impl Game {
             }
         }
         // Candela's own bars keep the rows they have while the game runs, health first.
-        let mut own: Vec<(&own::Bar, f64)> = self
+        let mut own: Vec<(&str, &own::Bar, f64)> = self
             .events
             .iter()
-            .filter_map(|e| Some((e.sign.as_ref()?.bar()?, e.last.as_ref()?.0.value?)))
+            .filter(|e| !self.stage.skip().skips(&e.name))
+            .filter_map(|e| Some((e.name.as_str(), e.sign.as_ref()?.bar()?, e.last.as_ref()?.0.value?)))
             .collect();
-        own.sort_by_key(|(bar, _)| !bar.is_health());
-        for (bar, value) in own {
+        own.sort_by_key(|(_, bar, _)| !bar.is_health());
+        let mut own_bars = Vec::new();
+        for (name, bar, value) in own {
             if let Some(cells) = bar.light(value, bars) {
-                lights.push(Light { cells, since: now, flash: None });
+                own_bars.push((name.to_string(), Light { cells, since: now, flash: None }));
                 bars += 1;
             }
         }
-        Board { lights, stage: self.stage.clone() }
+        Board { lights, bars: own_bars, stage: self.stage.clone() }
     }
 }
 
-/// A game's lighting: what its handlers and Candela's bars light, and what just happened
+/// A game's lighting: what its handlers light, Candela's bars, and what just happened
 /// over it.
 struct Board {
     lights: Vec<Light>,
+    /// Candela's bars, each with its event's name: one the running profile shows its
+    /// own way isn't drawn.
+    bars: Vec<(String, Light)>,
     stage: Stage,
+}
+
+impl Board {
+    fn bars(&self) -> impl Iterator<Item = &Light> {
+        self.bars.iter().filter(|(name, _)| !self.stage.skip().skips(name)).map(|(_, light)| light)
+    }
 }
 
 impl Act for Board {
     fn shows(&self, now: Instant) -> bool {
-        !self.lights.is_empty() || !self.stage.over(now)
+        !self.lights.is_empty() || self.bars().next().is_some() || !self.stage.over(now)
     }
 
     fn lit(&self, now: Instant) -> bool {
-        self.lights.iter().any(Light::lit) || self.stage.lit_at(now)
+        self.lights.iter().chain(self.bars()).any(Light::lit) || self.stage.lit_at(now)
     }
 
     fn draw(&self, frame: &mut ChromaFrame, now: Instant) {
         paint(&self.lights, frame, now);
+        let bars: Vec<Light> = self.bars().cloned().collect();
+        paint(&bars, frame, now);
         if !self.stage.over(now) {
             self.stage.draw_over(frame, now);
         }

@@ -92,3 +92,29 @@ async fn a_blocked_game_leaves_the_bus_and_another_computer_sees_no_installed_on
     let (_, lan) = app.lan_call("GET", "/api/games", None).await;
     assert!(game(&lan, "icue_farcry6").is_some());
 }
+
+#[tokio::test]
+async fn a_name_the_profile_reacts_to_is_the_profiles() {
+    let app = far_cry("maker-games-taken");
+    let scene = json!({ "reactions": [
+        { "event": "icue_farcry6.sdkl_night", "effect": { "type": "flash", "color": "#ffffff" } },
+        { "event": "icue_farcry6.*", "effect": { "type": "flash", "color": "#ffffff" } },
+    ] });
+    lock(&app.state.engine).set_scene(serde_json::from_value(scene).unwrap()).unwrap();
+    let mut seen = None;
+    crate::chroma::makers::take_over(&app.state, &mut seen);
+    let makers = &app.state.chroma.makers;
+    assert!(makers.is_taken("icue_farcry6.sdkl_night"));
+    assert!(!makers.is_taken("icue_farcry6.fc6_spotted"), "a pattern takes nothing over");
+    assert!(makers.taken().under("icue_farcry6"), "the night lay beneath: the rest lets the scene show");
+    let (status, tried) = app.send("POST", "/api/games/icue_farcry6/names/try", json!({ "name": "SDKL_Night" })).await;
+    assert_eq!(status, StatusCode::OK, "{tried}");
+    assert_eq!((&tried["taken"], &tried["lit"]), (&json!(true), &json!(false)), "the profile shows it, not Candela's look");
+    // The same scene again changes nothing; another one gives it back.
+    let changes = makers.taken().changes();
+    crate::chroma::makers::take_over(&app.state, &mut seen);
+    assert_eq!(makers.taken().changes(), changes);
+    lock(&app.state.engine).set_scene(Default::default()).unwrap();
+    crate::chroma::makers::take_over(&app.state, &mut seen);
+    assert!(!makers.is_taken("icue_farcry6.sdkl_night"));
+}

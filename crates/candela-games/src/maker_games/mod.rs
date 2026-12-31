@@ -19,11 +19,13 @@
 
 mod kept;
 pub mod known;
+mod taken;
 mod trial;
 mod view;
 pub mod words;
 
 pub use known::{KNOWN, Known};
+pub use taken::{Skip, Taken};
 pub use trial::{TRIAL, Trial};
 pub use view::{GameView, NameView, NamesView, animation_of, look_of};
 
@@ -31,7 +33,7 @@ use candela_core::LightingSdk;
 use candela_core::signals::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 /// Most games kept, and most names of each. A game that sends thousands makes room
@@ -97,6 +99,16 @@ impl Maker {
 /// itself, small. `None` when that has none.
 pub fn id_of(maker: Maker, calls_itself: &str) -> Option<String> {
     Some(format!("{}{}", maker.prefix(), words::game_part(calls_itself)?))
+}
+
+/// What a game is known by that gave `title` (may be empty) from the program `exe`: its
+/// title, else the program's name without its folder and ending.
+pub fn calls_itself<'a>(title: &'a str, exe: &'a str) -> &'a str {
+    if !title.trim().is_empty() {
+        return title.trim();
+    }
+    let file = exe.rsplit(['\\', '/']).next().unwrap_or_default().trim();
+    file.rsplit_once('.').filter(|(_, end)| end.eq_ignore_ascii_case("exe")).map_or(file, |(name, _)| name)
 }
 
 /// The full name of one of a game's names, as events and signals have it.
@@ -231,8 +243,6 @@ struct Inner {
     dirty: bool,
     /// Something waits for the service.
     news: bool,
-    /// The full names the running profile takes over.
-    taken: HashSet<String>,
 }
 
 /// Every game that lights through a maker's program, and what they said.
@@ -240,6 +250,8 @@ struct Inner {
 pub struct MakerGames {
     inner: Mutex<Inner>,
     told: Condvar,
+    /// The full names the running profile takes over.
+    taken: Arc<Taken>,
 }
 
 fn seconds(at: SystemTime) -> u64 {
@@ -271,7 +283,8 @@ impl MakerGames {
         let Some(at) = inner.game(who.maker, &calls_itself, &id) else {
             return;
         };
-        let Inner { games, waiting, dirty, taken, .. } = &mut *inner;
+        let taken = &|full: &str| self.taken.takes(full);
+        let Inner { games, waiting, dirty, .. } = &mut *inner;
         let game = &mut games[at];
         let stamp = seconds(clock);
         // Seen again within the same minute is no news for the file.
@@ -421,14 +434,34 @@ impl MakerGames {
         let _ = self.told.wait_timeout_while(inner, timeout, |i| !i.news);
     }
 
-    /// The full names the running profile's reactions and game effects take over.
-    pub fn take_over(&self, names: HashSet<String>) {
-        self.lock().taken = names;
+    /// The full names the running profile's reactions and game effects take over, and
+    /// those of them drawn beneath what a game lights itself. Returns whether that
+    /// changed anything.
+    /// Takes the names the running profile shows its own way (see
+    /// [`candela_core::game::names_taken`]); those of other games are left aside. A
+    /// taken surrounding (time, place, weather) lets what lies beneath show through the
+    /// rest of its game, as a rule drawn beneath does. Returns whether that changed
+    /// anything.
+    pub fn take_over(&self, names: &candela_core::game::NamesTaken) -> bool {
+        let ours = |n: &&String| Maker::ALL.iter().any(|m| n.starts_with(m.prefix()));
+        let taken: HashSet<String> = names.taken.iter().filter(ours).cloned().collect();
+        let mut under: HashSet<String> = names.under.iter().filter(|n| taken.contains(*n)).cloned().collect();
+        let games: HashSet<&str> = taken.iter().filter_map(|n| n.split_once('.').map(|(g, _)| g)).collect();
+        for game in games {
+            let Some(view) = self.names(game) else { continue };
+            under.extend(view.names.into_iter().filter(|n| n.under && taken.contains(&n.event)).map(|n| n.event));
+        }
+        self.taken.set(taken, under)
     }
 
     /// Whether the running profile takes this full name over.
     pub fn is_taken(&self, full: &str) -> bool {
-        self.lock().taken.contains(full)
+        self.taken.takes(full)
+    }
+
+    /// The names taken over, for the stages of these games ([`Skip`]).
+    pub fn taken(&self) -> Arc<Taken> {
+        Arc::clone(&self.taken)
     }
 
     /// The text of the register's file, if anything kept changed since the last call.
@@ -486,7 +519,7 @@ impl Inner {
 /// The place of a name in a game's, heard now as `kind`; kept from now on. A full list
 /// makes room with the name heard longest ago that the user didn't take over and that
 /// isn't on. `None` for a name that can't be kept.
-fn name_in(game: &mut Game, id: &str, name: &str, kind: Kind, taken: &HashSet<String>, stamp: u64) -> Option<usize> {
+fn name_in(game: &mut Game, id: &str, name: &str, kind: Kind, taken: &dyn Fn(&str) -> bool, stamp: u64) -> Option<usize> {
     let name = words::checked(name, words::LONGEST_NAME)?;
     let part = words::name_part(&name)?;
     let at = match game.names.iter().position(|n| words::name_part(&n.name).as_deref() == Some(&part)) {
@@ -495,7 +528,7 @@ fn name_in(game: &mut Game, id: &str, name: &str, kind: Kind, taken: &HashSet<St
             if game.names.len() >= MOST_NAMES {
                 let full = |n: &Name| full_name(id, &n.name).unwrap_or_default();
                 let on = |n: &Name| game.live.as_ref().is_some_and(|l| l.values.get(&full(n)).is_some_and(|v| *v != 0.0));
-                let free = (0..game.names.len()).filter(|&i| !taken.contains(&full(&game.names[i])) && !on(&game.names[i]));
+                let free = (0..game.names.len()).filter(|&i| !taken(&full(&game.names[i])) && !on(&game.names[i]));
                 let oldest = free.min_by_key(|&i| game.names[i].last)?;
                 let gone = game.names.remove(oldest);
                 if let Some(live) = game.live.as_mut() {

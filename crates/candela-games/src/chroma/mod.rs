@@ -37,6 +37,7 @@ pub mod served;
 pub mod wire;
 
 use crate::corsair::{Says, Stage};
+use crate::maker_games::{self, Maker, Skip, Taken};
 use crate::signs;
 use candela_core::{ChromaDevice, ChromaFrame, ChromaGrid, LightingSdk, Rgb};
 use effects::Effects;
@@ -405,6 +406,8 @@ struct State {
     datagrams: u64,
     bad_datagrams: u64,
     last_error: Option<String>,
+    /// The names of makers' games that the running profile shows its own way.
+    taken: Option<Arc<Taken>>,
 }
 
 impl State {
@@ -505,6 +508,7 @@ impl ChromaHub {
                 datagrams: 0,
                 bad_datagrams: 0,
                 last_error: None,
+                taken: None,
             }),
         }
     }
@@ -522,6 +526,13 @@ impl ChromaHub {
         st.next_id += 1;
         st.apps.push(App::new(id, key, now));
         st.apps.last_mut().expect("just pushed")
+    }
+
+    /// Leaves out what the running profile shows its own way from what games of makers'
+    /// programs say (Corsair's game state SDK here; SteelSeries' and ASUS' leave it out
+    /// themselves).
+    pub fn take_over(&self, taken: Arc<Taken>) {
+        lock(&self.state).taken = Some(taken);
     }
 
     /// Which sources may light the devices, and the order in which one wins over the
@@ -562,8 +573,13 @@ impl ChromaHub {
         if !st.sources.contains(&app.source) {
             return;
         }
+        let skip = match (&st.taken, Maker::of(app.source)) {
+            (Some(taken), Some(maker)) => Skip::of(maker, maker_games::calls_itself(app.title, app.exe), taken),
+            _ => Skip::default(),
+        };
         let a = Self::app(&mut st, Key::Game(app.source, app.pid), now);
         a.introduce(wire::clip(app.title, wire::MAX_NAME), wire::clip(app.exe, wire::MAX_NAME), now);
+        a.stage.set_skip(skip);
         a.change(now, |a| a.stage.hear(says, now));
         if let Some(name) = says.name() {
             a.last_event = Some(name.to_string());
@@ -859,7 +875,8 @@ impl ChromaHub {
             return None;
         };
         let app = &st.apps[i];
-        let (id, version) = (app.id, app.version);
+        // A frame from before the profile took other names over is old too.
+        let (id, version) = (app.id, app.version.wrapping_add(app.stage.skip().changes() << 32));
         let shown = st.shown.as_ref().filter(|(sid, _, _)| *sid == id);
         if app.effects.is_empty()
             && app.stage.is_empty()

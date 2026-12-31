@@ -1,7 +1,9 @@
 //! Game integrations: live game values become signals, game moments become events.
 
+use crate::scene::SceneSpec;
 use crate::signals::Event;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// Connection state of one game integration, shown in the UI.
@@ -99,5 +101,68 @@ pub trait GameSource: Send {
     /// Troubleshooting details (errors, script stderr), shown on the adapters page.
     fn diagnostics(&self) -> SourceDiagnostics {
         SourceDiagnostics::default()
+    }
+}
+
+/// The names a scene shows its own way, for the games that light through a maker's
+/// program: there a rule takes the place of how Candela shows a name ([`names_taken`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NamesTaken {
+    /// The events and signals the scene's rules name exactly (no patterns), switched
+    /// on or off: one that is off leaves the name dark.
+    pub taken: HashSet<String>,
+    /// Those of them whose rule draws beneath what the game lights itself.
+    pub under: HashSet<String>,
+}
+
+/// What a scene's rules take over: each reaction's event and the state it holds for.
+/// A pattern (`"wt.*"`, `"*"`) takes nothing over: it reacts to everything of a game,
+/// beside what the game shows itself.
+pub fn names_taken(scene: &SceneSpec) -> NamesTaken {
+    let mut out = NamesTaken::default();
+    let exact = |name: &str| !name.is_empty() && !name.contains('*');
+    for rule in &scene.reactions {
+        for name in std::iter::once(rule.event.as_str()).chain(rule.hold.as_deref()).filter(|n| exact(n)) {
+            out.taken.insert(name.to_string());
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reactions::{ReactionRule, ReactionSpec};
+    use crate::Rgb;
+
+    fn rule(event: &str, hold: Option<&str>, enabled: bool) -> ReactionRule {
+        ReactionRule {
+            enabled,
+            event: event.into(),
+            effect: ReactionSpec::Flash { color: Rgb::new(255, 0, 0), duration_ms: 300 },
+            devices: None,
+            scale_by_value: false,
+            hold: hold.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn a_scene_takes_over_the_names_its_rules_name_exactly_switched_on_or_off() {
+        let scene = SceneSpec {
+            reactions: vec![
+                rule("icue_farcry6.fc6_spotted", None, true),
+                rule("icue_farcry6.fc6_combat", Some("icue_farcry6.fc6_in_combat"), false),
+                rule("icue_farcry6.*", None, true),
+                rule("*", None, true),
+                rule("", None, true),
+            ],
+            ..SceneSpec::default()
+        };
+        let names = names_taken(&scene);
+        let mut taken: Vec<&str> = names.taken.iter().map(String::as_str).collect();
+        taken.sort_unstable();
+        assert_eq!(taken, ["icue_farcry6.fc6_combat", "icue_farcry6.fc6_in_combat", "icue_farcry6.fc6_spotted"]);
+        assert!(names.under.is_empty());
+        assert_eq!(names_taken(&SceneSpec::default()), NamesTaken::default());
     }
 }

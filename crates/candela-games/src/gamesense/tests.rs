@@ -372,3 +372,33 @@ fn what_a_game_posts_becomes_events_states_and_values_of_a_game_of_its_own() {
     assert_eq!(post("/stop_game", json!({ "game": "DEMO-GAME" })), 200);
     assert_eq!(makers.take(&|_, _| true).gone, ["steelseries_demogame."]);
 }
+
+#[test]
+fn a_bar_or_a_moment_the_profile_takes_over_isnt_drawn() {
+    use candela_core::game::NamesTaken;
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let start = Instant::now();
+    let mut pc = Pc { hub, server, start, now: start };
+    let declare = |event: &str, max: u32, icon: u32| {
+        json!({ "game": "DEMO-GAME", "event": event, "min_value": 0, "max_value": max, "icon_id": icon })
+    };
+    for (event, max, icon) in [("AMMO", 30, 3), ("HEALTH", 100, 1), ("KILLS", 100, 0)] {
+        assert_eq!(pc.post("/register_game_event", declare(event, max, icon)), 200);
+    }
+    pc.event("HEALTH", json!({ "value": 100 }));
+    pc.event("AMMO", json!({ "value": 30 }));
+    assert_eq!(pc.keys(&FN), [Some(Rgb::new(0, 255, 0)); 12]);
+    let taken = ["steelseries_demogame.health", "steelseries_demogame.kills"];
+    assert!(makers.take_over(&NamesTaken { taken: taken.map(String::from).into(), ..NamesTaken::default() }));
+    // At once, before the game says more: health is the profile's now.
+    assert!(pc.keys(&FN).iter().all(|k| k.is_none_or(|c| c != Rgb::new(0, 255, 0))), "{:?}", pc.keys(&FN));
+    // Said again, the ammunition takes the top row.
+    pc.event("AMMO", json!({ "value": 30 }));
+    assert!(pc.key("f1").is_some());
+    // A kill lights nothing of Candela's.
+    let letters = |pc: &Pc| pc.keys(&["g", "h", "b"]).iter().any(Option::is_some);
+    pc.event("KILLS", json!({ "value": 1 }));
+    assert!(!(0..20).any(|_| letters(pc.after(50))));
+}
