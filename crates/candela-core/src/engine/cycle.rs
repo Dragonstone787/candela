@@ -955,6 +955,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         });
         e.set_scene(scene).unwrap();
         let signals = SignalBus::default();
@@ -1030,6 +1031,7 @@ mod tests {
             devices,
             scale_by_value: false,
             hold: None,
+            under: false,
         };
         scene.reactions = vec![flash("hit", Some(vec!["b".into()])), flash("boom", None)];
         e.set_scene(scene).unwrap();

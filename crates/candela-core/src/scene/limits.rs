@@ -14,7 +14,7 @@
 use super::{DeviceScene, LayerSpec, SceneSpec};
 use crate::effects::EffectSpec;
 use crate::palette::PaletteSpec;
-use crate::reactions::ReactionRule;
+use crate::reactions::{ReactionRule, ReactionSpec};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -122,6 +122,9 @@ fn reaction(r: &ReactionRule) -> Result<(), String> {
     if let Some(ids) = &r.devices {
         at_most(ids.len(), MAX_DEVICES, "devices")?;
     }
+    if let ReactionSpec::Animation(a) = &r.effect {
+        a.validate().map_err(|e| format!("its animation: {e}"))?;
+    }
     rest(r)
 }
 
@@ -224,6 +227,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         }
     }
 
