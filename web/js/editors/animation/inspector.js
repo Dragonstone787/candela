@@ -26,7 +26,7 @@ import '../../kit/select.js';
 import '../../kit/number.js';
 import '../../kit/popover.js';
 
-const t = messages('editors.animation.inspector', {
+const t = messages('lighting.animation.inspector', {
   motion: 'Motion',
   pickMotion: 'Motion: {name}. Choose another',
   colours: 'Colours',

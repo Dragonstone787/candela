@@ -16,7 +16,7 @@ import { html, effect } from '../../base/lit.js';
 import { toast } from '../../core.js';
 import { cleanAnimation, duplicateTrack, durationOf, LIMITS, moveTrack, motionOf, newTrack, removeTrack, withDuration } from '../../lib/animations.js';
 import { clamp, num } from '../../lib/util.js';
-import { messages } from '../../lib/i18n.js';
+import { formatNumber, messages } from '../../lib/i18n.js';
 import { changeLibrary, freeId, library, loadEditorData, motions, pieces } from './data.js';
 import { areaName, motionName } from './words.js';
 import { choosePreset, saveAsPreset, withPresetAdded } from './presets.js';
@@ -26,7 +26,7 @@ import './inspector.js';
 import '../../kit/button.js';
 import '../../kit/number.js';
 
-const t = messages('editors.animation.editor', {
+const t = messages('lighting.animation.editor', {
   preview: 'Preview of {name}',
   play: 'Play',
   pause: 'Pause',
@@ -42,6 +42,9 @@ const t = messages('editors.animation.editor', {
   kept: 'Area kept as {name}.',
   last: 'An animation keeps at least one track.',
 });
+
+/** Milliseconds as seconds with two places, written as the language on show writes numbers. @param {number} ms */
+const twoPlaces = (ms) => formatNumber(ms / 1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export class CdAnimationEditor extends CdElement {
   static properties = {
@@ -143,7 +146,7 @@ export class CdAnimationEditor extends CdElement {
   showTime(ms) {
     this.timeline?.setTime(ms);
     const out = this.querySelector('.anim-time');
-    if (out) out.textContent = t('time', { at: (ms / 1000).toFixed(2), all: (durationOf(this.animation) / 1000).toFixed(2) });
+    if (out) out.textContent = t('time', { at: twoPlaces(ms), all: twoPlaces(durationOf(this.animation)) });
   }
 
   render() {
@@ -164,7 +167,7 @@ export class CdAnimationEditor extends CdElement {
           @click=${() => this.togglePlay()}></cd-button>
         <cd-button icon-only icon="loop" label=${t('loop')} .pressed=${this._loop} data-role="loop"
           @click=${() => { this._loop = !this._loop; }}></cd-button>
-        <span class="anim-time" aria-hidden="true">${t('time', { at: '0.00', all: (d / 1000).toFixed(2) })}</span>
+        <span class="anim-time" aria-hidden="true">${t('time', { at: twoPlaces(0), all: twoPlaces(d) })}</span>
         <cd-number class="anim-round" label=${t('round')} layout="row" unit="s" min=${LIMITS.duration[0] / 1000} max=${LIMITS.duration[1] / 1000}
           step="0.1" decimals="2" .value=${d / 1000}
           @change=${(/** @type {any} */ e) => this.edit(withDuration(a, Math.round(num(e.target.value) * 1000)), 'duration')}></cd-number>

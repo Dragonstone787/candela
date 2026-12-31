@@ -8,7 +8,7 @@ import { humanize } from '../../lib/format.js';
 import { chipsOf, isEverything } from '../../lib/areas.js';
 import { placeLabel } from '../../lib/key-places.js';
 
-const motionWords = messages('editors.animation.motions', {
+const motionWords = messages('lighting.animation.motions', {
   still: 'Still', gradient: 'Gradient', rainbow: 'Rainbow', wave: 'Wave', chase: 'Comet', scanner: 'Scanner', stripes: 'Stripes',
   wipe: 'Fill', drain: 'Empty', ring: 'Ring', ring_in: 'Ring inwards', breathe: 'Breathe', blink: 'Blink', heartbeat: 'Heartbeat',
   wheel: 'Wheel', snow: 'Snow', water: 'Water', aurora: 'Aurora', confetti: 'Confetti', matrix: 'Rain of code', checker: 'Checks',
@@ -21,13 +21,13 @@ const motionWords = messages('editors.animation.motions', {
   frame: 'Frame', drift: 'Drift', course: 'Course', cycle: 'Cycle', flag: 'Flag', stars: 'Stars', pillars: 'Pillars', burn: 'Burn',
 });
 
-const groupWords = messages('editors.animation.groups', {
+const groupWords = messages('lighting.animation.groups', {
   own: 'Own', all: 'All', hits: 'Hits', alerts: 'Alerts', wins: 'Wins', status: 'Status', racing: 'Racing', nature: 'Nature', motion: 'Motion',
   calm: 'Calm', fill: 'Colour', move: 'Moving', burst: 'Bursts', shape: 'Shapes', other: 'Other', sky: 'Sky', shapes: 'Shapes',
   whole: 'Whole', moving: 'Moving', texture: 'Texture',
 });
 
-const areaWords = messages('editors.animation.areas', {
+const areaWords = messages('lighting.animation.areas', {
   everything: 'Everything', keyboard: 'Keyboard', wasd: 'WASD', arrows: 'Arrows', fkeys: 'F keys', numbers: 'Numbers', numpad: 'Number pad',
   letters: 'Letters', space: 'Space row', left: 'Left half', right: 'Right half', mouse: 'Mouse', mousepad: 'Mousepad', headset: 'Headset',
   fans: 'Fans', strips: 'Strips', memory: 'Memory', gpu: 'Graphics card', motherboard: 'Motherboard', drawn: 'Drawn', keys: { one: '{n} key', other: '{n} keys' },

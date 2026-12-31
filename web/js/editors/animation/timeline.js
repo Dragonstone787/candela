@@ -12,11 +12,11 @@
 import { CdElement, icon } from '../../base/element.js';
 import { html, nothing, repeat } from '../../base/lit.js';
 import { barEnds, durationOf, gridOf, LIMITS, moveTrack, snap, spanOf, withDuration, withSpan } from '../../lib/animations.js';
-import { messages } from '../../lib/i18n.js';
+import { formatNumber, messages } from '../../lib/i18n.js';
 import '../../kit/menu.js';
 import '../../kit/button.js';
 
-const t = messages('editors.animation.timeline', {
+const t = messages('lighting.animation.timeline', {
   tracks: 'Tracks',
   hide: 'Hide {name} while editing',
   show: 'Show {name}',
@@ -41,6 +41,8 @@ const SNAP = 7;
 
 /** Seconds, as short as they can be said. @param {number} ms */
 export const sec = (ms) => String(Math.round(ms / 10) / 100);
+/** The same for reading: written as numbers are in the language on show (0,25 in German). @param {number} ms */
+const secShown = (ms) => formatNumber(Math.round(ms / 10) / 100, { maximumFractionDigits: 2 });
 
 export class CdAnimTimeline extends CdElement {
   static properties = {
@@ -283,10 +285,10 @@ export class CdAnimTimeline extends CdElement {
       <div class="atl-label-gap"></div>
       <div class="atl-scale" @pointerdown=${(/** @type {PointerEvent} */ e) => this.rulerDown(e)} @pointermove=${(/** @type {PointerEvent} */ e) => this.rulerMove(e)}
         @pointerup=${() => { this.drag = null; }}>
-        ${ticks.map((ms) => html`<span class="atl-tick" aria-hidden="true" .style=${`--x: ${ms / dur}`}>${sec(ms)}</span>`)}
-        <button type="button" class="atl-end" aria-label=${`${t('round')}: ${t('seconds', { n: sec(dur) })}`} title=${t('round')}
+        ${ticks.map((ms) => html`<span class="atl-tick" aria-hidden="true" .style=${`--x: ${ms / dur}`}>${secShown(ms)}</span>`)}
+        <button type="button" class="atl-end" aria-label=${`${t('round')}: ${t('seconds', { n: secShown(dur) })}`} title=${t('round')}
           @pointerdown=${(/** @type {PointerEvent} */ e) => this.endDown(e)} @pointermove=${(/** @type {PointerEvent} */ e) => this.endMove(e)}
-          @pointerup=${(/** @type {PointerEvent} */ e) => this.endUp(e)} @keydown=${(/** @type {KeyboardEvent} */ e) => this.endKey(e)}>${sec(dur)} s</button>
+          @pointerup=${(/** @type {PointerEvent} */ e) => this.endUp(e)} @keydown=${(/** @type {KeyboardEvent} */ e) => this.endKey(e)}>${t('seconds', { n: secShown(dur) })}</button>
       </div>
       <div class="atl-tail"></div>
     </div>`;
@@ -317,8 +319,8 @@ export class CdAnimTimeline extends CdElement {
         <span class="atl-title">${title}</span>${sub ? html`<span class="atl-sub">${sub}</span>` : nothing}
       </button>
       <div class="atl-lane">
-        <div class="atl-bar" tabindex="0" role="slider" aria-label=${t('bar', { name: title, from: sec(s), to: sec(e) })} aria-valuemin="0" aria-valuemax=${sec(dur)}
-          aria-valuenow=${sec(s)} aria-valuetext=${t('bar', { name: title, from: sec(s), to: sec(e) })} aria-description=${t('barHelp')}
+        <div class="atl-bar" tabindex="0" role="slider" aria-label=${t('bar', { name: title, from: secShown(s), to: secShown(e) })} aria-valuemin="0" aria-valuemax=${sec(dur)}
+          aria-valuenow=${sec(s)} aria-valuetext=${t('bar', { name: title, from: secShown(s), to: secShown(e) })} aria-description=${t('barHelp')}
           .style=${`--s: ${s / dur}; --e: ${e / dur}`}
           @pointerdown=${(/** @type {PointerEvent} */ ev) => this.barDown(ev, i)} @pointermove=${(/** @type {PointerEvent} */ ev) => this.barMove(ev)}
           @pointerup=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)} @pointercancel=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)}

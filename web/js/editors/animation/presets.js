@@ -18,7 +18,7 @@ import '../../kit/input.js';
 import '../../kit/menu.js';
 import '../../kit/segmented.js';
 
-const t = messages('editors.animation.presets', {
+const t = messages('lighting.animation.presets', {
   title: 'Presets',
   search: 'Find a preset',
   replace: 'Replace',

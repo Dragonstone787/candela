@@ -20,7 +20,7 @@ import { setToRanges } from '../../lib/space.js';
 import '../../kit/button.js';
 import '../../kit/input.js';
 
-const t = messages('editors.animation.area', {
+const t = messages('lighting.animation.area', {
   area: 'Area',
   everything: 'Everything',
   more: 'More',
@@ -41,7 +41,7 @@ const t = messages('editors.animation.area', {
 });
 
 /** Kinds in words for the map's buttons. */
-const KIND = messages('editors.animation.kinds', {
+const KIND = messages('lighting.animation.kinds', {
   keyboard: 'keyboard', mouse: 'mouse', mousepad: 'mousepad', headset: 'headset', fan: 'fan', cooler: 'cooler', led_strip: 'strip', memory: 'memory stick',
   gpu: 'graphics card', motherboard: 'motherboard', other: 'device',
 });
