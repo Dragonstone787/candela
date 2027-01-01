@@ -41,6 +41,8 @@ async function answered(address, init) {
   stopped();
   let sent;
   try { sent = typeof body === 'string' ? JSON.parse(body) : undefined; } catch { sent = undefined; }
+  // A file (a pack to read): its text.
+  if (body instanceof Blob) sent = { file: await body.text() };
   const a = await (await service).answer((init.method ?? 'GET').toUpperCase(), address, sent);
   stopped();
   const headers = new Headers({ 'Content-Type': a.type ?? 'application/json', ...a.headers }), etag = headers.get('ETag');

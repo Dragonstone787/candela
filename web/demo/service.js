@@ -11,6 +11,7 @@ import { clamp, clone, isObj, num } from '../js/lib/util.js';
 import { live, watch } from './alerts.js';
 import { Capture } from './capture.js';
 import { battle, frameRate } from './game.js';
+import { makerEvents, matchEvents } from './match.js';
 import { moveCard } from './graphics.js';
 import { Lights } from './lights.js';
 import { groupPicture, layerPicture, noteCard, onScreen } from './overlay.js';
@@ -87,6 +88,8 @@ export class DemoService {
     this.catalog = [];
     /** Requests nothing here knows, for the tests. @type {string[]} */
     this.unknown = [];
+    /** The presets of animations, once loaded (animations.js). @type {any[] | null} */
+    this.presets = null;
     const is = (/** @type {string} */ path) => clone(this.recorded[path].is);
     const fans = is('/api/fans');
     this.store = new Store(storage, stampOf(api), {
@@ -104,6 +107,7 @@ export class DemoService {
       alerts: is('/api/alerts').alerts.map(({ state: _, title, error, text, since_s, signal_name, unit, value, ...rule }) => rule),
       gpu: { values: {}, presets: {}, at_start: false, after_sleep: false },
       monitors: { 'demo-display-1': 70, 'demo-display-2': 40 },
+      animations: { own: [], areas: [] },
     });
     if (language !== null && this.store.state.appearance.language !== language) {
       this.store.state.appearance.language = language;
@@ -126,6 +130,9 @@ export class DemoService {
     const [layout, themes, signals] = await Promise.all([this.file('/api/layout'), this.file('/api/themes'), this.file('/api/signals')]);
     this.catalog = signals.catalog;
     this.lights = new Lights(layout, this.recorded['/api/groups'].is);
+    // The keys' names, so that an area of keys finds them on the keyboard.
+    const devices = await this.file('/api/devices');
+    this.lights.setNames(Object.fromEntries((devices ?? []).map((/** @type {any} */ d) => [d.id, (d.zones ?? []).flatMap((/** @type {any} */ z) => z.led_names ?? Array.from({ length: z.led_count ?? 0 }, () => ''))])));
     this.themes = themes.themes;
     this.relight();
   }
@@ -201,8 +208,9 @@ export class DemoService {
     const groups = stacks(scene.groups ?? old.groups);
     return {
       layers: (scene.layers ?? []).map(layer),
-      reactions: (scene.reactions ?? []).map((/** @type {any} */ r) => ({ enabled: true, devices: null, scale_by_value: false, ...r, effect: usual(about.reactions, r.effect) })),
+      reactions: (scene.reactions ?? []).map((/** @type {any} */ r) => ({ enabled: true, devices: null, scale_by_value: false, ...r, effect: r.effect?.type === 'animation' ? r.effect : usual(about.reactions, r.effect) })),
       devices: stacks(scene.devices ?? old.devices),
+      ...(Array.isArray(scene.game_effects) && scene.game_effects.length ? { game_effects: scene.game_effects.slice(0, 64) } : {}),
       ...(Object.keys(groups).length ? { groups } : {}),
     };
   }
@@ -276,7 +284,7 @@ export class DemoService {
 
   /** Something happened, in the game or because the visitor tries a reaction. @param {string} name @param {number} [value] @param {string | null} [text] */
   event(name, value = 1, text = null) {
-    const entry = { at_s: Math.round((this.now() - this.readings.since) * 10) / 10, event: { name, value, text }, reactions: this.lights?.event(name) ?? 0 };
+    const entry = { at_s: Math.round((this.now() - this.readings.since) * 10) / 10, event: { name, value, text }, reactions: this.lights?.event(name, value) ?? 0 };
     this.happened = [...this.happened, entry].slice(-200);
     this.tell?.({ type: 'event', entry });
   }
@@ -549,7 +557,7 @@ export class DemoService {
   /** The once-a-second message of the live connection. @param {number} dt  Seconds since the last one. */
   async live(dt) {
     const t = this.now(), devices = await this.file('/api/devices');
-    for (const name of battle(t - dt, t)) this.event(name);
+    for (const name of [...battle(t - dt, t), ...matchEvents(t - dt, t), ...makerEvents(t - dt, t)]) this.event(name);
     watch(this);
     const fps = (/** @type {number} */ i) => 60 + 0.4 * Math.sin(t / 3 + i);
     return {

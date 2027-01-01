@@ -11,19 +11,21 @@ import { changedSettings } from './overlay.js';
 import { inWords } from './readings.js';
 import { effects, listeners, programs, setEffects, setPlugin, setProgram } from './sound.js';
 import { applyPreset, change, reset, setPreset, settle } from './tuning.js';
+import { GAME_EFFECT_ROUTES } from './animations.js';
 
 /** @typedef {import('./service.js').DemoService} DemoService */
 /** @typedef {import('./service.js').Request} Request */
 
 /** The settings a visitor can change; the others are the PC's (start, network, updates, sensors). */
 const SETTINGS = ['brightness', 'fps', 'profile_fade_ms', 'hold_in_games', 'games'];
-const GAMES = ['auto_profiles'];
+const GAMES = ['auto_profiles', 'corsair', 'steelseries', 'asus'];
 
 /** The names of a device's, a profile's or a fan's own address. */
 const at = (/** @type {string} */ path) => new RegExp(`^${path.replaceAll('{}', '([^/]+)')}$`);
 
 /** What isn't answered from the recording alone. @type {[string, RegExp, (this: DemoService, r: Request) => any][]} */
 export const ROUTES = [
+  ...GAME_EFFECT_ROUTES,
   ['GET', at('/api/status'), function () { return this.status(); }],
   ['GET', at('/api/scene'), function () { return this.scene; }],
   ['PUT', at('/api/scene'), async function ({ body }) { this.profile.scene = await this.whole(body, this.scene); this.changed(); return { ok: true }; }],

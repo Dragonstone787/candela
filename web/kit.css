@@ -330,6 +330,10 @@ label.kit-pick:hover { background: var(--hover); }
 .pack-screens img { border-radius: var(--r-4); }
 .pack-screens img[data-suits="round"] { border-radius: 50%; }
 .pack-blank { width: 56px; height: 56px; border-radius: var(--r-4); background: var(--hover); }
+/* Game effects, animations and areas in a pack: each moving on a small keyboard. */
+.pack-anims .kit-pick-graphic { width: 96px; height: auto; }
+.pack-anims .pack-blank { width: 96px; height: 32px; }
+.pack-anim { display: block; width: 96px; border-radius: var(--r-4); background: var(--stage); }
 .pack-maker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-8); }
 
 /* A part of a dialog: its name, with what acts on it at the end. */

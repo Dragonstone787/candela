@@ -35,6 +35,10 @@ import {
 } from '../lib/effect-words.js';
 import { effectText } from '../lib/effect-catalogue.js';
 import { language, messages } from '../lib/i18n.js';
+import { animationEffect, animationOf, isAnimation } from '../lib/animations.js';
+import { isMakerId } from '../lib/maker-games.js';
+import { effectLine } from '../pages/game-effects/words.js';
+import './animation/preview.js';
 import { zoneName } from '../lib/reading-names.js';
 import { ledFilter } from './led-filter.js';
 import '../kit/help.js';
@@ -76,6 +80,7 @@ const tr = messages('lighting.layers', {
   deletedReactionTo: 'Deleted the reaction to an event',
   aboutThe: 'About {label}',
   itsSettings: 'its settings',
+  editAnimation: 'Edit the animation',
   'edge.top': 'Top',
   'edge.right': 'Right',
   'edge.bottom': 'Bottom',
@@ -160,6 +165,12 @@ const tr = messages('lighting.layers', {
   ownMixText: 'Your own mix: some reactions differ from every pack. A pack replaces them; Undo puts them back.',
   packsNeed: 'The packs need {name}’s events: they are known once its data source runs.',
   nothingHappens: 'Nothing happens',
+  ownEffects: 'Own effects',
+  ownEffectsOf: 'Own effects of {name}',
+  ownEffectsN: { one: '{n} own effect', other: '{n} own effects' },
+  makerLook: 'Candela’s own look',
+  makerChanged: { one: '{n} changed', other: '{n} changed' },
+  makerRest: 'Candela shows everything else it says in its own look.',
   nothingHereNow: 'Nothing here now.',
   backTo: 'Back to {name}',
   undoneIn: 'Undone in the {into} profile',
@@ -929,11 +940,46 @@ export function sceneEditor({
       }
       g.orphans = orphans;
     }
+    // A game with own effects and no events known yet still has its row.
+    for (const id of new Set(gameEffects().map((e) => e.game))) {
+      if (typeof id !== 'string' || groups.some((g) => g.key === `game:${id}`)) continue;
+      const src = ctx.sources.find((x) => x.id === id);
+      const at = groups.findIndex((x) => x.kind !== 'game');
+      groups.splice(at < 0 ? groups.length : at, 0, { key: `game:${id}`, kind: 'game', id, name: src?.name || id, events: [], items: [] });
+    }
     for (const g of groups) {
       g.orphans ||= [];
       g.folded = g.kind === 'game' || g.items.length + g.orphans.length >= FOLD_AT;
     }
     return { groups, ctx };
+  }
+
+  /** The scene's game effects (pages/game-effects/). */
+  function gameEffects() {
+    return Array.isArray(S.scene?.game_effects) ? S.scene.game_effects.filter(isObj) : [];
+  }
+
+  /** A game's own effects, each with its switch and a link to its page; null without any. @param {any} g */
+  function effectRows(g) {
+    const mine = gameEffects().filter((e) => e.game === g.id);
+    if (!mine.length) return null;
+    const src = /** @type {any} */ (eventContext().sources.find((x) => x.id === g.id));
+    const ctx = { signals: Array.isArray(src?.signals) ? src.signals : [], events: g.events, game: g.id, values: null };
+    const list = h('ul', { class: 'list rx-rows', 'aria-label': tr('ownEffectsOf', { name: g.name }) });
+    for (const e of mine) {
+      const title = String(e.name || e.id);
+      const li = h('li', { class: ['item', 'rx-item', e.enabled === false && 'disabled'], dataset: { row: `f${e.id}`, effect: String(e.id) } });
+      li.append(
+        setProps(switchInput({
+          checked: e.enabled !== false, label: tr('use', { title }),
+          onChange: (v) => { e.enabled = v; li.classList.toggle('disabled', !v); changed({ list: true }); },
+        }), { dataset: { role: 'switch' } }),
+        h('a', { class: 'item-main', href: `#/games/${enc(g.id)}/effect/${enc(e.id)}`, dataset: { role: 'main' } },
+          h('span', { class: 'item-text' }, h('span', { class: 'item-title' }, title), h('span', { class: 'item-sub' }, effectLine(e, ctx)))),
+        h('span', { class: 'item-tools' }));
+      list.append(li);
+    }
+    return [h('h3', { class: 'rx-sub-head' }, tr('ownEffects')), list];
   }
 
   /** The folded group the selection is in (a game's, or the sensors' or other ones as one row), or null. */
@@ -1043,9 +1089,15 @@ export function sceneEditor({
     const li = h('li', { class: ['item', 'rx-group', inside && 'sel'], dataset: { key: g.key, kind: g.kind } });
     let lead;
     let line;
-    if (g.kind === 'game') {
+    const fx = gameEffects().filter((e) => e.game === g.id).length;
+    if (g.kind === 'game' && isMakerId(g.id)) {
+      // Candela shows such a game in its own look until a rule changes it: no switch for all of it, and no packs.
       const sum = gameSummary(S.scene.reactions, g.id, g.events);
-      line = g.id === AGENTS_SOURCE && sum.on ? onOf(sum.on, sum.total) : gameLine(sum);
+      line = [sum.total ? tr('makerChanged', { n: sum.total }) : tr('makerLook'), fx ? tr('ownEffectsN', { n: fx }) : ''].filter(Boolean).join(' · ');
+      lead = h('span', { class: 'th-glyph', 'aria-hidden': 'true' }, icon('games'));
+    } else if (g.kind === 'game') {
+      const sum = gameSummary(S.scene.reactions, g.id, g.events);
+      line = [g.id === AGENTS_SOURCE && sum.on ? onOf(sum.on, sum.total) : gameLine(sum), fx ? tr('ownEffectsN', { n: fx }) : ''].filter(Boolean).join(' · ');
       lead = setProps(switchInput({ checked: sum.on > 0, label: tr('reactionsTo', { name: g.name }), onChange: (v) => setGame(g, v) }), { dataset: { role: 'switch' } });
       if (!sum.on) li.classList.add('disabled');
     } else {
@@ -1189,7 +1241,8 @@ export function sceneEditor({
     const after = () => { changed({ list: true }); keepInspFocus(renderInspector); };
     if (g.kind === 'game') {
       const sum = gameSummary(S.scene.reactions, g.id, g.events);
-      if (agents) { /* No packs: they are a game's. */ } else if (g.events.length) {
+      const maker = isMakerId(g.id);
+      if (agents || maker) { /* No packs: they are a game's own, and a maker's game has Candela's look. */ } else if (g.events.length) {
         const label = h('span', { class: 'rx-pack-label', id: `rx-pack-${g.id}` }, tr('pack'));
         const seg = segmented({ label: tr('packFor', { name: g.name }), value: sum.pack, cls: 'rx-packs', options: PACKS.map((p) => ({ value: p.id, label: p.label, title: p.text })), onChange: (p) => pickPack(g, p) });
         const said = sum.pack === '' ? tr('ownMixText') : PACKS.find((p) => p.id === sum.pack)?.text;
@@ -1203,6 +1256,8 @@ export function sceneEditor({
           list.append(li);
           continue;
         }
+        // A maker's name without a rule shows Candela's look (said once below).
+        if (maker) continue;
         const ev = row.ev;
         const li = h('li', { class: ['item', 'rx-item', 'is-none'], dataset: { row: `e${ev.name}`, event: ev.name } });
         li.append(
@@ -1235,8 +1290,10 @@ export function sceneEditor({
         list.append(li);
       }
     }
-    if (!list.children.length) list.append(h('li', { class: 'list-empty' }, tr('nothingHereNow')));
-    body.append(list, h('div', { class: 'rx-foot' }, add));
+    const fx = g.kind === 'game' ? effectRows(g) : null;
+    const maker = g.kind === 'game' && isMakerId(g.id);
+    if (!list.children.length && !fx && !maker) list.append(h('li', { class: 'list-empty' }, tr('nothingHereNow')));
+    body.append(...(list.children.length ? [list] : []), ...(maker ? [h('p', { class: 'help' }, tr('makerRest'))] : []), ...(fx ?? []), h('div', { class: 'rx-foot' }, add));
   }
 
   /** The way back from a reaction or signal event to the group it is in, or null. */
@@ -1890,6 +1947,8 @@ export function sceneEditor({
       label: tr('animation'), value: r.effect.type,
       options: kinds.map((k) => ({ value: k.kind, label: k.name, title: k.description })),
       onChange: (kind) => {
+        // An animation starts as the look it had (lib/animations.js).
+        if (kind === 'animation') { r.effect = animationEffect(animationOf(r)); changed({ list: true }); renderInspector(); return; }
         const info = reactionInfo(kind);
         const color = r.effect.color;
         r.effect = clone(info?.example) || { type: kind };
@@ -1910,6 +1969,7 @@ export function sceneEditor({
       formRow(tr('animation'), kindCtl, kindInfo?.description),
     ]);
     body.append(form);
+    if (isAnimation(r.effect)) { body.append(animationPart(r)); return; }
     body.append(h('div', { class: 'insp-sub' }, h('h3', {}, `${kindInfo?.name || humanize(r.effect.type)}, ${colourName(r.effect.color || '') || tr('itsSettings')}`)));
     const pf = h('div', { class: 'form' });
     let params;
@@ -1934,6 +1994,24 @@ export function sceneEditor({
       holdRow(r),
     ]);
     body.append(pf);
+  }
+
+  /**
+   * An animation reaction: its look playing on the user's devices, and Edit, which opens
+   * it in the animation editor (`#/games/<game>/event/<event>`); who sees it and how long
+   * it lasts stay here.
+   */
+  function animationPart(r) {
+    const preview = /** @type {any} */ (h('cd-anim-preview', { class: 'insp-anim' }));
+    Object.assign(preview, { animation: animationOf(r.effect), playing: true, loop: true, label: eventWords(r.event, eventContext()).text });
+    const game = String(r.event || '').split('.')[0];
+    const edit = h('a', { class: 'btn', href: `#/games/${enc(game)}/event/${enc(r.event || '')}` }, icon('edit'), tr('editAnimation'));
+    const pf = h('div', { class: 'form' });
+    append(pf, [
+      formRow(tr('devices'), deviceFilter({ value: r.devices, devices: store.devices || [], onChange: (v) => { r.devices = v; changed(); } })),
+      holdRow(r),
+    ]);
+    return h('div', { class: 'stack' }, h('div', { class: 'anim-stage' }, preview), r.event && !String(r.event).includes('*') ? edit : null, pf);
   }
 
   /**

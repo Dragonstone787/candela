@@ -1,5 +1,6 @@
 // @ts-check
-// Packs (`.candela-pack`): screens with the pictures in them, and lighting looks, in
+// Packs (`.candela-pack`): screens with the pictures in them, lighting looks, and what
+// a profile does for games with the user's own animations and areas (pack-games.js), in
 // one file to send to somebody. The dialog that makes one (from the screen designer
 // and from Lighting › Looks) and the one that adds what a pack brings. The service
 // makes, signs and checks the file (docs/develop/api/packs.md); looks lose what is of
@@ -12,6 +13,12 @@ import { pickRow } from '../kit/list.js';
 import { added, MAX_KEPT, same, sceneForOthers } from '../lib/look-files.js';
 import { formatList, messages } from '../lib/i18n.js';
 import { downloadBlob } from './components.js';
+import {
+  addGames, addToLibrary, areaLook, effectsRoom, exportBody, exportRows, fullLibrary, importRows, inWords, libraryRoom, lookTile, MOST as MOST_GAMES,
+  profileOptions, setLook, words as gameWords,
+} from './pack-games.js';
+import { library as animLibrary, loadLibrary } from './animation/data.js';
+import '../kit/select.js';
 import '../kit/button.js';
 import '../kit/display.js';
 import '../kit/help.js';
@@ -67,6 +74,8 @@ const t = messages('shell.pack', {
   readFailed: 'Couldn’t open the pack',
   added: '{names} added.',
   haveAll: 'You have all of it already.',
+  undo: 'Undo',
+  undone: 'Taken out again',
 });
 
 /** The largest pack the service takes, in bytes. */
@@ -98,18 +107,21 @@ const serviceLibrary = {
 };
 
 /**
- * Makes a pack of the chosen screens and looks and downloads it.
- * @param {{ screen?: Screen, look?: boolean }} o  `screen`: the one being designed, chosen
- *   at first; `look`: the lighting that shows is chosen at first.
+ * Makes a pack of the chosen screens, looks, games, animations and areas, and downloads it.
+ * @param {{ screen?: Screen, look?: boolean, game?: { id: string, name: string } | null, effect?: { id: string, name: string } | null, animations?: boolean }} o
+ *   chosen at first: `screen` the one being designed; `look` the lighting that shows;
+ *   `game` its effects and reactions, or `effect` of it alone; `animations` the own animations and areas.
  */
-export function exportPack({ screen, look = false }) {
-  let name = screen?.name || '';
+export function exportPack({ screen, look = false, game = null, effect = null, animations = false }) {
+  let name = screen?.name || effect?.name || game?.name || '';
   let author = String(storage.get(AUTHOR, '') || '');
   /** @typedef {{ on: boolean, heading: string, sub: string, picture?: string, screen: Screen }} ScreenRow */
   /** @type {ScreenRow[]} */
   let screens = screen ? [{ on: true, heading: screen.name || t('thisScreen'), sub: t('thisScreen'), screen }] : [];
   /** `name` null: the pack's own. @type {{ on: boolean, name: string | null, scene: any }[]} */
   let looks = [];
+  /** @type {Awaited<ReturnType<typeof exportRows>>} */
+  let more = { games: [], animations: [], areas: [] };
   let problem = '';
   /** @type {string[]} */
   const urls = [];
@@ -128,7 +140,9 @@ export function exportPack({ screen, look = false }) {
 
   async function load() {
     try {
-      const [kept, scene, library] = await Promise.all([api.get('/api/lcd/layouts'), api.get('/api/scene'), serviceLibrary.load()]);
+      const [kept, scene, library, rows] = await Promise.all([api.get('/api/lcd/layouts'), api.get('/api/scene'), serviceLibrary.load(),
+        exportRows({ game, effect: effect?.id ?? null, animations })]);
+      more = rows;
       // The one being designed isn't listed again when it is kept as it is.
       const yours = /** @type {Screen[]} */ (kept?.yours || []).filter((x) => !(screen && x.suits === screen.suits && same(x.layout, screen.layout)));
       screens = [...screens, ...yours.map((x) => ({ on: false, heading: x.name, sub: shapeOf(x.suits), screen: { name: x.name, suits: x.suits, layout: x.layout } }))];
@@ -141,11 +155,11 @@ export function exportPack({ screen, look = false }) {
     for (const row of screens) await draw(row);
   }
 
-  const chosen = () => ({ screens: screens.filter((s) => s.on), looks: looks.filter((l) => l.on) });
-  const ready = () => { const c = chosen(); return !!name.trim() && !!(c.screens.length || c.looks.length); };
+  const chosen = () => ({ screens: screens.filter((s) => s.on), looks: looks.filter((l) => l.on), ...exportBody(more.games, more.animations, more.areas) });
+  const ready = () => { const c = chosen(); return !!name.trim() && !!(c.screens.length || c.looks.length || c.games.length || c.animations.length || c.areas.length); };
 
-  /** @param {{ on: boolean }[]} rows */
-  const most = (rows) => rows.filter((r) => r.on).length >= MOST;
+  /** @param {{ on: boolean }[]} rows @param {number} [n] */
+  const most = (rows, n = MOST) => rows.filter((r) => r.on).length >= n;
 
   function body() {
     const own = looks.filter((l) => { if (!l.on) return false; const r = sceneForOthers(l.scene); return r.devices || r.sensors; });
@@ -163,6 +177,15 @@ export function exportPack({ screen, look = false }) {
         checked: l.on, disabled: !l.on && most(looks), heading: l.name ?? t('lightingNow'), description: layersOf(l.scene), onChange: (v) => { l.on = v; dlg.requestUpdate(); },
       }))) : nothing}
       ${own.length ? html`<cd-note text=${t('leftOut', { names: formatList(own.map((l) => l.name ?? t('lightingNow'))) })}></cd-note>` : nothing}
+      ${more.games.length ? part('games', more.games.map((g) => pickRow({
+        checked: g.on, disabled: !g.on && most(more.games, MOST_GAMES.games), heading: g.heading, description: g.sub, graphic: lookTile(g.look), onChange: (v) => { g.on = v; dlg.requestUpdate(); },
+      })), gameWords('games')) : nothing}
+      ${more.animations.length ? part('animations', more.animations.map((a) => pickRow({
+        checked: a.on, disabled: !a.on && most(more.animations, MOST_GAMES.animations), heading: a.name, graphic: lookTile(a.animation), onChange: (v) => { a.on = v; dlg.requestUpdate(); },
+      })), gameWords('animations')) : nothing}
+      ${more.areas.length ? part('areas', more.areas.map((a) => pickRow({
+        checked: a.on, disabled: !a.on && most(more.areas, MOST_GAMES.areas), heading: a.name, graphic: lookTile(areaLook(a.area)), onChange: (v) => { a.on = v; dlg.requestUpdate(); },
+      })), gameWords('areas')) : nothing}
     </cd-stack>`;
   }
 
@@ -175,6 +198,9 @@ export function exportPack({ screen, look = false }) {
         author: author.trim(),
         screens: c.screens.map((s) => ({ ...s.screen, name: s.screen.name || called })),
         looks: c.looks.map((l) => ({ name: l.name ?? called, scene: sceneForOthers(l.scene).scene })),
+        ...(c.games.length ? { games: c.games } : {}),
+        ...(c.animations.length ? { animations: c.animations } : {}),
+        ...(c.areas.length ? { areas: c.areas } : {}),
       }, { file: true, timeout: LONG_TIMEOUT });
       storage.set(AUTHOR, author.trim());
       downloadBlob(`${fileBase(called)}.candela-pack`, blob);
@@ -195,15 +221,32 @@ export function exportPack({ screen, look = false }) {
   return dlg;
 }
 
+/**
+ * Asks for a pack file and shows what it holds (addPack).
+ * @param {{ onAdded?: (got: { screens: Screen[], looks: string[] }) => void }} [o]
+ */
+export function openPackFile({ onAdded } = {}) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = PACK_FILES;
+  input.addEventListener('change', () => {
+    const f = input.files?.[0];
+    if (!f) return;
+    if (f.size > MAX_PACK) { toast(t('readFailed'), { kind: 'error' }); return; }
+    addPack({ file: f, onAdded });
+  }, { once: true });
+  input.click();
+}
+
 /** A file's name without what a file system may refuse. @param {string} name */
 const fileBase = (name) => name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'candela';
 
 /** @param {string | undefined} picture @param {string} suits */
 const thumb = (picture, suits) => (picture ? html`<img src=${picture} alt="" data-suits=${suits}>` : html`<span class="pack-blank"></span>`);
 
-/** @param {'screens' | 'lighting'} key @param {unknown[]} rows */
-const part = (key, rows) => html`<section class="dlg-part" aria-label=${t(key)}><div class="dlg-part-head"><h3>${t(key)}</h3></div>
-  <ul class=${key === 'screens' ? 'kit-picks pack-screens' : 'kit-picks'} data-part=${`pack-${key}`}>${rows}</ul></section>`;
+/** @param {string} key @param {unknown[]} rows @param {string} [heading] */
+const part = (key, rows, heading = t(/** @type {'screens'} */ (key))) => html`<section class="dlg-part" aria-label=${heading}><div class="dlg-part-head"><h3>${heading}</h3></div>
+  <ul class=${key === 'screens' ? 'kit-picks pack-screens' : key === 'lighting' ? 'kit-picks' : 'kit-picks pack-anims'} data-part=${`pack-${key}`}>${rows}</ul></section>`;
 
 /**
  * Shows what a pack holds and adds what is chosen of it.
@@ -225,10 +268,32 @@ export async function addPack({ file, library, save, onAdded }) {
   const screens = (pack.screens || []).map((/** @type {any} */ s, /** @type {number} */ at) => ({ ...s, at, on: !s.problem && !changed }));
   /** @type {{ on: boolean, name: string, scene: any, problem?: string }[]} */
   const looks = (pack.looks || []).map((/** @type {any} */ l) => ({ ...l, scene: l.problem ? null : sceneForOthers(l.scene).scene, on: !l.problem && !changed }));
+  // What it brings for games, and the profile it goes into.
+  /** @type {Awaited<ReturnType<typeof importRows>>} */
+  let more = { games: [], animations: [], areas: [] };
+  let profile = '';
+  /** @type {any} */
+  let target = null;
+  try {
+    if (pack.games?.length || pack.animations?.length || pack.areas?.length) {
+      [more] = await Promise.all([importRows(pack, changed), loadLibrary()]);
+      profile = profileOptions().value;
+      target = more.games.length && profile ? await api.get(`/api/profiles/${encodeURIComponent(profile)}`).catch(() => null) : null;
+    }
+  } catch (err) { reportError(err, t('readFailed')); return null; }
 
   const next = () => added(lib, { looks: looks.filter((l) => l.on).map(({ name, scene }) => ({ name, scene })), palettes: [] });
   const tooMany = () => next().library.looks.length > MAX_KEPT;
-  const ready = () => !changed && [...screens, ...looks].some((x) => x.on) && !tooMany();
+  const room = () => effectsRoom(target, more.games);
+  const libRoom = () => libraryRoom(animLibrary.value, more.animations, more.areas);
+  const ready = () => !changed && [...screens, ...looks, ...more.games, ...more.animations, ...more.areas].some((x) => x.on) && !tooMany() && room().fits && libRoom();
+
+  /** Another profile to put the games into. @param {string} name */
+  async function pickProfile(name) {
+    profile = name;
+    target = await api.get(`/api/profiles/${encodeURIComponent(name)}`).catch(() => null);
+    dlg.requestUpdate();
+  }
 
   /** Who made it, as far as the signature tells. */
   function maker() {
@@ -259,6 +324,22 @@ export async function addPack({ file, library, save, onAdded }) {
       onChange: (v) => { l.on = v; dlg.requestUpdate(); },
     }))) : nothing}
     ${tooMany() ? html`<cd-note tone="warn" text=${t('full', { n: MAX_KEPT })}></cd-note>` : nothing}
+    ${more.games.length ? part('games', more.games.map((g) => pickRow({
+      checked: g.on, disabled: changed || !!g.problem, heading: String(g.set.name || g.set.game), graphic: lookTile(g.problem ? null : setLook(g.set)),
+      description: g.problem ? t('cantUse', { why: g.problem }) : inWords(g), onChange: (v) => { g.on = v; dlg.requestUpdate(); },
+    })), gameWords('games')) : nothing}
+    ${more.games.some((g) => g.on) ? html`<cd-select data-role="pack-profile" label=${gameWords('intoProfile')} .options=${profileOptions().options} .value=${profile}
+      @change=${(/** @type {any} */ e) => pickProfile(e.currentTarget.value)}></cd-select>` : nothing}
+    ${room().fits ? nothing : html`<cd-note tone="warn" text=${gameWords('fullEffects', { profile, n: room().left })}></cd-note>`}
+    ${more.animations.length ? part('animations', more.animations.map((a) => pickRow({
+      checked: a.on, disabled: changed || !!a.problem, heading: a.name, graphic: lookTile(a.problem ? null : a.animation),
+      description: a.problem ? t('cantUse', { why: a.problem }) : null, onChange: (v) => { a.on = v; dlg.requestUpdate(); },
+    })), gameWords('animations')) : nothing}
+    ${more.areas.length ? part('areas', more.areas.map((a) => pickRow({
+      checked: a.on, disabled: changed || !!a.problem, heading: a.name, graphic: lookTile(a.problem ? null : areaLook(a.area)),
+      description: a.problem ? t('cantUse', { why: a.problem }) : null, onChange: (v) => { a.on = v; dlg.requestUpdate(); },
+    })), gameWords('areas')) : nothing}
+    ${libRoom() ? nothing : html`<cd-note tone="warn" text=${fullLibrary()}></cd-note>`}
   </cd-stack>`;
 
   async function add() {
@@ -268,8 +349,15 @@ export async function addPack({ file, library, save, onAdded }) {
       const got = await api.post(`/api/packs/add${at.length ? `?screens=${at.join(',')}` : ''}`, file, { timeout: LONG_TIMEOUT });
       const n = next();
       if (n.looks.length) await (save ? save(n.library, '') : serviceLibrary.save(n.library));
-      const names = [...(got?.screens || []).map((/** @type {Screen} */ s) => s.name), ...n.looks];
-      toast(names.length ? t('added', { names: formatList(names) }) : t('haveAll'), { kind: 'ok' });
+      // Games into the profile, animations and areas into the library: each can be taken out again.
+      const outGames = profile ? await addGames(profile, more.games) : null;
+      const lib2 = await addToLibrary(more.animations, more.areas);
+      const games = more.games.filter((g) => g.on).map((g) => String(g.set.name || g.set.game));
+      const names = [...(got?.screens || []).map((/** @type {Screen} */ s) => s.name), ...n.looks, ...games, ...lib2.names];
+      const undo = outGames || lib2.undo ? async () => {
+        try { await outGames?.(); await lib2.undo?.(); toast(t('undone')); } catch (err) { reportError(err, t('addFailed')); }
+      } : undefined;
+      toast(names.length ? t('added', { names: formatList(names) }) : t('haveAll'), { kind: 'ok', ...(undo ? { undo } : {}) });
       dlg.close();
       onAdded?.({ screens: got?.screens || [], looks: n.looks });
     } catch (err) { reportError(err, t('addFailed')); }

@@ -33,6 +33,7 @@ import { messages } from '../lib/i18n.js';
 import { saveMerged } from '../lib/list-change.js';
 import { LOOKING_MS, loadPrograms } from '../editors/program-picker.js';
 import { readCatalog } from './game-settings.js';
+import { MAKER_MARK } from '../lib/maker-games.js';
 import { dataSourcesMenu, newDataSource, onlyHere } from './adapters.js';
 import { companionRules, companionsEntry, readCompanions } from './games-companions.js';
 import { lightingButton } from './games-integrations.js';
@@ -92,6 +93,7 @@ const t = messages('games.library', {
   module: 'Module',
   template: 'Template',
   yourSource: 'Your data source',
+  makerGame: '{mark} game',
   // The marks, in words.
   markLighting: 'Lighting',
   markLightingAdded: 'Lighting: added',
@@ -179,7 +181,10 @@ const t = messages('games.library', {
 const storeName = (store) => (store === 'steam' ? t('steam') : store === 'epic' ? t('epic') : t('thisPc'));
 
 /** Where a game of the library comes from: its store, this PC, or the data source of one without a program. @param {LibraryGame} g */
-const placeOf = (g) => (g.process ? storeName(g.store) : sourceWords(g.game?.source));
+const placeOf = (g) => {
+  const mark = MAKER_MARK[/** @type {'corsair'} */ (g.game?.maker)];
+  return [g.process ? storeName(g.store) : mark ? '' : sourceWords(g.game?.source), mark ? t('makerGame', { mark }) : ''].filter(Boolean).join(' · ');
+};
 
 /** What a game Candela follows is in, in words (tileState; `add` and none say nothing). @param {string | null | undefined} state */
 const stateWords = (state) => ({ running: t('running'), setup: t('needsSetup'), error: t('problem'), off: t('off') })[/** @type {'off'} */ (state)] || '';

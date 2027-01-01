@@ -76,10 +76,12 @@
 @import url("css/shell.css") layer(shell);
 @import url("css/shell/legacy.css") layer(shell);
 @import url("css/shell/palette.css") layer(shell);
+@import url("css/pages/animation.css") layer(pages);
 @import url("css/pages/appearance.css") layer(pages);
 @import url("css/pages/audio.css") layer(pages);
 @import url("css/pages/devices.css") layer(pages);
 @import url("css/pages/game-sessions.css") layer(pages);
+@import url("css/pages/game-effects.css") layer(pages);
 @import url("css/pages/games.css") layer(pages);
 @import url("css/pages/gpu.css") layer(pages);
 @import url("css/pages/home.css") layer(pages);

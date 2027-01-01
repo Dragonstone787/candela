@@ -916,6 +916,8 @@ export default {
     kindMicrophone: { one: '1 Mikrofon', other: '{n} Mikrofone' },
     kindOutput: { one: '1 Ausgang', other: '{n} Ausgänge' },
     kindSavedPreset: { one: '1 gespeicherte Vorgabe', other: '{n} gespeicherte Vorgaben' },
+    kindAnimation: { one: '1 eigene Animation', other: '{n} eigene Animationen' },
+    kindArea: { one: '1 eigener Lichterbereich', other: '{n} eigene Lichterbereiche' },
     kindAdapter: { one: '1 Spieladapter', other: '{n} Spieladapter' },
     kindGpuCard: { one: 'Werte 1 Grafikkarte', other: 'Werte von {n} Grafikkarten' },
     kindGpuPreset: { one: '1 GPU-Vorgabe', other: '{n} GPU-Vorgaben' },

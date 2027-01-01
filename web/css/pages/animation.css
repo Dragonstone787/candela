@@ -1,0 +1,196 @@
+/* The animation editor (js/editors/animation/): the preview on the user's devices, the
+   bar under it, the timeline of tracks, the chosen track's fields, the area chips and
+   the Draw… map, the motion and preset tiles. Only the lights are colourful: what is
+   around them takes the theme's roles. */
+
+cd-animation-editor { display: block; min-width: 0; container-type: inline-size; }
+/* The preview, its bar and the timeline beside the chosen track's fields; one under the
+   other where there is no room. */
+.anim-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: var(--sp-16); align-items: start; min-width: 0; }
+.anim-main { display: grid; gap: var(--sp-12); min-width: 0; }
+@container (max-width: 879px) { .anim-editor { grid-template-columns: minmax(0, 1fr); } }
+@container (min-width: 2200px) { .anim-editor { grid-template-columns: minmax(0, 1fr) 420px; } }
+
+/* The preview: the devices on the stage. */
+.anim-stage { padding: var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--stage); min-width: 0; }
+cd-anim-preview { display: block; min-width: 0; }
+.anim-preview-more { display: flex; justify-content: flex-end; margin-top: var(--sp-4); }
+.anim-preview-canvas { display: block; width: 100%; }
+
+.anim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.anim-time { min-width: 11ch; font: var(--type-label); font-variant-numeric: tabular-nums; color: var(--text-2); }
+.anim-bar-gap { flex: 1 1 0; }
+.anim-bar cd-number { flex: none; }
+/* Round and Pause: the label beside its small field, on the bar's one line. */
+.anim-bar cd-number[layout="row"] { grid-template-columns: auto auto; align-items: center; column-gap: var(--sp-6); }
+.anim-bar cd-number > .lab { color: var(--text-2); }
+.anim-bar cd-number > .ctl { display: grid; }
+@container (max-width: 599px) {
+  .anim-bar-gap { flex-basis: 100%; height: 0; }
+}
+
+/* ─── Timeline ─── */
+
+cd-anim-timeline { display: block; min-width: 0; --at: 0; }
+.atl { position: relative; display: grid; gap: 2px; min-width: 0; user-select: none; --label: 176px; --eye: 36px; --tail: 40px; }
+@media (max-width: 599px) { .atl { --label: 104px; --eye: 32px; } }
+.atl-ruler { display: grid; grid-template-columns: calc(var(--eye) + var(--label)) minmax(0, 1fr) var(--tail); align-items: end; height: 28px; }
+.atl-row { display: grid; grid-template-columns: var(--eye) var(--label) minmax(0, 1fr) var(--tail); align-items: center; min-height: 40px; border-radius: var(--r-6); }
+.atl-row.is-on { background: var(--accent-soft); }
+
+.atl-scale { position: relative; height: 100%; border-bottom: 1px solid var(--line); cursor: pointer; touch-action: pan-y; }
+.atl-tick { position: absolute; bottom: 4px; left: calc(var(--x) * 100%); padding-inline-start: 3px; border-inline-start: 1px solid var(--line-strong); font: var(--type-caption); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The round's end: dragged, or moved with the arrow keys. */
+.atl-end {
+  position: absolute; right: 0; bottom: 2px; transform: translateX(50%); min-width: 40px; height: 22px; padding: 0 var(--sp-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-4); background: var(--surface-2); color: var(--text);
+  font: var(--type-caption); font-variant-numeric: tabular-nums; cursor: ew-resize; touch-action: pan-y; z-index: 2;
+}
+.atl-end:focus-visible, .atl-bar:focus-visible, .atl-head:focus-visible, .atl-name:focus-visible, .atl-eye:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+.atl-eye { display: grid; place-items: center; width: var(--eye); height: 36px; border: 0; border-radius: var(--r-6); background: none; color: var(--text-2); cursor: pointer; }
+.atl-eye:hover { background: var(--hover); color: var(--text); }
+.atl-eye .i { width: 16px; height: 16px; }
+.atl-row.is-hidden .atl-eye { color: var(--text-3); }
+
+.atl-name {
+  display: grid; align-content: center; gap: 1px; min-width: 0; height: 40px; padding: 0 var(--sp-8);
+  border: 0; border-radius: var(--r-6); background: none; color: var(--text); text-align: start; cursor: grab; touch-action: none;
+}
+.atl-name:hover { background: var(--hover); }
+.atl-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.atl-sub { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-2); }
+.atl-row.is-drop { box-shadow: inset 0 2px 0 var(--accent); }
+
+.atl-lane { position: relative; height: 32px; border-radius: var(--r-4); background: var(--track); min-width: 0; }
+.atl-bar {
+  position: absolute; top: 3px; bottom: 3px; left: calc(var(--s) * 100%); width: calc((var(--e) - var(--s)) * 100%); min-width: 6px;
+  display: flex; overflow: hidden; border: 1px solid var(--line-strong); border-radius: var(--r-4); box-sizing: border-box;
+  cursor: grab; touch-action: pan-y;
+}
+.atl-bar > i { flex: 1 1 0; min-width: 0; }
+/* The grips at its ends, where it stretches. */
+.atl-bar::before, .atl-bar::after { content: ""; position: absolute; top: 25%; bottom: 25%; width: 3px; border-radius: 2px; background: var(--surface-1); opacity: 0.8; }
+.atl-bar::before { left: 3px; }
+.atl-bar::after { right: 3px; }
+.atl-row.is-on .atl-bar { border: 2px solid var(--accent); }
+.atl-row.is-hidden .atl-bar { opacity: 0.3; }
+.atl-more { justify-self: center; }
+
+/* The play head over the lanes. */
+.atl-head {
+  position: absolute; top: 4px; bottom: 0; width: 14px; margin-inline-start: -7px; cursor: ew-resize; z-index: 3; touch-action: pan-y;
+  left: calc(var(--eye) + var(--label) + (100% - var(--eye) - var(--label) - var(--tail)) * var(--at));
+}
+.atl-head::before { content: ""; position: absolute; top: 0; bottom: 0; left: 6px; width: 2px; background: var(--accent); }
+.atl-head::after { content: ""; position: absolute; top: 0; left: 2px; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
+
+@media (pointer: coarse) {
+  .atl-row { min-height: 48px; }
+  .atl-name, .atl-eye { height: 44px; }
+  .atl-lane { height: 44px; }
+  .atl-eye { width: 44px; }
+  .atl { --eye: 44px; }
+  .atl { --tail: 48px; }
+  .atl-ruler { height: 48px; }
+  .atl-end { height: 44px; min-width: 48px; }
+  .atl-bar { top: 0; bottom: 0; }
+  .atl-more button { min-inline-size: 44px; }
+  /* The play head is a 44 px grip on the ruler; its line over the lanes is drawn by
+     .atl::after, which no finger hits, so the bars under it stay in reach. */
+  .atl-head { bottom: auto; width: 44px; height: 44px; margin-inline-start: -22px; }
+  .atl-head::before { content: none; }
+  .atl-head::after { top: 4px; left: 12px; width: 20px; height: 20px; border-radius: 4px; }
+  .atl::after {
+    content: ""; position: absolute; top: 4px; bottom: 0; width: 2px; margin-inline-start: -1px; background: var(--accent); pointer-events: none; z-index: 2;
+    left: calc(var(--eye) + var(--label) + (100% - var(--eye) - var(--label) - var(--tail)) * var(--at));
+  }
+}
+
+/* ─── Fields of the chosen track ─── */
+
+cd-anim-inspector { display: block; min-width: 0; }
+.anim-insp { display: grid; gap: var(--sp-12); padding: var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); min-width: 0; }
+.anim-insp-group { display: grid; gap: var(--sp-8); min-width: 0; margin: 0; padding: var(--sp-8) 0 0; border: 0; border-top: 1px solid var(--line); }
+.anim-insp-group > legend { padding: 0 var(--sp-6) 0 0; font: var(--type-caption); color: var(--text-3); }
+.anim-insp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); align-items: end; }
+/* Two number fields side by side don't fit a narrow touch screen: they stack. */
+@container (max-width: 459px) {
+  @media (pointer: coarse) { .anim-insp-pair { grid-template-columns: minmax(0, 1fr); } }
+}
+/* Looks like the kit controls' own labels (Size, Colours) beside it. */
+.anim-insp-label { display: block; margin-bottom: var(--sp-4); }
+.anim-insp-area { display: grid; gap: var(--sp-8); min-width: 0; }
+/* Room between the area chips and the Fit label's "?", whose touch area reaches 13 px up. */
+@media (pointer: coarse) { .anim-insp-area { row-gap: var(--sp-16); } }
+/* The inspector is narrow: longer words (German, French) wrap the choices to a second
+   line instead of hiding the last one behind a sideways scroll. */
+.anim-insp cd-segmented .seg { flex-wrap: wrap; overflow-x: visible; }
+
+.anim-motion-now {
+  display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: var(--sp-10); width: 100%; min-height: 48px;
+  padding: var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-6); background: var(--surface-2); color: var(--text);
+  font: var(--type-label); text-align: start; cursor: pointer;
+}
+.anim-motion-now:hover { border-color: var(--line-strong); }
+.anim-motion-now cd-anim-tile, .anim-motion cd-anim-tile, .anim-preset-pick cd-anim-tile { border-radius: var(--r-4); background: var(--stage); }
+
+/* The motions, in groups. */
+.anim-motions { display: grid; gap: var(--sp-12); width: min(88vw, 640px); max-height: min(70vh, 560px); overflow: auto; padding: var(--sp-4); }
+.anim-motion-group { display: grid; gap: var(--sp-6); }
+.anim-motion-head { margin: 0; font: var(--type-label); color: var(--text-2); }
+.anim-motion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--sp-6); }
+.anim-motion {
+  display: grid; gap: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1); color: var(--text); font: var(--type-small); text-align: start; cursor: pointer;
+}
+.anim-motion:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.anim-motion.is-on { border-color: var(--accent); background: var(--accent-soft); }
+
+cd-anim-tile { display: block; min-width: 0; }
+.anim-tile-canvas { display: block; width: 100%; height: auto; }
+
+/* The middle of a motion, on a small square. */
+cd-anim-origin { display: block; }
+.anim-origin {
+  position: relative; width: 100%; max-width: 200px; aspect-ratio: 16 / 9; border: 1px solid var(--line-strong); border-radius: var(--r-6);
+  background: var(--stage); cursor: crosshair; touch-action: none;
+}
+.anim-origin:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.anim-origin-dot { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border: 2px solid var(--surface-1); border-radius: 50%; background: var(--accent); pointer-events: none; }
+
+/* ─── Areas ─── */
+
+cd-anim-areas { display: block; min-width: 0; }
+.anim-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); min-width: 0; }
+.anim-chip {
+  min-height: 32px; padding: 0 var(--sp-10); border: 1px solid var(--line); border-radius: var(--r-round);
+  background: var(--surface-1); color: var(--text); font: var(--type-small); cursor: pointer; white-space: nowrap;
+}
+.anim-chip:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.anim-chip.is-on { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent-text); }
+.anim-chip.is-quiet { border-style: dashed; color: var(--text-2); }
+.anim-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (pointer: coarse) { .anim-chip { min-height: 44px; } }
+
+.anim-draw { display: grid; gap: var(--sp-12); min-width: 0; }
+.anim-draw-map { padding: var(--sp-8); border-radius: var(--r-8); background: var(--stage); min-width: 0; }
+.anim-draw-canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; }
+.anim-draw-canvas:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.anim-draw-count { margin-inline-start: auto; font: var(--type-caption); color: var(--text-2); }
+
+/* ─── Presets ─── */
+
+.anim-presets { display: grid; gap: var(--sp-12); min-width: 0; }
+.anim-presets-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.anim-presets-bar cd-input { flex: 1 1 220px; max-width: 360px; }
+.anim-preset-group { display: grid; gap: var(--sp-6); }
+.anim-preset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--sp-8); }
+.anim-preset { position: relative; min-width: 0; }
+.anim-preset-pick {
+  display: grid; gap: var(--sp-6); width: 100%; padding: var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-8);
+  background: var(--surface-1); color: var(--text); text-align: start; cursor: pointer;
+}
+.anim-preset-pick:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.anim-preset-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-small); padding-inline-end: 28px; }
+.anim-preset-menu { position: absolute; right: var(--sp-4); bottom: var(--sp-2); }

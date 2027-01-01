@@ -37,8 +37,9 @@ export const PAGE_AREAS = {
   screens: ['screens', 'readings', 'drivers'],
   // What the import of audio settings says about the other programs is with the service's texts.
   audio: ['audio', 'settings', 'service'],
-  // A game's last sessions are on its page, all of them in the Monitor.
-  games: ['games', 'service', 'readings', 'sessions', 'guides'],
+  // A game's last sessions are on its page, all of them in the Monitor. Its own
+  // effects and events open the animation editor, whose words are with Lighting.
+  games: ['games', 'service', 'readings', 'sessions', 'guides', 'lighting'],
   lighting: ['lighting', 'service', 'readings'],
   // A profile's hotkey is set in the Keybinds page's dialog.
   // The settings of mice a profile can change have their words with the drivers; the

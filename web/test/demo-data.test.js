@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DemoService } from '../demo/service.js';
 import { ROUTES } from '../demo/routes.js';
 import { assets, demoPage } from '../demo/tools/build.js';
-import { PLAN } from '../demo/tools/plan.js';
+import { OWN_FILES, PLAN } from '../demo/tools/plan.js';
 import { privateIn, thisMachine } from '../demo/tools/privacy.js';
 import { getRoutes } from '../demo/tools/routes.js';
 
@@ -54,7 +54,7 @@ describe('the recorded data', () => {
 
   test('no file is left over', () => {
     const named = Object.values(api).flatMap((k) => (k.file ? [k.file] : []));
-    assert.deepEqual(readdirSync(DATA).sort(), ['api.json', ...named].sort());
+    assert.deepEqual(readdirSync(DATA).sort(), ['api.json', ...OWN_FILES, ...named].sort());
   });
 });
 
