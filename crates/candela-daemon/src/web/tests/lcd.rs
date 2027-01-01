@@ -813,9 +813,10 @@ async fn a_dashboard_takes_its_colours_from_the_lighting_when_asked() {
 
     let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "all", "background": true } })).await;
     assert_eq!(status, OK, "{v}");
-    let v = lit_until(&app, AIO, "the lights behind", |v| v["status"]["lighting"]["backdrop"]["colors"].is_array()).await;
+    // (For a moment the lights it had are behind it already.)
+    let all = |v: &Value| v["status"]["lighting"]["from"] == "all" && v["status"]["lighting"]["backdrop"]["colors"].is_array();
+    let v = lit_until(&app, AIO, "all lights behind", all).await;
     let b = &v["status"]["lighting"]["backdrop"];
-    assert_eq!(v["status"]["lighting"]["from"], "all");
     assert_eq!(b["colors"].as_array().unwrap().len() as u64, b["cols"].as_u64().unwrap() * b["rows"].as_u64().unwrap());
 
     for (bad, says) in [

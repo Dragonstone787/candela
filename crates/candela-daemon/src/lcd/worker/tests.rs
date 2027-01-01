@@ -1365,6 +1365,26 @@ fn still_lights_draw_nothing_more_and_moving_ones_no_faster_than_the_screen() {
 }
 
 #[test]
+fn a_fast_screen_takes_new_colours_at_most_every_second_picture() {
+    let dev = FakeLcd::aio("a");
+    let h = dev.handle.clone();
+    let mut r = Rig::new(Box::new(dev), LcdSettings { fps: Some(30.0), ..lit_bar("all") });
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "rainbow_wave" }));
+    for at in (0..=1000).step_by(5) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let before = h.frames();
+    for at in (1005..=3000).step_by(5) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let moving = h.frames() - before;
+    assert!((20..=33).contains(&moving), "{moving} pictures in 2 s, for colours alone");
+}
+
+#[test]
 fn without_the_setting_no_lights_are_asked_for() {
     let dev = FakeLcd::aio("a");
     let mut r = Rig::new(Box::new(dev), LcdSettings { lighting: None, ..lit_bar("all") });

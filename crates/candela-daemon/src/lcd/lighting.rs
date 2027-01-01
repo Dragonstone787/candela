@@ -30,6 +30,10 @@ use std::time::{Duration, Instant};
 
 /// The lights are taken this often at most while a screen wants them.
 pub const EVERY: Duration = Duration::from_millis(66);
+/// A screen takes new colours this often at most, a little under [`EVERY`] so that a
+/// screen of 30 pictures a second takes them with every second one. Nobody sees a colour
+/// glide in more steps than that, and each step is a whole picture to draw.
+const STEP: Duration = Duration::from_millis(60);
 /// A screen's ask counts this long; one that doesn't ask again is forgotten.
 const WANT_FOR: Duration = Duration::from_secs(2);
 /// The most lights a screen's colours are made from: of more (all devices of a big
@@ -343,6 +347,8 @@ pub(super) struct ScreenLighting {
     heard: Option<Arc<Lights>>,
     backdrop: Option<((u32, u32), Backdrop)>,
     wanted: bool,
+    /// What was last shown, when, and the setting and size it was made for ([`STEP`]).
+    shown: Option<(Duration, LcdLighting, (u32, u32), Option<Lighting>)>,
     /// The lights come from somewhere else now (for the status, even when they look
     /// the same).
     moved: bool,
@@ -360,6 +366,20 @@ impl ScreenLighting {
             return None;
         };
         self.wanted = true;
+        if let Some((at, made_by, made_for, lighting)) = &self.shown
+            && made_by == setting
+            && *made_for == size
+            && t.saturating_sub(*at) < STEP
+        {
+            return lighting.clone();
+        }
+        let lighting = self.now(env, screen, setting, size, now, t);
+        self.shown = Some((t, setting.clone(), size, lighting.clone()));
+        lighting
+    }
+
+    /// The colours to show at `t`, worked out (see [`ScreenLighting::at`]).
+    fn now(&mut self, env: &LcdEnv, screen: &str, setting: &LcdLighting, size: (u32, u32), now: Instant, t: Duration) -> Option<Lighting> {
         if let Some(lights) = env.lighting.want(screen, &setting.from, now)
             && self.seq != Some(lights.seq)
         {

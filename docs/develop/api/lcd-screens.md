@@ -220,7 +220,7 @@ configuration file and handed to the screen's thread, which applies them on its 
     edges. A layout with a picture as its background keeps the picture.
   - The lights are taken only while a screen with the setting draws, at most 15 times a second, and still lights cost
     nothing more: the screen draws a new picture only when its colours change visibly, and never faster than its
-    `fps`. While graphics card and memory lighting holds still in a game, a screen following such a device keeps its
+    `fps` or about 15 times a second. While graphics card and memory lighting holds still in a game, a screen following such a device keeps its
     colours as well.
   - Screens without dashboards refuse it, and it is `null` in their `settings`. Setup files carry it with the screen's
     other settings.
