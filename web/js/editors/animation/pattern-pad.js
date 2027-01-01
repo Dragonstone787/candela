@@ -1,7 +1,8 @@
 // @ts-check
 // <cd-pattern-pad>: one frame of a pattern drawn on a device, to paint with the mouse, a
-// finger or the keyboard. The device lies on the grid of cells: a cell is a square in its
-// colour, over it the keys with their labels, each in the colour it will have.
+// finger or the keyboard. A keyboard shows its keys, each whole and in the colour it will
+// have; what is drawn where it has no key shows as a square of the grid. A device of
+// round lights shows the grid's cells with the lights over them.
 //
 //   <cd-pattern-pad .sheet=${sheet} .frame=${0} .track=${track} .piece=${piece} tool="pen" .colour=${1}
 //     @cells=${(e) => keep(e.detail.frame, e.detail.merge, e.detail.done)}></cd-pattern-pad>
@@ -11,9 +12,10 @@
 //   keys the cell. The right button or the eraser clears; Shift and click draws a line
 //   from the last place. One stroke is one `cells` event with `done`, a step back.
 // - `stamp`: a shape that hangs on the pointer until it is put down; Escape drops it.
-// - The keyboard: the cells are a grid with one focus. Arrows move, Space paints (or
-//   fills, or puts the shape down), Delete clears, 1 to 8 choose a colour, Page Up and
-//   Page Down change the frame. What is under the focus is said to screen readers.
+// - The keyboard: the cells are a grid with one focus; a key is one place, however many
+//   cells it covers. Arrows move, Space paints (or fills, or puts the shape down), Delete
+//   clears, 1 to 8 choose a colour, Page Up and Page Down change the frame. What is under
+//   the focus is said to screen readers.
 // - Events (bubbling): `cells` { frame, merge, done }, `colour` { n }, `frame-step`
 //   { by }, `stamp-drop`.
 //
@@ -43,6 +45,12 @@ const t = messages('lighting.animation.pattern.pad', {
 
 /** Room round the drawing, in CSS pixels. */
 const PAD = 10;
+
+/** How much two stretches have in common. @param {number} a0 @param {number} a1 @param {number} b0 @param {number} b1 */
+const over = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+
+/** Whether a light has a size of its own, as a key has. @param {import('../../lib/anim-cells.js').Light} l */
+const isKey = (l) => l.w > 0 && l.h > 0 && l.shape !== 'dot';
 
 export class CdPatternPad extends CdElement {
   static properties = {
@@ -87,8 +95,16 @@ export class CdPatternPad extends CdElement {
     this.geo = null;
     /** The cells each light of the piece covers, worked out with the geometry. @type {[number, number][][]} */
     this.keyCells = [];
-    /** The colours the lights will have, for the frame drawn last. @type {{ key: string, frame: [number, number, number, number][] } | null} */
-    this.lit = null;
+    /** What the cells were last shared out for. @type {{ piece: Piece, map: string } | null} */
+    this.mapped = null;
+    /** Whether the piece is a keyboard: its keys are drawn whole, without the grid. */
+    this.keyed = false;
+    /** The key each cell lies under, -1 for none (and for round lights). @type {Int16Array} */
+    this.keyOf = new Int16Array(0);
+    /** The cell each light takes its colour from, as its place in the frame, -1 for none. @type {Int32Array} */
+    this.readsFrom = new Int32Array(0);
+    /** The colours the lights will have, for the frames drawn last. @type {Map<string, [number, number, number, number][]>} */
+    this.lit = new Map();
     /** How large a light without a shape of its own is drawn, in millimetres. */
     this.dot = 2;
   }
@@ -110,17 +126,18 @@ export class CdPatternPad extends CdElement {
 
   get canvas() { return /** @type {HTMLCanvasElement | null} */ (this.querySelector('canvas')); }
 
-  /** The track's picture of the chosen frame: what the lights will show when it rests. */
-  litFrame() {
+  /** The track's picture of a frame: what the lights will show when it rests. @param {Uint8Array} f */
+  litFrame(f) {
     const piece = this.piece, tr = this.track ?? { colors: ['#ffffff'] };
     if (!piece) return [];
-    const f = this.sheet.frames[this.frame] ?? this.sheet.frames[0];
     const rows = rowsOf(f, this.sheet.w, this.sheet.h);
     const key = JSON.stringify([rows, tr.colors, tr.size, tr.softness, tr.origin, tr.pattern?.repeat, piece.id]);
-    if (this.lit?.key === key) return this.lit.frame;
+    const known = this.lit.get(key);
+    if (known) return known;
     const still = { motion: 'pattern', colors: tr.colors, size: tr.size, softness: tr.softness, origin: tr.origin, pattern: { frames: [rows], repeat: tr.pattern?.repeat } };
     const frame = drawAnimation({ duration_ms: 1000, tracks: [still] }, piece.cells, 0);
-    this.lit = { key, frame };
+    if (this.lit.size > 3) this.lit.clear();
+    this.lit.set(key, frame);
     return frame;
   }
 
@@ -154,7 +171,8 @@ export class CdPatternPad extends CdElement {
     const height = Math.round((box[3] - box[1]) * k + 2 * PAD);
     const x = PAD + ((this.width - 2 * PAD) - (box[2] - box[0]) * k) / 2 - box[0] * k, y = PAD - box[1] * k;
     this.geo = { k, x, y, box, grid, height };
-    this.keyCells = p.lights.map((l) => this.cellsUnder(l));
+    const map = JSON.stringify([grid, this.sheet.w, this.sheet.h]);
+    if (this.mapped?.piece !== p || this.mapped.map !== map) { this.mapped = { piece: p, map }; this.mapKeys(p); }
     this.dot = dotSize(p);
     const c = this.canvas;
     if (c) {
@@ -182,20 +200,45 @@ export class CdPatternPad extends CdElement {
     return [g[0] + c * cw, g[1] + r * ch, cw, ch];
   }
 
-  /** The cells a light covers: those whose middles lie on it, at least the one under its middle. @param {import('../../lib/anim-cells.js').Light} l @returns {[number, number][]} */
-  cellsUnder(l) {
-    /** @type {[number, number][]} */
-    const out = [];
-    if (l.w > 0 && l.h > 0 && l.shape !== 'dot') {
-      for (let r = 0; r < this.sheet.h; r++) {
-        for (let c = 0; c < this.sheet.w; c++) {
-          const [x, y, cw, ch] = this.cellRect(c, r);
-          if (Math.abs(x + cw / 2 - l.x) <= l.w / 2 && Math.abs(y + ch / 2 - l.y) <= l.h / 2) out.push([c, r]);
-        }
+  /**
+   * Which cells belong to which light. On a keyboard each cell belongs to one key at
+   * most: the one that takes its colour from it, else the one over most of it when keys
+   * cover a quarter of it or more; painting a key never lights its neighbour that way.
+   * (On a grid coarser than the keys two keys share a cell, and light together.) On other
+   * devices: the cells whose middles lie on a light, at least the one under its middle.
+   * @param {Piece} p
+   */
+  mapKeys(p) {
+    const { w, h } = this.sheet;
+    const at = (/** @type {number} */ n) => /** @type {[number, number]} */ ([n % w, Math.floor(n / w)]);
+    this.keyed = p.lights.some((l) => l.shape === 'key');
+    this.keyOf = new Int16Array(w * h).fill(-1);
+    this.readsFrom = Int32Array.from(p.lights, (l) => { const c = this.cellAtMm(l.x, l.y); return c ? c[1] * w + c[0] : -1; });
+    this.keyCells = p.lights.map(() => /** @type {[number, number][]} */ ([]));
+    const sized = p.lights.map((l, i) => ({ l, i })).filter(({ l }) => isKey(l));
+    for (let n = 0; n < w * h; n++) {
+      const [x, y, cw, ch] = this.cellRect(...at(n));
+      let best = -1, most = 0, all = 0;
+      for (const { l, i } of sized) {
+        if (!this.keyed) { if (Math.abs(x + cw / 2 - l.x) <= l.w / 2 && Math.abs(y + ch / 2 - l.y) <= l.h / 2) this.keyCells[i].push(at(n)); continue; }
+        const part = over(x, x + cw, l.x - l.w / 2, l.x + l.w / 2) * over(y, y + ch, l.y - l.h / 2, l.y + l.h / 2) / (cw * ch);
+        all += part;
+        if (part > most) { most = part; best = i; }
       }
+      if (this.keyed && all >= 0.25) this.keyOf[n] = best;
     }
-    if (!out.length) { const at = this.cellAtMm(l.x, l.y); if (at) out.push(at); }
-    return out;
+    if (this.keyed) {
+      for (const { i } of sized) if (this.readsFrom[i] >= 0) this.keyOf[this.readsFrom[i]] = i;
+      this.keyOf.forEach((i, n) => { if (i >= 0) this.keyCells[i].push(at(n)); });
+    }
+    // Every light has the cell it takes its colour from, also one it shares.
+    this.readsFrom.forEach((n, i) => { if (n >= 0 && !this.keyCells[i].some(([c, r]) => r * w + c === n)) this.keyCells[i].push(at(n)); });
+  }
+
+  /** What a cell stands for: all cells of the key over it, or the cell alone. @param {number} c @param {number} r @returns {[number, number][]} */
+  placeAt(c, r) {
+    const key = this.keyOf[r * this.sheet.w + c] ?? -1;
+    return key >= 0 ? this.keyCells[key] : [[c, r]];
   }
 
   /** The light under a point in millimetres, or -1. @param {number} mx @param {number} my */
@@ -205,7 +248,7 @@ export class CdPatternPad extends CdElement {
     const dot = Math.max(this.dot * 1.4, 2);
     let best = -1, bd = Infinity;
     p.lights.forEach((l, i) => {
-      const inside = l.w > 0 && l.h > 0 && l.shape !== 'dot' ? Math.abs(mx - l.x) <= l.w / 2 && Math.abs(my - l.y) <= l.h / 2 : Math.hypot(mx - l.x, my - l.y) <= dot;
+      const inside = isKey(l) ? Math.abs(mx - l.x) <= l.w / 2 && Math.abs(my - l.y) <= l.h / 2 : Math.hypot(mx - l.x, my - l.y) <= dot;
       const d = Math.hypot(mx - l.x, my - l.y);
       if (inside && d < bd) { bd = d; best = i; }
     });
@@ -312,9 +355,21 @@ export class CdPatternPad extends CdElement {
     const v = cellAt(this.current, this.sheet.w, this.sheet.h, c, r);
     const what = v > 0 ? t('colour', { n: v }) : t('empty');
     const cell = t('at', { c: c + 1, r: r + 1, what });
-    const light = this.keyCells.findIndex((cells) => cells.some(([x, y]) => x === c && y === r));
-    const label = light >= 0 ? this.piece?.lights[light]?.label : '';
+    const label = this.piece?.lights[this.keyOf[r * this.sheet.w + c] ?? -1]?.label;
     this._told = label ? t('onKey', { cell, key: label }) : cell;
+  }
+
+  /** The next place one way from the focus: past the cells of the key it is on. @param {[number, number]} way @returns {[number, number]} */
+  step([dc, dr]) {
+    const { w, h } = this.sheet;
+    let [c, r] = this.at;
+    const from = this.keyOf[r * w + c] ?? -1;
+    for (;;) {
+      const nc = c + dc, nr = r + dr;
+      if (nc < 0 || nc >= w || nr < 0 || nr >= h) return this.at;
+      [c, r] = [nc, nr];
+      if (from < 0 || this.keyOf[r * w + c] !== from) return [c, r];
+    }
   }
 
   /** @param {KeyboardEvent} e */
@@ -325,7 +380,7 @@ export class CdPatternPad extends CdElement {
     const merge = () => `pattern-key:${++this.strokes}`;
     if (moves[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
-      this.at = [clamp(c + moves[e.key][0], 0, w - 1), clamp(r + moves[e.key][1], 0, h - 1)];
+      this.at = this.step(moves[e.key]);
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       this.at = [e.key === 'Home' ? 0 : w - 1, r];
@@ -333,11 +388,11 @@ export class CdPatternPad extends CdElement {
       e.preventDefault();
       if (this.stamp) this.send(paint(this.current, w, h, stampCells(this.stamp, c, r), this.valueOf(false)), merge(), true);
       else if (this.tool === 'fill') this.send(fill(this.current, w, h, c, r, this.valueOf(false)), merge(), true);
-      else this.send(paint(this.current, w, h, [[c, r]], this.valueOf(false)), merge(), true);
+      else this.send(paint(this.current, w, h, this.placeAt(c, r), this.valueOf(false)), merge(), true);
       this.last = [c, r];
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      this.send(paint(this.current, w, h, [[c, r]], 0), merge(), true);
+      this.send(paint(this.current, w, h, this.placeAt(c, r), 0), merge(), true);
     } else if (/^[1-8]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       this.dispatchEvent(new CustomEvent('colour', { bubbles: true, detail: { n: Number(e.key) } }));
@@ -367,6 +422,14 @@ export class CdPatternPad extends CdElement {
     return this.themed;
   }
 
+  /** A light's outline as a path, `inset` smaller on each side as a part of its size. @param {CanvasRenderingContext2D} ctx @param {import('../../lib/anim-cells.js').Light} l @param {number} inset */
+  trace(ctx, l, inset) {
+    ctx.beginPath();
+    if (!isKey(l)) { ctx.arc(l.x, l.y, this.dot, 0, Math.PI * 2); return; }
+    const d = Math.min(l.w, l.h) * inset;
+    ctx.roundRect(l.x - l.w / 2 + d, l.y - l.h / 2 + d, l.w - 2 * d, l.h - 2 * d, Math.min(l.w, l.h) * 0.14);
+  }
+
   paint() {
     const canvas = this.canvas, g = this.geo, p = this.piece;
     if (!canvas || !g || !p) return;
@@ -383,78 +446,75 @@ export class CdPatternPad extends CdElement {
     // The body.
     const body = p.body ? pathOf(p.body) : null;
     if (body) { ctx.fillStyle = theme.body; ctx.fill(body); ctx.lineWidth = px; ctx.strokeStyle = theme.stroke; ctx.stroke(body); }
-    // The cells, the frame before faintly beneath the empty ones.
     const { w, h } = this.sheet;
     const colours = (Array.isArray(this.track?.colors) && this.track.colors.length ? this.track.colors : ['#ffffff']).map(rgbOf);
     const before = this.onion && this.sheet.frames.length > 1 ? this.sheet.frames[(this.frame - 1 + this.sheet.frames.length) % this.sheet.frames.length] : null;
     const f = this.current;
-    // Empty cells a little lighter than the body, drawn ones a deeper tone of their colour
-    // so that the keys over them, in the colour they will have, stand out.
+    // The cells: all of them on a device of round lights, the frame before faintly in the
+    // empty ones; on a keyboard only what is drawn where it has no key. Empty ones a
+    // little lighter than the body, drawn ones a deeper tone of their colour, so that the
+    // lights over them, in the colour they will have, stand out.
     const body3 = rgbOf(theme.body), line3 = rgbOf(theme.stroke);
     const off = `rgb(${body3.map((v, k) => Math.round(v + (line3[k] - v) * 0.3)).join(' ')})`;
     const deep = (/** @type {number[]} */ rgb) => `rgb(${rgb.map((v, k) => Math.round(body3[k] + (v - body3[k]) * 0.62)).join(' ')})`;
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
+        const v = f[r * w + c], b = before ? before[r * w + c] : 0;
+        if (this.keyed && (this.keyOf[r * w + c] >= 0 || !(v || b))) continue;
         const [x, y, cw, ch] = this.cellRect(c, r);
-        const v = f[r * w + c];
         const gap = Math.min(cw, ch) * 0.07;
         ctx.beginPath();
         ctx.roundRect(x + gap, y + gap, cw - 2 * gap, ch - 2 * gap, Math.min(cw, ch) * 0.14);
         if (v) { ctx.fillStyle = deep(colours[Math.min(v, colours.length) - 1]); ctx.fill(); } else {
           ctx.fillStyle = off; ctx.fill();
-          const b = before ? before[r * w + c] : 0;
           if (b) { const [cr, cg, cb] = colours[Math.min(b, colours.length) - 1]; ctx.fillStyle = `rgb(${cr} ${cg} ${cb} / 0.3)`; ctx.fill(); }
           ctx.lineWidth = px; ctx.strokeStyle = theme.line; ctx.stroke();
         }
       }
     }
-    // The lights over them, each in the colour it will have.
-    const lit = this.litFrame();
+    // The lights, each in the colour it will have; on a keyboard the frame before faintly
+    // on the keys that are off.
+    const lit = this.litFrame(f), was = this.keyed && before ? this.litFrame(before) : [];
     const keySize = Math.min(...p.lights.filter((l) => l.shape === 'key').slice(0, 20).map((l) => Math.min(l.w, l.h) * g.k), 99);
-    const dot = this.dot;
     p.lights.forEach((l, i) => {
-      const fr = lit[i] ?? [0, 0, 0, 0];
-      const a = fr[3];
-      const rr = Math.round(theme.off[0] + (fr[0] - theme.off[0]) * a), gg = Math.round(theme.off[1] + (fr[1] - theme.off[1]) * a), bb = Math.round(theme.off[2] + (fr[2] - theme.off[2]) * a);
+      const now = lit[i] ?? [0, 0, 0, 0], then = was[i] ?? [0, 0, 0, 0];
+      const old = (1 - now[3]) * then[3] * 0.3;
+      const [rr, gg, bb] = theme.off.map((o, k) => { const v = o + (then[k] - o) * old; return Math.round(v + (now[k] - v) * now[3]); });
       ctx.fillStyle = `rgb(${rr} ${gg} ${bb})`;
-      ctx.beginPath();
-      // Keys a little smaller than they are, so that the cells show round them.
-      const inset = Math.min(l.w, l.h) * 0.12;
-      if (l.shape === 'dot' || !(l.w > 0 && l.h > 0)) ctx.arc(l.x, l.y, dot, 0, Math.PI * 2);
-      else ctx.roundRect(l.x - l.w / 2 + inset, l.y - l.h / 2 + inset, l.w - 2 * inset, l.h - 2 * inset, Math.min(l.w, l.h) * 0.14);
+      this.trace(ctx, l, this.keyed ? 0 : 0.12);
       ctx.fill();
-      ctx.lineWidth = px;
-      ctx.strokeStyle = theme.line;
-      ctx.stroke();
+      if (!this.keyed || now[3] < 0.5) { ctx.lineWidth = px; ctx.strokeStyle = theme.line; ctx.stroke(); }
       if (l.label && keySize >= 15 && l.shape === 'key') {
         const lum = 0.3 * rr + 0.59 * gg + 0.11 * bb;
         ctx.fillStyle = lum > 140 ? 'rgb(0 0 0 / 0.75)' : 'rgb(255 255 255 / 0.75)';
         const side = Math.min(l.w, l.h);
-        const fs = l.label.length > 2 ? side * 0.24 : side * 0.34;
+        const fs = l.label.length > 2 ? side * 0.26 : side * 0.38;
         ctx.font = `600 ${fs}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(l.label.length > 6 ? l.label.slice(0, 5) : l.label, l.x, l.y + fs * 0.05, l.w * 0.76);
+        ctx.fillText(l.label.length > 6 ? l.label.slice(0, 5) : l.label, l.x, l.y + fs * 0.05, l.w * 0.9);
       }
     });
-    // What the pointer would change, and the keyboard's focus.
-    const outline = (/** @type {[number, number][]} */ cells, /** @type {string} */ colour, /** @type {number} */ width) => {
+    // What the pointer would change, and the keyboard's focus: the keys that would light
+    // (or go dark) as they are, and the cells without a key.
+    const mark = (/** @type {[number, number][]} */ cells, /** @type {string} */ colour, /** @type {number} */ width, /** @type {string} */ inside = '') => {
+      const inGrid = cells.filter(([c, r]) => c >= 0 && c < w && r >= 0 && r < h);
+      const taken = new Set(inGrid.map(([c, r]) => r * w + c));
       ctx.lineWidth = width * px;
       ctx.strokeStyle = colour;
-      for (const [c, r] of cells) {
-        if (c < 0 || c >= w || r < 0 || r >= h) continue;
+      if (inside) ctx.fillStyle = inside;
+      for (const [c, r] of inGrid) {
+        if (this.keyOf[r * w + c] >= 0) continue;
         const [x, y, cw, ch] = this.cellRect(c, r);
+        if (inside) ctx.fillRect(x, y, cw, ch);
         ctx.strokeRect(x + width * px / 2, y + width * px / 2, cw - width * px, ch - width * px);
       }
+      if (this.keyed) p.lights.forEach((l, i) => { if (taken.has(this.readsFrom[i])) { this.trace(ctx, l, 0); if (inside) ctx.fill(); ctx.stroke(); } });
     };
-    if (this.stamp && this.hover.length) {
-      const [cr, cg, cb] = colours[Math.min(this.colour || 1, colours.length) - 1];
-      ctx.fillStyle = `rgb(${cr} ${cg} ${cb} / 0.6)`;
-      for (const [c, r] of this.hover) { if (c < 0 || c >= w || r < 0 || r >= h) continue; const [x, y, cw, ch] = this.cellRect(c, r); ctx.fillRect(x, y, cw, ch); }
-    }
-    outline(this.hover, theme.accent, 2);
-    // The keyboard's cell, while the keyboard is used.
-    if (this.querySelector('.pat-pad')?.matches(':focus-visible') && this.at[0] >= 0) outline([this.at], theme.focus, 3);
+    const ink = colours[Math.min(this.colour || 1, colours.length) - 1];
+    mark(this.hover, theme.accent, 2, this.stamp ? `rgb(${ink.join(' ')} / 0.6)` : '');
+    // The keyboard's place, while the keyboard is used.
+    if (this.querySelector('.pat-pad')?.matches(':focus-visible') && this.at[0] >= 0) mark(this.placeAt(this.at[0], this.at[1]), theme.focus, 3);
     ctx.restore();
   }
 
@@ -482,7 +542,7 @@ export class CdPatternPad extends CdElement {
  * @param {Piece} p
  */
 function dotSize(p) {
-  const dots = p.lights.filter((l) => l.shape === 'dot' || !(l.w > 0 && l.h > 0));
+  const dots = p.lights.filter((l) => !isKey(l));
   const most = Math.min(p.w, p.h) * 0.045;
   if (dots.length < 2) return most;
   const near = dots.slice(0, 400).map((a) => Math.min(...dots.map((b) => (a === b ? Infinity : Math.hypot(a.x - b.x, a.y - b.y) || Infinity))));

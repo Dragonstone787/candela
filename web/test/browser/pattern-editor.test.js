@@ -105,6 +105,53 @@ describe('patterns drawn in the animation editor', { skip, concurrency: 2 }, () 
     await context.close();
   });
 
+  test('a click on a key lights that key and no other, the space bar whole; the outline says which', async () => {
+    const { page, context, problems } = await h.page({ width: 1440, height: 1000, scheme: 'dark' });
+    await drawing(page);
+    await page.locator('cd-pattern-tools [data-role="clear"]').click();
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-pattern-editor')).track.pattern.frames[0].every((/** @type {string} */ r) => !/[1-8]/.test(r)));
+    /** What would light if the pen were put down on each key, and whether every cell has one key at most. */
+    const got = await page.evaluate(() => {
+      const pad = /** @type {any} */ (document.querySelector('cd-pattern-pad'));
+      const { w, h } = pad.sheet;
+      const seen = new Set();
+      let shared = 0, count = 0;
+      /** @type {string[]} */
+      const wrong = [];
+      pad.piece.lights.forEach((/** @type {any} */ l, /** @type {number} */ i) => {
+        if (l.shape !== 'key') return;
+        count++;
+        const f = new Uint8Array(w * h);
+        for (const [c, r] of pad.keyCells[i]) { if (seen.has(r * w + c)) shared++; seen.add(r * w + c); f[r * w + c] = 1; }
+        const lit = pad.litFrame(f).flatMap((/** @type {number[]} */ v, /** @type {number} */ k) => (v[3] > 0 ? [k] : []));
+        if (lit.length !== 1 || lit[0] !== i) wrong.push(`${l.label}: ${lit.map((/** @type {number} */ k) => pad.piece.lights[k].label)}`);
+      });
+      return { wrong, shared, count };
+    });
+    assert.ok(got.count > 90, `${got.count} keys`);
+    assert.deepEqual(got.wrong, [], 'each key lights alone');
+    assert.equal(got.shared, 0, 'no cell belongs to two keys');
+
+    // The real thing: the space bar clicked near its left end.
+    const space = await page.evaluate(() => {
+      const pad = /** @type {any} */ (document.querySelector('cd-pattern-pad'));
+      const i = pad.piece.lights.findIndex((/** @type {any} */ l) => l.key === 'Space');
+      const l = pad.piece.lights[i], box = pad.querySelector('canvas').getBoundingClientRect();
+      return { i, x: box.left + pad.geo.x + (l.x - l.w * 0.45) * pad.geo.k, y: box.top + pad.geo.y + l.y * pad.geo.k };
+    });
+    await page.mouse.click(space.x, space.y);
+    const lit = await page.evaluate(() => {
+      const pad = /** @type {any} */ (document.querySelector('cd-pattern-pad'));
+      return pad.litFrame(pad.current).flatMap((/** @type {number[]} */ v, /** @type {number} */ k) => (v[3] > 0 ? [k] : []));
+    });
+    assert.deepEqual(lit, [space.i], 'only the space bar lights');
+    // The arrow keys treat it as one place: one step leaves it.
+    await page.keyboard.press('ArrowRight');
+    assert.notEqual(await page.evaluate(() => { const pad = /** @type {any} */ (document.querySelector('cd-pattern-pad')); return pad.keyOf[pad.at[1] * pad.sheet.w + pad.at[0]]; }), space.i);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   test('the keyboard alone paints, picks colours and frames; frames are added, moved, copied and removed; a shape is put down', async () => {
     const { page, context, problems } = await h.page({ width: 1440, height: 1000 });
     await drawing(page);
@@ -118,12 +165,13 @@ describe('patterns drawn in the animation editor', { skip, concurrency: 2 }, () 
     await page.keyboard.press('ArrowRight');
     await page.keyboard.press('2');
     await page.keyboard.press('Space');
-    // The focus starts in the middle (column 13, row 4): Home and Down take it to column 1, row 5.
-    assert.equal((await rows(page))[4].slice(0, 3), '12.', 'cells painted in colours 1 and 2');
-    assert.match(String(await page.locator('cd-pattern-pad .pat-said').textContent()), /^Column 2, row 5: colour 2/);
+    // The focus starts in the middle (column 13, row 4): Home and Down take it to column 1,
+    // row 5, the left Shift, which covers two cells; the next place is the Z.
+    assert.equal((await rows(page))[4].slice(0, 4), '112.', 'the Shift in colour 1, the Z in colour 2');
+    assert.match(String(await page.locator('cd-pattern-pad .pat-said').textContent()), /^Column 3, row 5: colour 2, key Z/);
     assert.equal(await page.locator('cd-pattern-tools .pat-colour[aria-checked="true"]').getAttribute('data-colour'), '2');
     await page.keyboard.press('Delete');
-    assert.equal((await rows(page))[4].slice(0, 2), '1.', 'Delete clears the cell');
+    assert.equal((await rows(page))[4].slice(0, 3), '11.', 'Delete clears the key');
     await page.keyboard.press('PageDown');
     await until(page, () => /** @type {any} */ (document.querySelector('cd-pattern-editor')).frame === 1);
     await page.keyboard.press('PageUp');

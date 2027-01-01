@@ -259,7 +259,7 @@ function centred(w, h, rows) {
 export function startPattern() {
   const [w, h] = GRIDS.keyboard;
   const small = ['.......', '.......', '..1.1..', '.11111.', '..111..', '...1...'];
-  const large = ['.11.11.', '1211111', '1111111', '.11111.', '..111..', '...1...'];
+  const large = ['.11.11.', '1221111', '1111111', '.11111.', '..111..', '...1...'];
   return patternOf({ w, h, frames: [centred(w, h, small), centred(w, h, large)] }, { fade: 0.3 });
 }
 
