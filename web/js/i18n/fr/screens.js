@@ -178,7 +178,7 @@ export default {
     coloursLabel: 'Couleurs du tableau de bord',
     'colours.layout': 'Disposition',
     'colours.lighting': 'Éclairage',
-    coloursHelp: 'Avec Éclairage, l’accent et la seconde couleur du tableau de bord suivent les lumières telles qu’elles sont, et ses anneaux, barres et graphiques suivent avec elles. Elles sont rendues assez claires pour être lues. Les textes, les alertes et les couleurs que la disposition fixe en #rrggbb gardent les leurs. Quand les lumières sont éteintes, les couleurs de la disposition reviennent.',
+    coloursHelp: 'Avec Éclairage, l’accent et la seconde couleur du tableau de bord suivent les lumières telles qu’elles sont, et ses anneaux, barres et graphiques suivent avec elles. Elles sont rendues assez claires pour être lues. Les chiffres, les alertes et les couleurs que la disposition fixe en #rrggbb gardent les leurs. Quand les lumières sont éteintes, les couleurs de la disposition reviennent.',
     coloursNow: 'Les couleurs en ce moment',
     lightingFrom: 'De',
     lightingFromLabel: 'Les lumières de quel appareil',

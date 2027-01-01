@@ -24,7 +24,7 @@ cooler gives a red dashboard, and a rainbow moves through the screen as it moves
 whose lights count: the cooler's own, all your devices or one of the others. Turn on **Background** to see the lights
 themselves behind the dashboard, blurred and dimmed.
 
-Candela makes the colours bright enough to read. Texts and warnings keep their own colours, and so do colours that a
+Candela makes the colours bright enough to read. Numbers and warnings keep their own colours, and so do colours that a
 layout sets as fixed codes like `#ff0000`. When the lights are off, the layout's own colours come back.
 
 ## Show your own picture

@@ -178,7 +178,7 @@ export default {
     coloursLabel: 'Colores del panel',
     'colours.layout': 'Diseño',
     'colours.lighting': 'Iluminación',
-    coloursHelp: 'Con Iluminación, el acento y el segundo color del panel siguen a las luces tal como están, y sus anillos, barras y gráficos los siguen. Se aclaran lo suficiente para poder leerlos. Los textos, los avisos y los colores que el diseño fija como #rrggbb mantienen los suyos. Cuando las luces se apagan, vuelven los colores del diseño.',
+    coloursHelp: 'Con Iluminación, el acento y el segundo color del panel siguen a las luces tal como están, y sus anillos, barras y gráficos los siguen. Se aclaran lo suficiente para poder leerlos. Los números, los avisos y los colores que el diseño fija como #rrggbb mantienen los suyos. Cuando las luces se apagan, vuelven los colores del diseño.',
     coloursNow: 'Los colores ahora',
     lightingFrom: 'De',
     lightingFromLabel: 'Las luces de qué dispositivo',

@@ -215,7 +215,7 @@ const t = messages('screens', {
   coloursLabel: 'Dashboard colours',
   'colours.layout': 'Layout',
   'colours.lighting': 'Lighting',
-  coloursHelp: 'With Lighting, the dashboard’s accent and second colour follow the lights as they are now, and its rings, bars and graphs follow with them. They are made light enough to read. Texts, warnings and colours the layout fixes as #rrggbb keep their own. When the lights are off, the layout’s own colours come back.',
+  coloursHelp: 'With Lighting, the dashboard’s accent and second colour follow the lights as they are now, and its rings, bars and graphs follow with them. They are made light enough to read. Numbers, warnings and colours the layout fixes as #rrggbb keep their own. When the lights are off, the layout’s own colours come back.',
   coloursNow: 'The colours now',
   lightingFrom: 'From',
   lightingFromLabel: 'Whose lights',

@@ -91,13 +91,26 @@ test('decorations follow the lighting, thresholds and fixed colours keep theirs'
   assert.deepEqual(out.elements[1].colors, [{ pos: 0, color: 'accent' }], 'one without colours takes the accent');
   assert.equal(out.elements[2].colors[0].color, '#123456', 'a fixed colour stays');
   assert.equal(out.elements[3].color, 'good', 'a number keeps its colour');
-  assert.equal(out.elements[4].fill, '#ff000033');
+  assert.equal(out.elements[4].fill, '#80000033', 'good stands for a second line: the lights’ second colour');
   assert.equal(layout.elements[0].colors[0].color, 'good', 'the layout itself is left as it was');
   // Half of the way: half of each.
   const half = litLayout(layout, { accent: '#ff0000', secondary: '#800000', amount: 0.5 });
   assert.equal(half.theme.accent, '#976980');
   assert.equal(litLayout(layout, { accent: '#ff0000', secondary: '#800000', amount: 0 }), layout);
   assert.equal(litLayout(layout, null), layout);
+});
+
+test('two lines of a chart stay two colours, each with its dot and title', () => {
+  const layout = { elements: [
+    { type: 'circle', fill: 'accent' }, { type: 'circle', fill: 'good' }, { type: 'text', text: 'GPU', color: 'good' }, { type: 'text', text: 'LAST', color: 'label' },
+    { type: 'sparkline', value: 'gpu.temp', color: 'good' }, { type: 'sparkline', value: 'cpu.temp', color: 'accent' }, { type: 'sparkline', value: 'gpu.hotspot', color: 'warn' },
+  ] };
+  const colours = (/** @type {string} */ accent, /** @type {string} */ secondary) => litLayout(layout, { accent, secondary, amount: 1 }).elements.map((/** @type {any} */ e) => e.fill ?? e.color);
+  const two = '#0080ff';
+  assert.deepEqual(colours('#ff0000', two), ['accent', two, two, 'label', two, 'accent', '#ff0000'], 'the lights’ second colour where they have one');
+  const [, red] = colours('#ff2000', '#c51600'), [, white] = colours('#ffffff', '#d0d0d0');
+  const apart = (/** @type {string} */ p, /** @type {string} */ q) => { const [x, y] = [p, q].map((c) => fromLinear(linear(c))); return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b); };
+  assert.ok(apart('#ff2000', red) > 0.1 && apart('#ffffff', white) > 0.1, `${red} ${white}`);
 });
 
 test('the lights as the background: dim, light on light themes, never over a picture', () => {

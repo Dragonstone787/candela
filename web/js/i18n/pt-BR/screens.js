@@ -178,7 +178,7 @@ export default {
     coloursLabel: 'Cores do painel',
     'colours.layout': 'Layout',
     'colours.lighting': 'Iluminação',
-    coloursHelp: 'Com Iluminação, o destaque e a segunda cor do painel acompanham as luzes como estão agora, e os anéis, barras e gráficos acompanham junto. Elas ficam claras o bastante para ler. Textos, avisos e cores que o layout fixa como #rrggbb mantêm as próprias. Quando as luzes se apagam, as cores do layout voltam.',
+    coloursHelp: 'Com Iluminação, o destaque e a segunda cor do painel acompanham as luzes como estão agora, e os anéis, barras e gráficos acompanham junto. Elas ficam claras o bastante para ler. Números, avisos e cores que o layout fixa como #rrggbb mantêm as próprias. Quando as luzes se apagam, as cores do layout voltam.',
     coloursNow: 'As cores agora',
     lightingFrom: 'De',
     lightingFromLabel: 'Luzes de qual dispositivo',

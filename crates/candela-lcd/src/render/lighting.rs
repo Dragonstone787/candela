@@ -265,6 +265,22 @@ fn deeper(c: Lab) -> Lab {
     Lab { l: (c.l - 0.14).max(0.2), ..c }.with_chroma(c.chroma() * 1.1)
 }
 
+/// The colour of a second line beside one in the accent, such as the graphics card's in a
+/// chart of both: the secondary colour where it is clearly another one, else the accent
+/// halfway to the theme's text colour (to its background for an accent as light as the
+/// text), for lights in one colour must not give two lines nobody can tell apart.
+pub fn second_line(accent: Rgba8, secondary: Rgba8, text: Rgba8, background: Rgba8) -> Rgba8 {
+    let apart = |c: Rgba8| Lab::from_rgba(accent).distance(Lab::from_rgba(c));
+    let paler = accent.lerp(text, 0.5);
+    if apart(secondary) >= 0.2 {
+        secondary
+    } else if apart(paler) >= 0.1 {
+        paler
+    } else {
+        accent.lerp(background, 0.45)
+    }
+}
+
 /// The colour `c` in its own hue, lighter (or darker, `light` false) until it stands
 /// out from a background of luminance `background` by [`MIN_CONTRAST`]. It never gets
 /// lighter than it must (or darker), and never further than white (black) allows.
@@ -835,7 +851,7 @@ mod tests {
         let gpu: Vec<Rgba8> = rings[1].colors.iter().map(|s| fixed(&s.color)).collect();
         assert_eq!(cpu, vec![red, deep, deep]);
         assert_eq!(gpu, vec![red, red.lerp(deep, 0.5), deep]);
-        // A number's thresholds, texts and labels keep theirs.
+        // A number's thresholds, and the texts here, keep theirs.
         let own = layout.resolved();
         for (a, b) in lit.elements.iter().zip(&own.elements) {
             match (a, b) {
@@ -852,6 +868,29 @@ mod tests {
         let half = layout.resolved_lit(Some(LitColours { accent: red, secondary: deep, amount: 0.5 }));
         let Element::Ring(r) = half.elements.iter().find(|e| matches!(e, Element::Ring(_))).unwrap() else { unreachable!() };
         assert_eq!(fixed(&r.colors[0].color), crate::render::Theme::default().accent.lerp(red, 0.5));
+    }
+
+    #[test]
+    fn two_lines_of_a_chart_stay_two_colours_each_with_its_dot() {
+        use crate::render::Element;
+        // Lights in one colour (the second one only deeper), in white, and in two.
+        for (hex, two) in [("#ff2000", None), ("#0040ff", None), ("#ffffff", None), ("#ff2000", Some("#00c0ff"))] {
+            let p = pick(&row(10, |i| lin(if i < 5 { hex } else { two.unwrap_or(hex) }))).unwrap();
+            let layout = preset("square_chart");
+            let lit = lit_colours(&layout, &Lighting { accent: p.accent, secondary: p.secondary, amount: 1.0, backdrop: None }, None);
+            let drawn = layout.resolved_lit(Some(lit));
+            let dots: Vec<Rgba8> = drawn.elements.iter().filter_map(|e| if let Element::Circle(c) = e { c.fill.as_ref().map(fixed) } else { None }).collect();
+            let line = |group: &str| {
+                let of = |e: &Element| matches!(e, Element::Sparkline(s) if s.group.as_deref() == Some(group));
+                let Some(Element::Sparkline(s)) = drawn.elements.iter().find(|e| of(e)) else { panic!("no {group}") };
+                fixed(&s.color)
+            };
+            assert_eq!(dots, vec![line("CPU"), line("GPU")], "{hex}: each dot in its line's colour");
+            assert_eq!(dots[0], lit.accent);
+            let apart = Lab::from_rgba(dots[0]).distance(Lab::from_rgba(dots[1]));
+            assert!(apart >= 0.1, "{hex}: {dots:?} {apart} apart");
+            assert!(contrast(luminance(dots[1]), background_luminance(&layout)) >= MIN_CONTRAST - 0.01, "{hex}: {:?}", dots[1]);
+        }
     }
 
     #[test]

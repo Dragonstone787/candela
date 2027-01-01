@@ -178,7 +178,7 @@ export default {
     coloursLabel: 'Farben des Dashboards',
     'colours.layout': 'Layout',
     'colours.lighting': 'Beleuchtung',
-    coloursHelp: 'Mit Beleuchtung folgen Akzent und zweite Farbe des Dashboards den Lichtern, wie sie gerade leuchten, und Ringe, Balken und Graphen folgen mit. Sie werden hell genug zum Lesen gemacht. Texte, Warnungen und Farben, die das Layout als #rrggbb festlegt, behalten ihre eigenen. Sind die Lichter aus, kommen die Farben des Layouts zurück.',
+    coloursHelp: 'Mit Beleuchtung folgen Akzent und zweite Farbe des Dashboards den Lichtern, wie sie gerade leuchten, und Ringe, Balken und Graphen folgen mit. Sie werden hell genug zum Lesen gemacht. Zahlen, Warnungen und Farben, die das Layout als #rrggbb festlegt, behalten ihre eigenen. Sind die Lichter aus, kommen die Farben des Layouts zurück.',
     coloursNow: 'Die Farben gerade',
     lightingFrom: 'Von',
     lightingFromLabel: 'Wessen Lichter',

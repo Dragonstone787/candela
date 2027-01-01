@@ -1412,3 +1412,23 @@ fn the_lights_can_be_the_background() {
     assert!(corner[0] > corner[2] + 15, "a dim red behind: {corner:?}");
     assert!(r.status().lighting.unwrap().backdrop.is_some());
 }
+
+#[test]
+fn still_lights_become_the_background_when_it_is_turned_on() {
+    let dev = FakeLcd::aio("a");
+    let mut r = Rig::new(Box::new(dev), lit_bar("all"));
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#ff0000" }));
+    r.tick(0);
+    lights_at(&r, &mut e, 10);
+    r.tick(150);
+    assert!(r.status().lighting.unwrap().backdrop.is_none());
+    r.settings(160, |s| s.lighting.as_mut().unwrap().background = true);
+    lights_at(&r, &mut e, 200);
+    r.tick(260);
+    let corner = r.shared.preview.frame().unwrap().pixel(2, 2).unwrap();
+    assert!(corner[0] > corner[2] + 15, "a dim red behind: {corner:?}");
+    r.settings(300, |s| s.lighting.as_mut().unwrap().background = false);
+    r.tick(460);
+    assert!(r.status().lighting.unwrap().backdrop.is_none());
+}

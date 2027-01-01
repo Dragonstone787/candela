@@ -337,8 +337,9 @@ pub(super) struct ScreenLighting {
     /// The lights last heard (their `seq`) and whose they were.
     seq: Option<u64>,
     source: Option<Source>,
-    /// The background made from the lights last heard while they were lit, for a
-    /// screen of that size.
+    /// The lights last heard while they were lit, and the background made from them for a
+    /// screen of that size, once the setting wants one.
+    heard: Option<Arc<Lights>>,
     backdrop: Option<((u32, u32), Backdrop)>,
     wanted: bool,
     /// The lights come from somewhere else now (for the status, even when they look
@@ -368,17 +369,23 @@ impl ScreenLighting {
             }
             let picked = if lights.dark { None } else { pick(&lights.lights) };
             self.follow.hear(picked, t);
-            if setting.background && picked.is_some_and(|p| p.lit > 0.0) {
-                let (cols, rows) = backdrop_size(size.0, size.1);
-                self.backdrop = Some((size, Backdrop { cols, rows, rgb: backdrop(&lights.lights, cols, rows) }));
+            if picked.is_some_and(|p| p.lit > 0.0) {
+                self.heard = Some(lights);
+                self.backdrop = None;
             }
+        }
+        // Made when the lights are new, and when the setting is: still lights say nothing new.
+        if !setting.background {
+            self.backdrop = None;
+        } else if self.backdrop.as_ref().is_none_or(|(made_for, _)| *made_for != size)
+            && let Some(heard) = &self.heard
+        {
+            let (cols, rows) = backdrop_size(size.0, size.1);
+            self.backdrop = Some((size, Backdrop { cols, rows, rgb: backdrop(&heard.lights, cols, rows) }));
         }
         self.follow.step(t);
         let (accent, secondary, amount) = self.follow.shown()?;
-        let backdrop = match &self.backdrop {
-            Some((made_for, b)) if setting.background && *made_for == size => Some(b.clone()),
-            _ => None,
-        };
+        let backdrop = self.backdrop.as_ref().map(|(_, b)| b.clone());
         Some(Lighting { accent, secondary, amount, backdrop })
     }
 

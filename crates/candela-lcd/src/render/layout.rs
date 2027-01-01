@@ -1257,11 +1257,13 @@ impl Layout {
 
     /// The layout as drawn in the colours of the lighting (`lit`, see
     /// [`crate::render::lighting`]): its theme's accent and secondary colour become
-    /// the lighting's, as far as `lit.amount` says (0: the layout's own). Rings, bars,
-    /// dots and graphs that use the good, warn or critical colour as decoration (their
-    /// `colors`) follow too, as do those that take the accent without a theme; their
-    /// thresholds, numbers' colours by value, texts and labels keep their own, and so
-    /// do fixed `#rrggbb` colours. Without `lit` it is [`Layout::resolved`].
+    /// the lighting's, as far as `lit.amount` says (0: the layout's own). Rings, bars and
+    /// dots that run through the good, warn and critical colours (their `colors`) follow
+    /// too, as do those that take the accent without a theme. Where one of those colours
+    /// stands for a line of its own, in a graph, its legend's dot and its title, good
+    /// becomes the second line's colour ([`super::lighting::second_line`]) and warn the
+    /// accent. Thresholds, numbers and fixed `#rrggbb` colours keep their own. Without
+    /// `lit` it is [`Layout::resolved`].
     pub fn resolved_lit(&self, lit: Option<LitColours>) -> Layout {
         let Some(lit) = lit.filter(|l| l.amount > 0.0) else {
             return self.resolved();
@@ -1280,14 +1282,20 @@ impl Layout {
             Role::Critical => Some(own.critical.lerp(lit.secondary, k)),
             _ => None,
         };
-        let follow = |c: &mut Color| match *c {
+        let second = super::lighting::second_line(lit.accent, lit.secondary, own.text, own.background);
+        let line = |role: Role| match role {
+            Role::Good => Some(own.good.lerp(second, k)),
+            Role::Warn => Some(own.warn.lerp(lit.accent, k)),
+            _ => None,
+        };
+        let follow = |c: &mut Color, to: &dyn Fn(Role) -> Option<Rgba8>| match *c {
             Color::Theme(role) => {
-                if let Some(v) = decoration(role) {
+                if let Some(v) = to(role) {
                     *c = Color::Fixed(v);
                 }
             }
             Color::Faded(role, percent) => {
-                if let Some(v) = decoration(role) {
+                if let Some(v) = to(role) {
                     *c = Color::Fixed(faded(v, percent));
                 }
             }
@@ -1303,8 +1311,16 @@ impl Layout {
                 Element::Bar(b) => &mut b.colors,
                 Element::Particles(p) => &mut p.colors,
                 Element::Sparkline(s) => {
-                    follow(&mut s.color);
-                    s.fill.iter_mut().for_each(follow);
+                    follow(&mut s.color, &line);
+                    s.fill.iter_mut().for_each(|c| follow(c, &line));
+                    continue;
+                }
+                Element::Circle(c) => {
+                    c.fill.iter_mut().for_each(|c| follow(c, &line));
+                    continue;
+                }
+                Element::Text(t) => {
+                    follow(&mut t.color, &line);
                     continue;
                 }
                 _ => continue,
@@ -1312,7 +1328,11 @@ impl Layout {
             if stops.is_empty() && !themed {
                 *stops = accent();
             }
-            stops.iter_mut().for_each(|s| follow(&mut s.color));
+            if let [one] = &mut stops[..] {
+                follow(&mut one.color, &line);
+            } else {
+                stops.iter_mut().for_each(|s| follow(&mut s.color, &decoration));
+            }
         }
         src.resolved_in(&theme)
     }

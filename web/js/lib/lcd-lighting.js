@@ -245,10 +245,22 @@ function mix(p, q, k) {
 }
 
 /**
+ * The colour of a second line beside one in the accent (`second_line`): the secondary
+ * one where it is clearly another, else a paler accent.
+ * @param {string} accent @param {string} secondary @param {string} text @param {string} background
+ */
+export function secondLine(accent, secondary, text, background) {
+  const apart = (/** @type {string} */ c) => distance(fromLinear(linearHex(accent)), fromLinear(linearHex(c)));
+  const paler = mix(accent, text, 0.5);
+  return apart(secondary) >= 0.2 ? secondary : apart(paler) >= 0.1 ? paler : mix(accent, background, 0.45);
+}
+
+/**
  * `layout` in the lighting's colours (`resolved_lit`): the theme's accent and secondary
- * colour, and the good, warn and critical colours where rings, bars, dots and graphs
- * use them as decoration. Thresholds, texts, labels and fixed `#rrggbb` colours keep
- * theirs. Without `lit` (or none of it showing) the layout as it is.
+ * colour, and the good, warn and critical colours where rings, bars and dots run through
+ * them. Where good or warn stands for a line of its own (a graph, its dot, its title), good
+ * is the second line's colour and warn the accent. Thresholds, numbers and fixed `#rrggbb`
+ * colours keep theirs. Without `lit` (or none of it showing) the layout as it is.
  * @param {any} layout @param {LitColours | null | undefined} lit
  */
 export function litLayout(layout, lit) {
@@ -258,14 +270,20 @@ export function litLayout(layout, lit) {
   const mid = mix(lit.accent, lit.secondary, 0.5);
   /** @type {Record<string, string>} */
   const deco = { good: mix(own.good, lit.accent, k), warn: mix(own.warn, mid, k), critical: mix(own.critical, lit.secondary, k) };
-  const follow = (/** @type {unknown} */ c) => { const r = roleOf(c); return r && deco[r.role] ? withAlpha(deco[r.role], r.alpha) : c; };
+  /** @type {Record<string, string>} */
+  const line = { good: mix(own.good, secondLine(lit.accent, lit.secondary, own.text, own.background), k), warn: mix(own.warn, lit.accent, k) };
+  const follow = (/** @type {unknown} */ c, to = deco) => { const r = roleOf(c); return r && to[r.role] ? withAlpha(to[r.role], r.alpha) : c; };
   for (const e of Array.isArray(out.elements) ? out.elements : []) {
     if (!isObj(e)) continue;
     if (e.type === 'sparkline') {
-      if (e.color != null) e.color = follow(e.color);
-      if (e.fill != null) e.fill = follow(e.fill);
+      if (e.color != null) e.color = follow(e.color, line);
+      if (e.fill != null) e.fill = follow(e.fill, line);
+    } else if (e.type === 'circle') {
+      if (e.fill != null) e.fill = follow(e.fill, line);
+    } else if (e.type === 'text') {
+      if (e.color != null) e.color = follow(e.color, line);
     } else if (['ring', 'bar', 'particles'].includes(e.type)) {
-      if (!Array.isArray(e.colors) || !e.colors.length) { if (!themed) e.colors = [{ pos: 0, color: 'accent' }]; } else e.colors = e.colors.map((s) => (isObj(s) ? { ...s, color: follow(s.color) } : s));
+      if (!Array.isArray(e.colors) || !e.colors.length) { if (!themed) e.colors = [{ pos: 0, color: 'accent' }]; } else e.colors = e.colors.map((s, _, all) => (isObj(s) ? { ...s, color: follow(s.color, all.length === 1 ? line : deco) } : s));
     }
   }
   out.theme = { ...own, ...(themed ? layout.theme : {}), accent: mix(own.accent, lit.accent, k), secondary: mix(own.secondary, lit.secondary, k) };

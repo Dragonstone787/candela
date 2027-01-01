@@ -209,8 +209,9 @@ configuration file and handed to the screen's thread, which applies them on its 
   - The lights count as they are now, before the brightness and the devices' colour correction, with what draws on
     them: the scene, a game's lighting, reactions and a device's own effect. Two colours are made from them, the lights
     in two halves along the way they are laid out, and replace the theme's `accent` and `secondary`. Rings, bars, dots
-    and graphs that use `good`, `warn` or `critical` in their `colors` (as decoration) take them too. Thresholds,
-    numbers, texts, labels and colours given as `#rrggbb` keep their own.
+    and graphs that use `good`, `warn` or `critical` as decoration take them too, and two lines of a graph stay two
+    colours ([dashboard layouts](lcd-layouts.md) say which takes which). Thresholds, numbers, plain texts and colours
+    given as `#rrggbb` keep their own.
   - Each colour keeps its hue and is made lighter (on a light layout: darker) until it stands out from the layout's
     background by at least 3 to 1. White or grey lights give white or grey. The colours glide to the lights' over
     about a quarter of a second, and a sudden change, such as a red flash, shows at once. Lights that go dark keep their
