@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+pub(crate) mod animations;
 mod dashboards;
 mod device_page;
 mod diagnostics;
@@ -365,6 +366,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/scene", get(get_scene).put(put_scene))
         .route("/api/scene/clock", get(lighting::clock_get).put(lighting::clock_put))
         .route("/api/lighting/library", get(lighting::library_get).put(lighting::library_put))
+        .route("/api/lighting/animations", get(animations::get).put(animations::put))
+        .route("/api/lighting/animations/try", post(animations::try_one))
         .route("/api/lighting/quick", get(lighting::quick_get).put(lighting::quick_put).delete(lighting::quick_delete))
         .route("/api/groups", get(groups::list))
         .route(
@@ -3406,7 +3409,28 @@ fn reaction_catalog() -> Value {
             { "key": "duration_ms", "label": "Length", "kind": "number", "min": 100.0, "max": 10000.0, "help": "How long it stays on, unless it stays on while the event lasts", "show": "seconds", "unit": "s" },
             { "key": "fade_ms", "label": "Fade", "kind": "number", "min": 0.0, "max": 1000.0, "help": "How long it takes to fade in and out", "show": "seconds", "unit": "s" }],
           "example": ReactionSpec::Solid { color: c, duration_ms: 1000, fade_ms: 150 } },
+        { "kind": "animation", "name": "Animation", "description": "Up to eight tracks of motions over areas of the desk, from the animations' library.",
+          "params": [
+            { "key": "duration_ms", "label": "Round", "kind": "number", "min": 100.0, "max": 20000.0, "help": "How long one round lasts", "show": "seconds", "unit": "s" },
+            { "key": "pause_ms", "label": "Rest", "kind": "number", "min": 0.0, "max": 10000.0, "help": "The rest between two rounds while it holds", "show": "seconds", "unit": "s" },
+            { "key": "tracks", "label": "Tracks", "kind": "tracks", "help": "1 to 8 motions drawn over each other, the first at the bottom" }],
+          "example": ReactionSpec::Animation(candela_core::animation::Animation::of(800, candela_core::animation::Track {
+              colors: vec![c],
+              ..candela_core::animation::Track::new(candela_core::animation::Motion::Ring)
+          })) },
     ])
+}
+
+/// The motions an animation's tracks can have, each with the fields it uses and what
+/// it is like at its own pace: `[{"id", "group", "uses", "colors", "size", "softness",
+/// "seconds", "goes_on"}]`.
+fn motion_catalog() -> Value {
+    let motions = candela_core::animation::Motion::ALL.iter().map(|m| {
+        let info = m.info();
+        json!({ "id": m.id(), "group": info.group, "uses": info.uses, "colors": info.colors.len(), "size": info.size,
+            "softness": info.softness, "seconds": info.seconds, "goes_on": info.goes_on })
+    });
+    Value::Array(motions.collect())
 }
 
 async fn effects() -> Json<Value> {
@@ -3415,6 +3439,7 @@ async fn effects() -> Json<Value> {
         "palettes": candela_core::palette::PRESETS,
         "blend_modes": ["normal", "add", "multiply", "screen", "lighten", "darken"],
         "reactions": reaction_catalog(),
+        "motions": motion_catalog(),
     }))
 }
 
@@ -3456,9 +3481,9 @@ fn try_update_scene(
 }
 
 /// Replaces the running scene and saves it into the active profile. A body without
-/// a `devices` (or `groups`) field keeps the current device (or group) scenes, so
-/// an editor of the linked layers can't wipe effects it never loaded. `If-Match`:
-/// see `scene_tags`.
+/// a `devices` (or `groups`, `game_effects`) field keeps the current device (or group)
+/// scenes (or game effects), so an editor of the linked layers can't wipe effects it
+/// never loaded. `If-Match`: see `scene_tags`.
 async fn put_scene(
     State(s): St,
     headers: HeaderMap,
@@ -3466,6 +3491,7 @@ async fn put_scene(
 ) -> Result<Response, ApiError> {
     let keep_devices = !body.contains_key("devices");
     let keep_groups = !body.contains_key("groups");
+    let keep_effects = !body.contains_key("game_effects");
     let mut new: SceneSpec = parse_checked(Value::Object(body))?;
     // What was sent: kept device and group scenes are saved already.
     new.check_limits().map_err(ApiError::bad)?;
@@ -3477,6 +3503,9 @@ async fn put_scene(
         }
         if keep_groups {
             new.groups = std::mem::take(&mut scene.groups);
+        }
+        if keep_effects {
+            new.game_effects = std::mem::take(&mut scene.game_effects);
         }
         *scene = new;
         Ok(true)
@@ -3592,7 +3621,7 @@ async fn list_profiles(State(s): St, peer: Option<Peer>) -> Json<Value> {
 }
 
 /// What a profile sets, in short: `{"layers": [{"name", "effect"}], "own_layers":
-/// [...], "own_devices", "reactions", "fans", "gpu", "displays", "devices"}`. `layers`: the linked layers
+/// [...], "own_devices", "reactions", "game_effects", "fans", "gpu", "displays", "devices"}`. `layers`: the linked layers
 /// that are on, bottom first as in the scene; `own_layers`: those of devices and
 /// groups with effects of their own (`own_devices` of them); `fans`: the fan
 /// channels it sets; `gpu`: the graphics cards it gives a preset; `displays`: the
@@ -3610,6 +3639,7 @@ fn profile_summary(scene: &SceneSpec, settings: Option<&crate::profile_settings:
         "own_layers": own_layers,
         "own_devices": own.len(),
         "reactions": scene.reactions.len(),
+        "game_effects": scene.game_effects.len(),
         "fans": fans,
         "gpu": gpu,
         "displays": settings.map_or(0, |s| s.displays.len()),

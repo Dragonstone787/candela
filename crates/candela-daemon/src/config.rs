@@ -588,6 +588,10 @@ pub struct Config {
     /// See `/api/lighting/library`.
     #[serde(default, skip_serializing_if = "crate::web::lighting::LightingLibrary::is_empty")]
     pub lighting_library: crate::web::lighting::LightingLibrary,
+    /// Own animations and areas of the game effects' editor, for every profile. See
+    /// `/api/lighting/animations`.
+    #[serde(default, skip_serializing_if = "crate::web::animations::AnimationLibrary::is_empty")]
+    pub animation_library: crate::web::animations::AnimationLibrary,
     /// Sensors made from others (coolant minus room, a moving average, ...),
     /// published as `sensor:calc/<id>`. See `calculated.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

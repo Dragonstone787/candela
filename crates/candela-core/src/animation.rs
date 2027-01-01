@@ -17,9 +17,10 @@
 pub mod area;
 pub mod motion;
 pub mod paint;
+pub mod presets;
 
 pub use area::{Area, AreaPart};
-pub use motion::{Motion, MotionInfo, Pen, Shape};
+pub use motion::{Motion, MotionInfo, Pen, Shape, turned};
 pub use paint::Colors;
 
 use crate::color::{BlendMode, Rgb};
@@ -561,6 +562,11 @@ impl<'a> Lights<'a> {
         self.lights.is_empty()
     }
 
+    /// Light `i`.
+    pub fn light(&self, i: u32) -> &Light<'a> {
+        &self.lights[i as usize]
+    }
+
     /// Each light fitted to its own device.
     pub fn fitted(&self) -> &[Cell] {
         &self.fitted
@@ -569,10 +575,15 @@ impl<'a> Lights<'a> {
     /// The lights in `area` (none: all of them), each with its place in a picture
     /// stretched as `fit` says.
     pub fn place(&self, fit: Fit, area: Option<&[AreaPart]>) -> Vec<(u32, Cell)> {
-        let inside = |i: u32| {
+        self.place_where(fit, |i| {
             let at = self.fitted[i as usize];
             area.is_none_or(|parts| parts.iter().any(|p| p.holds(&self.lights[i as usize], [at.x, at.y])))
-        };
+        })
+    }
+
+    /// The lights `inside` takes (by their number), each with its place in a picture
+    /// stretched as `fit` says.
+    pub fn place_where(&self, fit: Fit, inside: impl Fn(u32) -> bool) -> Vec<(u32, Cell)> {
         let mut out = Vec::new();
         for members in &self.devices {
             let members: Vec<u32> = members.iter().copied().filter(|i| inside(*i)).collect();
