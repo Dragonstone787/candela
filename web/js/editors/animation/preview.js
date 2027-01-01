@@ -10,11 +10,12 @@
 // - `playing`, `loop`: it plays, and again after each round (with its pause).
 // - `time`: where it starts, in ms; seek(ms) moves there while it plays.
 // - `outline`: an area whose lights are outlined (the area being chosen).
+// - Devices no track lights are left out, behind a button that shows them.
 // - `time` (bubbling) tells where it is at each picture; `end` when a round that
 //   doesn't repeat is over.
 
 import { CdElement } from '../../base/element.js';
-import { html, effect } from '../../base/lit.js';
+import { html, effect, nothing } from '../../base/lit.js';
 import { drawAnimation } from '../../lib/animation.js';
 import { roundOf } from '../../lib/animations.js';
 import { inArea } from '../../lib/areas.js';
@@ -22,6 +23,14 @@ import { cellsOf } from '../../lib/anim-cells.js';
 import { arrange, drawArranged, drawColours } from './draw.js';
 import { pieces as sharedPieces } from './data.js';
 import { reducedMotion } from '../../core.js';
+import { messages } from '../../lib/i18n.js';
+import { fullestMoment } from './tiles.js';
+import '../../kit/button.js';
+
+const t = messages('lighting.animation.preview', {
+  more: { one: '{n} more device', other: '{n} more devices' },
+  fewer: 'Only the lit devices',
+});
 
 export class CdAnimPreview extends CdElement {
   static properties = {
@@ -32,6 +41,8 @@ export class CdAnimPreview extends CdElement {
     time: { type: Number },
     outline: { attribute: false },
     label: {},
+    showAll: { state: true },
+    left: { state: true },
   };
 
   constructor() {
@@ -57,6 +68,11 @@ export class CdAnimPreview extends CdElement {
     /** @type {ReturnType<typeof drawColours> | null} */
     this.themed = null;
     this.themedAt = 0;
+    /** Whether the devices no track lights show too, and how many those are. */
+    this.showAll = false;
+    this.left = 0;
+    /** The devices drawn now, by id. */
+    this.drawn = '';
   }
 
   connectedCallback() {
@@ -72,8 +88,23 @@ export class CdAnimPreview extends CdElement {
 
   get shown() { return this.pieces ?? sharedPieces.value; }
 
+  /** The devices some shown track lights: a light of theirs in its area. @param {import('../../lib/anim-cells.js').Piece[]} all */
+  litOf(all) {
+    const tracks = (this.animation?.tracks ?? []).filter((/** @type {any} */ tr) => !tr?.hidden);
+    return tracks.length ? all.filter((p) => p.cells.some((c) => tracks.some((/** @type {any} */ tr) => inArea(c, tr.area)))) : all;
+  }
+
+  /** The devices to draw: the lit ones, unless all are asked for or none is lit. */
+  toDraw() {
+    const all = this.shown, lit = this.litOf(all);
+    const left = lit.length && lit.length < all.length ? all.length - lit.length : 0;
+    return { left, show: this.showAll || !left ? all : lit };
+  }
+
   layout() {
-    const all = this.shown;
+    const { left, show: all } = this.toDraw();
+    this.left = left;
+    this.drawn = all.map((p) => p.id).join();
     const tall = this.width < 500 ? 150 : this.width > 1600 ? 300 : 230;
     const most = Math.max(200, Math.min(globalThis.innerHeight * 0.42, 560));
     this.arranged = arrange(all, this.width || 600, { tall, gap: this.width < 500 ? 12 : 22, most });
@@ -91,6 +122,7 @@ export class CdAnimPreview extends CdElement {
   /** @param {Map<string, unknown>} changed */
   updated(changed) {
     if (changed.has('pieces')) this.layout();
+    else if ((changed.has('animation') || changed.has('showAll')) && this.toDraw().show.map((p) => p.id).join() !== this.drawn) this.layout();
     if (changed.has('time')) this.elapsed = Math.max(0, this.time || 0);
     if (changed.has('playing') || changed.has('time') || changed.has('animation') || changed.has('outline') || changed.has('loop')) { this.paint(); this.run(); }
   }
@@ -140,14 +172,18 @@ export class CdAnimPreview extends CdElement {
     ctx.clearRect(0, 0, a.width, a.height);
     const anim = this.animation;
     // Still with "reduce motion": a moment where something shows.
-    const ms = !this.playing && reducedMotion() && !this.elapsed ? (anim?.duration_ms ?? 1200) * 0.4 : this.elapsed;
+    const ms = !this.playing && reducedMotion() && !this.elapsed && anim ? fullestMoment(anim) : this.elapsed;
     const frame = anim ? drawAnimation(anim, this.cells, ms, { held: this.loop }) : [];
     const outline = this.outline;
     drawArranged(ctx, a, frame, { ...this.colours(), labels: true, outline: outline ? (c) => inArea(c, outline) : undefined });
   }
 
   render() {
-    return html`<canvas class="anim-preview-canvas" role="img" aria-label=${this.label}></canvas>`;
+    return html`<canvas class="anim-preview-canvas" role="img" aria-label=${this.label}></canvas>
+      ${this.left ? html`<div class="anim-preview-more">
+        <cd-button small ghost icon=${this.showAll ? 'up' : 'down'} data-role="more-devices"
+          label=${this.showAll ? t('fewer') : t('more', { n: this.left })} @click=${() => { this.showAll = !this.showAll; }}></cd-button>
+      </div>` : nothing}`;
   }
 
   firstUpdated() { this.layout(); }

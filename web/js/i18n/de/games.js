@@ -667,6 +667,7 @@ export default {
     about: 'Über „{heading}“',
     edit: 'Lichter bearbeiten',
     editOne: 'Lichter für {what} bearbeiten',
+    eventCount: { one: '{n} Ereignis', other: '{n} Ereignisse' },
   },
   'games.adapter-words': {
     'kind.builtin': 'In Candela eingebaut',
@@ -784,8 +785,7 @@ export default {
     asBar: 'Als Balken',
     barHelp: 'Nur die Lichter bis zum Wert leuchten, jedes in der Stufe des Werts, für den es steht.',
     only: 'Nur solange…',
-    beneath: 'Darunter',
-    beneathHelp: 'Unter der eigenen Beleuchtung des Spiels, nicht darüber.',
+    beneath: 'Unter der eigenen Beleuchtung des Spiels',
     addLevel: 'Stufe',
     addLevelLabel: 'Stufe hinzufügen',
     margin: 'Spielraum',
@@ -855,9 +855,9 @@ export default {
   'games.effects.bar': {
     levels: 'Stufen',
     nothing: 'Nichts',
-    border: 'Wo {name} beginnt',
+    border: 'Wo Stufe {n} ({name}) beginnt',
     now: 'Jetzt {value}',
-    level: '{name}, ab {from}',
+    level: 'Stufe {n}, {name}, ab {from}',
   },
   'games.makers': {
     games: 'Spiele',

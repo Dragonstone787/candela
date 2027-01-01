@@ -173,15 +173,15 @@ export class CdAnimationEditor extends CdElement {
         <cd-button icon-only icon="loop" label=${t('loop')} .pressed=${this._loop} data-role="loop"
           @click=${() => { this._loop = !this._loop; }}></cd-button>
         <span class="anim-time" aria-hidden="true"></span>
-        <cd-number class="anim-round" label=${t('round')} layout="row" unit="s" min=${LIMITS.duration[0] / 1000} max=${LIMITS.duration[1] / 1000}
+        <cd-number class="anim-round" label=${t('round')} layout="row" size="xs" plain unit="s" min=${LIMITS.duration[0] / 1000} max=${LIMITS.duration[1] / 1000}
           step="0.1" decimals="2" .value=${d / 1000}
           @change=${(/** @type {any} */ e) => this.edit(withDuration(a, Math.round(num(e.target.value) * 1000)), 'duration')}></cd-number>
-        <cd-number class="anim-rest" label=${t('rest')} layout="row" unit="s" min="0" max=${LIMITS.pause[1] / 1000} step="0.1" decimals="2"
+        <cd-number class="anim-rest" label=${t('rest')} layout="row" size="xs" plain unit="s" min="0" max=${LIMITS.pause[1] / 1000} step="0.1" decimals="2"
           .value=${num(a.pause_ms, 0) / 1000}
           @change=${(/** @type {any} */ e) => { const ms = Math.round(num(e.target.value) * 1000); const next = { ...a }; if (ms > 0) next.pause_ms = ms; else delete next.pause_ms; this.edit(next, 'pause'); }}></cd-number>
         <span class="anim-bar-gap"></span>
         <cd-button icon="palette" label=${t('presets')} data-role="presets" @click=${() => this.presets()}></cd-button>
-        <cd-button icon="pin" label=${t('save')} data-role="save-preset" @click=${() => saveAsPreset(cleanAnimation(this.animation, motions.value))}></cd-button>
+        <cd-button icon-only icon="pin" label=${t('save')} data-role="save-preset" @click=${() => saveAsPreset(cleanAnimation(this.animation, motions.value))}></cd-button>
         <cd-button icon="plus" label=${t('add')} full-label=${t('addLabel')} data-role="add-track" ?disabled=${a.tracks.length >= LIMITS.tracks}
           @click=${() => this.addTrack()}></cd-button>
       </div>

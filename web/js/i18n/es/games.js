@@ -667,6 +667,7 @@ export default {
     about: 'Acerca de “{heading}”',
     edit: 'Editar las luces',
     editOne: 'Editar las luces de {what}',
+    eventCount: { one: '{n} evento', other: '{n} eventos' },
   },
   'games.adapter-words': {
     'kind.builtin': 'Integrada en Candela',
@@ -784,8 +785,7 @@ export default {
     asBar: 'Como barra',
     barHelp: 'Solo se encienden las luces hasta el valor, cada una en el nivel del valor que representa.',
     only: 'Solo mientras…',
-    beneath: 'Debajo',
-    beneathHelp: 'Debajo de la iluminación propia del juego, no encima.',
+    beneath: 'Bajo la iluminación propia del juego',
     addLevel: 'Nivel',
     addLevelLabel: 'Añadir un nivel',
     margin: 'Margen',
@@ -855,9 +855,9 @@ export default {
   'games.effects.bar': {
     levels: 'Niveles',
     nothing: 'Nada',
-    border: 'Donde empieza {name}',
+    border: 'Dónde empieza el nivel {n} ({name})',
     now: 'Ahora {value}',
-    level: '{name}, desde {from}',
+    level: 'Nivel {n}, {name}, desde {from}',
   },
   'games.makers': {
     games: 'Juegos',

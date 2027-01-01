@@ -200,11 +200,9 @@ export class CdAnimInspector extends CdElement {
           <cd-number label=${t('fadeOut')} unit="s" min="0" max=${s(span)} step="0.05" decimals="2" .value=${s(num(tr.fade_out_ms, 0))} @change=${(/** @type {any} */ e) => fade('fade_out_ms', num(e.target.value))}></cd-number>
         </div>
       </fieldset>
-      <div class="anim-insp-pair">
-        <cd-slider label=${t('opacity')} percent min="0" max="1" step="0.01" .value=${num(tr.opacity, 1)} @input=${opacity.input} @change=${opacity.change}></cd-slider>
-        <cd-select small label=${t('blend')} .value=${tr.blend ?? 'normal'} .options=${blends.map((b) => ({ value: b, label: blendWord(b) }))}
-          @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.set({ blend: e.target.value === 'normal' ? null : e.target.value }, 'blend'); }}></cd-select>
-      </div>
+      <cd-slider label=${t('opacity')} percent min="0" max="1" step="0.01" .value=${num(tr.opacity, 1)} @input=${opacity.input} @change=${opacity.change}></cd-slider>
+      <cd-select small class="anim-insp-blend" label=${t('blend')} .value=${tr.blend ?? 'normal'} .options=${blends.map((b) => ({ value: b, label: blendWord(b) }))}
+        @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.set({ blend: e.target.value === 'normal' ? null : e.target.value }, 'blend'); }}></cd-select>
     </div>`;
   }
 }

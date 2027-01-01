@@ -78,7 +78,8 @@ export const GAME_EFFECT_ROUTES = [
   }],
   ['GET', at('/api/games/catalog'), async function () {
     const d = await this.file('/api/games/catalog');
-    for (const g of d.games) if (g.id === 'cs2') Object.assign(g, { source: 'adapter', installed: true });
+    // The demo's CS2 is an added data source that runs: switched on in its file.
+    for (const g of d.games) if (g.id === 'cs2') Object.assign(g, { source: 'adapter', installed: true, enabled: true });
     return d;
   }],
   ['GET', at('/api/games'), async function () {

@@ -44,7 +44,7 @@ describe('the animation editor with the keyboard', { skip, concurrency: 2 }, () 
     await until(page, () => !!document.querySelector('cd-game-effect-page cd-level-bar .lvb-handle'));
     assert.equal(await page.locator('cd-level-bar .lvb-seg').count(), 3);
 
-    const border = page.getByRole('slider', { name: 'Where orange starts' });
+    const border = page.getByRole('slider', { name: /^Where level 2 \(/ });
     const before = Number(await border.getAttribute('aria-valuenow'));
     await border.focus();
     await page.keyboard.press('ArrowRight');

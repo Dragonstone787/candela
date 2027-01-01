@@ -14,12 +14,17 @@ cd-animation-editor { display: block; min-width: 0; container-type: inline-size;
 /* The preview: the devices on the stage. */
 .anim-stage { padding: var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--stage); min-width: 0; }
 cd-anim-preview { display: block; min-width: 0; }
+.anim-preview-more { display: flex; justify-content: flex-end; margin-top: var(--sp-4); }
 .anim-preview-canvas { display: block; width: 100%; }
 
 .anim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
 .anim-time { min-width: 11ch; font: var(--type-label); font-variant-numeric: tabular-nums; color: var(--text-2); }
 .anim-bar-gap { flex: 1 1 0; }
 .anim-bar cd-number { flex: none; }
+/* Round and Pause: the label beside its small field, on the bar's one line. */
+.anim-bar cd-number[layout="row"] { grid-template-columns: auto auto; align-items: center; column-gap: var(--sp-6); }
+.anim-bar cd-number > .lab { color: var(--text-2); }
+.anim-bar cd-number > .ctl { display: grid; }
 @container (max-width: 599px) {
   .anim-bar-gap { flex-basis: 100%; height: 0; }
 }

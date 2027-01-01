@@ -188,3 +188,7 @@ cd-companion-list { display: grid; gap: var(--sp-12); }
   .glib-chip { border: 1px solid; }
   .gl-dot, .gl-row.drop-before::before, .gl-row.drop-after::after { forced-color-adjust: none; }
 }
+
+/* The events of Lights when things happen, folded under their count (open with the user's own mix). */
+.grx-fold > summary { min-height: 44px; }
+.grx-fold[open] > .grx-list { margin-top: var(--sp-4); }

@@ -1168,4 +1168,8 @@ export default {
     lights: { one: '{n} luz', other: '{n} luces' },
     and: '{a} + {b}',
   },
+  'lighting.animation.preview': {
+    more: { one: '{n} dispositivo más', other: '{n} dispositivos más' },
+    fewer: 'Solo los dispositivos que se iluminan',
+  },
 };

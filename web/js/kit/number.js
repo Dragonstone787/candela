@@ -15,7 +15,9 @@
 //   End go to the least and the most. A step goes to the grid of the step first.
 // - `decimals`: how many a value keeps (else the step's: none for 1, one for 0.1).
 // - `unit`: after the number, and read with it ("40 °C").
-// - `placeholder`, `required`, `readonly`; `size`: "s" (the default), "m" or "l".
+// - `placeholder`, `required`, `readonly`; `size`: "s" (the default), "m" or "l",
+//   or "xs" with `plain`: without − and + (typed, or moved with the arrow keys), for
+//   a bar of small fields.
 //
 // Typed text counts on Enter or on leaving the field, read with a point or a
 // comma for decimals (and the unit, if typed, left out); Escape puts back what
@@ -64,6 +66,7 @@ export class CdNumber extends CdControl {
     required: { type: Boolean },
     readonly: { type: Boolean },
     size: {},
+    plain: { type: Boolean },
     typed: { state: true },
     note: { state: true },
   };
@@ -97,6 +100,7 @@ export class CdNumber extends CdControl {
     this.readonly = false;
     /** @type {'s' | 'm' | 'l'} */
     this.size = 's';
+    this.plain = false;
     /** Text typed that hasn't counted yet. @type {string | null} */
     this.typed = null;
     /** What was wrong with the text typed last. */
@@ -309,8 +313,8 @@ export class CdNumber extends CdControl {
         @keydown=${(/** @type {KeyboardEvent} */ e) => this.#keydown(e)}
         @keyup=${() => this.#keyup()}
         @blur=${() => this.#keyup()}>${this.unit && (has || this.typed || !this.placeholder)
-          ? html`<span class="kit-number-unit" aria-hidden="true">${this.unit}</span>` : nothing}${
-          this.#button('kit-number-less', -1, t('less'), '−', atMin)}${this.#button('kit-number-more', 1, t('more'), '+', atMax)}</span>`;
+          ? html`<span class="kit-number-unit" aria-hidden="true">${this.unit}</span>` : nothing}${this.plain ? nothing : html`${
+          this.#button('kit-number-less', -1, t('less'), '−', atMin)}${this.#button('kit-number-more', 1, t('more'), '+', atMax)}`}</span>`;
     // The message stays in the cell of the control (layout="row"), under the box.
     return this.frame(html`${box}<div class="kit-number-told" role="status">${told
       ? html`<p class="kit-number-note" id=${`${this.controlId}-told`}>${told}</p>` : nothing}</div>`);

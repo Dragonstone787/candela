@@ -9,7 +9,6 @@ import { valueName } from '../../lib/reading-names.js';
 import { eventText } from '../../lib/game-library.js';
 import { isShare, shortName } from '../../lib/game-effects.js';
 import { motionName } from '../../editors/animation/words.js';
-import { colourName } from '../../lib/effect-words.js';
 
 const t = messages('games.effects.words', {
   nothing: 'Nothing',
@@ -52,12 +51,12 @@ export function valueText(v, s, when) {
   return s?.unit ? `${fmtNum(n)} ${s.unit}` : fmtNum(n);
 }
 
-/** A level's name: its look's colour when it is one colour standing still, else its first motion, or Nothing. @param {any} level */
+/** A level's name: its look's first motion, or Nothing. @param {any} level */
 export function levelName(level) {
   const tracks = Array.isArray(level?.animation?.tracks) ? level.animation.tracks : [];
   const m = tracks[0]?.motion;
   if (!m) return t('nothing');
-  if (tracks.length === 1 && m === 'still' && tracks[0].colors?.length === 1) return colourName(tracks[0].colors[0]) || motionName(m);
+  // By its motion ("Still", "Heartbeat"): its colour is seen on the bar beside the name.
   return motionName(m);
 }
 

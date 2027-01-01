@@ -1,35 +1,32 @@
 // @ts-check
-// <cd-anim-tile>: an animation playing on a small keyboard, for the tiles of presets
-// and motions. One clock drives every tile on screen, at 30 pictures a second; a tile
-// out of sight isn't drawn, and with "reduce motion" they stand still.
+// <cd-anim-tile>: an animation on a small keyboard, for the tiles of presets and motions
+// and the rows of a maker's game. Standing still it shows its fullest moment (the time of
+// the round with the most light, found once for each animation), so a flash or a hit
+// doesn't look empty. It plays while the pointer is over it or over what it sits in
+// (a button, a row), while that has the focus, and for a while after a tap. One clock
+// drives the playing tiles at 30 pictures a second; with "reduce motion" none plays.
 
 import { CdElement } from '../../base/element.js';
 import { html } from '../../base/lit.js';
-import { drawAnimation } from '../../lib/animation.js';
+import { drawAnimation, periodMs } from '../../lib/animation.js';
 import { tilePiece } from '../../lib/anim-cells.js';
 import { arrange, drawArranged, drawColours } from './draw.js';
 import { reducedMotion } from '../../core.js';
 
-/** @type {Set<CdAnimTile>} */
-const shown = new Set();
-let frame = 0, start = 0, last = 0;
+/** The tiles playing now. @type {Set<CdAnimTile>} */
+const playing = new Set();
+let frame = 0, last = 0;
 /** @type {ReturnType<typeof drawColours> | null} */
 let colours = null;
 
 function tick(/** @type {number} */ now) {
   frame = 0;
-  if (!shown.size) return;
+  if (!playing.size) return;
   if (now - last >= 32) {
     last = now;
     colours = drawColours();
-    for (const t of shown) t.paint(now - start);
+    for (const t of playing) t.paint(now - t.since);
   }
-  if (!reducedMotion()) frame = requestAnimationFrame(tick);
-}
-
-function wake() {
-  if (frame || !shown.size) return;
-  if (!start) start = performance.now();
   frame = requestAnimationFrame(tick);
 }
 
@@ -37,23 +34,86 @@ const piece = tilePiece();
 /** The tile's keyboard, arranged once for each width. @type {Map<number, import('./draw.js').Arranged>} */
 const sized = new Map();
 
+/** How many moments of a round are looked at for its fullest. */
+const SAMPLES = 24;
+/** The fullest moment of each animation, by its JSON. @type {Map<string, number>} */
+const fullest = new Map();
+
+/**
+ * The time of the round (ms) with the most light on the tile's keyboard: what a tile
+ * shows while it stands still.
+ * @param {any} a
+ */
+export function fullestMoment(a) {
+  const key = JSON.stringify(a);
+  let at = fullest.get(key);
+  if (at === undefined) {
+    const round = Math.max(1, Number(a?.duration_ms) || 1200);
+    let best = -1;
+    at = 0;
+    for (let i = 0; i < SAMPLES; i++) {
+      const ms = ((i + 0.5) / SAMPLES) * round;
+      let sum = 0;
+      for (const [r, g, b, c] of drawAnimation(a, piece.cells, ms, { held: true })) sum += c * (0.3 * r + 0.59 * g + 0.11 * b);
+      if (sum > best + 1e-6) { best = sum; at = ms; }
+    }
+    if (fullest.size > 500) fullest.clear();
+    fullest.set(key, at);
+  }
+  return at;
+}
+
 export class CdAnimTile extends CdElement {
   static properties = { animation: { attribute: false } };
+
+  /** Whether the pointer is over it or what it sits in, and whether that has the focus. */
+  #hover = false;
+  #focus = false;
+  /** The timer of a tap's play, 0 when none plays. */
+  #tap = 0;
 
   constructor() {
     super();
     /** @type {any} */
     this.animation = null;
     this.width = 0;
+    /** When it began playing (performance.now()). */
+    this.since = 0;
   }
 
   connectedCallback() {
     super.connectedCallback();
-    const seen = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { shown.add(this); wake(); this.paint(performance.now() - start); } else shown.delete(this); });
-    seen.observe(this);
     const sizes = new ResizeObserver(() => { this.width = Math.round(this.getBoundingClientRect().width); this.fit(); });
     sizes.observe(this);
-    this.life.addEventListener('abort', () => { seen.disconnect(); sizes.disconnect(); shown.delete(this); });
+    const host = this.closest('button, a[href], li, [tabindex]') ?? this;
+    const on = { signal: this.life };
+    host.addEventListener('pointerenter', (e) => { if (/** @type {PointerEvent} */ (e).pointerType !== 'touch') { this.#hover = true; this.#play(); } }, on);
+    host.addEventListener('pointerleave', () => { this.#hover = false; this.#play(); }, on);
+    host.addEventListener('focusin', () => { this.#focus = true; this.#play(); }, on);
+    host.addEventListener('focusout', (e) => { if (!host.contains(/** @type {Node | null} */ (/** @type {FocusEvent} */ (e).relatedTarget))) { this.#focus = false; this.#play(); } }, on);
+    host.addEventListener('pointerdown', (e) => { if (/** @type {PointerEvent} */ (e).pointerType === 'touch') this.#tapped(); }, on);
+    this.life.addEventListener('abort', () => { sizes.disconnect(); clearTimeout(this.#tap); this.#tap = 0; playing.delete(this); });
+  }
+
+  /** A tap plays it for two periods, at least 2.5 s. */
+  #tapped() {
+    clearTimeout(this.#tap);
+    const long = this.animation ? Math.max(2500, 2 * periodMs(this.animation)) : 2500;
+    this.#tap = window.setTimeout(() => { this.#tap = 0; this.#play(); }, long);
+    this.#play();
+  }
+
+  /** Starts or stops it as the pointer, the focus and a tap want. */
+  #play() {
+    const on = !reducedMotion() && !!this.animation && (this.#hover || this.#focus || this.#tap !== 0);
+    if (on && !playing.has(this)) {
+      this.since = performance.now();
+      playing.add(this);
+      if (!frame) frame = requestAnimationFrame(tick);
+    } else if (!on && playing.has(this)) {
+      playing.delete(this);
+      this.paint();
+    }
   }
 
   fit() {
@@ -65,10 +125,10 @@ export class CdAnimTile extends CdElement {
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
     canvas.width = Math.round(a.width * dpr);
     canvas.height = Math.round(a.height * dpr);
-    this.paint(performance.now() - start);
+    this.paint();
   }
 
-  /** @param {number} ms */
+  /** Draws `ms` into its play, or its fullest moment when it stands still. @param {number} [ms] */
   paint(ms) {
     const canvas = this.querySelector('canvas');
     const a = sized.get(Math.max(60, this.width));
@@ -78,12 +138,14 @@ export class CdAnimTile extends CdElement {
     const dpr = canvas.width / a.width;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, a.width, a.height);
-    const still = reducedMotion() ? (this.animation.duration_ms ?? 1200) * 0.4 : ms;
-    const got = drawAnimation(this.animation, piece.cells, still, { held: true });
+    const at = playing.has(this) && ms !== undefined ? ms : fullestMoment(this.animation);
+    const got = drawAnimation(this.animation, piece.cells, at, { held: true });
     drawArranged(ctx, a, got, { ...(colours ?? drawColours()) });
   }
 
-  updated() { this.paint(performance.now() - start); }
+  updated() {
+    if (!playing.has(this)) this.paint();
+  }
 
   render() { return html`<canvas class="anim-tile-canvas" aria-hidden="true"></canvas>`; }
 

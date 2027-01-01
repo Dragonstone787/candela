@@ -282,8 +282,20 @@ const rx = messages('games.reactions', {
   count: { one: '{lit} of {n} event lights up', other: '{lit} of {n} events light up' },
   reactionsOn: { one: '{n} reaction on', other: '{n} reactions on' },
   events: '{game} events',
+  eventCount: { one: '{n} event', other: '{n} events' },
   about: 'About {heading}',
 });
+
+/** Whether a game's rows of events are open, as this browser remembers it. */
+const FOLDS = 'candela.gameEvents';
+/** @param {string} game @returns {boolean | undefined} */
+function foldOpen(game) {
+  try { const v = JSON.parse(localStorage.getItem(FOLDS) ?? '{}')?.[game]; return typeof v === 'boolean' ? v : undefined; } catch { return undefined; }
+}
+/** @param {string} game @param {boolean} open */
+function rememberFold(game, open) {
+  try { localStorage.setItem(FOLDS, JSON.stringify({ ...JSON.parse(localStorage.getItem(FOLDS) ?? '{}'), [game]: open })); } catch { /* private mode */ }
+}
 
 /** A pack's look as a dot in its card. @typedef {{ name: string, color: string | null }} Dot */
 
@@ -617,7 +629,11 @@ export class CdGameReactions extends CdElement {
         : !this._scene || !this.events ? html`<p class="help">${rx('loading')}</p>`
           : !list.length ? html`<p class="help">${rx('noEvents', { game: this.game.name })}</p>`
             : html`${this.renderPacks()}
-              <ul class="grx-list" aria-label=${rx('events', { game: this.game.name })}>${repeat(list, (ev) => ev.name, (ev) => this.renderRow(ev))}${this.renderTints()}</ul>
+              <details class="more grx-fold" ?open=${foldOpen(this.game.id) ?? this.pack === ''}
+                @toggle=${(/** @type {Event} */ e) => rememberFold(this.game.id, /** @type {HTMLDetailsElement} */ (e.currentTarget).open)}>
+                <summary>${litIcon('chev')}${rx('eventCount', { n: list.length })}</summary>
+                <ul class="grx-list" aria-label=${rx('events', { game: this.game.name })}>${repeat(list, (ev) => ev.name, (ev) => this.renderRow(ev))}${this.renderTints()}</ul>
+              </details>
               <p class="grx-foot">${rx('footer')}<a href="#/lighting">${rx('lighting')}</a>.</p>`}
     </section>`;
   }

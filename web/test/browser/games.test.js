@@ -365,6 +365,16 @@ function reactionsService() {
 /** The pack whose card is chosen, or '' for none. @param {import('playwright-core').Page} page */
 const chosenPack = (page) => page.evaluate(() => /** @type {HTMLElement | null} */ (document.querySelector('.grx-pack.on'))?.dataset.pack || '');
 
+/**
+ * Opens a game's rows of events: they start folded while a pack is chosen.
+ * @param {import('playwright-core').Page} page
+ */
+async function unfold(page) {
+  const fold = page.locator('details.grx-fold');
+  await fold.waitFor({ state: 'attached', timeout: 8000 });
+  if (!await fold.evaluate((d) => /** @type {HTMLDetailsElement} */ (d).open)) await fold.locator('summary').click();
+}
+
 describe('Lights when things happen, on a game’s page', { skip }, () => {
   /** @type {Awaited<ReturnType<typeof start>>} */
   let h;
@@ -377,6 +387,13 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await liveService(page);
     await page.goto(`${h.url}/#/games/wt`);
     await shows(page, 'games');
+    // With a pack on, the rows wait folded under their count; opened, they stay open.
+    const fold = page.locator('details.grx-fold');
+    await fold.waitFor({ state: 'attached', timeout: 8000 });
+    assert.equal(await fold.evaluate((d) => /** @type {HTMLDetailsElement} */ (d).open), false);
+    assert.equal(await fold.locator('summary').innerText(), '13 events');
+    await unfold(page);
+    await page.waitForFunction(() => localStorage.getItem('candela.gameEvents') === '{"wt":true}', null, { timeout: 4000 });
     await page.waitForSelector('.grx-row[data-event="wt.kill"]', { timeout: 8000 });
     const section = page.getByRole('region', { name: 'Lights when things happen' });
     assert.equal(await chosenPack(page), 'recommended', 'the service’s defaults are Recommended');
@@ -449,6 +466,7 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await liveService(page);
     await page.goto(`${h.url}/#/games/wt`);
     await shows(page, 'games');
+    await unfold(page);
     await page.waitForSelector('.grx-row[data-event="wt.overg"]', { timeout: 8000 });
     assert.equal(await chosenPack(page), 'recommended', 'the service’s defaults, over-G included, are Recommended');
     const row = page.locator('.grx-row[data-event="wt.overg"]');
@@ -489,6 +507,7 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await liveService(page);
     await page.goto(`${h.url}/#/games/minecraft`);
     await shows(page, 'games');
+    await unfold(page);
     const row = page.locator('.grx-row[data-part="tints"]');
     await row.waitFor({ timeout: 8000 });
     assert.match(await row.innerText(), /^Colours while something lasts\s+Nether · The End$/);
@@ -546,6 +565,7 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await liveService(page);
     await page.goto(`${h.url}/#/games/wt`);
     await shows(page, 'games');
+    await unfold(page);
     await page.waitForSelector('.grx-row[data-event="wt.kill"]', { timeout: 8000 });
     // On the phone, while this page is open.
     const phone = { enabled: true, event: 'wt.achievement', effect: { type: 'flash', color: '#00aaff', duration_ms: 500 }, devices: null, scale_by_value: false };
@@ -606,6 +626,7 @@ describe('Lights when things happen, on a game’s page', { skip }, () => {
     await liveService(page);
     await page.goto(`${h.url}/#/games/wt`);
     await shows(page, 'games');
+    await unfold(page);
     await page.waitForSelector('.grx-row[data-event="wt.kill"]', { timeout: 8000 });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     assert.equal(over, 0, 'no page wider than the window');

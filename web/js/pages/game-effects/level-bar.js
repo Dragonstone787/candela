@@ -18,9 +18,9 @@ import { messages } from '../../lib/i18n.js';
 const t = messages('games.effects.bar', {
   levels: 'Levels',
   nothing: 'Nothing',
-  border: 'Where {name} starts',
+  border: 'Where level {n} ({name}) starts',
   now: 'Now {value}',
-  level: '{name}, from {from}',
+  level: 'Level {n}, {name}, from {from}',
 });
 
 export class CdLevelBar extends CdElement {
@@ -120,14 +120,14 @@ export class CdLevelBar extends CdElement {
           const colours = this.colours(l);
           const name = this.names(l, i);
           return html`<button type="button" class=${`lvb-seg${i === this.selected ? ' is-on' : ''}${colours.length ? '' : ' is-empty'}`} data-level=${i}
-            aria-pressed=${String(i === this.selected)} aria-label=${t('level', { name, from: this.format(from) })}
+            aria-pressed=${String(i === this.selected)} aria-label=${t('level', { n: i + 1, name, from: this.format(from) })}
             .style=${`--l: ${this.at(from)}; --r: ${this.at(Math.max(from, to))}`} @click=${() => this.tell('pick', { index: i })}>
             ${colours.map((c) => html`<i .style=${`background-color: ${c}`}></i>`)}
             <span class="lvb-name">${name}</span>
           </button>`;
         })}
         ${levels.map((l, i) => html`<span class="lvb-handle" tabindex="0" role="slider" data-border=${i}
-          aria-label=${t('border', { name: this.names(l, i) })} aria-valuemin=${lo} aria-valuemax=${hi} aria-valuenow=${num(l.from)} aria-valuetext=${this.format(num(l.from))}
+          aria-label=${t('border', { n: i + 1, name: this.names(l, i) })} aria-valuemin=${lo} aria-valuemax=${hi} aria-valuenow=${num(l.from)} aria-valuetext=${this.format(num(l.from))}
           .style=${`--x: ${this.at(num(l.from))}`}
           @pointerdown=${(/** @type {PointerEvent} */ e) => this.down(e, i)} @pointermove=${(/** @type {PointerEvent} */ e) => this.move(e)}
           @pointerup=${(/** @type {PointerEvent} */ e) => this.up(e)} @pointercancel=${(/** @type {PointerEvent} */ e) => this.up(e)}

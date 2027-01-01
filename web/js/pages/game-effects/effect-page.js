@@ -24,6 +24,7 @@ import { loadEditorData, motions } from '../../editors/animation/data.js';
 import { choosePreset } from '../../editors/animation/presets.js';
 import { activeProfile, readScene, saveEffects, sceneEffects, tryEffect } from './scene.js';
 import { exportPack } from '../../editors/pack.js';
+import { isMakerId } from '../../lib/maker-games.js';
 import { eventName, levelColours, levelName, signalName, valueText } from './words.js';
 import './level-bar.js';
 import '../../editors/animation/editor.js';
@@ -58,8 +59,7 @@ const t = messages('games.effects.page', {
   asBar: 'As a bar',
   barHelp: 'Only the lights up to the value show, each in the level of the value it stands for.',
   only: 'Only while…',
-  beneath: 'Beneath',
-  beneathHelp: 'Beneath the game’s own lighting, not over it.',
+  beneath: 'Under the game’s own lighting',
   addLevel: 'Level',
   addLevelLabel: 'Add a level',
   margin: 'Margin',
@@ -441,7 +441,6 @@ export class CdGameEffectPage extends CdElement {
       ${value ? chip(t('blend'), !!e.blend, () => this.set({ blend: !e.blend || undefined }), t('blendHelp'), 'blend') : nothing}
       ${value ? chip(t('asBar'), !!e.bar, () => this.set({ bar: e.bar ? undefined : { from: this.range[0], to: this.range[1] } }), t('barHelp'), 'bar') : nothing}
       ${chip(t('only'), !!e.only, () => this.set({ only: e.only ? undefined : { match: 'all', rules: [{ signal: g.signals[0]?.name ?? '', above: rangeOf(g.signals[0])[0] }] } }), t('only'), 'only')}
-      ${chip(t('beneath'), !!e.under, () => this.set({ under: !e.under || undefined }), t('beneathHelp'), 'under')}
     </div>`;
   }
 
@@ -562,6 +561,8 @@ export class CdGameEffectPage extends CdElement {
         { label: t('rename'), icon: 'edit', run: () => this.rename() },
         { label: t('duplicate'), icon: 'dup', run: () => this.duplicate() },
         { label: t('export'), icon: 'upload', run: () => this.exportIt() },
+        // Only a game that lights something itself (through its maker's program) has lighting to lie under.
+        ...(isMakerId(this._game?.id ?? '') || e.under ? [{ separator: /** @type {const} */ (true) }, { label: t('beneath'), checked: !!e.under, run: () => this.set({ under: !e.under || undefined }) }] : []),
         { separator: true },
         { label: t('delete'), icon: 'trash', danger: true, run: () => this.deleteEffect() },
       ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu>`;

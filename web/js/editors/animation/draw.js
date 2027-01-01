@@ -34,9 +34,32 @@ function dotOf(p) {
  * @returns {Arranged}
  */
 export function arrange(pieces, width, { gap = 20, tall = 230, pad = 16, most = Infinity } = {}) {
-  let got = arrangeAt(pieces, width, gap, tall, pad);
-  for (let k = 0.85; got.height > most && tall * k >= 24; k *= 0.85) got = arrangeAt(pieces, width, Math.max(8, gap * k), tall * k, pad);
+  const at = pieces.length > 1 && pieces[0].keys ? arrangeLead : arrangeAt;
+  let got = at(pieces, width, gap, tall, pad);
+  for (let k = 0.85; got.height > most && tall * k >= 24; k *= 0.85) got = at(pieces, width, Math.max(8, gap * k), tall * k, pad);
   return got;
+}
+
+/**
+ * The keyboard first, as wide as the row (up to a quarter more than `tall` high): it is
+ * what people look at. The other devices smaller, beside it when it leaves a third of
+ * the width free, else beneath it.
+ * @param {Piece[]} pieces @param {number} width @param {number} gap @param {number} tall @param {number} pad @returns {Arranged}
+ */
+function arrangeLead(pieces, width, gap, tall, pad) {
+  const [lead, ...rest] = pieces;
+  const inner = Math.max(40, width - 2 * pad);
+  const s = shrinkOf(lead);
+  const k = Math.min(2.4 * s, inner / lead.w, (tall * 1.25) / lead.h);
+  const w = lead.w * k, h = lead.h * k;
+  const room = inner - w - gap;
+  const beside = room >= inner / 3;
+  const others = arrangeAt(rest, beside ? room : inner, Math.max(8, gap * 0.8), tall * (beside ? 0.6 : 0.5), 0);
+  const first = { x: pad + (beside ? 0 : (inner - w) / 2), y: pad + (beside ? Math.max(0, (others.height - h) / 2) : 0), k, piece: lead, dot: dotOf(lead) };
+  const dx = beside ? pad + w + gap : pad, dy = beside ? pad + Math.max(0, (h - others.height) / 2) : pad + h + gap;
+  const boxes = [first, ...others.boxes.map((b) => b && { ...b, x: b.x + dx, y: b.y + dy })];
+  const height = beside ? pad + Math.max(h, others.height) + pad : dy + others.height + pad;
+  return { width, height, boxes };
 }
 
 /** @param {Piece[]} pieces @param {number} width @param {number} gap @param {number} tall @param {number} pad @returns {Arranged} */
@@ -71,13 +94,17 @@ function arrangeAt(pieces, width, gap, tall, pad) {
   return { width, height: y - gap + pad, boxes };
 }
 
-/** @type {WeakMap<Piece, Path2D | null>} */
-const bodies = new WeakMap();
+/** @type {WeakMap<Piece, { body: Path2D | null, details: Path2D | null }>} */
+const paths = new WeakMap();
 
-/** A piece's body as a path, made once. @param {Piece} p */
-function bodyOf(p) {
-  if (!bodies.has(p)) { try { bodies.set(p, p.body ? new Path2D(p.body) : null); } catch { bodies.set(p, null); } }
-  return bodies.get(p) ?? null;
+/** @param {string | null | undefined} d */
+const pathOf = (d) => { try { return d ? new Path2D(d) : null; } catch { return null; } };
+
+/** A piece's body and details as paths, made once. @param {Piece} p */
+function pathsOf(p) {
+  let got = paths.get(p);
+  if (!got) { got = { body: pathOf(p.body), details: pathOf(p.details) }; paths.set(p, got); }
+  return got;
 }
 
 /** `#rrggbb` or `rgb()` from the theme as numbers. @param {string} css @returns {[number, number, number]} */
@@ -93,7 +120,7 @@ export function rgbOf(css) {
  * Draws the pieces with their lights in the frame's colours.
  * @param {CanvasRenderingContext2D} ctx @param {Arranged} a
  * @param {[number, number, number, number][]} frame  Every light's colour and cover, the pieces' cells in order.
- * @param {{ body: string, stroke: string, off: [number, number, number], accent: string, labels?: boolean, outline?: (cell: any) => boolean, picked?: (cell: any) => boolean, dim?: number }} o
+ * @param {{ body: string, stroke: string, off: [number, number, number], line: string, accent: string, labels?: boolean, outline?: (cell: any) => boolean, picked?: (cell: any) => boolean, dim?: number }} o
  */
 export function drawArranged(ctx, a, frame, o) {
   let at = 0;
@@ -103,12 +130,12 @@ export function drawArranged(ctx, a, frame, o) {
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.scale(b.k, b.k);
-    const body = bodyOf(p);
+    const { body, details } = pathsOf(p);
     ctx.lineWidth = 1 / b.k;
     if (body) { ctx.fillStyle = o.body; ctx.fill(body); ctx.strokeStyle = o.stroke; ctx.stroke(body); } else if (p.round) {
       ctx.fillStyle = o.body; ctx.beginPath(); ctx.arc(p.w / 2, p.h / 2, Math.min(p.w, p.h) / 2, 0, Math.PI * 2); ctx.fill();
     }
-    if (p.kind === 'fan' || p.round) {
+    if (details) { ctx.strokeStyle = o.line; ctx.stroke(details); } else if (p.kind === 'fan' || p.round) {
       ctx.strokeStyle = o.stroke; ctx.beginPath(); ctx.arc(p.w / 2, p.h / 2, Math.min(p.w, p.h) * 0.16, 0, Math.PI * 2); ctx.stroke();
     }
     const keySize = Math.min(...p.lights.filter((l) => l.shape === 'key').slice(0, 20).map((l) => l.h * b.k), 99);
@@ -123,7 +150,7 @@ export function drawArranged(ctx, a, frame, o) {
       if (l.shape === 'dot' || !(l.w > 0 && l.h > 0)) ctx.arc(l.x, l.y, b.dot, 0, Math.PI * 2);
       else ctx.roundRect(l.x - l.w / 2, l.y - l.h / 2, l.w, l.h, Math.min(l.w, l.h) * 0.14);
       ctx.fill();
-      if (o.outline?.(p.cells[i])) { ctx.strokeStyle = o.accent; ctx.lineWidth = 2 / b.k; ctx.stroke(); ctx.lineWidth = 1 / b.k; }
+      if (o.outline?.(p.cells[i])) { ctx.strokeStyle = o.accent; ctx.lineWidth = 2 / b.k; ctx.stroke(); ctx.lineWidth = 1 / b.k; } else if (c < 0.5) { ctx.strokeStyle = o.line; ctx.stroke(); }
       if (o.labels && l.label && keySize >= 15 && l.shape === 'key') {
         const lum = 0.3 * r + 0.59 * g + 0.11 * bl;
         ctx.fillStyle = lum > 140 ? 'rgb(0 0 0 / 0.75)' : 'rgb(255 255 255 / 0.7)';
@@ -160,9 +187,16 @@ export function lightAt(a, x, y) {
   return null;
 }
 
-/** The theme's colours for drawing. */
+/**
+ * The theme's colours for drawing. A light that is off is nearly the colour of the body
+ * with a thin outline, so the dimmest colour an animation shows (a night blue, a dark
+ * red) still reads as light, in the light theme too.
+ */
 export function drawColours() {
   const cs = getComputedStyle(document.documentElement);
   const v = (/** @type {string} */ n, /** @type {string} */ d) => cs.getPropertyValue(n).trim() || d;
-  return { body: v('--ill-body', '#1b1c1f'), stroke: v('--ill-stroke', '#33353a'), off: rgbOf(v('--led-off', '#26272b')), accent: v('--accent', '#5b9bff') };
+  const body = v('--ill-body', '#1b1c1f'), stroke = v('--ill-stroke', '#33353a');
+  const b = rgbOf(body), s = rgbOf(stroke);
+  const toward = (/** @type {number} */ k) => /** @type {[number, number, number]} */ (b.map((x, i) => Math.round(x + (s[i] - x) * k)));
+  return { body, stroke, off: toward(0.1), line: `rgb(${toward(0.45).join(' ')})`, accent: v('--accent', '#5b9bff') };
 }

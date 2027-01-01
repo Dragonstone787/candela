@@ -13,8 +13,10 @@ import { boardOf } from './board.js';
  * A light of a piece, in millimetres from its top left.
  * @typedef {{ x: number, y: number, w: number, h: number, shape: 'dot' | 'rect' | 'key', key: string | null, label?: string }} Light
  * A device drawn in the preview.
- * @typedef {{ id: string, kind: string, name: string, keys: boolean, w: number, h: number, body: string | null, round?: boolean,
- *   lights: Light[], cells: import('./animation.js').Light[] }} Piece
+ * `body` is every body path of its drawing (a frame for each fan of a fan set), `details`
+ * its throats and hubs: the Lighting page's drawing at its middle level of detail.
+ * @typedef {{ id: string, kind: string, name: string, keys: boolean, w: number, h: number, body: string | null, details?: string | null,
+ *   round?: boolean, lights: Light[], cells: import('./animation.js').Light[] }} Piece
  */
 
 /** The order devices show in: what is in front of the user first. */
@@ -59,8 +61,11 @@ export function piecesOf({ devices, layout, drawings }) {
       lights.push({ x: l ? num(l.x) : x * W, y: l ? num(l.y) : y * H, w: l ? num(l.w) : 0, h: l ? num(l.h) : 0, shape: l?.shape === 'key' ? 'key' : l?.shape === 'rect' ? 'rect' : 'dot', key, label: kind === 'keyboard' ? (key ? capLabel(key) : keyName) : undefined });
       cells.push({ x, y, cx: num(at[0], x), cy: num(at[1], y), device: d.id, kind, led: i, key, few: kind !== 'keyboard' });
     }
-    const body = dr?.paths?.find((/** @type {any} */ p) => p.role === 'body')?.d ?? null;
-    out.push({ id: d.id, kind, name: String(d.name || dev?.name || d.id), keys: lights.some((l) => l.key), w: W, h: H, body, lights, cells });
+    const paths = Array.isArray(dr?.paths) ? dr.paths.filter(isObj) : [];
+    const joined = (/** @type {(p: any) => boolean} */ which) => paths.filter(which).map((p) => String(p.d ?? '')).join(' ') || null;
+    const body = joined((p) => p.role === 'body');
+    const details = joined((p) => p.role === 'detail' && num(p.lod, 1) <= 2);
+    out.push({ id: d.id, kind, name: String(d.name || dev?.name || d.id), keys: lights.some((l) => l.key), w: W, h: H, body, details, lights, cells });
   }
   return out.sort((a, b) => rank(a.kind) - rank(b.kind)).slice(0, MAX_PIECES);
 }

@@ -1168,4 +1168,8 @@ export default {
     lights: { one: '{n} luz', other: '{n} luzes' },
     and: '{a} + {b}',
   },
+  'lighting.animation.preview': {
+    more: { one: 'mais {n} aparelho', other: 'mais {n} aparelhos' },
+    fewer: 'Só os aparelhos acesos',
+  },
 };

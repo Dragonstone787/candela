@@ -56,6 +56,9 @@ const t = messages('games.effects.card', {
   inProfile: 'In {profile}',
 });
 
+/** The empty start: the keyboard with every light dark, as large as the other starts. */
+const DARK = { duration_ms: 1200, pause_ms: 0, tracks: [] };
+
 export class CdGameEffects extends CdElement {
   static properties = {
     game: { attribute: false },
@@ -176,7 +179,7 @@ export class CdGameEffects extends CdElement {
   startTiles(starts, pick) {
     const look = (/** @type {any} */ s) => [...(s.effect.levels ?? [])].reverse().find((/** @type {any} */ l) => l.animation)?.animation ?? null;
     return html`<div class="gfx-starts">${starts.map((s) => html`<button type="button" class="gfx-start" data-start=${s.id} @click=${() => pick(s)}>
-      ${look(s) ? html`<cd-anim-tile .animation=${look(s)}></cd-anim-tile>` : html`<span class="gfx-start-empty" aria-hidden="true"></span>`}
+      <cd-anim-tile .animation=${look(s) ?? DARK}></cd-anim-tile>
       <span class="gfx-start-name">${s.name}</span></button>`)}</div>`;
   }
 
