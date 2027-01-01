@@ -12,7 +12,7 @@
 // change is to be shown but not kept yet (a drag is going on).
 
 import { CdElement } from '../../base/element.js';
-import { html, effect } from '../../base/lit.js';
+import { html, effect, nothing } from '../../base/lit.js';
 import { toast } from '../../core.js';
 import { cleanAnimation, duplicateTrack, durationOf, LIMITS, moveTrack, motionOf, newTrack, removeTrack, withDuration } from '../../lib/animations.js';
 import { clamp, num } from '../../lib/util.js';
@@ -23,6 +23,7 @@ import { choosePreset, saveAsPreset, withPresetAdded } from './presets.js';
 import './preview.js';
 import './timeline.js';
 import './inspector.js';
+import { patternKept, patternSwitch } from './pattern-editor.js';
 import '../../kit/button.js';
 import '../../kit/number.js';
 
@@ -56,6 +57,7 @@ export class CdAnimationEditor extends CdElement {
     _playing: { state: true },
     _loop: { state: true },
     _outline: { state: true },
+    _mode: { state: true },
   };
 
   constructor() {
@@ -72,6 +74,10 @@ export class CdAnimationEditor extends CdElement {
     this._loop = true;
     /** @type {any} */
     this._outline = null;
+    /** A pattern track is drawn or played. @type {'draw' | 'preview'} */
+    this._mode = 'draw';
+    /** Patterns dropped by a switch to another motion, by track (pattern-editor.js). @type {Map<number, any>} */
+    this.dropped = new Map();
   }
 
   connectedCallback() {
@@ -93,6 +99,7 @@ export class CdAnimationEditor extends CdElement {
   /** A change that adds, removes or moves tracks: what was hidden shows again. @param {any} value @param {string} merge @param {number} select */
   reshape(value, merge, select) {
     this._hidden = new Set();
+    this.dropped.clear();
     this._selected = clamp(select, 0, value.tracks.length - 1);
     this.edit(value, merge);
   }
@@ -117,6 +124,14 @@ export class CdAnimationEditor extends CdElement {
       this.reshape(removeTrack(a, i), 'delete', Math.min(i, a.tracks.length - 2));
     } else if (action === 'up' && i > 0) this.reshape(moveTrack(a, i, i - 1), 'move', i - 1);
     else if (action === 'down' && i < a.tracks.length - 1) this.reshape(moveTrack(a, i, i + 1), 'move', i + 1);
+  }
+
+  /** A new version of track `i`, from the inspector or the drawing. @param {number} i @param {{ track: any, merge: string, done: boolean }} d */
+  keepTrack(i, d) {
+    const a = this.animation;
+    const track = patternKept(this.dropped, i, a.tracks[i], d.track);
+    if (track.motion === 'pattern' && a.tracks[i]?.motion !== 'pattern') this._mode = 'draw';
+    this.edit({ ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ k) => (k === i ? track : tr)) }, `${d.merge}:${i}`, d.done);
   }
 
   async presets() {
@@ -163,9 +178,13 @@ export class CdAnimationEditor extends CdElement {
     return html`<div class="anim-editor">
       <div class="anim-main">
       <div class="anim-stage">
+        ${a.tracks[sel]?.motion === 'pattern' && this._mode === 'draw'
+          ? html`<cd-pattern-editor .track=${a.tracks[sel]} @mode=${(/** @type {any} */ e) => { this._mode = e.detail.mode; }}
+            @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.keepTrack(sel, e.detail); }}></cd-pattern-editor>`
+          : html`${a.tracks[sel]?.motion === 'pattern' ? html`<div class="pat-head">${patternSwitch('preview', (m) => { this._mode = m; })}</div>` : nothing}
         <cd-anim-preview .animation=${shown} ?playing=${this._playing} ?loop=${this._loop} .outline=${this._outline}
           label=${t('preview', { name: this.label || motionName(a.tracks[0]?.motion ?? '') })}
-          @time=${(/** @type {any} */ e) => this.showTime(e.detail.ms)} @end=${() => { this._playing = false; }}></cd-anim-preview>
+          @time=${(/** @type {any} */ e) => this.showTime(e.detail.ms)} @end=${() => { this._playing = false; }}></cd-anim-preview>`}
       </div>
       <div class="anim-bar">
         <cd-button icon-only icon=${this._playing ? 'pause' : 'play'} label=${this._playing ? t('pause') : t('play')} data-role="play"
@@ -194,7 +213,7 @@ export class CdAnimationEditor extends CdElement {
           @action=${(/** @type {any} */ e) => this.act(e.detail.action, e.detail.index)}></cd-anim-timeline>
       </div>
       <cd-anim-inspector .track=${a.tracks[sel]} .duration=${d} .pieces=${pieces.value} .own=${own} .blends=${this.blends}
-          @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.edit({ ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ i) => (i === sel ? e.detail.track : tr)) }, `${e.detail.merge}:${sel}`, e.detail.done); }}
+          @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.keepTrack(sel, e.detail); }}
           @outline=${(/** @type {any} */ e) => { this._outline = e.detail.area; }}
           @keep=${(/** @type {any} */ e) => this.keepArea(e.detail.name, e.detail.area)}></cd-anim-inspector>
     </div>`;

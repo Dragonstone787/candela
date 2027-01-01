@@ -783,6 +783,27 @@ function fitToPicture(lights, members) {
   });
 }
 
+/**
+ * Where a device's picture lies over its lights, in the lights' own unit, as the drawing
+ * fits it: from half a step before the first light to half a step after the last, each
+ * way; null for a way the lights don't spread along (a single row, a single light).
+ * @param {{ x: number, y: number }[]} lights @returns {{ x: [number, number] | null, y: [number, number] | null }}
+ */
+export function pictureBox(lights) {
+  const axis = (/** @type {'x'|'y'} */ k) => {
+    const v = lights.map((l) => f(Number(l[k]))).filter(Number.isFinite).sort((a, b) => a - b);
+    if (!v.length) return null;
+    const lo = v[0], hi = v[v.length - 1];
+    const tol = Math.max(f(f(hi - lo) * f(1e-3)), f(1e-6));
+    let steps = 0;
+    for (let i = 1; i < v.length; i++) if (f(v[i] - v[i - 1]) > tol) steps++;
+    if (!steps) return null;
+    const step = (hi - lo) / steps;
+    return /** @type {[number, number]} */ ([lo - step / 2, hi + step / 2]);
+  };
+  return { x: axis('x'), y: axis('y') };
+}
+
 /** @param {AreaPart} part @param {Light} light @param {Cell} at */
 function holds(part, light, at) {
   if (Array.isArray(part.keys) && !(light.key && part.keys.includes(light.key))) return false;

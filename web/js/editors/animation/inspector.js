@@ -19,6 +19,7 @@ import { motions } from './data.js';
 import { groupName, motionName } from './words.js';
 import './areas.js';
 import './tiles.js';
+import './pattern-fields.js';
 import '../../kit/swatches.js';
 import '../../kit/slider.js';
 import '../../kit/segmented.js';
@@ -166,13 +167,13 @@ export class CdAnimInspector extends CdElement {
         <span class="anim-insp-label">${t('motion')}</span>
         <cd-popover class="anim-motion-pop" label=${t('motion')} placement="bottom-start" .content=${() => this.motionTiles()}>
           <button type="button" class="anim-motion-now" data-role="motion" aria-label=${t('pickMotion', { name: motionName(m.id) })}>
-            <cd-anim-tile .animation=${{ duration_ms: Math.round(clamp(m.seconds || 1, 0.4, 4) * 1000), tracks: [{ motion: m.id, colors: colours, ...(tr.angle ? { angle: tr.angle } : {}) }] }}></cd-anim-tile>
+            <cd-anim-tile .animation=${{ duration_ms: Math.round(clamp(m.seconds || 1, 0.4, 4) * 1000), tracks: [{ motion: m.id, colors: colours, ...(tr.angle ? { angle: tr.angle } : {}), ...(tr.pattern ? { pattern: tr.pattern } : {}) }] }}></cd-anim-tile>
             <span>${motionName(m.id)}</span>
           </button>
         </cd-popover>
       </div>
-      <cd-swatches label=${t('colours')} min="1" max=${LIMITS.colors} .colours=${colours}
-        @change=${(/** @type {any} */ e) => this.set({ colors: e.target.colours }, 'colors')}></cd-swatches>
+      ${m.id === 'pattern' ? nothing : html`<cd-swatches label=${t('colours')} min="1" max=${LIMITS.colors} .colours=${colours}
+        @change=${(/** @type {any} */ e) => this.set({ colors: e.target.colours }, 'colors')}></cd-swatches>`}
       <div class="anim-insp-area">
         <cd-anim-areas .area=${tr.area} .pieces=${this.pieces} .own=${this.own}
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); if (e.detail) this.set(areaFields(tr, e.detail.area), 'area'); }}></cd-anim-areas>
@@ -180,8 +181,9 @@ export class CdAnimInspector extends CdElement {
           .options=${[{ value: 'device', label: t('fitDevice') }, { value: 'area', label: t('fitArea') }, { value: 'canvas', label: t('fitCanvas') }]}
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.set({ fit: e.target.value === 'device' ? null : e.target.value }, 'fit'); }}></cd-segmented>
       </div>
+      ${m.id === 'pattern' ? html`<cd-pattern-fields .track=${tr}></cd-pattern-fields>` : nothing}
       ${uses.size ? html`<fieldset class="anim-insp-group"><legend>${t('look')}</legend>
-        ${uses.has('angle') ? html`<cd-slider label=${t('angle')} min="0" max="359" step="1" unit="°" .value=${num(tr.angle, 0)}
+        ${uses.has('angle') && m.id !== 'pattern' ? html`<cd-slider label=${t('angle')} min="0" max="359" step="1" unit="°" .value=${num(tr.angle, 0)}
           @input=${angle.input} @change=${angle.change}></cd-slider>` : nothing}
         ${uses.has('size') ? html`<cd-slider label=${t('size')} percent min=${LIMITS.size[0]} max=${LIMITS.size[1]} step="0.01" .value=${num(tr.size, m.size)}
           @input=${size.input} @change=${size.change}></cd-slider>` : nothing}

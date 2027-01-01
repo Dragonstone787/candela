@@ -194,3 +194,77 @@ cd-anim-areas { display: block; min-width: 0; }
 .anim-preset-pick:hover { border-color: var(--line-strong); background: var(--surface-2); }
 .anim-preset-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-small); padding-inline-end: 28px; }
 .anim-preset-menu { position: absolute; right: var(--sp-4); bottom: var(--sp-2); }
+
+/* ─── Patterns (pattern-*.js): the drawing in the stage, its tools and frames ─── */
+
+cd-pattern-editor { display: block; min-width: 0; }
+.pat-editor { display: grid; gap: var(--sp-10); min-width: 0; }
+.pat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); min-width: 0; }
+.anim-stage > .pat-head { margin-bottom: var(--sp-8); }
+.pat-device { width: min(240px, 50%); }
+
+cd-pattern-pad { display: block; min-width: 0; }
+.pat-pad { border-radius: var(--r-8); }
+.pat-pad:focus { outline: none; }
+.pat-pad:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A finger draws instead of scrolling the page. */
+.pat-canvas { display: block; width: 100%; cursor: crosshair; touch-action: none; }
+.pat-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.pat-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); padding-top: var(--sp-10); border-top: 1px solid var(--line); min-width: 0; }
+.pat-tools-gap { width: var(--sp-6); }
+.pat-tools-end { flex: 1 1 0; }
+.pat-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }
+.pat-colour {
+  width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-6);
+  background: var(--swatch); cursor: pointer;
+}
+.pat-colour.is-on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pat-colour:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (pointer: coarse) { .pat-colour { width: 44px; height: 44px; } }
+.pat-colour-foot { display: flex; justify-content: flex-end; margin-top: var(--sp-8); }
+
+/* Push the picture round: four arrows in a cross. */
+.pat-move { display: grid; grid-template-columns: repeat(3, auto); grid-template-areas: ". up ." "left . right" ". down ."; gap: var(--sp-4); }
+.pat-move-up { grid-area: up; }
+.pat-move-left { grid-area: left; }
+.pat-move-right { grid-area: right; }
+.pat-move-down { grid-area: down; }
+.pat-move-left .i { transform: scaleX(-1); }
+
+.pat-shapes { display: grid; grid-template-columns: repeat(6, 44px); gap: var(--sp-6); }
+.pat-shape {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 7px; border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1); color: var(--text); cursor: pointer;
+}
+.pat-shape:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.pat-shape:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.pat-shape canvas { display: block; width: 100%; height: 100%; }
+.pat-text { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-8); margin-top: var(--sp-12); padding-top: var(--sp-12); border-top: 1px solid var(--line); color: var(--text); }
+.pat-text-look { display: block; width: 92px; height: 30px; margin-bottom: var(--sp-6); }
+.pat-text cd-input { flex: 0 1 140px; }
+
+/* The frames: small pictures that wrap onto more lines, so that a finger drags them. */
+.pat-frames { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-8); min-width: 0; --pat-thumb-off: color-mix(in srgb, var(--text) 9%, transparent); }
+.pat-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; flex: 0 1 auto; padding: 2px; }
+.pat-thumb { position: relative; display: grid; justify-items: center; gap: var(--sp-2); cursor: pointer; touch-action: none; border-radius: var(--r-6); }
+.pat-thumb:focus { outline: none; }
+.pat-thumb:focus-visible .pat-thumb-art { outline: 2px solid var(--focus); outline-offset: 2px; }
+.pat-thumb-art {
+  display: block; box-sizing: border-box; height: 36px; width: clamp(40px, calc(28px * var(--ar, 4) + 8px), 112px); padding: 3px;
+  border: 1px solid var(--line); border-radius: var(--r-6); background: var(--stage);
+}
+.pat-thumb:hover .pat-thumb-art { border-color: var(--line-strong); }
+.pat-thumb.is-on .pat-thumb-art { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pat-thumb-n { font: var(--type-caption); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.pat-thumb.is-on .pat-thumb-n { color: var(--text); }
+.pat-thumb.drop-before::before, .pat-thumb.drop-after::after { content: ""; position: absolute; top: 0; height: 36px; width: 2px; border-radius: 1px; background: var(--accent); }
+.pat-thumb.drop-before::before { left: -5px; }
+.pat-thumb.drop-after::after { right: -5px; }
+.pat-frame-acts { display: flex; align-items: center; gap: var(--sp-6); flex: none; }
+
+/* Where a pattern's frames change, in its bar on the timeline. */
+.atl-frame { position: absolute; top: 0; bottom: 0; left: calc(var(--f) * 100%); width: 2px; margin-inline-start: -1px; background: var(--surface-1); opacity: 0.85; pointer-events: none; }
+
+.pat-grid-own { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); align-items: end; width: min(80vw, 280px); }
+.pat-grid-own cd-button { grid-column: 1 / -1; justify-self: end; }
