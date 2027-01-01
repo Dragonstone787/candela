@@ -64,6 +64,7 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
       phase, middle, page: { x: box.left + x, y: box.top + y },
       lit: lit.map((/** @type {number} */ i) => place.piece.lights[i].key ?? `light ${i}`),
       rects: lit.map((/** @type {number} */ i) => place.rects[i]),
+      under: place.piece.lights[P.lightUnder(place, middle)]?.key ?? null,
       keyPx: 1 / Math.abs(st.px(1, 0)[0] - st.px(0, 0)[0]),
     };
   }, k);
@@ -252,6 +253,37 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
     assert.deepEqual([f.w, f.h], [3, 2], 'as wide and high as the keys');
     assert.deepEqual([...(await seen(page, 0)).lit].sort(), ['KeyA', 'KeyD', 'KeyS', 'KeyW'], 'it lights those keys and no other');
     await saved(page, (e) => e.tracks?.[0]?.shape?.keyframes?.[0]?.form === 'keys');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('a drawing as the form: painted on the keys under the shape, it lights the keys painted', async () => {
+    const { page, context, problems } = await h.page({ width: 1440, height: 1000 });
+    await stage(page);
+    await page.locator('.shp-canvas-wrap').focus();
+    await page.keyboard.press('+');
+    await page.keyboard.press('+');
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].w === 3);
+    const { under } = await seen(page, 0);
+    await page.locator('cd-shape-fields .shp-form[data-form="drawing"]').click();
+    await until(page, () => !!/** @type {any} */ (document.querySelector('cd-shape-pad'))?.geo);
+    const f0 = (await frames(page))[0];
+    assert.equal(f0.form, 'drawing');
+    assert.deepEqual([f0.cells.length, f0.cells[0].length], [6, 6], 'two cells a key, like the circle it was');
+    await page.locator('cd-shape-stage .shp-tool-bar').getByRole('button', { name: 'Clear' }).click();
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].cells.every((/** @type {string} */ r) => !r.includes('1')));
+    // A click on the key in the middle paints all of its cells.
+    const at = await page.evaluate((code) => {
+      const pad = /** @type {any} */ (document.querySelector('cd-shape-pad'));
+      const l = pad.piece.lights.find((/** @type {any} */ x) => x.key === code);
+      const box = pad.querySelector('canvas').getBoundingClientRect();
+      return { x: box.left + pad.geo.x + l.x * pad.geo.k, y: box.top + pad.geo.y + l.y * pad.geo.k };
+    }, under);
+    await page.mouse.click(at.x, at.y);
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].cells.join('').includes('1'));
+    await page.locator('cd-shape-stage [data-role="shape-drawn"]').click();
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).tool === 'place');
+    assert.deepEqual((await seen(page, 0)).lit, [under], 'it lights the key painted and no other');
     assert.deepEqual(problems, []);
     await context.close();
   });

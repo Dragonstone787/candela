@@ -21,7 +21,8 @@ export class CdShapePad extends CdPatternPad {
   /** @param {import('../../lib/anim-cells.js').Piece} p @returns {[number, number, number, number]} */
   gridBox(p) { return this.box ?? super.gridBox(p); }
 
-  litFrame() { return this.shown ?? super.litFrame(); }
+  /** @param {Uint8Array} f */
+  litFrame(f) { return this.shown ?? super.litFrame(f); }
 
   /** @param {Map<string, unknown>} changed */
   updated(changed) {
