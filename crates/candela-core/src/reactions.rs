@@ -677,7 +677,8 @@ impl ReactionRuntime {
                 if cells.is_empty() {
                     cells = points.iter().enumerate().map(|(i, p)| canvas_cell(p.x, p.y, i as u32)).collect();
                 }
-                let drawn = animation.draw_cells_of(&cells, ms, held, |t| t.area.is_none());
+                let plans = self.placed.get(a.rule).and_then(Option::as_ref).map(Placed::plans);
+                let drawn = animation.draw_cells_of(&cells, ms, held, plans, |t| t.area.is_none());
                 for (dst, (color, cover)) in canvas.iter_mut().zip(drawn) {
                     if cover > 0.0 {
                         *dst = blend(*dst, Color::from_rgb8(color).with_alpha(cover * alpha), BlendMode::Normal, 1.0);

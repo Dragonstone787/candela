@@ -59,7 +59,7 @@ Two buttons next to **When** change how the levels show:
 
 ## Make the look
 
-Each level has an animation. **Presets** has about 80 ready-made ones in groups such as hits, alerts, racing and
+Each level has an animation. **Presets** has about 90 ready-made ones in groups such as hits, alerts, racing and
 nature. Type in **Find a preset** to search. Under **When chosen**, **Replace** swaps the animation for the preset, and
 **Add tracks** adds the preset's tracks to it.
 
@@ -91,6 +91,30 @@ rows above it.
 To light keys or lights of your own choosing, click **Draw…** under **Area**. Click keys and lights or drag a box over
 them, and hold Shift to take them out again. With the keyboard, the arrow keys move and Space picks. Give the area a
 name under **Keep as** to use it again.
+
+### Draw a pattern
+
+Choose the motion **Pattern** to draw a picture of your own, in frames. The preview turns into a drawing: the chosen
+frame lies under the keys of a device, and each key shows the colour it will get. **Draw on** picks another device, and
+**Preview** plays the animation again.
+
+- Press and drag to paint. Over a key you paint all the cells it covers. The right mouse button or the **Eraser**
+  clears, Shift with a click draws a straight line from the last cell, and **Fill** paints a patch of one colour.
+- **Shapes** has a heart, arrows, a skull, a crosshair and more, and a field for up to six letters. The shape stays on
+  the pointer, and each click puts it down, until you press Escape.
+- Click a colour to paint with it and click it again to change it. **+** adds one, up to eight.
+- The buttons on the right push the picture round, mirror it, or clear the frame.
+- The frames are under the drawing. **Frame** adds a copy of the chosen one at the end, and you drag a frame to move
+  it. The button with the layers shows the frame before faintly under the drawing.
+- With the keyboard alone, the arrow keys move, Space paints, Delete clears, 1 to 8 choose a colour, and Page Up and
+  Page Down change the frame. Among the frames, Alt with the arrow keys moves one, and Ctrl+C and Ctrl+V copy it.
+- Ctrl+Z takes back one stroke at a time.
+
+Beside the drawing, **Movement** makes the whole picture slide, sway, turn, grow, shrink, beat or breathe, and **Way**
+is the direction it slides or sways in. **Repeats** lays the picture next to itself, so a sliding one never runs out.
+**Frames** plays them in turn or there and back, and **Crossfade** blends each into the next. **Grid** sets how many
+cells there are: a keyboard's 24 × 6, a square, a strip or a size of your own. A picture that fills its grid shows on
+fans and strips too, and a strip shows its columns.
 
 **Save as preset** keeps the animation with your own presets, under **Own** in **Presets**.
 

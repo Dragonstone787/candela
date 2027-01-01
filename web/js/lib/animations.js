@@ -6,6 +6,7 @@
 
 import { clamp, clone, isObj, num } from './util.js';
 import { MOTIONS, periodMs } from './animation.js';
+import { startPattern } from './pattern.js';
 
 export const LIMITS = Object.freeze({
   duration: [100, 20000], pause: [0, 10000], tracks: 8, colors: 8, runs: [0.1, 50], size: [0.02, 2], softness: [0, 1],
@@ -47,7 +48,8 @@ const START_COLOURS = ['#ff4614', '#ffae00', '#2b7bff', '#1fd18a', '#ffffff', '#
 /** A new track of a motion, as long as the round. @param {Motion} m @param {string[]} [colours] */
 export function newTrack(m, colours) {
   const n = Math.max(1, m.colors || 1);
-  return { motion: m.id, colors: (colours?.length ? colours : m.defaults?.length ? m.defaults : START_COLOURS).slice(0, n) };
+  return { motion: m.id, colors: (colours?.length ? colours : m.defaults?.length ? m.defaults : START_COLOURS).slice(0, n),
+    ...(m.id === 'pattern' ? { pattern: startPattern() } : {}) };
 }
 
 /** A new animation: one track of the first motion that goes on, or of `motion`. @param {Motion[]} motions @param {string} [motion] */
@@ -159,6 +161,10 @@ export function withMotion(t, m) {
   const n = Math.max(1, m.colors || 1);
   const colors = Array.isArray(t.colors) ? t.colors : [];
   next.colors = colors.length >= n ? colors.slice(0, Math.max(n, Math.min(colors.length, LIMITS.colors))) : [...colors, ...START_COLOURS.filter((c) => !colors.includes(c))].slice(0, n);
+  // A pattern has its frames from the start: a heart the user draws over, as large as the
+  // device. What another motion's size, edge, way and middle meant doesn't carry over.
+  if (m.id === 'pattern' && t.motion !== 'pattern') for (const k of ['size', 'softness', 'angle', 'origin']) delete next[k];
+  if (m.id === 'pattern' && !isObj(next.pattern)) next.pattern = startPattern();
   return next;
 }
 

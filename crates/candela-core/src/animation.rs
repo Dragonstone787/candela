@@ -17,11 +17,13 @@
 pub mod area;
 pub mod motion;
 pub mod paint;
+pub mod pattern;
 pub mod presets;
 
 pub use area::{Area, AreaPart};
 pub use motion::{Motion, MotionInfo, Pen, Shape, turned};
 pub use paint::Colors;
+pub use pattern::{Frames, Move, Order, Pattern, Shares};
 
 use crate::color::{BlendMode, Rgb};
 use crate::device::DeviceKind;
@@ -160,6 +162,9 @@ pub struct Track {
     /// How it mixes with the tracks beneath it.
     #[serde(default, skip_serializing_if = "is_normal")]
     pub blend: BlendMode,
+    /// What a track of [`Motion::Pattern`] draws; none with any other motion.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<Pattern>,
 }
 
 impl Track {
@@ -181,6 +186,39 @@ impl Track {
             origin: [0.5, 0.5],
             opacity: 1.0,
             blend: BlendMode::Normal,
+            pattern: None,
+        }
+    }
+
+    /// A pen for its motion in `palette`'s colours and its shape.
+    pub fn pen<'a>(&'a self, palette: &'a Palette) -> Pen<'a> {
+        Pen::new(self.motion, palette.colors(), self.shape()).with_pattern(self.pattern.as_ref())
+    }
+
+    /// What is worked out once for it before it is drawn again and again.
+    pub fn plan(&self) -> Plan {
+        match &self.pattern {
+            Some(p) if self.motion == Motion::Pattern => {
+                let palette = self.palette();
+                Plan { shortest_run_ms: p.shortest_run_ms(&palette.colors(), &self.shape()) }
+            }
+            _ => Plan::default(),
+        }
+    }
+
+    /// Whether its motion goes on from round to round instead of beginning anew: as
+    /// the motion says, but a pattern that grows or shrinks begins again.
+    pub fn goes_on(&self) -> bool {
+        let starts_again = self.motion == Motion::Pattern && self.pattern.as_ref().is_some_and(|p| p.moves.starts_again());
+        self.motion.info().goes_on && !starts_again
+    }
+
+    /// From how many of its motion's own seconds on it doesn't change any more: as the
+    /// motion says, and at once for a pattern of one frame that doesn't move.
+    fn settles(&self) -> Option<f32> {
+        match &self.pattern {
+            Some(p) if self.motion == Motion::Pattern => p.still().then_some(0.0),
+            _ => self.motion.info().settles,
         }
     }
 
@@ -208,9 +246,9 @@ impl Track {
         Palette { colors, n }
     }
 
-    /// Where it is at `within` ms into round `round` of a round of `duration` ms; `None`
-    /// while it shows nothing.
-    pub fn time(&self, duration: f64, round: f64, within: f64) -> Option<TrackTime> {
+    /// Where it is at `within` ms into round `round` of a round of `duration` ms, with
+    /// what was worked out for it once ([`Track::plan`]); `None` while it shows nothing.
+    pub fn time(&self, plan: &Plan, duration: f64, round: f64, within: f64) -> Option<TrackTime> {
         let start = f64::from(self.start_ms);
         let end = self.length_ms.map_or(duration, |l| (start + f64::from(l)).min(duration));
         let len = end - start;
@@ -220,8 +258,8 @@ impl Track {
         let at = within - start;
         let info = self.motion.info();
         let seconds = f64::from(info.seconds);
-        let pace = self.pace(len);
-        let (t, u) = if info.goes_on {
+        let pace = self.pace(plan, len);
+        let (t, u) = if self.goes_on() {
             let t = (round * len + at) / 1000.0 * pace;
             (t, (t / seconds).min(1.0))
         } else {
@@ -236,29 +274,32 @@ impl Track {
 
     /// How fast it runs when it shows for `len` ms: for a motion that goes on, its own
     /// seconds for each second; for one that happens once, how many ms a run lasts.
-    fn pace(&self, len: f64) -> f64 {
+    fn pace(&self, plan: &Plan, len: f64) -> f64 {
         let info = self.motion.info();
         let runs = if self.runs.is_finite() { f64::from(self.runs.clamp(MIN_RUNS, MAX_RUNS)) } else { 1.0 };
         let seconds = f64::from(info.seconds);
+        let goes_on = self.goes_on();
         // The fastest it may run, in its own seconds for each second: one that flashes
         // as a whole no more than three times a second, one whose lights each go their
-        // own way (grain, sparkles) no more than four times its own pace.
-        let fastest = match (info.flashes, info.goes_on) {
+        // own way (grain, sparkles) no more than four times its own pace. A pattern's
+        // run lasts 334 ms for each time it flashes, as counted once from its frames.
+        let fastest = match (info.flashes, goes_on) {
+            _ if self.motion == Motion::Pattern => (seconds * 1000.0 / plan.shortest_run_ms.max(1.0)).min(FASTEST),
             (Some(p), _) => f64::from(p) * 1000.0 / FLASH_MS,
             // Each run of one that happens once comes and goes.
             (None, false) => seconds * 1000.0 / FLASH_MS,
             (None, true) => FASTEST,
         };
-        if info.goes_on { (runs * seconds * 1000.0 / len).min(fastest) } else { (len / runs).max(seconds * 1000.0 / fastest) }
+        if goes_on { (runs * seconds * 1000.0 / len).min(fastest) } else { (len / runs).max(seconds * 1000.0 / fastest) }
     }
 
     /// When a track shown through every round of `duration` ms, round after round,
     /// stands still for good, in ms after the animation began: its motion goes on and
     /// settles. `None` for one that moves for ever.
     fn settles_ms(&self, duration: f64) -> Option<f64> {
-        let info = self.motion.info();
-        let settles = f64::from(info.settles?);
-        info.goes_on.then(|| settles / self.pace(duration) * 1000.0)
+        let settles = f64::from(self.settles()?);
+        // What settles doesn't flash: its pace needs no plan.
+        self.goes_on().then(|| settles / self.pace(&Plan::default(), duration) * 1000.0)
     }
 
     pub fn validate(&self, duration_ms: u32) -> Result<(), String> {
@@ -289,8 +330,21 @@ impl Track {
                 return Err(format!("its {what} is {ms} ms, at most {MAX_DURATION_MS}"));
             }
         }
-        Ok(())
+        match (&self.pattern, self.motion == Motion::Pattern) {
+            (Some(p), true) => p.validate().map_err(|e| format!("its pattern: {e}")),
+            (None, true) => Err("a pattern track needs its pattern".into()),
+            (Some(_), false) => Err("only a track of the motion pattern has a pattern".into()),
+            (None, false) => Ok(()),
+        }
     }
+}
+
+/// What is worked out once for a track before it is drawn again and again
+/// ([`Track::plan`]), never for a picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Plan {
+    /// The shortest a run of its pattern may last, in ms, for how often it flashes.
+    pub shortest_run_ms: f64,
 }
 
 /// A track's colours, at most eight.
@@ -360,7 +414,7 @@ impl Animation {
                 && t.length_ms.is_none_or(|l| l >= self.duration_ms)
                 && t.fade_in_ms == 0
                 && t.fade_out_ms == 0
-                && t.motion.info().goes_on
+                && t.goes_on()
         };
         self.pause_ms == 0 && self.tracks.iter().all(whole)
     }
@@ -392,43 +446,59 @@ impl Animation {
         (within < duration).then_some((round, within))
     }
 
-    /// Where each track is at `ms`: `None` for one that shows nothing then.
-    pub fn times(&self, ms: f64, held: bool) -> Vec<Option<TrackTime>> {
+    /// What is worked out once for each track ([`Track::plan`]).
+    pub fn plans(&self) -> Vec<Plan> {
+        self.tracks.iter().map(Track::plan).collect()
+    }
+
+    /// Where each track is at `ms`: `None` for one that shows nothing then. `plans` are
+    /// the tracks' ([`Animation::plans`]).
+    pub fn times(&self, plans: &[Plan], ms: f64, held: bool) -> Vec<Option<TrackTime>> {
         let at = self.round_at(ms, held);
-        self.tracks.iter().map(|t| at.and_then(|(round, within)| t.time(self.round_ms(), round, within))).collect()
+        let plan = |i: usize| plans.get(i).copied().unwrap_or_default();
+        let time = |(i, t): (usize, &Track)| at.and_then(|(round, within)| t.time(&plan(i), self.round_ms(), round, within));
+        self.tracks.iter().enumerate().map(time).collect()
     }
 
     /// Draws it at `ms` over `lights`: the colour of each and how much of what lies
-    /// beneath it covers, 0 to 1.
+    /// beneath it covers, 0 to 1. Lays it over them first: to draw it again and again,
+    /// lay it once ([`Placed::new`]) and draw with [`Animation::draw_placed`].
     pub fn draw(&self, lights: &Lights, ms: f64, held: bool) -> Vec<(Rgb, f32)> {
-        let mut mixed = vec![Mix::default(); lights.len()];
-        for (track, time) in self.tracks.iter().zip(self.times(ms, held)) {
-            let Some(time) = time else { continue };
-            let palette = track.palette();
-            let pen = Pen::new(track.motion, palette.colors(), track.shape());
-            for (i, cell) in lights.place(track.fit, track.area.as_deref()) {
-                let (color, cover) = pen.draw(cell, time.t, time.u);
-                mixed[i as usize].add(color, cover * time.alpha, track.blend);
-            }
-        }
-        mixed.into_iter().map(Mix::result).collect()
+        let placed = Placed::new(self, lights, |_| true);
+        let mut out = vec![(Rgb::BLACK, 0.0); lights.len()];
+        self.draw_placed(&placed, ms, held, |i, color, cover| out[i as usize] = (color, cover));
+        out
     }
 
     /// Draws it at `ms` over the lights it was `placed` on, giving `out` the number of
     /// each light a track covers then, with its colour and how much it covers.
     pub fn draw_placed(&self, placed: &Placed, ms: f64, held: bool, mut out: impl FnMut(u32, Rgb, f32)) {
-        let times = self.times(ms, held);
+        let times = self.times(&placed.plans, ms, held);
         if times.iter().all(Option::is_none) {
             return;
         }
         let mut mixed = vec![Mix::default(); placed.lights.len()];
-        for ((track, time), cells) in self.tracks.iter().zip(times).zip(&placed.tracks) {
+        for (n, ((track, time), cells)) in self.tracks.iter().zip(times).zip(&placed.tracks).enumerate() {
             let Some(time) = time else { continue };
             if time.alpha <= 0.0 {
                 continue;
             }
             let palette = track.palette();
-            let pen = Pen::new(track.motion, palette.colors(), track.shape());
+            if let (Some(pattern), Motion::Pattern) = (&track.pattern, track.motion) {
+                // Where the pattern is, once for all its lights.
+                let (colors, shape) = (palette.colors(), track.shape());
+                let moment = pattern.moment(time.t / track.motion.info().seconds, &shape);
+                let shares = placed.shares.get(n).and_then(Option::as_ref);
+                for (j, &(slot, cell)) in cells.iter().enumerate() {
+                    let (color, cover) = match shares.and_then(|s| s.of(j)) {
+                        Some(points) => pattern.over(&moment, &colors, &shape, points),
+                        None => pattern.at(&moment, &colors, &shape, cell.x, cell.y),
+                    };
+                    mixed[slot as usize].add(color, cover * time.alpha, track.blend);
+                }
+                continue;
+            }
+            let pen = track.pen(&palette);
             for &(slot, cell) in cells {
                 let (color, cover) = pen.draw(cell, time.t, time.u);
                 mixed[slot as usize].add(color, cover * time.alpha, track.blend);
@@ -445,16 +515,25 @@ impl Animation {
     /// The same over cells that are already where they are in the picture: every track
     /// on all of them, whatever its area and fit.
     pub fn draw_cells(&self, cells: &[Cell], ms: f64, held: bool) -> Vec<(Rgb, f32)> {
-        self.draw_cells_of(cells, ms, held, |_| true)
+        self.draw_cells_of(cells, ms, held, None, |_| true)
     }
 
-    /// The same with only the tracks `keep` lets through.
-    pub fn draw_cells_of(&self, cells: &[Cell], ms: f64, held: bool, keep: impl Fn(&Track) -> bool) -> Vec<(Rgb, f32)> {
+    /// The same with only the tracks `keep` lets through, and what was worked out for
+    /// the tracks once ([`Animation::plans`]; none: worked out now).
+    pub fn draw_cells_of(&self, cells: &[Cell], ms: f64, held: bool, plans: Option<&[Plan]>, keep: impl Fn(&Track) -> bool) -> Vec<(Rgb, f32)> {
         let mut mixed = vec![Mix::default(); cells.len()];
-        for (track, time) in self.tracks.iter().zip(self.times(ms, held)) {
+        let worked_out;
+        let plans = match plans {
+            Some(p) => p,
+            None => {
+                worked_out = self.plans();
+                &worked_out
+            }
+        };
+        for (track, time) in self.tracks.iter().zip(self.times(plans, ms, held)) {
             let Some(time) = time.filter(|_| keep(track)) else { continue };
             let palette = track.palette();
-            let pen = Pen::new(track.motion, palette.colors(), track.shape());
+            let pen = track.pen(&palette);
             for (m, cell) in mixed.iter_mut().zip(cells) {
                 let (color, cover) = pen.draw(*cell, time.t, time.u);
                 m.add(color, cover * time.alpha, track.blend);
@@ -572,6 +651,17 @@ impl<'a> Lights<'a> {
         &self.fitted
     }
 
+    /// Each light's device, as a number.
+    fn device_numbers(&self) -> Vec<usize> {
+        let mut out = vec![0; self.lights.len()];
+        for (d, members) in self.devices.iter().enumerate() {
+            for i in members {
+                out[*i as usize] = d;
+            }
+        }
+        out
+    }
+
     /// The lights in `area` (none: all of them), each with its place in a picture
     /// stretched as `fit` says.
     pub fn place(&self, fit: Fit, area: Option<&[AreaPart]>) -> Vec<(u32, Cell)> {
@@ -611,6 +701,11 @@ pub struct Placed {
     lights: Vec<u32>,
     /// For each track, its lights (as places in `lights`) with their cells.
     tracks: Vec<Vec<(u32, Cell)>>,
+    /// For each track, what was worked out for it once.
+    plans: Vec<Plan>,
+    /// For each pattern track with lights of devices without keys, what each of those
+    /// stands for in the picture.
+    shares: Vec<Option<Shares>>,
 }
 
 impl Placed {
@@ -618,14 +713,20 @@ impl Placed {
     pub fn new(animation: &Animation, lights: &Lights, keep: impl Fn(u32) -> bool) -> Self {
         let mut slot = vec![u32::MAX; lights.len()];
         let mut taken = Vec::new();
+        let mut shares = Vec::with_capacity(animation.tracks.len());
         let tracks = animation
             .tracks
             .iter()
             .map(|t| {
-                let placed = lights.place(t.fit, t.area.as_deref());
+                let placed: Vec<(u32, Cell)> = lights.place(t.fit, t.area.as_deref()).into_iter().filter(|(i, _)| keep(*i)).collect();
+                shares.push(t.pattern.as_ref().filter(|_| t.motion == Motion::Pattern).and_then(|p| {
+                    let devices = lights.device_numbers();
+                    let of: Vec<(usize, [f32; 2], bool)> =
+                        placed.iter().map(|(i, c)| (devices[*i as usize], [c.x, c.y], c.place == Place::Few)).collect();
+                    Shares::new(p, &t.shape(), &of)
+                }));
                 placed
                     .into_iter()
-                    .filter(|(i, _)| keep(*i))
                     .map(|(i, cell)| {
                         let s = &mut slot[i as usize];
                         if *s == u32::MAX {
@@ -637,12 +738,17 @@ impl Placed {
                     .collect()
             })
             .collect();
-        Placed { lights: taken, tracks }
+        Placed { lights: taken, tracks, plans: animation.plans(), shares }
     }
 
     /// The lights it draws on, by their number in the lights it was laid over.
     pub fn lights(&self) -> &[u32] {
         &self.lights
+    }
+
+    /// What was worked out once for each track.
+    pub fn plans(&self) -> &[Plan] {
+        &self.plans
     }
 }
 

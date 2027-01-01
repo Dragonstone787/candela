@@ -81,7 +81,7 @@ fn once_it_is_over_it_shows_nothing_unless_held() {
 fn a_track_shows_in_its_time_with_its_fades() {
     let mut a = one(Motion::Still, 1000);
     a.tracks[0] = Track { start_ms: 200, length_ms: Some(400), fade_in_ms: 100, fade_out_ms: 200, opacity: 0.8, ..a.tracks[0].clone() };
-    let alpha = |a: &Animation, ms| a.times(ms, false)[0].map_or(0.0, |t| t.alpha);
+    let alpha = |a: &Animation, ms| a.times(&[], ms, false)[0].map_or(0.0, |t| t.alpha);
     assert_eq!(alpha(&a, 100.0), 0.0);
     assert!((alpha(&a, 250.0) - 0.4).abs() < 1e-5);
     assert!((alpha(&a, 400.0) - 0.8).abs() < 1e-5);
@@ -89,17 +89,17 @@ fn a_track_shows_in_its_time_with_its_fades() {
     assert_eq!(alpha(&a, 600.0), 0.0);
     // A length past the end of the round stops with the round.
     a.tracks[0].length_ms = Some(5000);
-    assert!(alpha(&a, 999.0) > 0.0 && a.times(999.0, false)[0].is_some());
+    assert!(alpha(&a, 999.0) > 0.0 && a.times(&[], 999.0, false)[0].is_some());
 }
 
 #[test]
 fn a_motion_that_happens_once_starts_again_for_each_run_and_round() {
     let mut a = Animation { pause_ms: 200, ..one(Motion::Ring, 1000) };
     a.tracks[0].runs = 2.0;
-    let u = |ms| a.times(ms, true)[0].unwrap().u;
+    let u = |ms| a.times(&[], ms, true)[0].unwrap().u;
     assert!((u(250.0) - 0.5).abs() < 1e-5 && (u(750.0) - 0.5).abs() < 1e-5);
     assert!((u(1200.0 + 250.0) - 0.5).abs() < 1e-5, "the next round as the first");
-    let t = a.times(250.0, true)[0].unwrap().t;
+    let t = a.times(&[], 250.0, true)[0].unwrap().t;
     assert!((t - 0.5 * Motion::Ring.info().seconds).abs() < 1e-5);
 }
 
@@ -107,7 +107,7 @@ fn a_motion_that_happens_once_starts_again_for_each_run_and_round() {
 fn a_motion_that_goes_on_carries_on_from_round_to_round() {
     let mut a = Animation { pause_ms: 700, ..one(Motion::Grain, 1500) };
     a.tracks[0] = Track { start_ms: 100, length_ms: Some(1000), ..a.tracks[0].clone() };
-    let t = |a: &Animation, ms| a.times(ms, true)[0].unwrap().t;
+    let t = |a: &Animation, ms| a.times(&[], ms, true)[0].unwrap().t;
     let speed = Motion::Grain.info().seconds;
     assert!((t(&a, 1099.999) - speed).abs() < 1e-3);
     // The next round begins at 2200 ms and its track 100 ms later, where it left off.
@@ -123,12 +123,12 @@ fn nothing_flashes_more_than_three_times_a_second() {
     // Fifty flashes in a second are three.
     let mut a = one(Motion::Flash, 1000);
     a.tracks[0].runs = 50.0;
-    let starts = (0..1000).filter(|ms| a.times(f64::from(*ms), false)[0].unwrap().u < 0.002).count();
+    let starts = (0..1000).filter(|ms| a.times(&[], f64::from(*ms), false)[0].unwrap().u < 0.002).count();
     assert_eq!(starts, 3);
     // An alarm that goes on runs no faster than one flash every 334 ms.
     let mut alarm = one(Motion::Alarm, 1000);
     alarm.tracks[0].runs = 50.0;
-    let t = alarm.times(1000.0 - 1e-6, false)[0].unwrap().t;
+    let t = alarm.times(&[], 1000.0 - 1e-6, false)[0].unwrap().t;
     assert!(t <= 0.8 / 0.334 + 1e-3, "{t}");
     for m in Motion::ALL {
         let mut fast = one(*m, 100);
@@ -286,24 +286,118 @@ fn fixture_cases() -> Vec<(String, serde_json::Value, bool)> {
     cases
 }
 
+/// Lights for the patterns: a keyboard of three rows of eight keys, a strip of ten, a
+/// fan's ring of eight and a mouse with two lights, one above the other.
+fn pattern_lights() -> Vec<Light<'static>> {
+    let mut lights: Vec<Light> = (0..24u32)
+        .map(|i| {
+            let (row, col) = (i / 8, i % 8);
+            let canvas = [0.05 + col as f32 * 0.06, 0.55 + row as f32 * 0.08];
+            Light { at: [col as f32, row as f32], canvas, place: Place::Keys, seed: i, device: "kb", kind: Some(DeviceKind::Keyboard), key: None, led: i }
+        })
+        .collect();
+    lights.extend((0..10u32).map(|i| {
+        let canvas = [0.05 + i as f32 * 0.05, 0.95];
+        Light { at: [i as f32, 0.0], canvas, place: Place::Few, seed: 100 + i, device: "strip", kind: Some(DeviceKind::LedStrip), key: None, led: i }
+    }));
+    lights.extend((0..8u32).map(|i| {
+        let a = i as f32 * std::f32::consts::FRAC_PI_4;
+        let canvas = [0.8 + 0.08 * a.cos(), 0.25 + 0.08 * a.sin()];
+        Light { at: [a.cos(), a.sin()], canvas, place: Place::Few, seed: 200 + i, device: "ring", kind: Some(DeviceKind::Fan), key: None, led: i }
+    }));
+    lights.extend((0..2u32).map(|i| {
+        let canvas = [0.75, 0.7 + i as f32 * 0.1];
+        Light { at: [0.0, i as f32], canvas, place: Place::Few, seed: 300 + i, device: "mouse", kind: Some(DeviceKind::Mouse), key: None, led: i }
+    }));
+    lights
+}
+
+/// The contract's own example of a pattern.
+fn example_pattern() -> serde_json::Value {
+    json!({ "frames": [["..11..", ".1221.", "..11.."], ["......", "..11..", "......"]] })
+}
+
+/// Patterns with their fields set, drawn on [`pattern_lights`]: every movement, both
+/// orders, a crossfade, repeat, size and edge, an area, the desk, and one held back for
+/// flashing. Seven columns and five rows, so that no light lies on a border of cells.
+fn pattern_cases() -> Vec<(String, serde_json::Value, bool)> {
+    let heart = json!([".11.11.", "1233321", "1233321", ".12321.", "...1..."]);
+    let small = json!([".......", "..121..", "..232..", "...1...", "......."]);
+    let arrow = json!(["...1...", "..121..", ".12321.", "...2...", "...2..."]);
+    let one = |name: &str, duration: u32, track: serde_json::Value, held: bool| {
+        (name.to_string(), json!({ "duration_ms": duration, "tracks": [track] }), held)
+    };
+    let colors = json!(["#ff2a6d", "#ffae00", "#2b7bff"]);
+    let p = |frames: serde_json::Value, more: serde_json::Value| {
+        let mut p = json!({ "frames": frames });
+        for (k, v) in more.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    vec![
+        one("pattern still", 1000, json!({ "motion": "pattern", "colors": colors, "pattern": p(json!([heart]), json!({})) }), true),
+        one("pattern in turn, faded", 1500, json!({ "motion": "pattern", "colors": colors,
+            "pattern": p(json!([heart, small, arrow]), json!({ "fade": 0.4 })) }), true),
+        one("pattern and back", 1800, json!({ "motion": "pattern", "colors": colors, "runs": 1.5,
+            "pattern": p(json!([heart, small, arrow]), json!({ "order": "back" })) }), true),
+        one("pattern slides in and out", 2000, json!({ "motion": "pattern", "colors": colors, "pattern": p(json!([arrow]), json!({ "move": "slide" })) }), false),
+        one("pattern slides round, slanted", 2000, json!({ "motion": "pattern", "colors": colors, "angle": 30, "softness": 0.5,
+            "pattern": p(json!([arrow, heart]), json!({ "move": "slide", "repeat": true, "fade": 0.2 })) }), true),
+        one("pattern sways down", 1600, json!({ "motion": "pattern", "colors": colors, "angle": 90,
+            "pattern": p(json!([heart]), json!({ "move": "sway" })) }), true),
+        one("pattern turns", 2000, json!({ "motion": "pattern", "colors": colors, "origin": [0.4, 0.6], "softness": 0.3,
+            "pattern": p(json!([arrow]), json!({ "move": "turn" })) }), true),
+        one("pattern grows", 1200, json!({ "motion": "pattern", "colors": colors, "pattern": p(json!([heart]), json!({ "move": "grow" })) }), true),
+        one("pattern shrinks, small", 1200, json!({ "motion": "pattern", "colors": colors, "size": 0.6,
+            "pattern": p(json!([heart]), json!({ "move": "shrink" })) }), false),
+        one("pattern beats, soft", 1000, json!({ "motion": "pattern", "colors": colors, "softness": 1,
+            "pattern": p(json!([heart]), json!({ "move": "beat" })) }), true),
+        one("pattern breathes", 2000, json!({ "motion": "pattern", "colors": colors, "pattern": p(json!([heart, small]), json!({ "move": "breathe" })) }), true),
+        one("pattern small, repeated", 1000, json!({ "motion": "pattern", "colors": colors, "size": 0.5, "origin": [0.2, 0.3],
+            "pattern": p(json!([small]), json!({ "repeat": true })) }), true),
+        one("pattern flashing, held back", 1000, json!({ "motion": "pattern", "colors": ["#ffffff"], "runs": 20,
+            "pattern": p(json!([vec!["1111111"; 5], vec!["......."; 5]]), json!({})) }), true),
+        one("pattern over the desk", 1500, json!({ "motion": "pattern", "colors": colors, "fit": "canvas",
+            "pattern": p(json!([heart]), json!({ "move": "slide", "repeat": true })) }), true),
+        one("pattern on the keyboard's area", 1500, json!({ "motion": "pattern", "colors": colors, "fit": "area",
+            "area": [{ "kinds": ["keyboard"], "box": [0, 0, 0.6, 1] }, { "kinds": ["led_strip"] }], "pattern": p(json!([heart, arrow]), json!({})) }), true),
+        one("pattern with colours it hasn't", 1000, json!({ "motion": "pattern", "colors": ["#00ff80"],
+            "pattern": p(json!([["5.6.7.8", ".5.6.7.", "8.5.6.7", ".1.2.3.", "4.1.2.3"]]), json!({})) }), true),
+        ("pattern over a wave".into(), json!({ "duration_ms": 1500, "tracks": [
+            { "motion": "wave", "size": 0.6 },
+            { "motion": "pattern", "colors": colors, "blend": "screen", "opacity": 0.7, "pattern": p(json!([heart, small]), json!({ "fade": 1 })) }] }), false),
+    ]
+}
+
 /// Every motion as it comes and the tracks above drawn on twelve lights at six times,
-/// for the website's drawing (`web/test/animation.test.js`). `UPDATE_GOLDEN=1` writes
-/// it again.
+/// and the patterns on their own lights, for the website's drawing
+/// (`web/test/animation.test.js`). `UPDATE_GOLDEN=1` writes it again.
 #[test]
 fn the_websites_drawing_has_its_worked_examples() {
     let lights = fixture_lights();
     let placed = Lights::new(&lights);
+    let patterned = pattern_lights();
+    let patterned_placed = Lights::new(&patterned);
     let mut cases: Vec<(String, serde_json::Value, bool)> = Motion::ALL
         .iter()
         .map(|m| {
             let info = m.info();
             let ms = ((info.seconds * 1000.0).round() as u32).clamp(MIN_DURATION_MS, MAX_DURATION_MS);
-            (m.id().to_string(), json!({ "duration_ms": ms, "tracks": [{ "motion": m.id() }] }), info.goes_on)
+            let mut track = json!({ "motion": m.id() });
+            if *m == Motion::Pattern {
+                track["pattern"] = example_pattern();
+            }
+            (m.id().to_string(), json!({ "duration_ms": ms, "tracks": [track] }), info.goes_on)
         })
         .collect();
     cases.extend(fixture_cases());
+    let first_pattern = cases.len();
+    cases.extend(pattern_cases());
     let mut lines = Vec::new();
-    for (name, animation, held) in cases {
+    for (n, (name, animation, held)) in cases.into_iter().enumerate() {
+        let on_patterns = n >= first_pattern;
+        let placed = if on_patterns { &patterned_placed } else { &placed };
         let a: Animation = serde_json::from_value(animation.clone()).unwrap();
         a.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
         // Into the second and third rounds when it repeats.
@@ -312,22 +406,27 @@ fn the_websites_drawing_has_its_worked_examples() {
         let out: Vec<Vec<serde_json::Value>> = times
             .iter()
             .map(|ms| {
-                a.draw(&placed, *ms, held)
+                a.draw(placed, *ms, held)
                     .into_iter()
                     .map(|(c, cover)| json!([c.r, c.g, c.b, (f64::from(cover) * 1e4).round() / 1e4]))
                     .collect()
             })
             .collect();
-        let case = json!({ "name": name, "animation": animation, "held": held, "ms": times, "out": out });
+        let mut case = json!({ "name": name, "animation": animation, "held": held, "ms": times, "out": out });
+        if on_patterns {
+            case["lights"] = json!("patterns");
+        }
         lines.push(serde_json::to_string(&case).unwrap());
     }
-    let light_json: Vec<serde_json::Value> = lights
-        .iter()
-        .map(|l| {
-            json!({ "x": l.at[0], "y": l.at[1], "cx": l.canvas[0], "cy": l.canvas[1], "few": l.place == Place::Few,
-                    "seed": l.seed, "device": l.device, "kind": l.kind, "key": l.key, "led": l.led })
-        })
-        .collect();
+    let light_json = |lights: &[Light]| -> Vec<serde_json::Value> {
+        lights
+            .iter()
+            .map(|l| {
+                json!({ "x": l.at[0], "y": l.at[1], "cx": l.canvas[0], "cy": l.canvas[1], "few": l.place == Place::Few,
+                        "seed": l.seed, "device": l.device, "kind": l.kind, "key": l.key, "led": l.led })
+            })
+            .collect()
+    };
     let motions: Vec<serde_json::Value> = Motion::ALL
         .iter()
         .map(|m| {
@@ -338,8 +437,9 @@ fn the_websites_drawing_has_its_worked_examples() {
         })
         .collect();
     let text = format!(
-        "{{\n\"lights\": {},\n\"motions\": [\n{}\n],\n\"cases\": [\n{}\n]\n}}\n",
-        serde_json::to_string(&light_json).unwrap(),
+        "{{\n\"lights\": {},\n\"pattern_lights\": {},\n\"motions\": [\n{}\n],\n\"cases\": [\n{}\n]\n}}\n",
+        serde_json::to_string(&light_json(&lights)).unwrap(),
+        serde_json::to_string(&light_json(&patterned)).unwrap(),
         motions.iter().map(|m| serde_json::to_string(m).unwrap()).collect::<Vec<_>>().join(",\n"),
         lines.join(",\n")
     );

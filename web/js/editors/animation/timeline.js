@@ -13,6 +13,7 @@ import { CdElement, icon } from '../../base/element.js';
 import { html, nothing, repeat } from '../../base/lit.js';
 import { barEnds, durationOf, gridOf, LIMITS, moveTrack, snap, spanOf, withDuration, withSpan } from '../../lib/animations.js';
 import { formatNumber, messages } from '../../lib/i18n.js';
+import { frameMarks } from '../../lib/pattern.js';
 import { watchSize } from '../../kit/clock.js';
 import '../../kit/menu.js';
 import '../../kit/button.js';
@@ -368,6 +369,7 @@ export class CdAnimTimeline extends CdElement {
           @pointerup=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)} @pointercancel=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)}
           @keydown=${(/** @type {KeyboardEvent} */ ev) => this.barKey(ev, i)} @focus=${() => { if (this.selected !== i) this.tell('pick', { index: i }); }}>
           ${colours.map((c) => html`<i .style=${`background-color: ${c}`}></i>`)}
+          ${frameMarks(tr, e - s, 8 / Math.max(1, ((this.querySelector('.atl-lane')?.clientWidth ?? 600) * (e - s)) / dur)).map((x) => html`<b class="atl-frame" .style=${`--f: ${x}`}></b>`)}
         </div>
       </div>
       <cd-menu class="atl-more" placement="bottom-end" label=${t('more', { name: title })} .items=${items}>
