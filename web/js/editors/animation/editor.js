@@ -142,6 +142,11 @@ export class CdAnimationEditor extends CdElement {
     this._playing = !this._playing;
   }
 
+  /** The clock is written by showTime() alone (Lit leaves the span empty): after a render too, for a new round's length. */
+  updated() {
+    this.showTime(this.preview?.elapsed ?? 0);
+  }
+
   /** @param {number} ms */
   showTime(ms) {
     this.timeline?.setTime(ms);
@@ -167,7 +172,7 @@ export class CdAnimationEditor extends CdElement {
           @click=${() => this.togglePlay()}></cd-button>
         <cd-button icon-only icon="loop" label=${t('loop')} .pressed=${this._loop} data-role="loop"
           @click=${() => { this._loop = !this._loop; }}></cd-button>
-        <span class="anim-time" aria-hidden="true">${t('time', { at: twoPlaces(0), all: twoPlaces(d) })}</span>
+        <span class="anim-time" aria-hidden="true"></span>
         <cd-number class="anim-round" label=${t('round')} layout="row" unit="s" min=${LIMITS.duration[0] / 1000} max=${LIMITS.duration[1] / 1000}
           step="0.1" decimals="2" .value=${d / 1000}
           @change=${(/** @type {any} */ e) => this.edit(withDuration(a, Math.round(num(e.target.value) * 1000)), 'duration')}></cd-number>

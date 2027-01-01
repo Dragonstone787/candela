@@ -58,6 +58,8 @@ export class CdAnimTimeline extends CdElement {
 
   /** The ruler being watched for its width, in this stay on the page. @type {Element | null} */
   #watched = null;
+  /** Where the focus goes when the tracks change from `was`: after Alt+Up or Alt+Down. @type {{ index: number, cls: string, was: any } | null} */
+  #focusNext = null;
 
   constructor() {
     super();
@@ -84,6 +86,11 @@ export class CdAnimTimeline extends CdElement {
   /** @param {Map<string, unknown>} changed */
   updated(changed) {
     super.updated(changed);
+    const next = this.#focusNext;
+    if (next && this.animation !== next.was) {
+      this.#focusNext = null;
+      /** @type {HTMLElement | undefined} */ (this.querySelectorAll(next.cls)[next.index])?.focus();
+    }
     const scale = this.querySelector('.atl-scale');
     if (!scale || scale === this.#watched || this.life.aborted) return;
     this.#watched = scale;
@@ -184,10 +191,15 @@ export class CdAnimTimeline extends CdElement {
     if (e.altKey && e.key === 'ArrowDown' && i < n - 1) { this.tell('action', { action: 'down', index: i }); e.preventDefault(); this.focusAfter(i + 1, e); }
   }
 
-  /** Puts the focus on the same part of the row a track moved to. @param {number} i @param {KeyboardEvent} e */
+  /**
+   * Puts the focus on the same part of the row a track moved to, once the moved tracks
+   * come back from the page: rows are kept by place, so the focused one now shows the
+   * other track.
+   * @param {number} i @param {KeyboardEvent} e
+   */
   focusAfter(i, e) {
     const cls = /** @type {HTMLElement} */ (e.target).classList.contains('atl-bar') ? '.atl-bar' : '.atl-name';
-    this.updateComplete.then(() => requestAnimationFrame(() => /** @type {HTMLElement | null} */ (this.querySelectorAll(cls)[i])?.focus()));
+    this.#focusNext = { index: i, cls, was: this.animation };
   }
 
   /* ─── Reordering by the name ─── */
