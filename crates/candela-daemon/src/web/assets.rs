@@ -439,6 +439,8 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/lib/series.js",
     "js/lib/service.js",
     "js/lib/sessions.js",
+    "js/lib/shape-draw.js",
+    "js/lib/shape-forms.js",
     "js/lib/signals.js",
     "js/lib/sounds.js",
     "js/lib/space.js",
