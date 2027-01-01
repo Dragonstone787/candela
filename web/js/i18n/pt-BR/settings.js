@@ -916,6 +916,8 @@ export default {
     kindMicrophone: { one: '1 microfone', other: '{n} microfones' },
     kindOutput: { one: '1 saída', other: '{n} saídas' },
     kindSavedPreset: { one: '1 predefinição salva', other: '{n} predefinições salvas' },
+    kindAnimation: { one: '1 animação própria', other: '{n} animações próprias' },
+    kindArea: { one: '1 área de luzes própria', other: '{n} áreas de luzes próprias' },
     kindAdapter: { one: '1 adaptador de jogo', other: '{n} adaptadores de jogo' },
     kindGpuCard: { one: 'os valores de 1 placa de vídeo', other: 'os valores de {n} placas de vídeo' },
     kindGpuPreset: { one: '1 predefinição de GPU', other: '{n} predefinições de GPU' },

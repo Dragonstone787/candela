@@ -44,6 +44,8 @@ const t = messages('settings.backup', {
   kindMicrophone: { one: '1 microphone', other: '{n} microphones' },
   kindOutput: { one: '1 output', other: '{n} outputs' },
   kindSavedPreset: { one: '1 saved preset', other: '{n} saved presets' },
+  kindAnimation: { one: '1 own animation', other: '{n} own animations' },
+  kindArea: { one: '1 own area of lights', other: '{n} own areas of lights' },
   kindAdapter: { one: '1 game adapter', other: '{n} game adapters' },
   kindGpuCard: { one: '1 graphics card’s values', other: '{n} graphics cards’ values' },
   kindGpuPreset: { one: '1 GPU preset', other: '{n} GPU presets' },
