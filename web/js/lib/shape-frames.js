@@ -154,6 +154,21 @@ export function framesMs(track, duration, at) {
   return out.length ? out : [s];
 }
 
+/**
+ * A shape track's bar on the timeline as a CSS gradient: each keyframe's colour where it
+ * comes in the track's time. Null when that is too much for a bar to show.
+ * @param {any} track @param {number} duration @param {string[]} colours
+ */
+export function barColours(track, duration, colours) {
+  const [s, e] = spanOf(track, duration);
+  const stops = framesOf(track?.shape).flatMap((f, n) => framesMs(track, duration, f.at).map((ms) => ({ ms, n, colour: colours[clamp((f.color ?? 1) - 1, 0, colours.length - 1)] })));
+  if (!stops.length || stops.length > 60 || !(e > s)) return null;
+  // Where a run ends and the next starts at one moment, the run's last comes first.
+  stops.sort((a, b) => a.ms - b.ms || b.n - a.n);
+  while (stops.length > 1 && e - stops[stops.length - 2].ms < 0.5) stops.pop();
+  return `linear-gradient(to right, ${stops.map((x) => `${x.colour} ${Math.round(((x.ms - s) / (e - s)) * 1000) / 10}%`).join(', ')})`;
+}
+
 /** The first moment a keyframe comes, in ms of the round. @param {any} track @param {number} duration @param {number} at */
 export const frameMs = (track, duration, at) => framesMs(track, duration, at)[0];
 

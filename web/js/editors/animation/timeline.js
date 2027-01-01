@@ -15,6 +15,7 @@ import { html, nothing, repeat } from '../../base/lit.js';
 import { barEnds, durationOf, gridOf, LIMITS, moveTrack, snap, spanOf, withDuration, withSpan } from '../../lib/animations.js';
 import { formatNumber, messages } from '../../lib/i18n.js';
 import { frameMarks } from '../../lib/pattern.js';
+import { barColours } from '../../lib/shape-frames.js';
 import { watchSize } from '../../kit/clock.js';
 import '../../kit/menu.js';
 import '../../kit/button.js';
@@ -348,6 +349,7 @@ export class CdAnimTimeline extends CdElement {
     const { title, sub } = this.names(tr, i);
     const hidden = this.off.has(i);
     const colours = Array.isArray(tr.colors) && tr.colors.length ? tr.colors : ['#808080'];
+    const across = tr.motion === 'shape' ? barColours(tr, dur, colours) : null;
     const n = this.animation.tracks.length;
     const items = [
       { label: t('duplicate'), icon: 'dup', disabled: n >= LIMITS.tracks, run: () => this.tell('action', { action: 'duplicate', index: i }) },
@@ -372,7 +374,7 @@ export class CdAnimTimeline extends CdElement {
           @pointerdown=${(/** @type {PointerEvent} */ ev) => this.barDown(ev, i)} @pointermove=${(/** @type {PointerEvent} */ ev) => this.barMove(ev)}
           @pointerup=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)} @pointercancel=${(/** @type {PointerEvent} */ ev) => this.barUp(ev)}
           @keydown=${(/** @type {KeyboardEvent} */ ev) => this.barKey(ev, i)} @focus=${() => { if (this.selected !== i) this.tell('pick', { index: i }); }}>
-          ${colours.map((c) => html`<i .style=${`background-color: ${c}`}></i>`)}
+          ${across ? html`<i .style=${`background-image: ${across}`}></i>` : colours.map((c) => html`<i .style=${`background-color: ${c}`}></i>`)}
           ${frameMarks(tr, e - s, 8 / Math.max(1, ((this.querySelector('.atl-lane')?.clientWidth ?? 600) * (e - s)) / dur)).map((x) => html`<b class="atl-frame" .style=${`--f: ${x}`}></b>`)}
         </div>
         ${this.marks ? this.marks(tr, i) : nothing}

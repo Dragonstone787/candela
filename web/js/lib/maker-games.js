@@ -30,9 +30,15 @@ export function makerMark(g) {
  *   animation?: any, range?: [number, number] }} MakerName
  */
 
-/** The names of the answer that can be used. @param {any} view @returns {MakerName[]} */
+/** The names of the answer that can be used; two with one label are told apart by what the game says. @param {any} view @returns {MakerName[]} */
 export function namesOf(view) {
-  const list = Array.isArray(view?.names) ? view.names : [];
+  const names = readNames(Array.isArray(view?.names) ? view.names : []);
+  const twice = new Set(names.map((n) => n.label).filter((l, i, all) => all.indexOf(l) !== i));
+  return names.map((n) => (twice.has(n.label) && n.label !== n.name ? { ...n, label: `${n.label} (${n.name})` } : n));
+}
+
+/** @param {any[]} list @returns {MakerName[]} */
+function readNames(list) {
   return list.filter((n) => isObj(n) && typeof n.name === 'string' && typeof n.event === 'string' && n.event).map((n) => ({
     name: n.name,
     event: n.event,

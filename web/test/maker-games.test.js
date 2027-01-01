@@ -69,3 +69,9 @@ test('the filters count all names, those heard and those changed; the search loo
   assert.deepEqual(shownNames(names, scene, 'all', 'fc6').list, [spotted]);
   assert.deepEqual(shownNames(names, scene, 'all', 'INJ').list, [injured]);
 });
+
+test('two names with one label are told apart by what the game says', () => {
+  const got = namesOf({ names: [{ name: 'FC_Death', event: 'icue_farcry6.fc_death', label: 'Death' }, { name: 'FC6_Death', event: 'icue_farcry6.fc6_death', label: 'Death' },
+    { name: 'FC6_Spotted', event: 'icue_farcry6.fc6_spotted', label: 'Spotted' }] });
+  assert.deepEqual(got.map((n) => n.label), ['Death (FC_Death)', 'Death (FC6_Death)', 'Spotted']);
+});

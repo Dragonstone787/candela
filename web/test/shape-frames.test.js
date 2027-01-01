@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   atOfMs, cellsLike, changeAt, frameAt, frameMs, framesMs, frameThere, keyRows, keysBox, keysFrame, lineThrough, moveFrame, pasteFrame,
-  phaseAt, removeFrame, snapMiddle, splitEase, startShape, stateAt, withoutColour,
+  phaseAt, removeFrame, snapMiddle, splitEase, startShape, stateAt, withoutColour, barColours,
 } from '../js/lib/shape-frames.js';
 import { outlineOf, pathOf, stepFor } from '../js/lib/shape-outline.js';
 import { easeAt, poseAt, poseDistance, poseMiddle, readShape } from '../js/lib/shape-draw.js';
@@ -130,6 +130,16 @@ test('a colour taken out: its keyframes go back to the first, those after it kee
   const shape = { keyframes: [1, 2, 3, undefined].map((color, i) => ({ at: i / 4, form: 'circle', x: 0.5, y: 0.5, w: 1, h: 1, ...(color ? { color } : {}) })) };
   assert.deepEqual(withoutColour(shape, 2).keyframes.map((/** @type {any} */ f) => f.color), [undefined, undefined, 2, undefined]);
   assert.deepEqual(withoutColour(shape, 3).keyframes.map((/** @type {any} */ f) => f.color), [undefined, 2, undefined, undefined]);
+});
+
+test('the bar has each keyframe’s colour where it comes, there and back, run after run', () => {
+  const at = (/** @type {number} */ at, /** @type {number} */ color) => ({ at, form: 'circle', x: 0.5, y: 0.5, w: 1, h: 1, color });
+  const track = { motion: 'shape', shape: { keyframes: [at(0, 1), at(0.25, 2), at(1, 1)] } };
+  assert.equal(barColours(track, 1000, ['#f00', '#00f']), 'linear-gradient(to right, #f00 0%, #00f 25%, #f00 100%)');
+  assert.equal(barColours({ ...track, runs: 2, shape: { keyframes: [at(0, 1), at(1, 2)] } }, 1000, ['#f00', '#00f']),
+    'linear-gradient(to right, #f00 0%, #00f 50%, #f00 50%, #00f 100%)');
+  assert.equal(barColours({ ...track, shape: { ...track.shape, end: 'back' } }, 1000, ['#f00', '#00f']),
+    'linear-gradient(to right, #f00 0%, #00f 12.5%, #f00 50%, #00f 87.5%, #f00 100%)');
 });
 
 test('a keyframe pasted at a moment goes over the one there, else in its place in time', () => {
