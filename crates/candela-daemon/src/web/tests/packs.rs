@@ -285,7 +285,7 @@ async fn what_is_no_pack_or_cant_be_used_is_said_and_adds_nothing() {
     for (file, says) in [
         (b"not a zip".to_vec(), "zip"),
         (packed(&json!({ "kind": "candela-setup", "format": 1 }), &[]), "not a Candela pack"),
-        (packed(&head(json!({ "format": 2 })), &[]), "newer version"),
+        (packed(&head(json!({ "format": 3 })), &[]), "newer version"),
         (packed(&head(json!({ "screens": vec![ok.clone(); 17] })), &[]), "more than a pack may"),
     ] {
         let (status, _, body) = bytes(&app, LOOPBACK, "POST", "/api/packs/read", file).await;
@@ -346,7 +346,7 @@ async fn an_export_needs_a_name_and_something_in_it() {
     let scene = json!({ "layers": [{ "name": "Blue", "effect": { "type": "solid", "color": "#0044ff" } }] });
     for (body, says) in [
         (json!({ "name": "  ", "looks": [{ "name": "x", "scene": scene }] }), "name"),
-        (json!({ "name": "P" }), "choose a screen or a look"),
+        (json!({ "name": "P" }), "choose a screen, a look"),
         (json!({ "name": "P", "screens": [{ "name": "x", "suits": "round", "layout": "no_such" }] }), "no_such"),
         (json!({ "name": "P", "looks": [{ "name": "x", "scene": { "layers": 3 } }] }), "isn't a scene"),
     ] {
@@ -394,4 +394,83 @@ async fn only_this_pc_opens_and_adds_packs() {
         assert!(status == FORBIDDEN || status == StatusCode::UNAUTHORIZED, "{uri}: {status}");
     }
     assert!(lock(&app.state.config).screen_layouts.is_empty());
+}
+
+/// A game effect on a game's health, a reaction to its kill and an area, as the website
+/// sends them.
+fn far_cry() -> Value {
+    let pulse = json!({ "duration_ms": 1200, "tracks": [{ "motion": "heartbeat", "colors": ["#ff0000"] }] });
+    json!({ "name": "Far Cry 6", "game": "icue_farcry6",
+        "effects": [{ "id": "k3f9", "name": "Low health", "when": { "type": "value", "signal": "icue_farcry6.health" },
+            "levels": [{ "from": 0.0, "animation": pulse }, { "from": 30.0 }] }],
+        "reactions": [{ "event": "icue_farcry6.kill", "effect": { "type": "animation", "duration_ms": 800,
+            "tracks": [{ "motion": "flash", "colors": ["#ffffff"] }] } }] })
+}
+
+#[tokio::test]
+async fn a_pack_carries_games_animations_and_areas_and_then_says_format_two() {
+    let (mine, friend) = (TestApp::new("pack-games-out"), TestApp::new("pack-games-in"));
+    let wasd = json!([{ "keys": ["KeyW", "KeyA", "KeyS", "KeyD"] }]);
+    let rise = json!({ "duration_ms": 1600, "tracks": [{ "motion": "rise", "colors": ["#ffc000"], "area": wasd }] });
+    let body = json!({ "name": "Far Cry", "author": "Joe", "games": [far_cry()],
+        "animations": [{ "name": " Level up ", "animation": rise }], "areas": [{ "name": "WASD", "area": wasd }] });
+    let (status, _, file) = export(&mine, &body).await;
+    assert_eq!(status, OK, "{}", String::from_utf8_lossy(&file));
+    let head = json_of(&entry(&file, "pack.json"));
+    assert_eq!((&head["format"], &head["animations"][0]["name"]), (&json!(2), &json!("Level up")), "{head}");
+    assert_eq!(head["games"][0]["effects"][0]["levels"][1], json!({ "from": 30.0 }), "as it was sent");
+
+    let (status, _, body) = bytes(&friend, LOOPBACK, "POST", "/api/packs/read", file.clone()).await;
+    let read = json_of(&body);
+    assert_eq!(status, OK, "{read}");
+    assert_eq!((&read["signature"]["is"], &read["games"][0]["game"]), (&json!("new"), &json!("icue_farcry6")), "{read}");
+    assert_eq!(read["games"][0]["reactions"][0]["event"], json!("icue_farcry6.kill"));
+    assert_eq!((&read["animations"][0]["animation"], &read["areas"][0]["area"]), (&rise, &wasd));
+    // Without a game, an animation or an area a pack stays one older versions open.
+    let scene = json!({ "layers": [{ "name": "Blue", "effect": { "type": "solid", "color": "#0044ff" } }] });
+    let (status, _, file) = export(&mine, &json!({ "name": "P", "looks": [{ "name": "x", "scene": scene }] })).await;
+    assert_eq!((status, &json_of(&entry(&file, "pack.json"))["format"]), (OK, &json!(1)));
+    // A changed format shows as a change.
+    let old = rewritten(&file, |name, bytes| {
+        Some(if name == "pack.json" { String::from_utf8(bytes).unwrap().replace("\"format\": 1", "\"format\": 2").into_bytes() } else { bytes })
+    });
+    assert_eq!(signature(&friend, &old).await["is"], json!("changed"));
+}
+
+#[tokio::test]
+async fn a_game_animation_or_area_this_version_cant_use_is_said_and_the_rest_reads() {
+    let app = TestApp::new("pack-games-bad");
+    let mut odd_game = far_cry();
+    odd_game["effects"][0]["levels"][0]["animation"]["tracks"][0]["motion"] = json!("hologram");
+    let head = json!({ "kind": "candela-pack", "format": 2, "name": "P",
+        "games": [odd_game, far_cry(), { "name": "Empty", "game": "cs2" }],
+        "animations": [{ "name": "New", "animation": { "duration_ms": 50, "tracks": [{ "motion": "still" }] } },
+            { "name": "Good", "animation": { "duration_ms": 500, "tracks": [{ "motion": "still" }] } }],
+        "areas": [{ "name": "Odd", "area": [] }, { "name": "All", "area": [{}] }] });
+    let (status, _, body) = bytes(&app, LOOPBACK, "POST", "/api/packs/read", packed(&head, &[])).await;
+    let read = json_of(&body);
+    assert_eq!(status, OK, "{read}");
+    let games = read["games"].as_array().unwrap();
+    assert!(games[0]["problem"].as_str().unwrap().contains("hologram") && games[0]["game"] == json!("icue_farcry6"), "{read}");
+    assert!(games[0]["effects"].is_null() && games[1]["problem"].is_null() && games[1]["effects"].is_array());
+    assert!(games[2]["problem"].as_str().unwrap().contains("no effects"), "{read}");
+    assert!(read["animations"][0]["problem"].as_str().unwrap().contains("100 to 20000") && read["animations"][1]["problem"].is_null(), "{read}");
+    assert!(read["areas"][0]["problem"].is_string() && read["areas"][1]["area"] == json!([{}]), "{read}");
+    // More than a pack may hold.
+    let many = json!({ "kind": "candela-pack", "format": 2, "name": "P", "games": vec![far_cry(); 17] });
+    let (status, _, body) = bytes(&app, LOOPBACK, "POST", "/api/packs/read", packed(&many, &[])).await;
+    assert!(status == BAD && json_of(&body)["error"].as_str().unwrap().contains("more than a pack may"));
+    // Exported, the same is refused, in words.
+    let mut bad_id = far_cry();
+    bad_id["game"] = json!("Far Cry/6");
+    let still = json!({ "name": "x", "animation": { "duration_ms": 500, "tracks": [{ "motion": "still" }] } });
+    for (body, says) in [
+        (json!({ "name": "P", "games": [bad_id] }), "no game's id"),
+        (json!({ "name": "P", "games": [{ "name": "Empty", "game": "cs2" }] }), "no effects and no reactions"),
+        (json!({ "name": "P", "animations": vec![still; 65] }), "at most 16 games, 64 animations"),
+        (json!({ "name": "P", "areas": [{ "name": "", "area": [{}] }] }), "has no name"),
+    ] {
+        let (status, _, body) = export(&app, &body).await;
+        assert!(status == BAD && json_of(&body)["error"].as_str().unwrap().contains(says), "{says}: {}", String::from_utf8_lossy(&body));
+    }
 }

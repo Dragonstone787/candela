@@ -66,11 +66,11 @@ fn belongs(name: &str) -> bool {
     name == "pack.json" || name.strip_prefix("pictures/").is_some_and(picture)
 }
 
-/// What is signed: the files in the order of their names, which [`belongs`] keeps to one
-/// line each.
-fn listing(mut files: Vec<(&str, &[u8])>) -> String {
+/// What is signed: the pack's format, then the files in the order of their names, which
+/// [`belongs`] keeps to one line each.
+fn listing(mut files: Vec<(&str, &[u8])>, format: u64) -> String {
     files.sort_unstable();
-    let mut out = String::from("candela-pack 1\n");
+    let mut out = format!("candela-pack {format}\n");
     for (name, bytes) in files {
         out += &format!("{} {} {name}\n", hex(&Sha256::digest(bytes)), bytes.len());
     }
@@ -95,17 +95,18 @@ fn own(state: &AppState) -> Result<Ed25519KeyPair, String> {
     Ok(pair)
 }
 
-/// `signature.json` for a pack of these files, and the key's [`code`].
-pub fn sign(state: &AppState, files: &[(&str, &[u8])]) -> Result<(Vec<u8>, String), String> {
+/// `signature.json` for a pack of these files in that format, and the key's [`code`].
+pub fn sign(state: &AppState, files: &[(&str, &[u8])], format: u64) -> Result<(Vec<u8>, String), String> {
     let pair = own(state)?;
     let by = hex(pair.public_key().as_ref());
     let code = code(&by);
-    let file = File { by, signature: hex(pair.sign(listing(files.to_vec()).as_bytes()).as_ref()) };
+    let file = File { by, signature: hex(pair.sign(listing(files.to_vec(), format).as_bytes()).as_ref()) };
     Ok((serde_json::to_vec_pretty(&file).map_err(|e| e.to_string())?, code))
 }
 
-/// Checks the signature of a pack, reading every file in it, each at most `limit` bytes.
-pub fn check(package: &mut Package, limit: u64) -> Result<Signed, String> {
+/// Checks the signature of a pack in that format (as its `pack.json` says), reading every
+/// file in it, each at most `limit` bytes.
+pub fn check(package: &mut Package, limit: u64, format: u64) -> Result<Signed, String> {
     if !package.has(FILE) {
         return Ok(Signed::No);
     }
@@ -123,7 +124,7 @@ pub fn check(package: &mut Package, limit: u64) -> Result<Signed, String> {
     for name in &names {
         files.push((name.as_str(), package.read(name, limit, name)?));
     }
-    let list = listing(files.iter().map(|(n, b)| (*n, b.as_slice())).collect());
+    let list = listing(files.iter().map(|(n, b)| (*n, b.as_slice())).collect(), format);
     let good = unhex(&file.by).zip(unhex(&file.signature)).is_some_and(|(key, signature)| {
         UnparsedPublicKey::new(&ED25519, key).verify(list.as_bytes(), &signature).is_ok()
     });
@@ -196,10 +197,12 @@ mod tests {
 
     #[test]
     fn the_listing_names_every_file_whatever_their_order() {
-        let a = listing(vec![("pictures/b.png", b"2"), ("pack.json", b"1")]);
-        assert_eq!(a, listing(vec![("pack.json", b"1"), ("pictures/b.png", b"2")]));
+        let a = listing(vec![("pictures/b.png", b"2"), ("pack.json", b"1")], 1);
+        assert_eq!(a, listing(vec![("pack.json", b"1"), ("pictures/b.png", b"2")], 1));
         assert!(a.starts_with("candela-pack 1\n6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b 1 pack.json\n"), "{a}");
-        assert_ne!(a, listing(vec![("pack.json", b"1")]));
+        assert_ne!(a, listing(vec![("pack.json", b"1")], 1));
+        // A pack can't pass for one of another format.
+        assert!(listing(vec![("pack.json", b"1")], 2).starts_with("candela-pack 2\n"));
     }
 
     #[test]

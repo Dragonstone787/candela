@@ -134,6 +134,7 @@ pub const FIELDS: &[(&str, Place)] = &[
     ("/games/companions", Place::ThisPc),
     ("/thresholds", Place::In(Part::Lighting)),
     ("/lighting_library", Place::In(Part::Lighting)),
+    ("/animation_library", Place::In(Part::Lighting)),
     ("/calculated_sensors", Place::In(Part::Sensors)),
     ("/sensor_parts", Place::In(Part::Sensors)),
     ("/graphics_cards", Place::In(Part::Sensors)),
@@ -492,6 +493,9 @@ pub fn things(part: Part, cfg: &Config, files: &[String]) -> Things {
             let lib = &cfg.lighting_library;
             t.add("look", lib.looks.len(), Vec::new());
             t.add("palette", lib.palettes.len(), Vec::new());
+            let animations = &cfg.animation_library;
+            t.add("animation", animations.own.len(), animations.own.iter().map(|a| a.name.clone()));
+            t.add("area", animations.areas.len(), animations.areas.iter().map(|a| a.name.clone()));
             t.add("threshold", cfg.thresholds.len(), Vec::new());
         }
         Part::Devices => {

@@ -1,14 +1,15 @@
 # Scene
 
 The scene is the lighting of the active profile, which is the one running now and may be one an auto-profile rule
-switched to. It has a stack of linked layers (drawn across the whole canvas), reactions, and the devices that have
-effects of their own.
+switched to. It has a stack of linked layers (drawn across the whole canvas), reactions, game effects, and the devices
+that have effects of their own.
 
 `GET /api/scene` returns the scene. It always has `devices`, which is `{}` when every device is linked.
 
 `PUT /api/scene` replaces the scene and saves it into the active profile. A `devices` field in the body replaces the
 per-device effects. Without one the current ones are kept, so an editor of the linked layers can't wipe device effects
-it didn't load. The answer is `{"ok": true}`, or 400 with the error, in which case the previous scene keeps running.
+it didn't load. `game_effects` is kept the same way when the body has none. The answer is `{"ok": true}`, or 400 with
+the error, in which case the previous scene keeps running.
 Debounce rapid edits such as slider drags (about 150 ms).
 
 Two pages can edit the scene at once. For that, the answers of `GET` and `PUT /api/scene` carry an `ETag` for the linked
@@ -98,6 +99,12 @@ shows effects then reads its part again and compares the tag.
   - `solid`, the "Steady colour" (`color`, `duration_ms`, default 1000, and `fade_ms`, 0 to 1000, default 150). It never
     flashes: it fades in over `fade_ms`, stays at full strength and fades out over `fade_ms`. When it plays once, each
     fade takes at most half its length. `{"type": "solid", "color": "#ffb000"}` alone is valid.
+  - `animation` (`duration_ms`, `pause_ms`, `tracks`): an animation of up to eight tracks, see
+    [Animations and game effects](animations.md#as-a-reaction). With `hold` it repeats with its pause and fades out over
+    350 ms at the end.
+- `under: true` on a reaction (left out when `false`) draws it beneath what a game lights itself, in place of over it.
+- `game_effects`: animations shown from a game's values, such as a heartbeat while health is low. They are drawn over
+  the layers and beneath the reactions, see [Game effects](animations.md#game-effects).
 - `scale_by_value`: the event's `value` (0 to 1) scales the reaction's strength.
 - `hold` (optional, a signal's name, at most 128 characters): the reaction lasts while that signal is on (above 0.5).
   It's for a state rather than a moment, such as War Thunder's `wt.overspeed` and `wt.overg`. Without `hold` the
@@ -133,6 +140,7 @@ the previous scene keeps running.
 |---|---|
 | layers: the linked ones, and each device's or group's own | 64 |
 | reactions | 128 |
+| game effects, and the levels of each | 64, 16 |
 | devices with effects of their own, and ids in a layer's or reaction's `devices` | 128 |
 | groups with effects of their own | 16 |
 | palette stops, and an effect's `colors` | 64 |

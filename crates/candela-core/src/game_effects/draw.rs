@@ -1,10 +1,10 @@
 //! The scene's game effects as they run: each laid over the LEDs once, when the devices
 //! or the scene change, brought up to date every frame and drawn.
 
-use super::GameEffect;
 use super::bar::{self, Laid};
 use super::levels::{State, level_of};
-use crate::animation::{Light, Lights, Place, Placed};
+use super::{GameEffect, Level, Play, When};
+use crate::animation::{Animation, Light, Lights, Place, Placed};
 use crate::color::{BlendMode, Color, Rgb, blend};
 use crate::layout::LedPoint;
 use crate::signals::{Event, SignalBus};
@@ -44,6 +44,23 @@ struct Running {
     laid: Laying,
 }
 
+impl Running {
+    fn new(spec: GameEffect) -> Self {
+        Running { spec, state: State::default(), laid: Laying::default() }
+    }
+}
+
+/// How long a trial of a value lasts after the last call.
+pub const TRIAL_S: f64 = 10.0;
+
+/// An effect or an animation tried out from the editor, over the scene's effects.
+struct Trial {
+    running: Running,
+    /// The value it shows, until `until`.
+    value: Option<f32>,
+    until: f64,
+}
+
 /// The scene's game effects, playing.
 #[derive(Default)]
 pub struct GameEffects {
@@ -53,6 +70,7 @@ pub struct GameEffects {
     grid: Option<(u64, Vec<Laying>)>,
     /// When they were last brought up to date.
     now: f64,
+    trial: Option<Trial>,
 }
 
 impl GameEffects {
@@ -66,7 +84,7 @@ impl GameEffects {
             .map(|spec| {
                 let same = old.iter_mut().find(|o| o.as_ref().is_some_and(|o| o.spec == spec));
                 let state = same.and_then(Option::take).map(|o| o.state).unwrap_or_default();
-                Running { spec, state, laid: Laying::default() }
+                Running { state, ..Running::new(spec) }
             })
             .collect();
         self.grid = None;
@@ -76,19 +94,83 @@ impl GameEffects {
         self.running.iter().map(|r| &r.spec)
     }
 
+    /// Everything that runs: the scene's effects and the trial, which comes last.
+    fn all(&self) -> impl Iterator<Item = &Running> {
+        self.running.iter().chain(self.trial.as_ref().map(|t| &t.running))
+    }
+
+    /// Plays `animation` once at `now`, over the scene's effects, in place of any trial.
+    /// Lay it with [`GameEffects::resolve`] after.
+    pub fn try_animation(&mut self, animation: Animation, now: f64) {
+        let level = Level { play: Play::Once, ..Level::new(0.0, Some(animation)) };
+        let spec = GameEffect {
+            id: String::new(),
+            name: "Trial".into(),
+            enabled: true,
+            game: None,
+            when: When::Event { event: String::new(), count_ms: None },
+            levels: vec![level],
+            margin: 0.0,
+            blend: false,
+            bar: None,
+            only: None,
+            under: false,
+        };
+        let mut running = Running::new(spec);
+        running.state.start(&running.spec, 0, false, now);
+        self.trial = Some(Trial { running, value: None, until: now });
+    }
+
+    /// Shows `effect` at `now` as if its value were `value`, whatever other values say,
+    /// for [`TRIAL_S`]: a value for as long as that, an event or a change as one more
+    /// of them, playing the level of `value`. Calling it again with the same effect
+    /// goes on with it. Returns whether it must be laid ([`GameEffects::resolve`]).
+    pub fn try_effect(&mut self, effect: GameEffect, value: f32, now: f64) -> bool {
+        let spec = GameEffect { enabled: true, only: None, ..effect };
+        let fresh = self.trial.as_ref().is_none_or(|t| t.running.spec != spec);
+        if fresh {
+            self.trial = Some(Trial { running: Running::new(spec), value: None, until: now });
+        }
+        let Some(t) = &mut self.trial else { return fresh };
+        let (spec, state) = (&t.running.spec, &mut t.running.state);
+        let level = level_of(&spec.levels, value, None, 0.0);
+        let once = match spec.when {
+            // A value's first one only tells where it is; a trial shows its once all the same.
+            When::Value { .. } => state.value.is_none() && level.is_some_and(|n| spec.levels[n].play == Play::Once),
+            When::Change { .. } | When::Event { .. } => true,
+        };
+        if let Some(n) = level.filter(|_| once) {
+            state.start(spec, n, false, now);
+        }
+        t.value = Some(value);
+        t.until = now + TRIAL_S;
+        fresh
+    }
+
+    /// Ends the trial: what it shows fades out.
+    pub fn stop_trial(&mut self, now: f64) {
+        if let Some(t) = &mut self.trial {
+            t.running.state.stop(now);
+            t.value = None;
+            t.until = now;
+        }
+    }
+
     /// Whether an effect has something to draw, so [`GameEffects::resolve`] needs the
     /// LEDs as animations see them.
     pub fn wants_lights(&self) -> bool {
-        self.running.iter().any(|r| r.spec.enabled && r.spec.levels.iter().any(|l| l.animation.is_some()))
+        self.all().any(|r| r.spec.enabled && r.spec.levels.iter().any(|l| l.animation.is_some()))
     }
 
     /// Lays the effects over `lights` (the LEDs in canvas order; none: they draw
     /// nothing), leaving out the LEDs `quiet` marks (devices with game effects off).
     pub fn resolve(&mut self, lights: Option<&Lights>, quiet: Option<&[bool]>) {
         let keep = |i: u32| quiet.is_none_or(|q| !q.get(i as usize).copied().unwrap_or(false));
-        for r in &mut self.running {
+        let trial = self.trial.as_mut().map(|t| &mut t.running);
+        for r in self.running.iter_mut().chain(trial) {
             r.laid = lights.map_or_else(Laying::default, |l| Laying::new(&r.spec, l, &keep));
         }
+        self.grid = None;
     }
 
     /// Brings every effect to `now` with the values in `signals`.
@@ -96,6 +178,14 @@ impl GameEffects {
         for r in &mut self.running {
             let (value, allowed) = (r.spec.value(signals), r.spec.allowed(signals));
             r.state.update(&r.spec, value, allowed, now);
+        }
+        if let Some(t) = &mut self.trial {
+            // Only a value lasts; an event or a change came at the call.
+            let lasts = matches!(t.running.spec.when, When::Value { .. }) && now < t.until;
+            t.running.state.update(&t.running.spec, t.value.filter(|_| lasts), true, now);
+            if now >= t.until && !t.running.state.shows() {
+                self.trial = None;
+            }
         }
         self.now = now;
     }
@@ -114,7 +204,7 @@ impl GameEffects {
     /// Draws the effects beneath a game's own lighting (`under`), or the others, over
     /// `canvas` (the LEDs), later ones over earlier ones.
     pub fn draw(&self, now: f64, canvas: &mut [Color], under: bool) {
-        for r in self.running.iter().filter(|r| r.spec.under == under) {
+        for r in self.all().filter(|r| r.spec.under == under) {
             draw_one(&r.spec, &r.state, &r.laid, now, canvas);
         }
     }
@@ -124,10 +214,11 @@ impl GameEffects {
     /// picture is one device without keys, so only what doesn't keep to an area of
     /// keys, kinds or devices shows.
     pub fn draw_grid(&mut self, now: f64, points: &[LedPoint], generation: u64, canvas: &mut [Color]) {
-        if !self.running.iter().any(|r| r.state.shows()) {
+        if !self.all().any(|r| r.state.shows()) {
             return;
         }
-        if self.grid.as_ref().is_none_or(|(g, laid)| *g != generation || laid.len() != self.running.len()) {
+        let count = self.all().count();
+        if self.grid.as_ref().is_none_or(|(g, laid)| *g != generation || laid.len() != count) {
             let lights: Vec<Light> = points
                 .iter()
                 .enumerate()
@@ -143,12 +234,12 @@ impl GameEffects {
                 })
                 .collect();
             let lights = Lights::new(&lights);
-            let laid = self.running.iter().map(|r| Laying::new(&r.spec, &lights, &|_| true)).collect();
+            let laid = self.all().map(|r| Laying::new(&r.spec, &lights, &|_| true)).collect();
             self.grid = Some((generation, laid));
         }
         let Some((_, laid)) = &self.grid else { return };
         for under in [true, false] {
-            for (r, laid) in self.running.iter().zip(laid).filter(|(r, _)| r.spec.under == under) {
+            for (r, laid) in self.all().zip(laid).filter(|(r, _)| r.spec.under == under) {
                 draw_one(&r.spec, &r.state, laid, now, canvas);
             }
         }
@@ -157,18 +248,18 @@ impl GameEffects {
     /// Whether what the effects show changes from frame to frame while no value
     /// changes (see [`crate::Engine::is_settled`]).
     pub fn moves(&self) -> bool {
-        self.running.iter().any(|r| r.state.moves(&r.spec, self.now))
+        self.all().any(|r| r.state.moves(&r.spec, self.now))
     }
 
     /// Whether an effect is drawn beneath what a game lights itself.
     pub fn any_under(&self) -> bool {
-        self.running.iter().any(|r| r.spec.enabled && r.spec.under)
+        self.all().any(|r| r.spec.enabled && r.spec.under)
     }
 
     /// Whether an effect shows something on any of the LEDs `leds` (canvas indices,
     /// one device's).
     pub fn lights(&self, leds: std::ops::Range<usize>) -> bool {
-        self.running.iter().any(|r| r.state.shows() && r.laid.lights().any(|i| leds.contains(&(i as usize))))
+        self.all().any(|r| r.state.shows() && r.laid.lights().any(|i| leds.contains(&(i as usize))))
     }
 
     /// Every signal the effects read, for the loop that draws to wake on.

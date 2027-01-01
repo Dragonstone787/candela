@@ -142,6 +142,7 @@ const TEXTS: &[(&str, Show)] = &[
     ("/lcds/*/rules", Count),
     ("/lcds/*/turn/layouts", Count),
     ("/lighting_library", Count),
+    ("/animation_library", Count),
     ("/micfx/*/name", NAME),
     ("/micfx/*/settings/eq/bands/*/type", Word),
     ("/micfx/*/settings/gate/mode", Word),

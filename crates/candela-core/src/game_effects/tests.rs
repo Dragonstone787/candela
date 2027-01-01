@@ -393,3 +393,105 @@ fn what_is_out_of_bounds_is_refused_in_words() {
     assert!(wrong(|e| e.when = When::Event { event: "kill".into(), count_ms: Some(0) }).contains("counted over is 1 to"));
     assert!(validate(&vec![health(); MAX_EFFECTS + 1]).unwrap_err().starts_with("too many game effects: 65"));
 }
+
+#[test]
+fn a_tried_animation_plays_once_over_the_effects() {
+    let mut fx = running(vec![health()], None);
+    fx.try_animation(still(BLUE, 500), 0.0);
+    let lights = lights();
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &bus(&[("hp", 10.0)])), B, "over the red of low health");
+    assert_eq!(first(&mut fx, 0.6, &bus(&[("hp", 10.0)])), R, "once");
+}
+
+#[test]
+fn a_tried_value_lasts_ten_seconds_after_the_last_call_whatever_other_values_say() {
+    let mut e = health();
+    e.only = Some(Only { matches: Match::All, rules: vec![OnlyRule { signal: "alive".into(), above: Some(1.0), below: None }] });
+    let mut fx = running(Vec::new(), None);
+    let lights = lights();
+    assert!(fx.try_effect(e.clone(), 10.0, 0.0), "laid the first time");
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &SignalBus::new()), R);
+    assert!(!fx.try_effect(e.clone(), 40.0, 5.0), "the same effect goes on");
+    assert_eq!(first(&mut fx, 5.1, &SignalBus::new()), B);
+    assert_eq!(first(&mut fx, 14.9, &SignalBus::new()), B);
+    first(&mut fx, 15.0, &SignalBus::new());
+    assert_eq!(first(&mut fx, 15.4, &SignalBus::new()), DARK, "over ten seconds after the last call");
+    fx.try_effect(e, 10.0, 20.0);
+    fx.stop_trial(20.5);
+    first(&mut fx, 20.5, &SignalBus::new());
+    assert_eq!(first(&mut fx, 20.9, &SignalBus::new()), DARK, "stopped");
+}
+
+#[test]
+fn a_tried_event_or_change_plays_the_level_of_the_value_each_call() {
+    let kill = When::Event { event: "kill".into(), count_ms: None };
+    let e = effect(kill, vec![once(1.0, RED), once(3.0, BLUE)]);
+    let mut fx = running(Vec::new(), None);
+    let lights = lights();
+    fx.try_effect(e.clone(), 3.0, 0.0);
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 0.1, &SignalBus::new()), B);
+    assert_eq!(first(&mut fx, 0.6, &SignalBus::new()), DARK, "once");
+    fx.try_effect(e, 1.0, 1.0);
+    assert_eq!(first(&mut fx, 1.1, &SignalBus::new()), R, "and again");
+    // A value's once shows too, though a first value never plays one.
+    let xp = effect(value("xp"), vec![level(0.0, None), once(50.0, RED)]);
+    fx.try_effect(xp, 60.0, 2.0);
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    assert_eq!(first(&mut fx, 2.1, &SignalBus::new()), R);
+}
+
+/// What eight effects of four tracks each cost on 1000 lights, playing and not. Run with
+/// `cargo test --release -p candela-core --lib -- --ignored --nocapture a_thousand_lights`.
+#[test]
+#[ignore = "a measurement, in a release build"]
+fn eight_effects_of_four_tracks_on_a_thousand_lights_per_frame() {
+    const STRIPS: [&str; 8] = ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"];
+    // A keyboard of 120 keys and eight strips of 110 lights.
+    let lights: Vec<Light> = (0..1000_u32)
+        .map(|i| {
+            let (device, at, place, kind) = if i < 120 {
+                ("kb", [(i % 20) as f32, (i / 20) as f32], Place::Keys, DeviceKind::Keyboard)
+            } else {
+                let n = i - 120;
+                (STRIPS[(n / 110) as usize], [(n % 110) as f32, 0.0], Place::Few, DeviceKind::LedStrip)
+            };
+            Light { at, canvas: [(i % 40) as f32 / 39.0, (i / 40) as f32 / 24.0], place, seed: i, device, kind: Some(kind), key: None, led: i }
+        })
+        .collect();
+    let four: Animation = serde_json::from_value(serde_json::json!({ "duration_ms": 2000, "tracks": [
+        { "motion": "wave", "colors": ["#ff2000", "#ffa000"] },
+        { "motion": "sparkle", "opacity": 0.7 },
+        { "motion": "ring", "fit": "canvas", "blend": "screen" },
+        { "motion": "chase", "area": [{ "kinds": ["led_strip"] }], "fade_in_ms": 200 } ] }))
+    .unwrap();
+    let effects: Vec<GameEffect> = (0..8)
+        .map(|k| GameEffect {
+            id: format!("e{k}"),
+            levels: vec![Level::new(10.0, Some(four.clone())), Level { opacity: 0.8, ..Level::new(60.0, Some(four.clone())) }],
+            blend: k % 2 == 0,
+            ..effect(value(&format!("v{k}")), Vec::new())
+        })
+        .collect();
+    let mut fx = GameEffects::default();
+    fx.set_effects(effects);
+    fx.resolve(Some(&Lights::new(&lights)), None);
+    let mut canvas = vec![Color::BLACK; lights.len()];
+    let mut frame = |values: f32, frames: u32| {
+        let bus = bus(&(0..8).map(|k| (["v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7"][k], values)).collect::<Vec<_>>());
+        let start = std::time::Instant::now();
+        for f in 0..frames {
+            let now = 10.0 + f64::from(f) / 60.0;
+            fx.update(now, &bus);
+            fx.draw(now, &mut canvas, false);
+        }
+        start.elapsed().as_secs_f64() * 1e6 / f64::from(frames)
+    };
+    frame(40.0, 60);
+    let playing = frame(40.0, 600);
+    let idle = frame(5.0, 600);
+    eprintln!("8 effects × 4 tracks on 1000 lights: {playing:.0} µs a frame playing, {idle:.1} µs with none playing");
+    assert!(fx.moves() || idle > 0.0);
+}

@@ -1,0 +1,189 @@
+# Animations and game effects
+
+An animation is a short piece of lighting made of tracks. Each track is a motion (a wave, a ring, a heartbeat, rain …)
+drawn over the lights, or over part of them. Animations play as [reactions](scene.md) to events and in game effects,
+which show them from a game's values: red pulses while health is low, a bar of fuel, a ring for each kill in a streak.
+
+The web interface draws animations itself for its previews, with `web/js/lib/animation.js`, the same drawing as the
+service's. `web/test/fixtures/animation.json`, written by a test of the service, keeps the two within 2 of 255 of each
+other.
+
+## An animation
+
+```json
+{ "duration_ms": 1200, "pause_ms": 0, "tracks": [
+  { "motion": "still", "colors": ["#280000"] },
+  { "motion": "heartbeat", "colors": ["#ff0000"] } ] }
+```
+
+- `duration_ms`, 100 to 20000: one round.
+- `pause_ms`, 0 to 10000: the rest between two rounds when it repeats.
+- `tracks`, 1 to 8, drawn from the first (at the bottom) to the last.
+
+A track:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `motion` | needed | one of the [motions](#motions) |
+| `colors` | the motion's | 1 to 8 colours |
+| `area` | everything | the lights it draws on, see [Areas](#areas) |
+| `fit` | `"device"` | `device`: every device shows the whole picture. `area`: the picture is stretched over the part of each device the area takes. `canvas`: one picture across the whole desk, as Lighting's canvas has it |
+| `start_ms`, `length_ms` | 0, to the end | when it shows within a round |
+| `runs` | 1 | how often the motion runs within `length_ms`, 0.1 to 50 |
+| `fade_in_ms`, `fade_out_ms` | 0, 0 | within its time |
+| `angle` | 0 | degrees: 0 is left to right, 90 top to bottom |
+| `size` | the motion's | 0.02 to 2: how wide the band, ring or bolt is |
+| `softness` | the motion's | 0 to 1: how soft its edges are |
+| `origin` | `[0.5, 0.5]` | where it starts, 0 to 1 across and down |
+| `opacity` | 1 | 0 to 1 |
+| `blend` | `"normal"` | `normal`, `add`, `multiply`, `screen`, `lighten` or `darken` |
+
+Some motions happen once (a flash, a ring, lightning) and repeat whole when `runs` is more than 1. The others go on and
+run faster instead, at most four times their own pace. A motion that goes on doesn't jump from one round to the next: a
+wave carries on where it was.
+
+Nothing flashes more than three times a second. A run of a motion that flashes takes at least 334 ms, whatever the
+animation says, and a round that starts its flashes again comes at most three times a second.
+
+A wrong animation is refused with 400 in words, such as `track 2 (ring): the size must be 0.02 to 2, not 3`.
+
+## Motions
+
+`GET /api/effects` lists them under `motions`, in the order the web interface offers them, with the fields each uses
+and its own values:
+
+```json
+{ "motions": [ { "id": "wave", "group": "moving", "uses": ["angle", "size", "softness"], "colors": 2,
+                 "size": 0.25, "softness": 1.0, "seconds": 1.0, "goes_on": false } ] }
+```
+
+- `group`: `whole` (the same on every light: still, breathe, heartbeat, alarm …), `moving` (waves, wipes, chases,
+  rainbow, rise), `shapes` (rings, bursts, a cross, claws, splatter, a health bar …), `nature` (sky, rain, snow, flames,
+  water, aurora, lightning) or `texture` (grain, sparkle, confetti, matrix).
+- `colors`: how many colours it has of its own. It takes up to 8.
+- `seconds`: its own pace. `goes_on`: whether it goes on or happens once.
+
+Devices without keys (fans, strips, mice, memory) show the shapes that need a keyboard, such as the cross or claws, as a
+whole, with `fit` device or area. With `canvas` every light shows its own place in the picture.
+
+## Areas
+
+An area is a list of 1 to 16 parts. A light belongs to it when it is in any of them. Within a part, everything given
+must hold:
+
+```json
+[ { "keys": ["KeyW", "KeyA", "KeyS", "KeyD"] }, { "kinds": ["fan", "cooler"] },
+  { "devices": ["asus-mouse:0b05:1"], "leds": [[0, 3]] }, { "kinds": ["keyboard"], "box": [0, 0, 0.5, 1] } ]
+```
+
+- `keys`: places on a keyboard (`KeyW`, `Space`, `F1`, named as a browser's `KeyboardEvent.code` names them). They fit
+  every keyboard.
+- `kinds`: device kinds as the [devices](devices.md) list has them (`keyboard`, `mouse`, `fan`, `led_strip` …).
+- `devices`: device ids. `leds`: `[first, last]` pairs as in a layer's `leds`, only with exactly one device.
+- `box`: `[left, top, right, bottom]` of each device, 0 to 1, in the device's own space.
+- An empty part (`{}`) is everything.
+
+## As a reaction
+
+A reaction of the type `animation` plays one when its event comes (see [Scene](scene.md)):
+
+```json
+{ "event": "wt.kill", "effect": { "type": "animation", "duration_ms": 900, "tracks": [
+  { "motion": "ring", "colors": ["#ffe070", "#ffa000"] } ] } }
+```
+
+- With `hold` it repeats, with its pause, while the state lasts, and fades out over 350 ms at the end. A state that ends
+  within the first round lets that round play out.
+- `scale_by_value` and `devices` work as for the other reactions.
+- `under: true` draws it beneath what a game lights itself (see [Games that light the devices](game-lighting.md)), in
+  place of over it.
+
+## Game effects
+
+A scene has `game_effects`, at most 64, later ones drawn over earlier ones. They are drawn over the layers and a game's
+own lighting, and beneath the reactions. With `under: true` they go beneath the game's own lighting too. A device with
+"Game effects" switched off shows none, as with reactions.
+
+```json
+{ "id": "k3f9", "name": "Low health", "enabled": true, "game": "cs2",
+  "when": { "type": "value", "signal": "cs2.health" },
+  "levels": [ { "from": 0, "animation": { "duration_ms": 1200, "tracks": [{ "motion": "heartbeat" }] } },
+              { "from": 25, "animation": { "duration_ms": 2000, "tracks": [{ "motion": "breathe" }] }, "opacity": 0.6 },
+              { "from": 60 } ],
+  "margin": 2, "blend": false, "bar": null, "only": null, "under": false }
+```
+
+`when` says what the levels are over:
+
+- `{"type": "value", "signal", "of"}`: the signal's value now. With `of` (another signal) it is `signal / of * 100`,
+  and nothing while `of` is 0.
+- `{"type": "change", "signal", "way", "within_ms"}`: by how much the value went `up`, `down` or either way (`any`)
+  within that time (default 1000 ms, at most 600000).
+- `{"type": "event", "event", "count_ms"}`: without `count_ms`, the event's value (1 when it has none). With it, how
+  often the event came within that time, this one included, as for a kill streak.
+
+`levels`, 1 to 16 with `from` going up: a level counts from its `from` up to the next one's. Below the first level
+nothing shows, and a level without `animation` shows nothing either. `opacity` is 0 to 1. For a value:
+
+- `play`: `while` (the default) repeats the animation while the value is in the level. `once` plays it when the value
+  gets there.
+- `entered`, for `once`: `any` (the default), `rising` or `falling`.
+
+A change or an event always plays once. If a higher level is reached within the same change, that one starts.
+
+- `margin`: how far the value must go back over a border before the level changes back. Going up to a higher level
+  happens at once.
+- `blend` (a value, `while`): between two levels' `from` the two pictures are mixed by where the value is.
+- `bar` (a value, `while`): `{"from": 0, "to": 100, "angle": 0, "fit": "area", "whole": false}` shows only the lights up
+  to the value, along `angle`. Each light stands for a value and shows the level that value is in, so a health bar can
+  be red at its low end and green at its high end. With `whole` all of them show the level of the value now. The last
+  light dims in and out.
+- `only`: `{"match": "all", "rules": [{"signal": "cs2.alive", "above": 0.5}]}`, 1 to 8 rules with `above` and `below`
+  at or past. `match` is `all` or `any`. A signal that isn't there doesn't hold.
+- `game`: the game it belongs to, for the web interface. It doesn't stop the effect for other games.
+
+A value that isn't there, or has gone stale, shows nothing. The first value after that never plays a `once`, so a game
+starting at full health doesn't play "healed". An effect plays a `once` at most every 334 ms, and the highest level that
+came meanwhile plays then. An effect that stops fades out over 350 ms.
+
+Only the effects that show cost time while drawing. One that shows nothing costs a look at its signal each frame, and
+the service rests as before when nothing moves. On a Ryzen 9 7950X3D, eight effects of four tracks each over 1000 lights
+take about 1.1 ms a frame while all of them play, with four of them blending two levels. With none playing they take
+about 11 µs.
+
+`PUT /api/scene` without `game_effects` keeps the ones there are, as an older page wouldn't know them. A wrong game
+effect is refused with 400, such as `game effect "Low health": level 2 (from 25): levels must start higher and higher`.
+
+## The library
+
+`GET /api/lighting/animations` gives the program's presets and the user's own animations and areas, the same for every
+profile:
+
+```json
+{ "presets": [ { "id": "low_health", "group": "status", "name": "Low health", "animation": { "duration_ms": 1200,
+                   "tracks": [{ "motion": "still", "colors": ["#280000"] }, { "motion": "heartbeat" }] } } ],
+  "own": [ { "id": "a1", "name": "My hit", "animation": { "duration_ms": 600, "tracks": [{ "motion": "flash" }] } } ],
+  "areas": [ { "id": "w1", "name": "WASD", "area": [{ "keys": ["KeyW", "KeyA", "KeyS", "KeyD"] }] } ] }
+```
+
+The presets come in the groups `hits`, `alerts`, `wins`, `status`, `racing`, `nature`, `motion` and `calm`. The
+website's demo answers with the same list from its recording (`web/demo/data/api.json`).
+
+`PUT /api/lighting/animations` with `{"own", "areas"}` replaces those lists, and one left out stays as it is. There can
+be at most 128 of each, with ids and names of 1 to 64 characters and no id twice. Each must be an animation or an area
+this version can draw (400 otherwise, naming it). Only one already kept, exactly as it is, isn't checked again: an
+animation a newer version saved, with a motion this one doesn't know, comes back with the list and stays.
+
+## Trying one
+
+`POST /api/lighting/animations/try` shows something on the lights and saves nothing:
+
+- `{"animation": {"duration_ms": 600, "tracks": [{"motion": "flash"}]}}` plays the animation once, over everything
+  else. The answer is `{"ok": true}`.
+- `{"game_effect": {"name": "Low health", "when": …, "levels": […]}, "value": 20}` shows a game effect as if its
+  value were that. For an event or a change, it plays the level of that value. The answer is
+  `{"ok": true, "lasts_s": 10}`. The trial ends by itself ten seconds after the last call, so a page that closes in the
+  middle leaves nothing behind. Call again to keep it going.
+- `{"stop": true}` ends a trial.
+
+It needs what changing the lighting needs (see [Network access](README.md#network-access)).

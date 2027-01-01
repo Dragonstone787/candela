@@ -171,6 +171,7 @@ impl Drop for TestApp {
 
 mod engine;
 mod agents;
+mod animations;
 mod alerts;
 mod calculated;
 mod capture;

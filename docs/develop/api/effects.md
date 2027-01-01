@@ -15,9 +15,14 @@ What `effect` in a layer or a reaction can be, and lighting that isn't kept in t
   "palettes": ["rainbow", "fire", "heat", "..."],
   "blend_modes": ["normal", "add", "multiply", "screen", "lighten", "darken"],
   "reactions": [ { "kind": "flash", "name": "Flash", "description": "...",
-                   "example": { "type": "flash", "color": "#ffbe00", "duration_ms": 450 } } ]
+                   "example": { "type": "flash", "color": "#ffbe00", "duration_ms": 450 } } ],
+  "motions": [ { "id": "wave", "group": "moving", "uses": ["angle", "size", "softness"], "colors": 2,
+                 "size": 0.25, "softness": 1.0, "seconds": 1.0, "goes_on": false } ]
 }
 ```
+
+`motions` are what the tracks of an animation can show, with the fields each uses (see
+[Motions](animations.md#motions)).
 
 Parameter `kind` decides the input widget:
 
@@ -32,6 +37,7 @@ Parameter `kind` decides the input widget:
 | `bool` | `true` or `false` |
 | `monitor` | a screen index from `GET /api/screens`; an editor also writes that screen's `id` into the effect's `screen_id` (see [Screens](screen-ambience.md)) |
 | `edge_map` | a list of LED ranges mapped to monitor edges (see [Edge maps](screen-ambience.md#edge-maps)) |
+| `tracks` | an animation's tracks (see [An animation](animations.md#an-animation)) |
 
 Editors should fall back to a JSON text field for parameter kinds they don't know.
 
