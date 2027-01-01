@@ -245,12 +245,19 @@ The run also keeps:
                  "last": { "at_ms": 1797510204816, "clock_mhz": 1783.0, "voltage_mv": 875.0, … },
                  "game": "War Thunder", "test": null,
                  "text": "NVRM: Xid (PCI:0000:01:00): 79, pid=4242, name=aces, GPU has fallen off the bus." } ],
+  "corrected": { "count": 312, "last_ms": 1797512520000 },
   "watcher": { … } }
 ```
 
 A record is made for each graphics driver failure a log names: an NVIDIA Xid, an AMD ring timeout, reset or fault, an
 Intel GPU hang or reset, a DRM device that gave up, a Windows display driver reset (TDR) or a WHEA hardware error. A
 crash of Candela's own test process that the service ended is not recorded.
+
+A WHEA event at the level of a warning or below is an error the PC corrected itself (event 17, often from a PCI Express
+port). It makes no record: `corrected` counts them, with the time of the last one, and is `null` while there were none.
+An event without a level stays a hardware error. The same event on the same card within a minute of the last one joins
+that record: `repeats` says how many more times it came, `last_ms` when it came last. Both are left out of a record
+that came once.
 
 - `event`: its `kind` and what the log said of it.
 - `readings`: the card's readings once a second for the seconds before. When the service had just started, they come

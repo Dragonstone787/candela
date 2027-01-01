@@ -331,3 +331,24 @@ async fn shared_files_are_checked_previewed_and_saved_as_the_users_own() {
     assert_eq!(status, axum::http::StatusCode::BAD_REQUEST);
     assert!(v["error"].as_str().unwrap().contains("not a component"), "{v}");
 }
+
+/// The ids the drivers leave out, for the search: with a name where the driver gives
+/// one, "as above" spelled out, no protocol sections.
+#[tokio::test]
+async fn the_left_out_devices_say_what_they_are_and_why() {
+    let v = TestApp::new("modules-left-out").get("/api/modules").await;
+    let list = v["left_out"].as_array().unwrap();
+    let of = |usb: &str| {
+        let found = list.iter().find(|x| format!("{}:{}", x["vid"].as_str().unwrap(), x["pid"].as_str().unwrap()) == usb);
+        found.unwrap_or_else(|| panic!("{usb}: {list:?}")).clone()
+    };
+    let cloth = of("1038:150a");
+    assert_eq!((cloth["name"].as_str(), cloth["why"].as_str()), (Some("QcK Prism Cloth"), Some("nobody knows whether the mat saves every colour")));
+    assert_eq!(cloth["module"], "steelseries");
+    assert_eq!(of("1038:150d")["why"], "nobody knows whether the mat saves every colour");
+    for x in list {
+        let why = x["why"].as_str().unwrap();
+        assert!(!why.starts_with("as above") && !why.contains("section") && !why.contains(".md"), "{x}");
+    }
+    assert!(list.iter().any(|x| x["name"].is_null()), "one that is only a kind of device keeps its words whole");
+}

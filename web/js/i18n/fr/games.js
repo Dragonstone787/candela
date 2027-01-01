@@ -692,6 +692,8 @@ export default {
     ignoring: 'données reçues ignorées : {process} n’est pas lancé',
     noPush: 'aucune donnée en {n} s : le jeu est-il configuré pour envoyer à {path} ?',
     noUdp: 'aucun datagramme sur {address} en {n} s',
+    waitingUdp: 'en attente de {process}, puis écoute sur {address}',
+    udpTaken: 'un autre programme écoute sur {address} : un seul des deux reçoit les données du jeu et doit les transmettre à l’autre (nouvel essai)',
     noLines: 'aucune nouvelle ligne dans {file} en {n} s',
     noScript: 'le script tourne, mais n’a envoyé aucune donnée en {n} s',
     exited: 'le script s’est arrêté ({status}) après {n} s ; redémarrage dans {again} s',

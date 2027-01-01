@@ -105,7 +105,7 @@ async fn the_demo_channels_are_listed_unmanaged_with_presets_and_sensors() {
         .unwrap();
     assert_eq!(
         *cpu,
-        json!({"id": "cpu.temp", "name": "CPU", "hardware": null, "value": 52.3, "unit": "°C", "presets": true})
+        json!({"id": "cpu.temp", "name": "CPU", "hardware": null, "value": 52.3, "unit": "°C", "presets": true, "range": [30.0, 95.0]})
     );
 
     // Devices list their channels.
@@ -603,4 +603,28 @@ async fn only_this_pc_starts_and_ends_a_test_run() {
         assert_eq!(app.lan_call(method, &uri, body).await.0, super::FORBIDDEN, "{method} {uri}");
     }
     assert_eq!(app.lan_call("GET", "/api/fans/test", None).await.0, OK);
+}
+
+#[tokio::test]
+async fn the_fan_settings_of_a_controller_taken_out_can_be_forgotten_from_this_pc_only() {
+    let app = TestApp::new("fans-forget");
+    {
+        let mut cfg = lock(&app.state.config);
+        let fixed = crate::fans::FanConfig { mode: crate::fans::FanMode::Fixed, duty: Some(40.0), ..Default::default() };
+        cfg.fans.entry("test:gone".into()).or_default().insert("port1".into(), fixed);
+    }
+    let (status, _) = app.lan_call("DELETE", "/api/fans/test%3Agone", None).await;
+    assert_eq!(status, super::FORBIDDEN, "not from another computer");
+    // The demo's hub is there.
+    app.send("PUT", PORT1, json!({ "mode": "fixed", "duty": 40 })).await;
+    let (status, v) = app.call("DELETE", "/api/fans/virtual%3Ahub", None, &[]).await;
+    assert_eq!(status, axum::http::StatusCode::CONFLICT, "{v}");
+    assert_eq!(v["error"], crate::fans::STILL_THERE);
+    let (status, v) = app.call("DELETE", "/api/fans/test%3Agone", None, &[]).await;
+    assert_eq!((status, v), (OK, json!({ "ok": true })));
+    let kept: Vec<String> = lock(&app.state.config).fans.keys().cloned().collect();
+    assert!(!kept.iter().any(|k| k == "test:gone"));
+    assert!(kept.iter().any(|k| k == "virtual:hub"), "the others stay");
+    let (status, _) = app.call("DELETE", "/api/fans/test%3Agone", None, &[]).await;
+    assert_eq!(status, NOT_FOUND);
 }

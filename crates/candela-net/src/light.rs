@@ -280,6 +280,54 @@ pub fn check_host(host: &str) -> Result<(), String> {
     }
 }
 
+/// What someone typed or pasted as a light's address (`http://192.168.1.50/`,
+/// `wled-desk.local:8080`), cut to its host and port: the `http://`, the path and
+/// spaces go. A port only where the kind can use one; the kind's own port is
+/// `None`. Says which part is wrong.
+pub fn parse_address(kind: NetKind, text: &str) -> Result<(String, Option<u16>), String> {
+    let mut rest = text.trim();
+    for scheme in ["http://", "https://"] {
+        if rest.len() >= scheme.len() && rest[..scheme.len()].eq_ignore_ascii_case(scheme) {
+            rest = &rest[scheme.len()..];
+        }
+    }
+    let rest = rest.split(['/', '?', '#']).next().unwrap_or_default().trim();
+    if rest.contains('@') {
+        return Err(format!("{rest:?} has a user name in it: enter only the light's address"));
+    }
+    let (host, port) = match rest.strip_prefix('[') {
+        // `[fe80::1]:8080`
+        Some(v6) => match v6.split_once(']') {
+            Some((host, "")) => (host, None),
+            Some((host, after)) => match after.strip_prefix(':') {
+                Some(port) => (host, Some(port)),
+                None => return Err(format!("{after:?} after the address isn't a port")),
+            },
+            None => return Err(format!("{rest:?} misses its closing ]")),
+        },
+        // An IPv6 address has more than one colon and no port.
+        None => match rest.split_once(':') {
+            Some((host, port)) if !port.contains(':') => (host, Some(port)),
+            _ => (rest, None),
+        },
+    };
+    let port = match port {
+        None => None,
+        Some(p) => match p.trim().parse::<u16>() {
+            Ok(0) | Err(_) => return Err(format!("{p:?} isn't a port (1 to 65535)")),
+            Ok(p) if p == kind.default_port() => None,
+            Ok(_) if kind == NetKind::Govee => {
+                return Err(format!(
+                    "a Govee light answers only on its own port: enter {host:?} without :{p}"
+                ));
+            }
+            Ok(p) => Some(p),
+        },
+    };
+    check_host(host)?;
+    Ok((host.to_string(), port))
+}
+
 /// Makes a light's own id safe for a device id: letters, digits, `-` and `_`.
 pub(crate) fn id_part(raw: &str) -> String {
     raw.trim()
@@ -308,6 +356,31 @@ mod tests {
         for bad in ["", "http://x", "a/b", "x:80", "a@b", "a..b", "a b"] {
             assert!(check_host(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_pasted_address_is_cut_to_its_host_and_port() {
+        let wled = |t: &str| parse_address(NetKind::Wled, t);
+        let at = |h: &str, p: Option<u16>| Ok((h.to_string(), p));
+        assert_eq!(wled(" http://192.168.1.50/ "), at("192.168.1.50", None));
+        assert_eq!(wled("HTTPS://wled-desk.local/settings?x=1"), at("wled-desk.local", None));
+        assert_eq!(wled("192.168.1.50:8080"), at("192.168.1.50", Some(8080)));
+        assert_eq!(wled("http://192.168.1.50:80/"), at("192.168.1.50", None));
+        assert_eq!(wled("[fe80::1]:8080"), at("fe80::1", Some(8080)));
+        assert_eq!(wled("fe80::1"), at("fe80::1", None));
+        assert_eq!(wled("nanoleaf#x"), at("nanoleaf", None));
+        assert!(wled("192.168.1.50:http").unwrap_err().contains("isn't a port"));
+        assert!(wled("192.168.1.50:0").unwrap_err().contains("isn't a port"));
+        assert!(wled("admin@192.168.1.50").unwrap_err().contains("user name"));
+        assert!(wled("[fe80::1").unwrap_err().contains("closing"));
+        assert!(wled("a b").is_err());
+        assert!(wled("").is_err());
+        let govee = parse_address(NetKind::Govee, "192.168.1.60:1234").unwrap_err();
+        assert!(govee.contains("own port"), "{govee}");
+        assert_eq!(
+            parse_address(NetKind::Govee, "http://192.168.1.60/"),
+            at("192.168.1.60", None)
+        );
     }
 
     #[test]

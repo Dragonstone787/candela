@@ -183,3 +183,18 @@ fn a_header_named_a_pump_here_keeps_its_name() {
     mark(&mut own, &[&here]);
     assert_eq!(own.fans["board"]["header2"].label.as_deref(), Some("Pompe de Rear"), "another name for a pump");
 }
+
+/// A header this PC says has a pump ("Connected here") stays one, whatever a file says
+/// of it.
+#[test]
+fn a_header_connected_to_a_pump_here_stays_one() {
+    let here = config(json!({ "fans": { "board": { "header2": { "label": "AIO", "connected": "pump" } } } }));
+    let mut new = config(json!({ "fans": { "board": { "header2": { "label": "Rear", "connected": "fan", "mode": "fixed", "duty": 20 } } } }));
+    mark(&mut new, &[&here]);
+    assert!(new.fans["board"]["header2"].says_pump());
+    // A name that says pump here, and "Fan" in the file.
+    let here = config(json!({ "fans": { "board": { "header2": { "label": "Pump" } } } }));
+    let mut new = config(json!({ "fans": { "board": { "header2": { "connected": "fan" } } } }));
+    mark(&mut new, &[&here]);
+    assert!(new.fans["board"]["header2"].says_pump());
+}

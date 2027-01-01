@@ -19,7 +19,11 @@ cd-stat {
 .kit-stat-num { font: 600 clamp(28px, min(19cqi, 26cqb), 56px)/1.1 var(--font-display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .kit-stat-num.kit-skeleton { width: 4ch; height: 0.9em; }
 .kit-stat-unit { font: 500 clamp(13px, min(7cqi, 9cqb), 20px)/1.2 var(--font-text); color: var(--text-2); }
-.kit-stat-sub { min-width: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Up to two lines, so that a longer line ("CPU 72 · GPU 473 · rest 50 W") isn't cut in half. */
+.kit-stat-sub {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  min-width: 0; color: var(--text-3); font: var(--type-caption); font-variant-numeric: tabular-nums; overflow: hidden; overflow-wrap: anywhere;
+}
 cd-stat[data-tone="warn"] .kit-stat-num { color: var(--warn); }
 cd-stat[data-tone="bad"] .kit-stat-num { color: var(--bad); }
 

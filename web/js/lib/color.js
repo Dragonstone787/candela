@@ -57,6 +57,24 @@ export function paletteStops(spec) {
   if (Array.isArray(spec)) return spec.filter(isObj).map((s) => [num(Number(s.pos)), normHex(s.color) || '#000000']);
   return null;
 }
+/* OKLab, as the engine mixes palettes (crates/candela-core/src/color.rs). */
+const toLinear = (/** @type {number} */ v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const toByte = (/** @type {number} */ c) => { const x = clamp(c, 0, 1); return Math.floor((x <= 0.0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - 0.055) * 255 + 0.5); };
+/** @param {string} hex @returns {number[]} */
+function hexToOklab(hex) {
+  const [r, g, b] = hexToRgb(hex).map(toLinear);
+  const l = Math.cbrt(0.41222146 * r + 0.53633255 * g + 0.051445995 * b);
+  const m = Math.cbrt(0.2119035 * r + 0.6806995 * g + 0.10739696 * b);
+  const s = Math.cbrt(0.08830246 * r + 0.28171885 * g + 0.6299787 * b);
+  return [0.21045426 * l + 0.7936178 * m - 0.004072047 * s, 1.9779985 * l - 2.4285922 * m + 0.4505937 * s, 0.025904037 * l + 0.78277177 * m - 0.80867577 * s];
+}
+/** @param {number[]} lab */
+function oklabToHex([L, A, B]) {
+  const l = (L + 0.39633778 * A + 0.21580376 * B) ** 3, m = (L - 0.105561346 * A - 0.06385417 * B) ** 3, s = (L - 0.08948418 * A - 1.2914855 * B) ** 3;
+  const lin = [4.0767417 * l - 3.3077116 * m + 0.23096994 * s, -1.268438 * l + 2.6097574 * m - 0.34131938 * s, -0.0041960863 * l - 0.7034186 * m + 1.7076147 * s];
+  return `#${lin.map((c) => toByte(Math.max(0, c)).toString(16).padStart(2, '0')).join('')}`;
+}
+/** The colour at `pos` of a gradient's stops, mixed in OKLab as the bar and the LEDs show it. */
 export function sampleStops(stops, pos) {
   const s = [...stops].sort((a, b) => a[0] - b[0]);
   if (!s.length) return '#ffffff';
@@ -64,9 +82,9 @@ export function sampleStops(stops, pos) {
   for (let i = 1; i < s.length; i++) {
     if (pos <= s[i][0]) {
       const [p0, c0] = s[i - 1], [p1, c1] = s[i];
-      const t = p1 > p0 ? (pos - p0) / (p1 - p0) : 0;
-      const a = hexToRgb(c0), b = hexToRgb(c1);
-      return rgbToHex(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+      const t = clamp(p1 - p0 > 1e-6 ? (pos - p0) / (p1 - p0) : (pos - p0) / 1e-6, 0, 1);
+      const a = hexToOklab(c0), b = hexToOklab(c1);
+      return oklabToHex(a.map((v, k) => v + (b[k] - v) * t));
     }
   }
   return s[s.length - 1][1];

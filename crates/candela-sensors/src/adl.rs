@@ -74,7 +74,7 @@ pub(crate) use win::AdlSource;
 #[cfg(windows)]
 mod win {
     use super::{card_key, describe_sensors, map_card};
-    use crate::poller::BlockingSource;
+    use crate::poller::{BlockingSource, Reopened};
     use candela_core::SensorReading;
     use candela_smbus::adl::WithoutPmlog;
     use candela_smbus::adl::win::Api;
@@ -83,6 +83,9 @@ mod win {
 
     /// How often the card list is refreshed.
     const RESCAN_EVERY: Duration = Duration::from_secs(60);
+    /// Opened again with a new context after failing for this long.
+    const REOPEN_AFTER: Duration = Duration::from_secs(30);
+    const NO_CARD: &str = "no AMD GPU reports PMLog sensors";
 
     #[derive(PartialEq)]
     struct Card {
@@ -106,8 +109,10 @@ mod win {
     }
 
     impl AdlSource {
-        /// `None` without the AMD driver, or when no card has these sensors.
-        pub(crate) fn open() -> Option<Self> {
+        /// `None` without the AMD driver. Opened again with a new ADL context when no
+        /// card could be read for a while (a driver update or reset), and when no card
+        /// had these sensors at the start.
+        pub(crate) fn source() -> Option<Reopened<Self>> {
             let api = match Api::shared() {
                 Ok(a) => a,
                 Err(e) => {
@@ -115,6 +120,15 @@ mod win {
                     return None;
                 }
             };
+            let first = Self::with(api);
+            if let Err(why) = &first {
+                tracing::info!("ADL: {why}");
+            }
+            let source = Reopened::new("AMD ADL", REOPEN_AFTER, first, || Self::with(Api::renewed()?));
+            Some(source.waiting_longer())
+        }
+
+        fn with(api: Arc<Api>) -> Result<Self, String> {
             let mut src = Self {
                 api,
                 cards: Vec::new(),
@@ -122,21 +136,21 @@ mod win {
                 without_pmlog: WithoutPmlog::default(),
                 dumped: false,
             };
-            src.scan();
+            src.scan()?;
             if src.cards.is_empty() {
-                tracing::info!("ADL: no AMD GPU reports PMLog sensors");
-                return None;
+                return Err(NO_CARD.into());
             }
             let names: Vec<String> = src.cards.iter().map(|c| format!("{} ({}, ADL adapter {})", c.name, c.key, c.index)).collect();
             tracing::info!("ADL: reading {}", names.join(", "));
-            Some(src)
+            Ok(src)
         }
 
         /// The AMD GPUs whose PMLog or VRAM use has anything Candela reads, the
         /// graphics cards before the integrated GPUs.
-        fn scan(&mut self) {
+        /// An error in the list is the source's error, not "no cards".
+        fn scan(&mut self) -> Result<(), String> {
             self.last_scan = Some(Instant::now());
-            let mut gpus = self.api.gpus().unwrap_or_default();
+            let mut gpus = self.api.gpus()?;
             gpus.sort_by_key(|g| g.integrated == Some(true));
             let mut without_pmlog = WithoutPmlog::default();
             let cards: Vec<Card> = gpus
@@ -160,6 +174,7 @@ mod win {
             }
             self.cards = cards;
             self.without_pmlog = without_pmlog;
+            Ok(())
         }
 
         /// Writes to the debug log what ADL reports for every adapter: its index,
@@ -205,7 +220,13 @@ mod win {
 
         fn poll(&mut self) -> anyhow::Result<Vec<SensorReading>> {
             if self.last_scan.is_none_or(|t| t.elapsed() >= RESCAN_EVERY) {
-                self.scan();
+                if let Err(e) = self.scan() {
+                    self.last_scan = None;
+                    anyhow::bail!("{e}");
+                }
+                if self.cards.is_empty() {
+                    anyhow::bail!(NO_CARD);
+                }
             }
             // The debug log may be turned on long after the start.
             if !self.dumped && tracing::enabled!(tracing::Level::DEBUG) {

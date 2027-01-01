@@ -29,6 +29,14 @@
     "charts.purple": "#a98bf0",
     "charts.yellow": "#e2b04a",
     "charts.red": "#f07a76",
+    "candela.chart.series1": "#5b9bff",
+    "candela.chart.series2": "#e8935a",
+    "candela.chart.series3": "#4cc38a",
+    "candela.chart.series4": "#e07bb5",
+    "candela.chart.series5": "#4fc1d6",
+    "candela.chart.series6": "#a98bf0",
+    "candela.chart.series7": "#e2b04a",
+    "candela.chart.series8": "#46b1e3",
     "candela.drawing.plate": "#1b1c20",
     "candela.drawing.body": "#232428",
     "candela.drawing.detail": "#3a3c42",
@@ -39,7 +47,7 @@
     "candela.stage.background": "#0d0e10",
     "candela.tile.temperature": "#e8935a",
     "candela.tile.fan": "#4fc1d6",
-    "candela.tile.power": "#e2b04a",
+    "candela.tile.power": "#b5d04f",
     "candela.tile.clock": "#a98bf0",
     "candela.tile.game": "#e07bb5"
   }

@@ -1,5 +1,5 @@
 // @ts-check
-// The pages in the navigation (docs/design/ui-plan.md, 3.1): the side nav and
+// The pages in the navigation (docs/develop/website-frame.md, "The frame"): the side nav and
 // its slim rail, the rail, the phone's tab bar and its More sheet, the page header's breadcrumbs,
 // search and the `G` shortcuts all come from this list. A page whose address is
 // under another one's (lib/route.js, MOUNTS: `#/modules/extensions/capture`)

@@ -17,7 +17,8 @@ function inline(text, href) {
 const FENCE = /^\s*(```|~~~)\s*(\w*)/, ITEM = /^(\s*)([-*]|\d+\.)(\s+)/, ROW = /^\s*\|/;
 /** @param {string} src @param {{ href: (u: string) => string, picture: (u: string) => string, code: (lang: string, text: string) => string, space?: (s: string) => string }} o  `space`: the spaces of the language */
 export function markdown(src, { href, picture, code, space = (s) => s }) {
-  const text = (ls) => inline(space(ls.map((l) => l.trim()).join(' ')), href);
+  // A `<br>` at the end of a line, as GitHub reads it, is a line break; any other HTML in a line stays text.
+  const text = (ls) => inline(space(ls.map((l) => l.trim().replace(/\s*<br\s*\/?>$/i, '\u0003')).join(' ')), href).replace(/\u0003 ?/g, '<br>');
   const cells = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => c.trim());
   const go = (lines) => {
     const out = [];

@@ -694,6 +694,15 @@ pub fn device_space_points(device: u16, zones: &[ZoneInfo]) -> Vec<LedPoint> {
     out
 }
 
+/// The width of a device's own space ([`device_space_points`]) over its height, as
+/// it really is: from its placement, which keeps its drawing's proportions on the
+/// square canvas, with what hangs below it. 1 for a placement without a size.
+pub fn device_aspect(zones: &[ZoneInfo], p: &Placement) -> f32 {
+    let [ew, eh] = unit_extent(zones);
+    let a = (p.w * ew) / (p.h * eh);
+    if a.is_finite() && a > 0.0 { a.clamp(0.05, 20.0) } else { 1.0 }
+}
+
 /// A sensible first placement for the `nth` device of a kind, roughly where it sits
 /// in a PC (fans along the top, RAM upright, keyboard below the case). Users can
 /// move devices afterwards.
@@ -800,6 +809,15 @@ pub fn auto_placements(n: usize) -> Vec<Placement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_devices_own_space_has_its_true_proportions() {
+        let p = |w: f32, h: f32| Placement { x: 0.0, y: 0.0, w, h, rotation: 0.0, mirror: false };
+        let strip = [ZoneInfo::new("Keys", 10, ZoneLayout::Linear)];
+        assert!((device_aspect(&strip, &p(30.0, 10.0)) - 3.0).abs() < 1e-6);
+        assert!((device_aspect(&strip, &p(4.0, 8.0)) - 0.5).abs() < 1e-6);
+        assert_eq!(device_aspect(&strip, &p(0.0, 0.0)), 1.0);
+    }
 
     /// A tall column turned on its side reaches the canvas edges its outline
     /// touches, not those of its unturned rectangle, and can't be pushed past them.

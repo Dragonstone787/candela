@@ -1,5 +1,5 @@
-//! Lian Li: UNI FAN SL-INF (wired and wireless), the UNI HUB SL-INF and the Galahad
-//! II LCD AIO.
+//! Lian Li: UNI FAN SL-INF (wired and wireless), the UNI HUB SL-INF, the Galahad
+//! II LCD AIO and the Universal Screen 8.8″'s LEDs.
 //!
 //! Sources are in the research note `lianli.md` (Lian Li's product pages and
 //! manuals, lian-li-linux (MIT), FanControl.LianLi (MIT), SignalRGB's components and
@@ -760,6 +760,78 @@ pub mod galahad_ii {
             }
             out
         }
+    }
+}
+
+/// The Universal Screen 8.8″: a screen 8.8″ across at 4:1 with LEDs round its edge,
+/// 60 on the version by cable (a USB device of their own beside the screen) and 88
+/// on the wireless one. Both are drawn from this outline, so one report of the true
+/// order puts both right.
+///
+/// - The counts are lian-li-linux's [src]; the screen's size from its diagonal and
+///   shape, the LEDs' inset round it a guess.
+/// - The order is a guess [GUESS]: evenly round the screen's edge from its top-left
+///   corner, clockwise, as lian-li-linux's preview draws the cable version's ring;
+///   it has no order for the wireless version's yet.
+pub mod universal_screen {
+    use super::*;
+    use crate::products::component::ComponentDef;
+
+    /// The screen, mm.
+    pub const SCREEN_MM: [f32; 2] = [217.0, 54.0];
+    /// How far outside the screen the LEDs sit, mm.
+    pub const INSET: f32 = 4.0;
+
+    /// Where `leds` LEDs sit (mm, in the box round the screen and its LEDs): evenly
+    /// round the screen's edge from its top-left corner, clockwise.
+    pub fn points(leds: usize) -> Vec<[f32; 2]> {
+        let [sw, sh] = SCREEN_MM;
+        let perimeter = 2.0 * (sw + sh);
+        (0..leds)
+            .map(|i| {
+                let d = perimeter * (i as f32 + 0.5) / leds as f32;
+                let (x, y) = if d < sw {
+                    (d, 0.0)
+                } else if d < sw + sh {
+                    (sw, d - sw)
+                } else if d < 2.0 * sw + sh {
+                    (2.0 * sw + sh - d, sh)
+                } else {
+                    (0.0, perimeter - d)
+                };
+                [x + INSET, y + INSET]
+            })
+            .collect()
+    }
+
+    /// The screen with `leds` LEDs round it as product `id` called `name`, its LEDs
+    /// one zone called `zone`, the screen drawn inside them.
+    pub fn model(id: &str, name: &str, zone: &str, leds: usize) -> Option<Model> {
+        let [sw, sh] = SCREEN_MM;
+        let (w, h) = (sw + 2.0 * INSET, sh + 2.0 * INSET);
+        let json = serde_json::json!({
+            "id": format!("{id}.ring"), "name": "Screen ring", "vendor": "Lian Li", "kind": "other",
+            "size_mm": [w, h],
+            "groups": [{ "name": "LED", "shape": "points", "points": points(leds), "led_mm": 3.0 }],
+        });
+        let ring = ComponentDef::parse(&json.to_string()).ok()?;
+        let mut b = ModelBuilder::generic(id, name, [w, h]);
+        // A part of this drawing, no product of the catalogue.
+        let mut spec = ring.zone(zone, 0.0, 0.0, false);
+        spec.product = None;
+        let z = b.zone(spec);
+        ring.draw(&mut b, 0.0, 0.0, z, false);
+        let inset = INSET + 2.5;
+        b.path(PathRole::Screen, 1, Path::new().round_rect(inset, inset, w - 2.0 * inset, h - 2.0 * inset, 2.0).build());
+        Some(b.build())
+    }
+
+    /// What its capabilities say about the LEDs' order.
+    pub fn note(leds: usize) -> String {
+        format!(
+            "LED layout: {leds} LEDs, drawn evenly round the screen from its top-left corner, \
+             clockwise: a guess, since lian-li-linux has no order for them yet."
+        )
     }
 }
 

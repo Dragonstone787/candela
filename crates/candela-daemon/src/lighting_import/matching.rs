@@ -4,6 +4,7 @@
 //! to check; with nothing to go on, no suggestion and the user picks.
 
 use super::model::{Hint, Target};
+use candela_core::device::DeviceKind;
 use serde::Serialize;
 
 /// A suggestion.
@@ -15,6 +16,10 @@ pub(super) struct Match {
     pub sure: bool,
     /// Why it is only a guess, or why there is none.
     pub why: Option<String>,
+    /// More Candela devices that go with `device`: the other memory sticks, for an
+    /// entry that names the memory as a whole (Aura lights the sticks as one).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<String>,
 }
 
 /// Letters and digits only, lower case.
@@ -74,7 +79,7 @@ fn other_model(h: &Hint, t: &Target) -> bool {
 }
 
 fn found(t: &Target, sure: bool, why: Option<String>) -> Match {
-    Match { device: Some(t.info.id.clone()), name: Some(t.info.name.clone()), sure, why }
+    Match { device: Some(t.info.id.clone()), name: Some(t.info.name.clone()), sure, why, also: Vec::new() }
 }
 
 /// The best Candela device for `h` among `here` (5.1 to 5.6).
@@ -127,6 +132,12 @@ pub(super) fn suggest(h: &Hint, here: &[Target]) -> Match {
     // else the only device of that kind by that maker.
     if let Some(kind) = h.kind {
         let hits: Vec<&Target> = here.iter().filter(|t| t.info.kind == kind && same_vendor(h, t)).collect();
+        // The memory as a whole: every stick, as the program lights them as one.
+        if kind == DeviceKind::Memory && h.template && hits.len() > 1 {
+            let mut m = found(hits[0], false, Some(format!("all {} memory sticks: check", hits.len())));
+            m.also = hits[1..].iter().map(|t| t.info.id.clone()).collect();
+            return m;
+        }
         if let Some(model) = h.model.as_deref() {
             let m = plain(model);
             if let Some(t) = hits.iter().find(|t| !m.is_empty() && (plain(&t.info.name).contains(&m) || m.contains(&plain(&t.info.name)))) {

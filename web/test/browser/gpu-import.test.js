@@ -149,4 +149,26 @@ describe('importing GPU Tweak III’s profiles', { skip }, () => {
     assert.deepEqual(real(problems), []);
     await context.close();
   });
+
+  test('Afterburner’s profiles come first, as GPU Tweak III’s are only shown', async () => {
+    const { api } = service();
+    const card = IMPORT.cards[0];
+    const burner = {
+      program: 'afterburner', program_name: 'MSI Afterburner', path: 'C:\\AB\\Profiles\\VEN_10DE.cfg', file: 'VEN_10DE.cfg', modified: 100, set: 'Profile1', label: 'Profile1',
+      at_start: false, fit: 'place', importable: true, why_not: null, notes: [],
+      translation: { values: { core_offset_mhz: 150 }, refused: null, skipped: [], notes: [], lines: [{ setting: 'core_offset', field: 'core_offset_mhz', value: 150, unit: 'MHz', from: 'Profile1' }] },
+    };
+    api['/api/gpu/import'] = { ...IMPORT, cards: [{ ...card, profiles: [...card.profiles, burner] }] };
+    const { page, problems, context } = await h.page({ api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/performance/${encodeURIComponent(ID)}/presets`);
+    await shows(page, 'performance');
+    assert.match(String(await page.getByRole('button', { name: 'Import from other programs' }).getAttribute('title')), /^Profiles saved by MSI Afterburner for this card \(those of ASUS GPU Tweak III are shown, not imported yet\)$/);
+    await page.getByRole('button', { name: 'Import from other programs' }).click();
+    const dlg = page.locator('dialog[open]');
+    await dlg.locator('.imp-program').nth(1).waitFor({ timeout: 8000 });
+    assert.deepEqual(await dlg.locator('.imp-program').evaluateAll((els) => els.map((el) => el.getAttribute('data-program'))), ['MSI Afterburner', 'ASUS GPU Tweak III']);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
 });

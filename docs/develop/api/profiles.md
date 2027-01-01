@@ -53,6 +53,10 @@
     profile, the automatic rules (`games.auto_profiles`) and the alerts that switch to it.
   - What is running goes on as it is. That covers the lighting, an alert that is on, and a rule in effect with a choice
     by hand over it. A GPU preset on a card isn't written again.
+- `POST /api/profiles/{name}/duplicate` with `{"to": "Night 2"}` copies the profile and answers
+  `{"ok": true, "name": "Night 2"}`, with the same checks of the name as a rename (400, 409, 404). The copy takes its
+  fan, GPU, monitor and device settings as they are saved, so a device that isn't plugged in doesn't stop it. From a
+  paired computer only the lighting is copied. Nothing that switches to the profile switches to the copy.
 
 ## Fans and graphics cards
 
@@ -288,7 +292,8 @@ from this PC only (403 otherwise).
     - `pieces`: what the device shows (`{"from", "what", "place", "approx", "opacity"}`). `approx` says why a value is
       only close.
     - `match`: `{"device", "name", "sure", "why"}`, a suggestion only. It is sure by serial, USB ids or I2C address. By
-      model name or kind it says "check". Without a suggestion the user picks.
+      model name or kind it says "check". Without a suggestion the user picks. For an entry that names the memory as a
+      whole (Aura's) with several sticks here, `also` lists the other sticks' ids, offered with `device` as one choice.
     - `preview`: `{"device", "name", "layers", "left_out", "notes"}`, the layers on the suggested device in words.
   - `located`: SignalRGB, MSI Center and SteelSeries GG where found (`{"program_name", "path", "why"}`). Their format
     isn't known.
@@ -296,7 +301,8 @@ from this PC only (403 otherwise).
   - `fight`: what the page says about the other program still running.
 - `POST /api/lighting/import` with
   `{"items": [{"path", "profile", "name", "devices": {"<their device key>": "<Candela device id>"}}], "folder"}` (at
-  most 64 items) reads each file again and saves each item as a new profile. Nothing is applied.
+  most 64 items) reads each file again and saves each item as a new profile. Nothing is applied. A device key can also
+  name a list of Candela devices, such as every memory stick, and each gets the same layers.
   - Every device's layers go on that device's own stack (`devices` of the scene, not over the linked lighting). There
     are no linked layers, and devices not listed are skipped.
   - Per-LED pictures become one solid layer per colour over its LED ranges. At most 16 colours are kept. The others show
@@ -343,7 +349,8 @@ only stores the selected profile. A manual choice ends early if another rule tak
 - `time`: `from` is included and `to` is not. A `to` earlier than `from` runs over midnight, and equal times last a
   whole day from `from`. `days` are the days a window *starts* on, so a Friday 22:00–07:00 window lasts into Saturday
   morning. They are `mon` … `sun` or the full English names, in any case; empty or left out means every day. The time is
-  the PC's local time (on Linux the time zone is read when the service starts).
+  the PC's local time. A change to summer or winter time counts at once, one to another time zone within a quarter of
+  an hour.
 - `fullscreen_game` (`true`; left out: doesn't matter): a game fills the screen. This is known on Windows only, so
   elsewhere such a rule never applies. A game is what the on-screen display takes for one: a program that covers its
   whole monitor and isn't known to be something else. One that Candela knows or that is installed counts until it exits,

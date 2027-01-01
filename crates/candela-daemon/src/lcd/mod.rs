@@ -394,6 +394,8 @@ struct View {
     info: LcdInfo,
     caps: LcdCapabilities,
     options: Vec<DeviceOption>,
+    /// The panel is an OLED ([`LcdDevice::oled`]).
+    oled: bool,
 }
 
 /// The worker's mailbox and the desired settings.
@@ -409,6 +411,20 @@ struct Mail {
     wake: bool,
     /// The PC slept: the screen is started afresh at this moment.
     woke_at: Option<Instant>,
+}
+
+/// How often somebody came to the PC (its screen turned on, the session
+/// unlocked): the care against burn-in waits afresh before it dims (see
+/// `worker::Care`).
+static TOUCHES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Somebody is at the PC.
+pub fn touched() {
+    TOUCHES.fetch_add(1, Ordering::SeqCst);
+}
+
+fn touches() -> u64 {
+    TOUCHES.load(Ordering::SeqCst)
 }
 
 /// How bright the screens are while nobody is there ([`LcdManager::set_away`]),
@@ -1021,7 +1037,7 @@ pub fn slot_bindings(slots: &[SlotTemplate]) -> Vec<String> {
 /* ───────────────────────── Changing settings ───────────────────────── */
 
 /// Fields `PATCH /api/lcds/{id}` takes.
-pub const PATCH_FIELDS: [&str; 15] = [
+pub const PATCH_FIELDS: [&str; 16] = [
     "enabled",
     "mode",
     "layout",
@@ -1037,6 +1053,7 @@ pub const PATCH_FIELDS: [&str; 15] = [
     "options",
     "rules",
     "turn",
+    "burn_in",
 ];
 
 /// Most layout rules a screen keeps, and programs a rule names.
@@ -1266,6 +1283,7 @@ pub fn apply_patch(cur: &LcdSettings, patch: &Map<String, Value>) -> Result<LcdS
             }
             "rules" => s.rules = if null { Vec::new() } else { layout_rules(v)? },
             "turn" => s.turn = if null { None } else { layout_turn(v)? },
+            "burn_in" => s.burn_in = if null { None } else { Some(v.as_bool().ok_or("burn_in must be true, false or null")?) },
             other => return Err(format!("unknown field {other}")),
         }
     }
@@ -1600,6 +1618,8 @@ pub struct LcdSnapshot {
     pub info: LcdInfo,
     pub caps: LcdCapabilities,
     pub options: Vec<DeviceOption>,
+    /// The panel is an OLED ([`LcdDevice::oled`]).
+    pub oled: bool,
     pub source: LcdSource,
     pub experimental: bool,
     pub status: LcdStatus,
@@ -2408,6 +2428,7 @@ impl LcdManager {
                     info: view.info,
                     caps: view.caps,
                     options: view.options,
+                    oled: view.oled,
                     source: m.source,
                     experimental: m.experimental,
                     status,
@@ -2882,6 +2903,7 @@ fn adopt(f: Found, settings: &LcdSettings, env: &LcdEnv, with: (&Arc<PanelTries>
         info: device.info().clone(),
         caps: device.capabilities(),
         options: device.options(),
+        oled: device.oled(),
     };
     let id = view.info.id.clone();
     let driver = view.info.driver.clone();

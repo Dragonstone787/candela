@@ -57,6 +57,7 @@ test('device facts come from fields', () => {
   assert.equal(vidPidOf('virtual:hub'), null);
   assert.equal(batteryText({ battery: { percent: 75.6, charging: true } }), 'Battery 76 %, charging');
   assert.equal(batteryText({ battery: { percent: 40 } }), 'Battery 40 %');
+  assert.equal(batteryText({ battery: { percent: null, charging: true } }), 'Battery charging', 'charging at a level that can’t be told');
   assert.equal(batteryText({ capabilities: { notes: ['Wireless', 'Battery 12 %'] } }), null, 'notes are not read');
   assert.equal(batteryText({ battery: null }), null);
   assert.equal(batteryText({}), null);

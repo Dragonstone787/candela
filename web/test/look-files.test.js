@@ -38,6 +38,23 @@ test('nothing of this PC is in a file: devices, monitors, microphones, sensors',
   assert.deepEqual(out.reactions[1], { event: 'gpu_hot', effect: { type: 'solid' } });
 });
 
+test('a sensor with a common name travels under it, as a screen’s does; another one stays to be chosen', () => {
+  const common = { 'nvml/pci-1-0-0/temperature': 'gpu.temp', 'lhm/amdcpu/0/temperature/2': 'cpu.temp' };
+  const scene = {
+    layers: [
+      { name: 'Gauge', effect: { type: 'gauge', value: { signal: 'sensor:nvml/pci-1-0-0/temperature', input: [30, 90], output: [0, 1], combine: { op: 'max', with: 'sensor:lhm/amdcpu/0/temperature/2' } } } },
+      { name: 'Drive', effect: { type: 'gauge', value: { signal: 'sensor:drive/SERIAL123/temperature', input: [30, 70], output: [0, 1] } } },
+    ],
+    reactions: [{ event: 'gpu_hot', effect: { type: 'solid' }, hold: 'sensor:nvml/pci-1-0-0/temperature' }],
+  };
+  const { scene: out, sensors } = sceneForOthers(scene, common);
+  assert.deepEqual(out.layers[0].effect.value, { signal: 'gpu.temp', input: [30, 90], output: [0, 1], combine: { op: 'max', with: 'cpu.temp' } });
+  assert.equal(out.layers[1].effect.value.signal, '', 'of this PC only: to be chosen');
+  assert.equal(out.reactions[0].hold, 'gpu.temp');
+  assert.equal(sensors, 1, 'only the one that can’t travel is told');
+  assert.match(fileText({ looks: [{ name: 'L', scene }], palettes: [] }, common), /"gpu\.temp"/);
+});
+
 test('a look made of layers on certain devices only stays lit', () => {
   const only = { layers: [{ name: 'A', effect: wave, devices: ['x:1'] }, { name: 'Off', enabled: false, effect: wave }] };
   const { scene } = sceneForOthers(only);

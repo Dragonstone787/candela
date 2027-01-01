@@ -36,6 +36,7 @@
 mod fetch;
 pub mod firmware;
 pub mod found;
+mod pc_power;
 pub mod screen;
 
 pub use found::InUse;
@@ -171,13 +172,32 @@ enum Standing {
     Refused(String),
 }
 
-fn standing(list: Option<&MakersList>, m: &Manifest, key: &str) -> Standing {
+/// What the list says of a package. `installed`: when the installed package was put
+/// in (seconds since 1970), `None` for one that is to be installed now. An entry that
+/// ended stops only what comes after it: a package installed by its last day stays
+/// verified, unless the list stops or blocks it.
+fn standing(list: Option<&MakersList>, m: &Manifest, key: &str, installed: Option<u64>) -> Standing {
+    match listing(list, m, key) {
+        Listing::Verified => Standing::Verified,
+        Listing::Ended(until) if installed.is_some_and(|t| candela_maker::list::installed_by(t, &until)) => {
+            Standing::Verified
+        }
+        Listing::Unknown | Listing::Ended(_) => Standing::Unknown,
+        Listing::Refused(why) => Standing::Refused(why),
+    }
+}
+
+fn listing(list: Option<&MakersList>, m: &Manifest, key: &str) -> Listing {
     let today = time::OffsetDateTime::now_utc().date();
     let today = format!("{:04}-{:02}-{:02}", today.year(), u8::from(today.month()), today.day());
-    match list.map_or(Listing::Unknown, |l| l.about(m, key, &today)) {
-        Listing::Verified => Standing::Verified,
-        Listing::Unknown => Standing::Unknown,
-        Listing::Refused(why) => Standing::Refused(why),
+    list.map_or(Listing::Unknown, |l| l.about(m, key, &today))
+}
+
+/// The last day of a package's entry once it has passed, for its page ("Verified until").
+fn ended(list: Option<&MakersList>, m: &Manifest, key: &str) -> Option<String> {
+    match listing(list, m, key) {
+        Listing::Ended(until) => Some(until),
+        _ => None,
     }
 }
 
@@ -232,7 +252,7 @@ impl Makers {
         let kept = lock(&self.kept);
         let usable = |i: &Item| {
             let package = i.package.as_ref().ok().filter(|_| i.added.on)?;
-            let standing = standing(kept.list.as_ref(), &package.manifest, &package.key);
+            let standing = standing(kept.list.as_ref(), &package.manifest, &package.key, Some(i.added.installed_at));
             // (Whatever the list says since: no other driver opens a device in the middle of
             // its update.)
             let updating = self.updating(&i.added.maker);
@@ -261,7 +281,7 @@ impl Makers {
     pub fn said(&self) -> Vec<String> {
         let kept = lock(&self.kept);
         let say = |i: &Item| {
-            let how = match i.package.as_ref().map(|p| standing(kept.list.as_ref(), &p.manifest, &p.key)) {
+            let how = match i.package.as_ref().map(|p| standing(kept.list.as_ref(), &p.manifest, &p.key, Some(i.added.installed_at))) {
                 Ok(Standing::Verified) => "verified",
                 Ok(Standing::Unknown) => "not verified",
                 Ok(Standing::Refused(_)) => "stopped",
@@ -456,7 +476,7 @@ fn looked(state: &AppState, package: Package, bytes: Vec<u8>, repository: Option
     let others = makers.for_rescue();
     let mut kept = lock(&makers.kept);
     in_the_way(&package.manifest, &others)?;
-    let standing = standing(kept.list.as_ref(), &package.manifest, &package.key);
+    let standing = standing(kept.list.as_ref(), &package.manifest, &package.key, None);
     if let Standing::Refused(why) = &standing {
         return Err(format!("{}: {why}", package.manifest.name));
     }
@@ -552,7 +572,7 @@ pub fn texts(state: &AppState, language: &str) -> Value {
     let on: Vec<Arc<Package>> = {
         let kept = lock(&state.makers.kept);
         let packages = kept.items.values().filter(|i| i.added.on).filter_map(|i| i.package.as_ref().ok());
-        packages.filter(|p| !matches!(standing(kept.list.as_ref(), &p.manifest, &p.key), Standing::Refused(_))).cloned().collect()
+        packages.filter(|p| !matches!(standing(kept.list.as_ref(), &p.manifest, &p.key, None), Standing::Refused(_))).cloned().collect()
     };
     let mut packages = BTreeMap::new();
     let mut devices = BTreeMap::new();
@@ -625,7 +645,7 @@ fn put(state: &AppState, package: Package, bytes: &[u8], repository: Option<Stri
     let others = makers.for_rescue();
     in_the_way(&package.manifest, &others)?;
     let mut kept = lock(&makers.kept);
-    if let Standing::Refused(why) = standing(kept.list.as_ref(), &package.manifest, &package.key) {
+    if let Standing::Refused(why) = standing(kept.list.as_ref(), &package.manifest, &package.key, None) {
         return Err(why);
     }
     let m = &package.manifest;
@@ -868,10 +888,12 @@ pub fn view(state: &AppState) -> Value {
             let a = &i.added;
             let (mut v, why) = match &i.package {
                 Ok(p) => {
-                    let s = standing(kept.list.as_ref(), &p.manifest, &p.key);
+                    let s = standing(kept.list.as_ref(), &p.manifest, &p.key, Some(a.installed_at));
                     let why = if let Standing::Refused(why) = &s { Some(why.clone()) } else { None };
                     let fans = p.manifest.products.iter().any(|p| !p.fans.is_empty() || (p.module.is_some() && found::cools(p)));
                     let mut v = about(p, &s, experimental);
+                    // Its entry ended, and it stays verified as it was installed before.
+                    v["verified_until"] = json!(ended(kept.list.as_ref(), &p.manifest, &p.key).filter(|_| s == Standing::Verified));
                     v["fans_off"] = json!(fans && s != Standing::Verified && !experimental);
                     (v, why)
                 }

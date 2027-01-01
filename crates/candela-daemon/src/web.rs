@@ -48,6 +48,7 @@ mod pictures;
 mod ports;
 pub(crate) mod profile_files;
 mod reconnect;
+mod wanted;
 mod report;
 mod scene_tags;
 mod screen_pick;
@@ -168,8 +169,9 @@ pub(crate) fn and_more(skipped: u64) -> String {
 /// settings, which come after the website stops.
 pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// Serves the website and the API on `listener`, and on this PC's Tailscale address
-/// while that setting is on ([`tailscale`]), until `stop` resolves; both then let
+/// Serves the website and the API on `listener`, on this PC's Tailscale address
+/// while that setting is on ([`tailscale`]), and on the address saved in the settings
+/// once it can be had when it couldn't at the start ([`wanted`]), until `stop` resolves; both then let
 /// open connections finish for at most `grace`. Only `listener` counts for the
 /// result.
 pub async fn serve_service(
@@ -182,14 +184,19 @@ pub async fn serve_service(
     let places = listener::Places::new(listener::REMOTE_CONNECTIONS);
     let (stopping, told) = tokio::sync::watch::channel(false);
     let main = listener.local_addr()?;
-    let second = tokio::spawn(tailscale::run(state, app.clone(), main, places.clone(), told, grace));
+    // The address saved in the settings, once it can be had (when it couldn't at the
+    // start), while it is still the one saved.
+    let st = Arc::clone(&state);
+    let chosen = move || st.overrides.bind(&lock(&st.config));
+    let second = tokio::spawn(tailscale::run(state, app.clone(), main, places.clone(), told.clone(), grace));
+    let third = tokio::spawn(wanted::run(app.clone(), places.clone(), told, crate::listening::LOOK_AGAIN, grace, chosen));
     let stop = async move {
         stop.await;
         stopping.send_replace(true);
     };
     let served = serve_on(listener::Capped::new(listener, places), app, stop, grace).await;
-    // Told at the same moment, so it has at most the rest of the grace left.
-    let _ = tokio::time::timeout(grace, second).await;
+    // Told at the same moment, so they have at most the rest of the grace left.
+    let _ = tokio::time::timeout(grace, async { tokio::join!(second, third) }).await;
     served
 }
 
@@ -308,6 +315,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/firmware", get(firmware::list))
         .route("/api/firmware/choice", post(firmware::choice))
         .route("/api/firmware/install", post(firmware::install))
+        .route("/api/firmware/forget", post(firmware::forget))
         .route("/api/system", get(system::get))
         .route("/api/system/install", post(system::install))
         .route("/api/system/autostart", axum::routing::put(system::put_autostart))
@@ -390,6 +398,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/profiles/{name}/export", get(profile_files::export))
         .route("/api/profiles/{name}/activate", post(activate_profile))
         .route("/api/profiles/{name}/rename", post(rename_profile))
+        .route("/api/profiles/{name}/duplicate", post(duplicate_profile))
         .route("/api/processes", get(processes))
         .route("/api/games/companions", get(crate::companions::status))
         .route("/api/programs", get(crate::programs::list))
@@ -399,6 +408,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/sensors/parts", put(put_sensor_part))
         .route("/api/sensors/cards", put(put_sensor_cards))
         .route("/api/sensors/reset", post(reset_sensors))
+        .route("/api/sensors/look-again", post(look_again_sensors))
         .merge(crate::calculated::routes())
         .merge(crate::alerts::routes())
         .merge(crate::sounds::routes())
@@ -446,6 +456,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/api/fans/curves/{id}",
             axum::routing::put(fans::update_curve).delete(fans::delete_curve),
         )
+        .route("/api/fans/{device}", axum::routing::delete(fans::forget_device))
         .route("/api/fans/{device}/{channel}", axum::routing::put(fans::put_one))
         .route("/api/fans/{device}/{channel}/measured", axum::routing::delete(fans::forget_measured))
         .merge(crate::fans::import::routes())
@@ -471,6 +482,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/log", get(get_log))
         .route("/api/log/page-error", post(page_error))
         .route("/api/report", get(report::get))
+        .route("/api/report/mask", post(report::mask))
         .route("/api/live", get(live))
         .merge(crate::shared_files::routes())
         .merge(crate::audio::routes())
@@ -565,9 +577,9 @@ async fn status(
     }
     let stats = lock(&s.stats).clone();
     let profile = s.active_profile();
-    let (brightness, demo) = {
+    let (brightness, demo, chosen) = {
         let cfg = lock(&s.config);
-        (cfg.brightness, s.overrides.demo(&cfg))
+        (cfg.brightness, s.overrides.demo(&cfg), s.overrides.bind(&cfg))
     };
     let (leds, scene_gen) = {
         let engine = lock(&s.engine);
@@ -630,6 +642,9 @@ async fn status(
         "conflicts": conflicts,
         // Windows: whether Candela has administrator rights (RAM lighting needs them).
         "admin": crate::winctl::is_admin(),
+        // Windows: whether a prompt for administrator rights elevates this same
+        // account, so "Run with administrator rights" can work (null elsewhere).
+        "can_elevate": crate::winctl::can_elevate(),
         "uptime_s": s.now_s(),
         "fps_target": s.fps(),
         // What the render loop draws now: no faster than the fastest thing that takes frames.
@@ -641,6 +656,9 @@ async fn status(
         "devices": s.devices.len(),
         "leds": leds,
         "brightness": brightness,
+        // With the lights off: the devices that stay lit, left to another program
+        // or to their own lighting ("Off, except: Pump head").
+        "lit_anyway": if brightness <= 0.0 { s.devices.lit_anyway() } else { Vec::new() },
         "active_profile": profile,
         "demo": demo,
         "layout_gen": s.layout_gen.load(Ordering::Relaxed),
@@ -658,8 +676,9 @@ async fn status(
         "config_path": this_pc.then(|| s.config_path.display().to_string()),
         // Why "Apply at start" didn't apply the GPU values at this start, if it didn't.
         "gpu_start_skipped": s.gpu_tuning.start_skipped(),
-        // Why the emergency service isn't running, if it isn't (`guard::down_view`).
-        "emergency_service": crate::guard::down_view(),
+        // Why the emergency service isn't running, if it isn't, or can't rescue the
+        // fans on USB (`guard::status_view`).
+        "emergency_service": crate::guard::status_view(&s),
         // The SMBus lighting holding still for a game (`devices`, `holding`, `reason`).
         // The reason can name a program that runs, which is for this PC only.
         "game_hold": crate::game_hold::status(&s).seen_from(this_pc),
@@ -670,7 +689,8 @@ async fn status(
         // Microphones whose effects dropped off (the tray app shows each once).
         "notices": crate::micfx_watch::notices(&s),
         // The saved website address couldn't be had at the start: where Candela listens.
-        "listening": crate::listening::status(),
+        // Only while that is still the address saved now.
+        "listening": crate::listening::status_for(&chosen),
         // The sensor history: logging or not (`error` says why not), its size.
         "history": s.history.status(),
     });
@@ -681,7 +701,8 @@ async fn status(
     }
     let lang = crate::language::Lang::of_screen(&lock(&s.config));
     if let Some(list) = status["notices"].as_array_mut() {
-        list.extend(crate::listening::notices(lang));
+        list.extend(crate::listening::notices_for(lang, &chosen));
+        list.extend(s.config_store.notices(lang));
     }
     Ok(Json(status))
 }
@@ -723,6 +744,8 @@ fn device_views(s: &AppState) -> Vec<Value> {
                 "zones": d.zones,
                 "capabilities": d.caps,
                 "source": d.source,
+                // What its driver states: `{link, coolant, memory, firmware}`.
+                "facts": facts_view(&d),
                 "enabled": settings.enabled,
                 "linked": !unlinked.contains(&d.info.id),
                 "placement": placement,
@@ -800,6 +823,34 @@ fn device_views(s: &AppState) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+/// What the driver states about a device, for its About tab: `{link, coolant, memory,
+/// firmware}`, each null (or false) where it states nothing, and the page then says
+/// nothing of it. `link`: `cable`, `receiver`, `bluetooth` or `network`, as the driver
+/// says, or as the name it gives the device ends ("… (receiver)"). `memory`: `never`
+/// when none of what may write to its memory (an effect kept for the sleep, keys it
+/// keeps, a setting it keeps itself) is there, `when_asked` otherwise; only for
+/// Candela's own drivers of lighting that moves. `firmware`: `never` for Candela's own
+/// drivers, none of which updates firmware; a maker's package may.
+fn facts_view(d: &crate::devices::DeviceSnapshot) -> Value {
+    use crate::devices::DeviceSource;
+    let own = !d.info.driver.starts_with("maker_")
+        && matches!(d.source, DeviceSource::Hid | DeviceSource::Smbus | DeviceSource::SuperIo | DeviceSource::Virtual);
+    let link = d.facts.link.or_else(|| match d.source {
+        DeviceSource::Network => Some(candela_core::Link::Network),
+        DeviceSource::Hid => candela_drivers::hid_util::link_in_name(&d.info.name),
+        _ => None,
+    });
+    let still = matches!(d.caps.output, candela_core::OutputMode::Still { .. });
+    let writes = d.sleep.effects.iter().any(|e| e.stored) || d.keeps_keys || d.options.iter().any(|o| o.on_device);
+    let memory = (own && !still).then_some(if writes { "when_asked" } else { "never" });
+    json!({
+        "link": link,
+        "coolant": d.facts.coolant,
+        "memory": memory,
+        "firmware": own.then_some("never"),
+    })
 }
 
 /// What a device that only takes lighting that stands still shows, for the device
@@ -1654,8 +1705,9 @@ async fn set_conflict_keep_stopped(
 }
 
 /// `POST /api/admin` (Windows): has Candela run with administrator rights from now
-/// on, which RAM lighting needs. Sets up the login task with `candela install`
-/// unless it exists (Windows asks the user first), then restarts through it.
+/// on, which RAM lighting needs. Sets up the login task as Settings does unless
+/// this account has it on for this copy (Windows asks the user first), checks it
+/// afterwards, then restarts through it.
 async fn run_as_admin(State(s): St, peer: Option<Peer>) -> ApiResult {
     from_this_pc(peer)?;
     #[cfg(windows)]
@@ -1672,16 +1724,11 @@ async fn run_as_admin(State(s): St, peer: Option<Peer>) -> ApiResult {
             if let Some(why) = exe.parent().and_then(crate::elevation::admin_task_refusal) {
                 return Err(why.to_string());
             }
-            if !winctl::login_task_exists() {
-                match winctl::run_elevated(&exe, "install") {
-                    Ok(0) => {}
-                    Ok(code) => return Err(format!("`candela install` did not succeed (exit code {code})")),
-                    Err(winctl::Elevated::Declined) => {
-                        return Err("Windows asked for administrator rights and they were declined".into());
-                    }
-                    Err(winctl::Elevated::Failed(e)) => return Err(e),
-                }
-            }
+            // As Settings › General's "With administrator rights": a task that is off or
+            // starts another copy is set up anew, and one the prompt made for another
+            // account doesn't count (see `autostart::task_made`).
+            use crate::system::autostart::{self, Change, ServiceMode};
+            autostart::change(Change { service: Some(ServiceMode::Admin), app: None })?;
             let pid = std::process::id().to_string();
             winctl::spawn_detached(&exe, &["--restart-via-task".into(), pid]).map_err(|e| e.to_string())
         })
@@ -2380,13 +2427,13 @@ const HARDWARE: &[HardwareWords] = {
             "The Hydro coolers with a USB cable of their own (RGB PLATINUM, RGB PRO XT and RGB ELITE): the pump head's LEDs (and the fans' on PLATINUM kits), the fans' speed, the pump's mode and the liquid temperature. Nothing is saved on the cooler, and no fan setting goes out until fan control manages one of its fans; firmware older than 1.1.0 is only read. iCUE must not run at the same time.",
         )),
         words(asetek::DRIVER, "Fans and coolers", &["Lighting", "Pump and fan speed", "Liquid temperature"], "USB (Corsair's driver or WinUSB on Windows)", Some(
-            "Corsair's older coolers that Asetek made (Hydro H80i GT, H100i GTX, H110i GTX, H80i v2, H100i v2 and H115i; H100i, H115i and H150i PRO): one still colour for the pump head, the pump (on the H80i GT, H100i GTX, H110i GTX, H80i v2, H100i v2 and H115i in 17 levels: 50 % is the lowest, 100 % the highest), the fans' speed and the liquid temperature. The H80i PRO is only read. Never tried on one of these coolers: turn on experimental drivers to use it. Nothing is saved on the cooler, and nothing hands the pump and fans back to it: when Candela stops, the pump runs at full speed (on those six, at its highest level) and the fans at the speed set for that, unless another program has the cooler open then. While another program (liquidctl, OpenRGB, Open Link Hub) has the cooler, Candela leaves it alone. On Windows it needs Corsair's driver as iCUE installs it, or WinUSB (the System page says how; with WinUSB, iCUE and FanControl lose the cooler until you undo that in Device Manager). On Corsair's driver, while iCUE or its Corsair service runs, Candela leaves the cooler to them, the pump at full speed and the fans at their speed for when Candela stops. The EVGA CLC and NZXT Kraken X31 to X61 coolers are recognised and not driven.",
+            "Corsair's older coolers that Asetek made (Hydro H80i GT, H100i GTX, H110i GTX, H80i v2, H100i v2 and H115i; H100i, H115i and H150i PRO): one still colour for the pump head, the pump (on the H80i GT, H100i GTX, H110i GTX, H80i v2, H100i v2 and H115i in 17 levels: 50 % is the lowest, 100 % the highest), the fans' speed and the liquid temperature. The H80i PRO is only read. Never tried on one of these coolers: turn on experimental drivers to use it. Nothing is saved on the cooler, and nothing hands the pump and fans back to it: when Candela stops, the pump runs at full speed (on those six, at its highest level) and the fans at the speed set for that, unless another program has the cooler open then. While another program (liquidctl, OpenRGB, Open Link Hub) has the cooler, Candela leaves it alone. On Windows it needs Corsair's driver as iCUE installs it, or WinUSB (see Settings › This PC; with WinUSB, iCUE and FanControl lose the cooler until you undo that in Device Manager). On Corsair's driver, while iCUE or its Corsair service runs, Candela leaves the cooler to them, the pump at full speed and the fans at their speed for when Candela stops. The EVGA CLC and NZXT Kraken X31 to X61 coolers are recognised and not driven.",
         )),
         words(corsair_psu::DRIVER, "Sensors", &["Power, voltages and currents", "Temperatures"], "USB", Some(
             "HXi and RMi power supplies with a USB cable: input voltage and current, output power, each rail's voltage, current and power, two temperatures, the fan's speed and duty, and the uptime, on the Sensors page. Read only: Candela never changes a setting of it. On Linux, while the kernel's corsair-psu driver has it, Candela leaves it to the kernel. With iCUE running, some readings may be skipped.",
         )),
         words(corsair_axi::DRIVER, "Sensors", &["Power, voltages and currents", "Temperatures", "Fan readings"], "USB (Corsair's driver or WinUSB on Windows)", Some(
-            "The AX760i, AX860i, AX1200i, AX1500i and AX1600i: the input, the output power, each rail, the 12 V channels, the temperatures and the fan. Read only. Untested on real hardware: turn on experimental drivers to use it. On Windows it needs Corsair's driver as iCUE installs it, with iCUE and its Corsair service stopped, or WinUSB (the System page says how). While iCUE, its Corsair service or Open Link Hub runs, Candela leaves the power supply to it. The AX850i, AX1000i and AX1300i aren't read.",
+            "The AX760i, AX860i, AX1200i, AX1500i and AX1600i: the input, the output power, each rail, the 12 V channels, the temperatures and the fan. Read only. Untested on real hardware: turn on experimental drivers to use it. On Windows it needs Corsair's driver as iCUE installs it, with iCUE and its Corsair service stopped, or WinUSB (see Settings › This PC). While iCUE, its Corsair service or Open Link Hub runs, Candela leaves the power supply to it. The AX850i, AX1000i and AX1300i aren't read.",
         )),
         words(corsair_icue_link::DRIVER, "Fans and coolers", &["Lighting", "Fan and pump speed", "Temperatures"], "USB", Some(
             "Finds every device on its two chains by itself. iCUE must not run at the same time; while Candela lights the hub it also sets every fan and pump it knows, and an HXi SHIFT power supply's fan by its own temperature (the settings iCUE stored in the hub come back when Candela lets go).",
@@ -3421,12 +3468,12 @@ fn reaction_catalog() -> Value {
           "params": [colour, length(3000.0),
             { "key": "angle", "label": "Direction", "kind": "number", "min": 0.0, "max": 360.0, "help": "", "show": "direction", "unit": "°" }, width],
           "example": ReactionSpec::Sweep { color: c, duration_ms: 700, angle: 0.0, width: 0.2 } },
-        { "kind": "solid", "name": "Steady colour", "description": "The colour stays on without flashing, with a short fade in and out.",
+        { "kind": "solid", "name": "Steady colour", "description": "The colour stays on, with a short fade in and out.",
           "params": [colour,
             { "key": "duration_ms", "label": "Length", "kind": "number", "min": 100.0, "max": 10000.0, "help": "How long it stays on, unless it stays on while the event lasts", "show": "seconds", "unit": "s" },
             { "key": "fade_ms", "label": "Fade", "kind": "number", "min": 0.0, "max": 1000.0, "help": "How long it takes to fade in and out", "show": "seconds", "unit": "s" }],
           "example": ReactionSpec::Solid { color: c, duration_ms: 1000, fade_ms: 150 } },
-        { "kind": "animation", "name": "Animation", "description": "Up to eight tracks of motions over areas of the desk, from the animations' library.",
+        { "kind": "animation", "name": "Animation", "description": "One of your animations, or one from the library.",
           "params": [
             { "key": "duration_ms", "label": "Round", "kind": "number", "min": 100.0, "max": 20000.0, "help": "How long one round lasts", "show": "seconds", "unit": "s" },
             { "key": "pause_ms", "label": "Rest", "kind": "number", "min": 0.0, "max": 10000.0, "help": "The rest between two rounds while it holds", "show": "seconds", "unit": "s" },
@@ -3695,6 +3742,25 @@ async fn rename_profile(
     Ok(Json(json!({ "ok": true, "name": to })))
 }
 
+/// `POST /api/profiles/{name}/duplicate` with `{"to": "Copy"}`: a copy of the
+/// profile with its fan, GPU, monitor and device settings, as they are saved, so
+/// a device that isn't plugged in doesn't stop it. From a paired computer only its
+/// lighting is copied, as those settings stay with this PC.
+async fn duplicate_profile(
+    State(s): St,
+    peer: Option<Peer>,
+    Path(name): Path<String>,
+    ApiJson(body): ApiJson<RenameBody>,
+) -> ApiResult {
+    let to = crate::profiles::check_new_name(&body.to).map_err(ApiError::bad)?;
+    let settings = from_this_pc(peer).is_ok();
+    s.duplicate_profile(&name, &to, settings).map_err(|e| match e {
+        crate::profiles::RenameError::Missing(n) => ApiError::not_found(format!("no profile {n}")),
+        crate::profiles::RenameError::Taken(n) => ApiError::busy(format!("a profile named {n:?} exists already")),
+    })?;
+    Ok(Json(json!({ "ok": true, "name": to })))
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RenameBody {
@@ -3866,25 +3932,36 @@ async fn put_sensor_part(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJso
 async fn put_sensor_cards(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<SensorCards>) -> ApiResult {
     use crate::sensor_parts::{CardName, card_model, card_pci, check_card_name, check_cards};
     from_this_pc(peer)?;
-    let mut next = lock(&s.config).graphics_cards.clone();
+    // What the card is called now is looked up first; then the settings are read,
+    // changed and written under one lock, so two changes at the same moment both stay.
+    let name = body.name.as_deref().map(str::trim).filter(|n| !n.is_empty());
+    let named = match (&body.card, name) {
+        (Some(card), Some(name)) => {
+            card_pci(card).ok_or_else(|| ApiError::bad(format!("{card:?} isn't a graphics card's key")))?;
+            check_card_name(name).map_err(ApiError::bad)?;
+            // Kept with the model of the card there now.
+            let st = Arc::clone(&s);
+            let key = card.clone();
+            let auto = blocking(move || {
+                let view = crate::sensor_parts::View::now(&st);
+                view.parts.part(&key).map(|p| p.auto_name.clone().unwrap_or_else(|| p.name.clone()))
+            })
+            .await?
+            .ok_or_else(|| ApiError::bad(format!("no graphics card {card:?} now")))?;
+            Some(CardName { name: name.to_string(), model: card_model(&auto) })
+        }
+        _ => None,
+    };
+    let mut cfg = lock(&s.config);
+    let mut next = cfg.graphics_cards.clone();
     if let Some(card) = &body.card {
         card_pci(card).ok_or_else(|| ApiError::bad(format!("{card:?} isn't a graphics card's key")))?;
-        match body.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        match named {
             None => {
                 next.names.remove(card);
             }
-            Some(name) => {
-                check_card_name(name).map_err(ApiError::bad)?;
-                // Kept with the model of the card there now.
-                let st = Arc::clone(&s);
-                let key = card.clone();
-                let auto = blocking(move || {
-                    let view = crate::sensor_parts::View::now(&st);
-                    view.parts.part(&key).map(|p| p.auto_name.clone().unwrap_or_else(|| p.name.clone()))
-                })
-                .await?
-                .ok_or_else(|| ApiError::bad(format!("no graphics card {card:?} now")))?;
-                next.names.insert(card.clone(), CardName { name: name.to_string(), model: card_model(&auto) });
+            Some(named) => {
+                next.names.insert(card.clone(), named);
             }
         }
     } else if body.name.is_some() {
@@ -3897,7 +3974,8 @@ async fn put_sensor_cards(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJs
         next.as_one = on;
     }
     check_cards(&next).map_err(ApiError::bad)?;
-    lock(&s.config).graphics_cards = next.clone();
+    cfg.graphics_cards = next.clone();
+    drop(cfg);
     s.save_config();
     Ok(Json(json!({ "ok": true, "graphics_cards": next })))
 }
@@ -3920,6 +3998,15 @@ struct SensorPartChoice {
     part: Option<String>,
 }
 
+/// `POST /api/sensors/look-again`: the sources start afresh, as after a change of their
+/// settings; a WireView port left alone after it answered nothing is tried again. From
+/// this PC only.
+async fn look_again_sensors(State(s): St, peer: Option<Peer>) -> ApiResult {
+    from_this_pc(peer)?;
+    monitor::spawn(Arc::clone(&s));
+    Ok(Json(json!({ "ok": true })))
+}
+
 async fn reset_sensors(State(s): St) -> Json<Value> {
     for (e, _) in lock(&s.sensors).entries.values_mut() {
         e.reset();
@@ -3940,11 +4027,19 @@ async fn signals(State(s): St) -> Json<Value> {
     catalog.extend(s.lcds.reading_catalog());
     catalog.extend(crate::audio::signal_catalog());
     catalog.extend(crate::osd::signal_catalog());
+    catalog.extend(crate::pc_power::signal_catalog());
     catalog.extend(crate::agents::signal_catalog(&lock(&s.config)));
     // What each `sensor:<id>` signal is, for pickers to name and group them
     // (by part; every update rate, whatever the Monitor page shows).
+    let view = crate::sensor_parts::View::with(&s, true);
+    // The sensors each friendly signal is read from now, as the service chooses them, so
+    // that a picker doesn't need a copy of the rules (`cpu.clock` ← `sensor:hwinfo/…`).
+    let from: Map<String, Value> = view
+        .from
+        .iter()
+        .map(|(alias, ids)| (alias.clone(), json!(ids.iter().map(|id| format!("sensor:{id}")).collect::<Vec<_>>())))
+        .collect();
     let sensors: Vec<Value> = {
-        let view = crate::sensor_parts::View::with(&s, true);
         view.entries
             .iter()
             .map(|e| {
@@ -3967,7 +4062,7 @@ async fn signals(State(s): St) -> Json<Value> {
             })
             .collect()
     };
-    Json(json!({ "signals": values, "catalog": catalog, "sensors": sensors }))
+    Json(json!({ "signals": values, "catalog": catalog, "sensors": sensors, "from": from }))
 }
 
 /// Most signals one `POST /api/signals` may set.
@@ -4031,7 +4126,7 @@ async fn post_signals(State(s): St, peer: Option<Peer>, ApiJson(mut body): ApiJs
             "too many signals (at most {MAX_SIGNALS})"
         )));
     }
-    bus.extend_for(values, ttl);
+    bus.extend_pushed(values, ttl);
     Ok(Json(json!({ "ok": true, "set": count })))
 }
 
@@ -4525,7 +4620,10 @@ async fn live(ws: WebSocketUpgrade, State(s): St, peer: Option<Peer>) -> Respons
     let here = from_this_pc(peer).is_ok();
     // Taken before the upgrade: a new code from then on ends this connection too.
     let started = s.live_ends[usize::from(here)].load(Ordering::Acquire);
-    ws.max_message_size(LIVE_MAX_MESSAGE)
+    // The website asks for `candela` (with its key as a second one, see
+    // `local_auth.rs`) and gets it back; a client that asks for none gets none.
+    ws.protocols([local_auth::LIVE_PROTOCOL])
+        .max_message_size(LIVE_MAX_MESSAGE)
         .max_frame_size(LIVE_MAX_MESSAGE)
         .on_upgrade(move |socket| live_socket(socket, s, here, started))
 }

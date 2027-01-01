@@ -497,6 +497,8 @@ describe('Settings → Appearance', { skip }, () => {
       ['Twins', 'candela-tests · MIT · 1,234 downloads', null],
       ['Dracula Theme Official', 'dracula-theme · MIT · 483,792 downloads', 'Comes with Candela'],
     ]);
+    // Those left out for their licence are said under the list.
+    assert.equal(await page.locator('cd-theme-import .theme-closed').innerText(), '3 more have no open licence, so Candela can’t install them.');
     assert.deepEqual(await unnamedControls(page), []);
     await page.locator('cd-theme-import cd-item[heading="Twins"] cd-button button').click();
     const dialog = page.getByRole('dialog', { name: 'Themes in “Twins”' });

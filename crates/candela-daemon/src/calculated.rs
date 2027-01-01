@@ -43,7 +43,8 @@ const MAX_ID: usize = 40;
 pub const WINDOW_S: (f64, f64) = (2.0, 600.0);
 /// The largest offset, either way.
 const MAX_OFFSET: f64 = 1000.0;
-/// An input counts while its value is at most this old (as a fan curve's input).
+/// An input counts while its value is at most this old (as a fan curve's input); a
+/// value a script pushed, for its own `ttl`.
 const MAX_AGE: Duration = Duration::from_secs(3);
 /// Calculated sensors' signals start with this; their id follows.
 pub const PREFIX: &str = "sensor:calc/";
@@ -522,7 +523,7 @@ pub fn tick(state: &AppState, readings: &[SensorReading]) -> Vec<SensorReading> 
         let bus = lock(&state.signals);
         wanted
             .iter()
-            .filter_map(|s| bus.get_fresh(s, MAX_AGE).map(|v| (*s, f64::from(v))))
+            .filter_map(|s| bus.get_current(s, MAX_AGE).map(|v| (*s, f64::from(v))))
             .collect()
     };
     let outcomes = lock(&state.calculated).run(

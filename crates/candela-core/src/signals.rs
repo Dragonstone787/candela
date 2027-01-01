@@ -53,6 +53,8 @@ struct Entry {
     value: f32,
     at: Instant,
     ttl: Duration,
+    /// Pushed by a script (`POST /api/signals`): it keeps its own lifetime.
+    pushed: bool,
 }
 
 impl Entry {
@@ -205,6 +207,20 @@ impl SignalBus {
     }
 
     fn put(&mut self, name: String, value: f32, ttl: Duration, now: Instant) {
+        self.put_as(name, value, ttl, now, false);
+    }
+
+    /// Sets values pushed by a script (`POST /api/signals`), like
+    /// [`SignalBus::extend_for`]; [`SignalBus::get_current`] judges them by `ttl`.
+    pub fn extend_pushed<I: IntoIterator<Item = (String, f32)>>(&mut self, items: I, ttl: Duration) {
+        let now = Instant::now();
+        for (name, value) in items {
+            self.put_as(name, value, ttl, now, true);
+        }
+        self.sweep(now);
+    }
+
+    fn put_as(&mut self, name: String, value: f32, ttl: Duration, now: Instant, pushed: bool) {
         if !value.is_finite() {
             return;
         }
@@ -219,6 +235,7 @@ impl SignalBus {
                 value,
                 at: now,
                 ttl,
+                pushed,
             },
         );
     }
@@ -240,6 +257,17 @@ impl SignalBus {
         self.values
             .get(name)
             .filter(|e| e.fresh(now) && now.saturating_duration_since(e.at) <= max_age)
+            .map(|e| e.value)
+    }
+
+    /// Like [`SignalBus::get_fresh`], but a value a script pushed counts for its own
+    /// lifetime: a room sensor that reports once a minute isn't lost in between.
+    pub fn get_current(&self, name: &str, max_age: Duration) -> Option<f32> {
+        self.noted(name);
+        let now = Instant::now();
+        self.values
+            .get(name)
+            .filter(|e| e.fresh(now) && (e.pushed || now.saturating_duration_since(e.at) <= max_age))
             .map(|e| e.value)
     }
 
@@ -439,7 +467,7 @@ impl SignalBus {
         let at = Instant::now()
             .checked_sub(age)
             .expect("the clock goes back that far");
-        Arc::make_mut(&mut self.values).insert(name.into(), Entry { value, at, ttl });
+        Arc::make_mut(&mut self.values).insert(name.into(), Entry { value, at, ttl, pushed: false });
     }
 }
 
@@ -449,6 +477,20 @@ mod tests {
 
     fn set_aged(bus: &mut SignalBus, name: &str, value: f32, ttl: Duration, age: Duration) {
         bus.set_aged(name, value, ttl, age);
+    }
+
+    #[test]
+    fn a_pushed_value_counts_for_its_own_lifetime() {
+        let mut bus = SignalBus::default();
+        bus.extend_pushed([("room.temp".to_string(), 21.0)], Duration::from_secs(120));
+        bus.set("cpu.temp", 50.0);
+        // As if both were older than a curve takes.
+        assert_eq!(bus.get_current("room.temp", Duration::ZERO), Some(21.0));
+        assert_eq!(bus.get_fresh("room.temp", Duration::ZERO), None, "get_fresh stays as it was");
+        assert_eq!(bus.get_current("cpu.temp", Duration::ZERO), None, "a reading keeps the short limit");
+        // Past its own lifetime it is gone too.
+        Arc::make_mut(&mut bus.values).get_mut("room.temp").unwrap().at -= Duration::from_secs(121);
+        assert_eq!(bus.get_current("room.temp", Duration::from_secs(3600)), None);
     }
 
     #[test]

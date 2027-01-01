@@ -886,6 +886,10 @@ impl LcdDevice for LianLiUsbLcd {
         &self.info
     }
 
+    fn oled(&self) -> bool {
+        self.model.kind == Kind::OledCurve
+    }
+
     fn capabilities(&self) -> LcdCapabilities {
         let mut notes = vec!["Experimental: not yet tested on real hardware.".to_string()];
         match self.model.kind {

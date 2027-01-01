@@ -164,7 +164,7 @@ describe('Lighting › Effects', { skip }, () => {
       assert.ok(m.side && m.main && m.stage, 'the panel and the stage');
       assert.equal(m.insp, null, 'two layers: nothing selected, no inspector');
       assert.ok(m.side.right <= m.main.left, `the panel, then the stage: ${JSON.stringify([m.side, m.main])}`);
-      assert.ok(m.side.width >= 230 && m.side.width <= 290, `a narrow panel: ${m.side.width}`);
+      assert.ok(m.side.width >= 230 && m.side.width <= 420, `a panel of 240 to 420 px: ${m.side.width}`);
       assert.ok(m.height - m.stage.bottom <= 2, `the stage reaches the window's bottom: ${m.stage.bottom} of ${m.height}`);
       assert.ok(m.bar.bottom <= m.stage.top + 1 && m.bar.height <= 48, `one line of tools on top: ${JSON.stringify(m.bar)}`);
       const barLine = await page.locator('[data-part="toolbar"]').evaluate((el) => el.scrollWidth <= el.clientWidth);
@@ -196,6 +196,48 @@ describe('Lighting › Effects', { skip }, () => {
       await context.close();
     });
   }
+
+  test('the list of layers grows with the window, so a long name fits: 240 px at least, 420 at most', async () => {
+    const { api } = service();
+    for (const [width, want] of [[1280, 240], [1440, 259], [2560, 420]]) {
+      const { page, problems, context } = await h.page({ width, height: 900, scheme: 'light', api });
+      await liveService(page);
+      await open(page, h.url);
+      await page.waitForSelector('.lt-left', { timeout: 8000 });
+      const w = await page.locator('.lt-left').evaluate((e) => Math.floor(e.getBoundingClientRect().width));
+      assert.equal(w, want, `${width} px`);
+      assert.deepEqual(real(problems), []);
+      await context.close();
+    }
+  });
+
+  test('1440 px with a layer picked: Fit keeps every device left of the inspector, and picking another layer doesn’t move the view', async () => {
+    const { api } = service();
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, scheme: 'light', api });
+    await liveService(page);
+    await open(page, h.url);
+    await page.waitForSelector('.lt-stage .dev-box', { state: 'attached', timeout: 8000 });
+    /** The devices' boxes, the inspector's left edge and the view. */
+    const look = () => page.evaluate(() => {
+      const insp = document.querySelector('.lt-right');
+      const left = insp && !insp.closest('[hidden]') ? insp.getBoundingClientRect().left : Infinity;
+      const boxes = [...document.querySelectorAll('.lt-stage .dev-box')].map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+      return { left, right: Math.max(...boxes.map((r) => r.right)), n: boxes.length, view: boxes.map((r) => Math.round(r.left)).join(',') };
+    });
+    await page.locator('[data-part="layers"] .item', { hasText: 'Glow' }).locator('.item-main').click();
+    await page.waitForSelector('.lt-right .insp-head', { timeout: 8000 });
+    await page.waitForTimeout(400);
+    const a = await look();
+    assert.ok(a.n > 0, 'devices on the stage');
+    assert.ok(a.right <= a.left + 1, `every device left of the inspector: ${a.right} and ${a.left}`);
+    // Another layer: the view stays.
+    const other = page.locator('[data-part="layers"] .item').filter({ hasNotText: 'Glow' }).first().locator('.item-main');
+    await other.click();
+    await page.waitForTimeout(400);
+    assert.equal((await look()).view, a.view, 'the view didn’t move');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
 
   test('390 px: the stage, then the inspector, then the layers, nothing past the window', async () => {
     const { api } = service();
@@ -682,7 +724,7 @@ describe('Lighting › Effects', { skip }, () => {
   test('an event with a state: Stay on while it lasts, or another signal; a steady colour; a signal event’s reading too', async () => {
     const overg = { enabled: true, event: 'wt.overg', effect: { type: 'solid', color: '#ffb000', duration_ms: 1000, fade_ms: 150 }, devices: null, scale_by_value: false, hold: 'wt.overg' };
     const hot = { enabled: true, event: 'gpu_hot', effect: { type: 'flash', color: '#ff0000', duration_ms: 450 }, devices: null, scale_by_value: false };
-    const steady = { kind: 'solid', name: 'Steady colour', description: 'The colour stays on without flashing, with a short fade in and out.', example: { type: 'solid', color: '#ffbe00', duration_ms: 1000, fade_ms: 150 },
+    const steady = { kind: 'solid', name: 'Steady colour', description: 'The colour stays on, with a short fade in and out.', example: { type: 'solid', color: '#ffbe00', duration_ms: 1000, fade_ms: 150 },
       params: [{ key: 'color', kind: 'color', label: 'Colour' }, { key: 'duration_ms', kind: 'number', label: 'Length', min: 100, max: 10000, show: 'seconds', unit: 's' }, { key: 'fade_ms', kind: 'number', label: 'Fade', min: 0, max: 1000, show: 'seconds', unit: 's' }] };
     const { api, puts } = service({
       scene: { ...SCENE(), reactions: [overg, hot] },
@@ -798,6 +840,32 @@ describe('Lighting › Effects', { skip }, () => {
     await until(page, () => /^Off$/.test(document.querySelector('[data-key="game:wt"] .item-sub')?.textContent || ''));
     await game.getByRole('switch').click({ force: true });
     await soon(() => puts.at(-1).reactions.filter((r) => r.event.startsWith('wt.')).every((r) => r.enabled === true), 'on again as it was');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('the left list lines up: the layers’ switches where the reactions’ start, the drag handle in the margin, the follow arrow beside its words', async () => {
+    const scene = SCENE();
+    scene.reactions.push({ enabled: true, event: 'wt.kill', effect: { type: 'flash', color: '#00ff00', duration_ms: 450 }, devices: null, scale_by_value: false });
+    const WT = { id: 'wt', name: 'War Thunder', events: [{ name: 'kill', description: 'You destroyed an enemy' }] };
+    const { api } = service({ scene, more: { '/api/games': { games: [WT] } } });
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, scheme: 'light', api });
+    await liveService(page);
+    await open(page, h.url, '[data-part="reactions"] .rx-group');
+    const left = (/** @type {string} */ sel) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().left);
+    const layer = await left('[data-part="layers"] .item [data-role="switch"]');
+    const reaction = await left('[data-part="reactions"] .rx-group [role="switch"]');
+    assert.ok(Math.abs(layer - reaction) <= 1, `the layers’ switches at ${layer}, the reactions’ at ${reaction}`);
+    // The handle shows on hover, left of the switch, not over it.
+    const row = page.locator('[data-part="layers"] .item').first();
+    await row.hover();
+    const grip = await row.locator('.grip').evaluate((e) => { const r = e.getBoundingClientRect(); return { right: r.right, shown: getComputedStyle(e).opacity }; });
+    assert.equal(grip.shown, '1');
+    assert.ok(grip.right <= layer, `the handle ends at ${grip.right}, the switch starts at ${layer}`);
+    const middle = (/** @type {string} */ sel) => page.locator(sel).first().evaluate((e) => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; });
+    const arrow = await middle('[data-part="follow"] > summary > svg');
+    const words = await middle('[data-part="follow"] .fx-follow-count');
+    assert.ok(Math.abs(arrow - words) <= 1, `the arrow’s middle at ${arrow}, its words’ at ${words}`);
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -929,7 +997,8 @@ describe('Lighting › Effects', { skip }, () => {
     assert.deepEqual(ctx?.slice(1).filter((x) => x !== '—'), dots, 'the same actions as the ⋯');
     assert.deepEqual(dots, ['Move up', 'Move down', 'Hide', 'Duplicate', 'Copy', 'Paste above', 'Delete']);
     assert.equal(await page.locator('cd-context-menu .kit-menu-item.danger').innerText(), 'Delete', 'Delete marked, last');
-    // Hide, from the menu: the layer is saved hidden.
+    // Hide, from the menu, with the eye crossed out (the sun stays for brightness): the layer is saved hidden.
+    assert.equal(await page.locator('cd-context-menu .kit-menu-item', { hasText: 'Hide' }).locator('use').first().getAttribute('href'), '#i-eye-off');
     await page.locator('cd-context-menu .kit-menu-item', { hasText: 'Hide' }).click();
     await soon(() => puts.at(-1)?.layers?.[1]?.enabled === false, 'Glow saved hidden');
 

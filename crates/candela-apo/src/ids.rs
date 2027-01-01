@@ -111,10 +111,10 @@ pub const STATUS_VERSION: u64 = 1;
 /// older) have no mark and count as 0. `crates/candela-apo/plugin-level` keeps
 /// a hash of the sources it was last checked against; its test says when to
 /// look again (docs/develop/releasing.md).
-pub const PLUGIN_LEVEL: u32 = 1;
+pub const PLUGIN_LEVEL: u32 = 2;
 /// The level as it stands in the plugin's file, for the service to read from a
 /// DLL that never ran: [`LEVEL_PREFIX`], four digits, `;`.
-pub const LEVEL_MARK: &str = "candela-apo-level:0001;";
+pub const LEVEL_MARK: &str = "candela-apo-level:0002;";
 pub const LEVEL_PREFIX: &str = "candela-apo-level:";
 
 /// The level marked in the bytes of a plugin's file; `None` for a file without

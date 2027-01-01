@@ -302,6 +302,14 @@ pub struct Sample {
     pub core_mv: Option<f64>,
 }
 
+/// A status that says the card's handle or NVAPI itself is no longer valid (a
+/// driver update or reset): not initialised (-4), an invalid handle (-8), handles
+/// invalidated (-10), no physical GPU's handle (-101). The handles are to be
+/// listed anew.
+pub fn handle_lost(status: i32) -> bool {
+    matches!(status, -4 | -8 | -10 | -101)
+}
+
 #[cfg(windows)]
 pub mod win {
     use super::*;
@@ -329,6 +337,8 @@ pub mod win {
         clocks: Option<ClocksFn>,
         volts: Option<VoltFn>,
         gpus: Vec<Gpu>,
+        /// A call answered that its handle is no longer valid ([`handle_lost`]).
+        lost: bool,
     }
 
     impl Monitor {
@@ -362,6 +372,7 @@ pub mod win {
                 clocks,
                 volts,
                 gpus,
+                lost: false,
             })
         }
 
@@ -378,17 +389,24 @@ pub mod win {
                 .find(|g| g.address.is_some_and(|a| a.bus == bus && a.device == device))?;
             let h = gpu.handle.raw();
             let mut out = Sample::default();
+            let lost = std::cell::Cell::new(false);
+            let note = |status: i32| {
+                if handle_lost(status) {
+                    lost.set(true);
+                }
+                status
+            };
             if let Some(f) = thermal {
                 // SAFETY: a valid handle and a structure of the size its version states.
                 (out.hotspot_c, out.vram_c) = gpu
                     .thermal
-                    .read(generation(name), |t| unsafe { f(h, t) });
+                    .read(generation(name), |t| note(unsafe { f(h, t) }));
             }
             if let Some(f) = clocks {
                 // SAFETY: as above.
                 let read = |version: u32, clock_type: u32| {
                     let mut c = ClockFrequencies::new(version, clock_type);
-                    (unsafe { f(h, &mut c) } == 0).then_some(c)
+                    (note(unsafe { f(h, &mut c) }) == 0).then_some(c)
                 };
                 let version = *gpu.clock_version.get_or_insert_with(|| {
                     [CLOCK_FREQUENCIES_VER3, CLOCK_FREQUENCIES_VER2]
@@ -405,11 +423,18 @@ pub mod win {
             if let Some(f) = volts {
                 let mut v = VoltRailsStatus::new();
                 // SAFETY: as above.
-                if unsafe { f(h, &mut v) } == 0 {
+                if note(unsafe { f(h, &mut v) }) == 0 {
                     out.core_mv = v.core_mv();
                 }
             }
+            self.lost |= lost.get();
             Some(out)
+        }
+
+        /// A call answered that its handle or NVAPI is no longer valid: this monitor
+        /// is to be dropped and opened again, which lists the cards anew.
+        pub fn is_lost(&self) -> bool {
+            self.lost
         }
     }
 }
@@ -418,6 +443,12 @@ pub mod win {
 mod tests {
     use super::*;
     use std::mem::offset_of;
+
+    #[test]
+    fn only_a_dead_handle_or_library_counts_as_lost() {
+        assert!([-4, -8, -10, -101].into_iter().all(handle_lost));
+        assert!([0, -1, -3, -5, -9, -104].into_iter().all(|s| !handle_lost(s)));
+    }
 
     #[test]
     fn layouts_match_the_drivers() {

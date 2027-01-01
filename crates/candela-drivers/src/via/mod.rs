@@ -162,8 +162,7 @@ const VIAL_STOP_NOTE: &str = "When Candela stops, lighting that was off is off a
 const PER_KEY_NOTE: &str = "Per-key colours through VialRGB's direct effect.";
 const BREATHING_NOTE: &str = "The backlight breathes. Switching that off would write the \
     keyboard's memory, so Candela leaves it on.";
-const VIAL_DARK_NOTE: &str = "The keyboard's brightness was 0 when Candela started, and on this \
-    firmware Candela never goes above the brightness it found, so the lighting stays dark: turn \
+const VIAL_DARK: &str = "The lighting stays dark: its brightness was 0 when Candela started. Turn \
     the brightness up on the keyboard, then replug it.";
 const VIAL_BACKLIGHT_NOTE: &str = "The backlight is left as it is: on this firmware its \
     brightness setting shares its number with some boards' own lighting code.";
@@ -1765,7 +1764,8 @@ impl<I: HidIo + 'static> Device for Via<I> {
             Lighting::Vial(z) => {
                 notes.push(ZONES_NOTE.to_string());
                 match z.start {
-                    Some(start) if start.brightness == 0 => notes.push(VIAL_DARK_NOTE.to_string()),
+                    // A warning instead (`warning`).
+                    Some(start) if start.brightness == 0 => {}
                     Some(start) => notes.push(format!(
                         "Brightness never goes above what the keyboard had when Candela started \
                          ({} of 255): it isn't known whether this firmware keeps a higher value \
@@ -1989,7 +1989,12 @@ impl<I: HidIo + 'static> Device for Via<I> {
     }
 
     fn warning(&self) -> Option<String> {
-        self.port.quiet().then(|| qmk_guard::WARNING.to_string())
+        if self.port.quiet() {
+            return Some(qmk_guard::WARNING.to_string());
+        }
+        // On this firmware Candela never goes above the brightness it found.
+        let dark = matches!(&self.lighting, Lighting::Vial(z) if z.start.is_some_and(|s| s.brightness == 0));
+        dark.then(|| VIAL_DARK.to_string())
     }
 }
 

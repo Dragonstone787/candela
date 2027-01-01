@@ -1,6 +1,6 @@
 // The Modules page in a browser (pages/modules.js, module-custom.js;
-// docs/design/ui-plan.md 8.10): "This PC" as equal cells (what waits for the user
-// first, then in use, each once; what is on with nothing connected behind one line),
+// docs/develop/website-frame.md, "The Modules page"): "This PC" as equal cells (what waits for the
+// user first, then in use, each once; what is on with nothing connected behind one line),
 // the features with their switches, and one grid of equal brand tiles, all or one
 // kind of hardware's; the sheets of a brand and a module at their own addresses,
 // the old addresses, an editor's part of the address going with it; turning a
@@ -147,7 +147,7 @@ describe('Modules page', { skip }, () => {
     assert.deepEqual(await features.evaluateAll((l) => l.map((c) => [c.querySelector('.mb-name')?.textContent?.trim(), c.querySelector('.mb-state, .mb-sub')?.textContent?.trim(),
       /** @type {HTMLInputElement | null} */ (c.querySelector('input'))?.checked, !!c.querySelector('.mb-act a')].join(' | '))),
     ['War Thunder | Games | true | true', 'Wave Link | Found, off | false | false', 'Device capture | Tools | true | true', 'Zyx Hologram projector | Holograms | false | false']);
-    assert.deepEqual(await brands(page), ['Corsair', 'Elgato', 'Lian Li', 'ASUS', 'Keychron', 'ROCCAT', 'Thermal Grizzly', 'Turtle Beach', 'Zyx', 'Any brand']);
+    assert.deepEqual(await brands(page), ['Corsair', 'Elgato', 'Lian Li', 'ASUS', 'Govee', 'Keychron', 'LIFX', 'Nanoleaf', 'Philips Hue', 'ROCCAT', 'Thermal Grizzly', 'Turtle Beach', 'Twinkly', 'WiZ', 'WLED', 'Yeelight', 'Zyx', 'Any brand']);
     const tile = page.locator('.mb-tile[data-brand="lian-li"]');
     assert.equal(await tile.locator('.mb-on').innerText(), '2 on');
     assert.equal(await page.locator('.mb-tile[data-brand="corsair"] .mb-on').innerText(), 'Found, off');
@@ -220,6 +220,17 @@ describe('Modules page', { skip }, () => {
     assert.equal(await page.locator('.mb-tile[data-brand="keychron"]').getAttribute('href'), '#/modules/keychron_qmk');
     // A module of two brands: under each, by that brand's devices.
     for (const b of ['roccat', 'turtle-beach']) assert.equal(await page.locator(`.mb-tile[data-brand="${b}"] .mb-num`).innerText(), '1 device');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('each kind of hardware has its own picture: a game controller a gamepad, not the mouse mat', async () => {
+    const pad = mod({ id: 'pads', name: 'Zyx controllers', vendor: 'Zyx', kind: 'input', category: 'Game controllers' });
+    const { page, problems, context } = await open('#/modules/brand/zyx', { api: { 'GET /api/modules': view({ modules: [...MODULES, pad] }) } });
+    await sheetSays(page, 'Zyx');
+    const glyphs = await page.locator('.mb-mod').evaluateAll((l) => Object.fromEntries(l.map((r) => [r.querySelector('.mb-name')?.textContent?.trim(), r.querySelector('.mb-glyph use')?.getAttribute('href')])));
+    assert.equal(glyphs.Controllers ?? glyphs['Zyx controllers'], '#i-k-gamepad', JSON.stringify(glyphs));
+    assert.equal(await page.evaluate(() => !!document.querySelector('symbol#i-k-gamepad')), true);
     assert.deepEqual(problems, []);
     await context.close();
   });
@@ -384,6 +395,104 @@ describe('Modules page', { skip }, () => {
     await page.locator('cd-toast', { hasText: 'Lian Li Wireless is off' }).waitFor();
     assert.equal(puts().at(-1), 'lianli_wireless false');
     await until(page, () => /Off/.test(document.querySelector('.mbs-top')?.textContent || ''));
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('the memory sticks’ families: drawn while the module is on, each asked first with its warning, Cancel first, one that needs another waits', async () => {
+    const family = (/** @type {string} */ key, /** @type {string} */ label, needs = '') => ({ key, label, devices: `${label} kits`, warning: `${label}: a wrong write can stop the PC from booting.`, ...(needs ? { needs } : {}), on: false });
+    const switches = [family('ene_ddr4', 'ENE DDR4 sticks'), family('ene_ddr4_move', 'Give ENE DDR4 sticks their own addresses', 'ene_ddr4'), family('future', 'Future sticks')];
+    let on = /** @type {Record<string, boolean>} */ ({});
+    const memory = (/** @type {boolean} */ installed) => mod({ id: 'dram_lighting', name: 'RGB memory sticks', vendor: 'G.Skill', category: 'Memory', installed, switches: switches.map((x) => ({ ...x, on: !!on[x.key] })) });
+    let installed = false;
+    const state = () => view({ modules: [...MODULES, memory(installed)] });
+    const { page, problems, context, calls } = await open('#/modules/dram_lighting', { wait: '.mbs-top', api: {
+      'GET /api/modules': state,
+      'PATCH /api/settings': (/** @type {{ body: any }} */ { body }) => { on = { ...on, ...body.smbus.dram_lighting }; return {}; },
+    } });
+    assert.equal(await page.locator('[data-part="switches"]').count(), 0, 'nothing while the module is off');
+    installed = true;
+    await page.reload();
+    const part = page.locator('[data-part="switches"]');
+    await part.waitFor();
+    assert.equal(await part.locator('[data-role="none-on"]').innerText(), 'No family is turned on yet');
+    const sw = (/** @type {string} */ key) => part.locator(`[data-switch="${key}"] [role="switch"]`);
+    assert.equal(await sw('ene_ddr4_move').isDisabled(), true, 'waits for the switch it needs');
+    assert.equal(await part.locator('[data-switch="ene_ddr4_move"] .mb-item-sub').innerText(), 'Needs ENE DDR4 sticks');
+    assert.equal(await part.locator('[data-switch="future"] .mb-item-name').innerText(), 'Future sticks', 'a family the page doesn’t know: the service’s words');
+    const patches = () => calls.filter((c) => c.method === 'PATCH').map((c) => JSON.stringify(c.body));
+    // Asked first, the warning in full; Cancel has the focus, and keeps it off.
+    await sw('ene_ddr4').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /Turn on ENE DDR4 sticks\?/);
+    assert.match(await dialog.innerText(), /share their wires .* can stop the PC from booting/);
+    await until(page, () => document.activeElement?.closest('cd-button')?.textContent?.trim() === 'Cancel' || /** @type {any} */ (document.activeElement)?.label === 'Cancel');
+    await page.keyboard.press('Enter');
+    await until(page, () => !document.querySelector('dialog[open]'));
+    assert.equal(await sw('ene_ddr4').isChecked(), false);
+    assert.deepEqual(patches(), []);
+    // Turned on: saved, and the one that needed it can be turned on now.
+    await sw('ene_ddr4').click();
+    await dialog.getByRole('button', { name: 'Turn on' }).click();
+    await page.locator('cd-toast', { hasText: 'ENE DDR4 sticks: on' }).waitFor();
+    assert.deepEqual(patches(), ['{"smbus":{"dram_lighting":{"ene_ddr4":true}}}']);
+    await until(page, () => !document.querySelector('[data-part="switches"] [data-role="none-on"]'));
+    assert.equal(await sw('ene_ddr4').isChecked(), true);
+    assert.equal(await sw('ene_ddr4_move').isDisabled(), false);
+    // Off: at once, nothing asked.
+    await sw('ene_ddr4').click();
+    await page.locator('cd-toast', { hasText: 'ENE DDR4 sticks: off' }).waitFor();
+    assert.equal(patches().at(-1), '{"smbus":{"dram_lighting":{"ene_ddr4":false}}}');
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    assert.deepEqual(problems, []);
+    await context.close();
+    // From another PC: to see only.
+    const other = await open('#/modules/dram_lighting', { wait: '[data-part="switches"]', api: { 'GET /api/modules': state, '/api/status': { this_pc: false, version: '0.1.19', platform: 'windows' } } });
+    for (const x of await other.page.locator('[data-part="switches"]').getByRole('switch').all()) assert.equal(await x.isDisabled(), true);
+    await other.context.close();
+  });
+
+  test('lights on the network: a tile and a search hit each, which open the dialog with their kind chosen', async () => {
+    const { page, problems, context } = await open('#/modules');
+    const tile = page.locator('.mb-tile[data-netlight="hue"]');
+    assert.equal(await tile.getAttribute('aria-label'), 'Philips Hue: a light on the network');
+    assert.equal(await page.locator('.mb-tile[data-netlight="elgato"]').count(), 0, 'a brand with a tile of its own has no second one');
+    await tile.click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    assert.equal(await dialog.locator('cd-select').evaluate((e) => /** @type {any} */ (e).value), 'hue');
+    await page.keyboard.press('Escape');
+    await until(page, () => !document.querySelector('dialog[open]'));
+    await page.getByRole('searchbox', { name: 'Find a device, brand, module or USB id' }).fill('hue');
+    const hit = page.locator('.mb-result', { has: page.locator('[data-netlight="govee"]') });
+    assert.equal(await hit.count(), 0, 'only the kinds that match');
+    const row = page.locator('.mb-result', { has: page.locator('[data-netlight="hue"]') });
+    assert.match(await row.innerText(), /Philips Hue\s+Network light\s+Philips Hue: a light on the network/);
+    await row.getByRole('button', { name: 'Add a light: Philips Hue' }).click();
+    await dialog.waitFor();
+    assert.equal(await dialog.locator('cd-select').evaluate((e) => /** @type {any} */ (e).value), 'hue');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('a device a driver leaves out: one row with why, and no device rule to make', async () => {
+    const leftOut = [{ vid: '1e7d', pid: '9999', module: 'roccat', name: 'Vulcan Cloth',
+      why: 'nobody knows whether the mat saves every colour, or whether it works like the others, so it needs a test on a real one before Candela can light it' }];
+    const { page, problems, context } = await open('#/modules', { api: { 'GET /api/modules': view({ left_out: leftOut }) } });
+    const box = page.getByRole('searchbox', { name: 'Find a device, brand, module or USB id' });
+    await box.fill('1e7d:9999');
+    await until(page, () => /Left out/.test(document.querySelector('[data-part="results"]')?.textContent || ''));
+    const rows = page.locator('[data-part="results"] .mb-result');
+    assert.equal(await rows.count(), 1);
+    const said = await rows.first().innerText();
+    assert.ok(/^\s*ROCCAT Vulcan Cloth/.test(said) && /Left out/.test(said) && /Nobody knows whether the mat saves every colour, [\s\S]*can light it\./.test(said), said);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const cut = await rows.first().locator('.mb-r-info').evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight, getComputedStyle(e).whiteSpace]);
+      assert.deepEqual(cut, [0, 0, 'normal'], `the reason is whole at ${width} px`);
+    }
+    assert.equal(await page.getByRole('button', { name: 'Make a device rule' }).count(), 0);
     assert.deepEqual(problems, []);
     await context.close();
   });
@@ -664,8 +773,12 @@ describe('Modules page', { skip }, () => {
     const lines = panel.locator('.ag-lines');
     assert.equal(await panel.locator('.ag-file').innerText(), '%USERPROFILE%\\.claude\\settings.json');
     assert.deepEqual(JSON.parse(await lines.innerText()).hooks.Stop[0].hooks[0].args, ['agent', 'done', '--name', 'Claude']);
+    assert.deepEqual(JSON.parse(await lines.innerText()).hooks.SubagentStop[0].hooks[0].args, ['agent', 'off', '--name', 'Claude']);
+    // They changed: to be pasted again.
+    assert.match(await panel.locator('[data-role="ag-paste-again"]').getAttribute('text') ?? '', /^These lines changed on December 31, 2026: .* Paste them again; older lines keep working\.$/);
     await panel.locator('.seg label', { hasText: 'Codex' }).click();
     await until(page, () => /hooks\.json$/.test(document.querySelector('.ag-file')?.textContent ?? ''));
+    assert.equal(await panel.locator('[data-role="ag-paste-again"]').count(), 0, 'Codex’s lines are as they were');
     assert.equal(JSON.parse(await lines.innerText()).hooks.Stop[0].hooks[0].command, '"C:\\Program Files\\Candela\\candelaw.exe" agent done --name Codex');
     assert.match(await panel.locator('[data-part="setup"]').innerText(), /allow them once in Codex: \/hooks/);
     await panel.getByRole('button', { name: 'Copy' }).click();

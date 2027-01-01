@@ -23,6 +23,16 @@
 //! can't learn the token from it. The rule itself, what stays open without the
 //! token and why, is in `web/local_auth.rs`.
 //!
+//! A browser's cookie goes to every port of this PC, so a server on another port
+//! could take it and send requests of its own with it. The session is therefore
+//! only half: the ticket's sign-in also gives the page a key ([`LocalToken::page_key`],
+//! `<id>.<mac>` as well, with its own context), which the page keeps in its own
+//! storage, separate for each port, and sends with each request. Sessions made
+//! before pages had a key (signed with [`OLDER_SESSION_CONTEXT`]) are good only to
+//! trade for a key and a session of today ([`LocalToken::older_session_age`]): a page
+//! that was open during the update signs in again by itself. Nothing makes them any
+//! more, so they are all gone [`SESSION_IDLE`] days after.
+//!
 //! `--open-local-api` (demo, development and test runs) leaves the API open to
 //! every program on this PC, as before the token: the state starts open, and only
 //! `main` sets a token. Nothing in the API can open it again.
@@ -46,7 +56,11 @@ use std::time::{Duration, Instant};
 pub const TICKET_LIFE: Duration = Duration::from_secs(10);
 /// What a session's message starts with, so it can't stand for anything else the
 /// token may one day sign.
-const SESSION_CONTEXT: &str = "candela-local-session:";
+const SESSION_CONTEXT: &str = "candela-local-session-2:";
+/// What the sessions made before pages had a key were signed with.
+const OLDER_SESSION_CONTEXT: &str = "candela-local-session:";
+/// What a page's key's message starts with.
+const PAGE_CONTEXT: &str = "candela-local-page:";
 /// How long a browser session lasts without use, in days.
 pub const SESSION_IDLE: u32 = 30;
 /// Tickets kept at once: the oldest goes first (the tray app and `candela open`
@@ -119,6 +133,36 @@ impl LocalToken {
     pub fn session_age(&self, cookie: &str, today: u32) -> Option<u32> {
         let inner = crate::state::lock(&self.inner);
         cookie_age(inner.token.as_deref()?, cookie, today)
+    }
+
+    /// How many days ago `cookie` was made, if it is a session of the current token
+    /// from before pages had a key, that still counts: good only to trade for a key
+    /// (see the module notes).
+    pub fn older_session_age(&self, cookie: &str, today: u32) -> Option<u32> {
+        let inner = crate::state::lock(&self.inner);
+        age_in(OLDER_SESSION_CONTEXT, inner.token.as_deref()?, cookie, today)
+    }
+
+    /// A new key for a page signed in with a session (see the module notes); `None`
+    /// while open, or without random numbers.
+    pub fn page_key(&self) -> Option<String> {
+        let token = crate::state::lock(&self.inner).token.clone()?;
+        let mut id = [0u8; 12];
+        getrandom::fill(&mut id).inspect_err(|e| tracing::warn!("no random numbers for a page's key: {e}")).ok()?;
+        Some(page_key_of(&token, &instance_file::hex(&id)))
+    }
+
+    /// Whether `key` is a page's key of the current token, compared in a time that
+    /// doesn't depend on where they differ.
+    pub fn accepts_page_key(&self, key: &str) -> bool {
+        let inner = crate::state::lock(&self.inner);
+        let Some(token) = inner.token.as_deref() else {
+            return false;
+        };
+        let key = key.trim();
+        key.split_once('.')
+            .filter(|(id, mac)| is_hex(id, 24) && is_hex(mac, 64))
+            .is_some_and(|(id, _)| same(page_key_of(token, id).as_bytes(), key.as_bytes()))
     }
 
     /// Where the token is kept.
@@ -196,14 +240,40 @@ impl LocalToken {
 /// How many days ago `cookie`, a session of `token`, was made on `today`, if it
 /// still counts (see [`LocalToken::accepts_session`]).
 fn cookie_age(token: &str, cookie: &str, today: u32) -> Option<u32> {
+    age_in(SESSION_CONTEXT, token, cookie, today)
+}
+
+/// As [`cookie_age`], for sessions signed with `context`.
+fn age_in(context: &str, token: &str, cookie: &str, today: u32) -> Option<u32> {
     let cookie = cookie.trim();
     let (id, mac) = cookie.split_once('.')?;
-    let hex = |s: &str, len: usize| s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    if !hex(id, 32) || !hex(mac, 64) {
+    if !is_hex(id, 32) || !is_hex(mac, 64) {
         return None;
     }
     let age = today.checked_sub(u32::from_str_radix(&id[..8], 16).ok()?).filter(|age| *age < SESSION_IDLE)?;
-    same(session_of(token, id).as_bytes(), cookie.as_bytes()).then_some(age)
+    same(signed(context, token, id).as_bytes(), cookie.as_bytes()).then_some(age)
+}
+
+/// Whether `s` is `len` lowercase hex digits.
+fn is_hex(s: &str, len: usize) -> bool {
+    s.len() == len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// `<id>.<mac>`: HMAC-SHA256 with `token` as the key of `context` and `id`, as hex.
+fn signed(context: &str, token: &str, id: &str) -> String {
+    let mac = instance_file::hmac_sha256(token.as_bytes(), format!("{context}{id}").as_bytes());
+    format!("{id}.{}", instance_file::hex(&mac))
+}
+
+/// The page's key `id` of `token` (see the module notes).
+pub fn page_key_of(token: &str, id: &str) -> String {
+    signed(PAGE_CONTEXT, token, id)
+}
+
+/// A session `id` of `token` as they were made before pages had a key.
+#[cfg(test)]
+pub fn older_session_of(token: &str, id: &str) -> String {
+    signed(OLDER_SESSION_CONTEXT, token, id)
 }
 
 /// A new session of `token`, made today, with a random id; `None` without random
@@ -229,8 +299,7 @@ pub fn today() -> u32 {
 
 /// The session `id` of `token` (see the module notes): `<id>.<mac>`.
 pub fn session_of(token: &str, id: &str) -> String {
-    let mac = instance_file::hmac_sha256(token.as_bytes(), format!("{SESSION_CONTEXT}{id}").as_bytes());
-    format!("{id}.{}", instance_file::hex(&mac))
+    signed(SESSION_CONTEXT, token, id)
 }
 
 /// Compares in a time that doesn't depend on where the two differ.
@@ -459,6 +528,26 @@ mod tests {
         assert!(renewed.starts_with(&session_id(super::today(), "")) && state.accepts_session(&renewed));
         state.require("cd".repeat(32), None);
         assert_eq!(state.renewed(&made(today - 3), today), None);
+    }
+
+    #[test]
+    fn a_page_key_and_an_older_session_are_their_own_and_end_with_the_token() {
+        let token = "ab".repeat(32);
+        let state = LocalToken::open();
+        assert_eq!(state.page_key(), None, "none while open");
+        state.require(token.clone(), None);
+        let key = state.page_key().unwrap();
+        assert!(state.accepts_page_key(&key) && !state.accepts_page_key(&key[1..]) && !state.accepts_page_key(""));
+        assert!(!state.accepts_session(&key) && !key.contains(&token), "a key is no session");
+        let id = session_id(20_000, &"3".repeat(24));
+        let older = older_session_of(&token, &id);
+        assert_eq!(state.older_session_age(&older, 20_002), Some(2));
+        assert_eq!(state.session_age(&older, 20_002), None, "an older session alone isn't enough");
+        assert_eq!(state.older_session_age(&session_of(&token, &id), 20_002), None);
+        assert_eq!(state.older_session_age(&older, 20_000 + SESSION_IDLE), None, "a month after");
+        state.require("cd".repeat(32), None);
+        assert!(!state.accepts_page_key(&key));
+        assert_eq!(state.older_session_age(&older, 20_002), None);
     }
 
     #[test]

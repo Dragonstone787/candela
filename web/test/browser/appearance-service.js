@@ -151,7 +151,7 @@ export function service({ appearance = {}, here = true, slow, mine = [] } = {}) 
     },
     '/api/themes/openvsx/search': (/** @type {{ query: URLSearchParams }} */ { query }) => (query.get('q') === 'fail'
       ? reply(502, { error: 'open-vsx.org didn’t answer within 10 s' })
-      : { extensions: query.get('q') === 'twins' ? FOUND : [] }),
+      : { extensions: query.get('q') === 'twins' ? FOUND : [], closed: query.get('q') === 'twins' ? 3 : query.get('q') === 'night owl' ? 1 : 0 }),
     'POST /api/themes/openvsx/install': (/** @type {{ body: { namespace: string, name: string, version: string } }} */ { body }) => (body.name === 'twins-theme'
       ? stage('twins.vsix')
       : reply(502, { error: 'the package’s checksum isn’t the one Open VSX publishes' })),

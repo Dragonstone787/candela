@@ -459,7 +459,8 @@ fn parse(f: &Found, pause: Duration) -> Result<Read, String> {
             let bytes = read(&f.path)?;
             let start = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
             if start.starts_with(b"PK\x03\x04") {
-                return Err("a ZIP container, whose contents aren’t known yet (description 14.2)".into());
+                // A ZIP container, whose contents aren't known yet (description 14.2).
+                return Err("this kind of export can’t be read yet".into());
             }
             let root = xml::parse(&bytes)?;
             let mut r = Read::default();
@@ -678,9 +679,27 @@ struct Item {
     path: String,
     profile: String,
     name: Option<String>,
-    /// Their device's key → the Candela device id the user chose.
+    /// Their device's key → the Candela device id the user chose, or the ids of
+    /// several (the memory sticks Aura lights as one).
     #[serde(default)]
-    devices: BTreeMap<String, String>,
+    devices: BTreeMap<String, Targets>,
+}
+
+/// One Candela device or several for a device of the other program.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Targets {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Targets {
+    fn ids(&self) -> &[String] {
+        match self {
+            Targets::One(id) => std::slice::from_ref(id),
+            Targets::Many(ids) => ids,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -733,21 +752,26 @@ fn build(item: &Item, files: &[Found], here: &[Target], pause: Duration) -> Resu
     }
     let mut scene = SceneSpec::default();
     let mut report = Vec::new();
-    for (key, target) in &item.devices {
+    for (key, targets) in &item.devices {
         let d = p.devices.iter().find(|d| d.key == *key).ok_or_else(|| format!("“{}” has no device {key:?} now", p.name))?;
-        let t = here.iter().find(|t| t.info.id == *target).ok_or_else(|| format!("{target:?} isn’t a device Candela has now"))?;
+        if targets.ids().is_empty() {
+            return Err(format!("“{}”: choose a device for {}", p.name, d.hint.name));
+        }
         if d.pieces.is_empty() {
             return Err(format!("“{}”: nothing of {} can be imported", p.name, d.hint.name));
         }
-        let r = model::resolve(&d.pieces, t);
-        let own = scene.devices.entry(t.info.id.clone()).or_insert_with(|| DeviceScene::own(Vec::new(), false));
-        own.layers.extend(r.layers);
-        let left_out = [d.left_out.clone(), r.left_out].concat();
-        let mut notes = [d.notes.clone(), r.notes].concat();
-        if leds(t) == 0 {
-            notes.push(no_leds(t));
+        for target in targets.ids() {
+            let t = here.iter().find(|t| t.info.id == *target).ok_or_else(|| format!("{target:?} isn’t a device Candela has now"))?;
+            let r = model::resolve(&d.pieces, t);
+            let own = scene.devices.entry(t.info.id.clone()).or_insert_with(|| DeviceScene::own(Vec::new(), false));
+            own.layers.extend(r.layers);
+            let left_out = [d.left_out.clone(), r.left_out].concat();
+            let mut notes = [d.notes.clone(), r.notes].concat();
+            if leds(t) == 0 {
+                notes.push(no_leds(t));
+            }
+            report.push(json!({"key": key, "name": d.hint.name, "device": t.info.id, "device_name": t.info.name, "layers": r.lines, "left_out": left_out, "notes": notes}));
         }
-        report.push(json!({"key": key, "name": d.hint.name, "device": t.info.id, "device_name": t.info.name, "layers": r.lines, "left_out": left_out, "notes": notes}));
     }
     if scene.devices.values().all(|s| s.layers.is_empty()) {
         return Err(format!("“{}”: nothing of it fits the devices chosen", p.name));

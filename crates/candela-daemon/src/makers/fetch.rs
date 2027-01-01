@@ -181,6 +181,7 @@ mod tests {
     #[test]
     fn the_lists_key_is_a_key_and_not_the_releases() {
         candela_maker::signed::check_key(LIST_KEY.trim()).unwrap();
-        assert_ne!(Some(LIST_KEY.trim()), update::signature::release_key().map(str::trim));
+        let line = LIST_KEY.trim().lines().last().unwrap();
+        assert!(!update::signature::release_key().is_some_and(|keys| keys.contains(line)));
     }
 }

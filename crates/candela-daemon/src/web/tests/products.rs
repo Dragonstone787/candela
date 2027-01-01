@@ -197,11 +197,22 @@ async fn the_ls100_setup_is_checked_applied_saved_and_restored() {
     assert_eq!(app.device("virtual:ls100").await["setup"], "monitor_backlight");
     let setup = app.get(uri).await;
     assert_eq!(setup["kind"], "monitor_backlight");
-    assert_eq!(setup["value"]["channels"][0]["mode"], "ultrawide");
+    assert_eq!(setup["value"]["channels"][0]["mode"], "strips");
     assert_eq!(setup["value"]["channels"][0]["monitor"], json!({ "diagonal_in": 34.0, "aspect": [43, 18] }));
     assert_eq!(setup["limits"]["channel_leds"], 138);
     assert_eq!(setup["limits"]["total_leds"], 192);
     assert_eq!(setup["limits"]["strip_lengths_mm"], json!([250, 350, 450, 1400]));
+    assert_eq!(setup["warnings"], json!([]), "the demo's strips fit its monitor");
+    let (status, _) = app.call("GET", "/api/devices/virtual:keyboard/setup", None, &[]).await;
+    assert_eq!(status, NOT_FOUND);
+
+    // iCUE's ultrawide preset on the same 34" 43:18: 900 mm on edges 797 mm long, allowed and said.
+    let ultrawide = json!({ "value": { "channels": [
+        { "mode": "ultrawide", "monitor": { "diagonal_in": 34, "aspect": [43, 18] }, "direction": "clockwise" },
+        { "mode": "none", "direction": "clockwise" } ], "fit": "physical" } });
+    let (status, v) = app.send("PUT", uri, ultrawide).await;
+    assert_eq!(status, OK, "{v}");
+    let setup = app.get(uri).await;
     assert_eq!(setup["warnings"].as_array().unwrap().len(), 2, "{setup}");
     let (status, _) = app.call("GET", "/api/devices/virtual:keyboard/setup", None, &[]).await;
     assert_eq!(status, NOT_FOUND);
@@ -618,4 +629,22 @@ async fn counting_a_ports_leds_saves_nothing() {
     assert_eq!(app.get(ports).await["counting"], Value::Null);
     assert_eq!(look().await, before);
     assert_eq!(lock(&app.state.config).device(id), saved.device(id));
+}
+
+#[tokio::test]
+async fn a_device_says_only_what_its_driver_states() {
+    let app = TestApp::new("facts");
+    let devices = app.get("/api/devices").await;
+    let facts = |id: &str| devices.as_array().unwrap().iter().find(|d| d["id"] == id).unwrap()["facts"].clone();
+    // The made-up cooler reads no coolant, and nothing tells how the made-up wireless
+    // fans or mouse hang on the PC: nothing is said of it.
+    for d in devices.as_array().unwrap() {
+        assert_eq!(d["facts"]["coolant"], false, "{}", d["id"]);
+        assert!(d["facts"]["link"].is_null(), "{}", d["id"]);
+        assert_eq!(d["facts"]["firmware"], "never", "{}", d["id"]);
+    }
+    // Settings the mouse keeps itself, keys the keyboard keeps: written when asked.
+    assert_eq!(facts("virtual:mouse")["memory"], "when_asked");
+    assert_eq!(facts("virtual:keyboard")["memory"], "when_asked");
+    assert_eq!(facts("virtual:hub")["memory"], "never");
 }

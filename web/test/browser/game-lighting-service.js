@@ -102,9 +102,9 @@ const merge = (target, patch) => (!patch || typeof patch !== 'object' || Array.i
 /**
  * The website's service with `state` as its game lighting.
  * @param {ReturnType<typeof nothing>} state
- * @param {{ admin?: boolean, thisPc?: boolean, failPatch?: boolean }} [opts]
+ * @param {{ admin?: boolean, canElevate?: boolean, thisPc?: boolean, failPatch?: boolean }} [opts]
  */
-export function gameLighting(state, { admin = true, thisPc = true, failPatch = false } = {}) {
+export function gameLighting(state, { admin = true, canElevate = true, thisPc = true, failPatch = false } = {}) {
   /** @type {any[]} */
   const patches = [];
   /** @type {any[]} */
@@ -118,7 +118,7 @@ export function gameLighting(state, { admin = true, thisPc = true, failPatch = f
   };
   const status = (/** @type {any} */ req) => {
     const base = typeof first['/api/status'] === 'function' ? first['/api/status'](req) : first['/api/status'];
-    return { ...base, admin, this_pc: thisPc, platform: 'windows' };
+    return { ...base, admin, can_elevate: canElevate, this_pc: thisPc, platform: 'windows' };
   };
   const api = pretend({
     '/api/status': status,

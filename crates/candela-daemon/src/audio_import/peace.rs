@@ -164,7 +164,7 @@ pub(super) fn chain(ini: &Ini, d: Defaults) -> Chain {
     } else if graphic {
         // Which filters Peace writes for a graphic group isn't described (14.13):
         // nothing is guessed.
-        c.left_out("GraphicEQ=1", at("General", "GraphicEQ"), "the bands are a graphic equaliser, whose filters Peace’s description doesn’t give (14.13): not translated");
+        c.left_out("GraphicEQ=1", at("General", "GraphicEQ"), "the bands are a graphic equaliser, whose filters Peace’s description doesn’t give: not translated");
     } else {
         bands(ini, d, &mut c);
     }

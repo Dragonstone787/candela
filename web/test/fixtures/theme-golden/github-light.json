@@ -80,7 +80,7 @@
     "tile-temperature": "#953800  ← palette #953800 (orange)",
     "tile-load": "#0969da  ← accent",
     "tile-fan": "#1b7c83  ← palette #1b7c83 (cyan)",
-    "tile-power": "#9a6700  ← palette #9a6700 (yellow)",
+    "tile-power": "#6a7c20  ← palette #9a6700 (yellow), turned from warn",
     "tile-clock": "#6639ba  ← palette #6639ba (purple)",
     "tile-game": "#bf3989  ← palette #bf3989 (pink)"
   },

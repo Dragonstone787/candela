@@ -104,6 +104,9 @@ export function findHardware(sensors, values) {
 export function quickNames(found, extra = []) {
   const out = [...FRIENDLY];
   const add = (/** @type {string | null | undefined} */ n) => { if (n && !out.includes(n)) out.push(n); };
+  // What the whole PC draws, worked out by the service (docs/develop/api/signals.md).
+  add('pc.power');
+  add('pc.power_measured');
   add(found.memUsed);
   add(found.memFree);
   add(found.gpuMemClock);
@@ -113,6 +116,32 @@ export function quickNames(found, extra = []) {
   add(found.pins?.voltage);
   for (const n of extra) add(n);
   return out;
+}
+
+/** @param {unknown} v @returns {v is number} */
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+
+/**
+ * The whole PC's draw: the service's `pc.power` (a power supply's output, else the
+ * processor and every graphics card, as Monitor counts it), with `rest` W for the
+ * rest of the PC when no power supply measures it (`rest`: 0 then). `cpu` and `gpu`
+ * are its parts where known: the cards together when counted from the parts.
+ * Without `pc.power` (an older service), the processor and the first card. Null
+ * without a value.
+ * @param {(name: string) => number | null} value @param {number} rest
+ * @returns {{ total: number, measured: boolean, cpu: number | null, gpu: number | null, rest: number } | null}
+ */
+export function wholePcDraw(value, rest) {
+  const cpu = value('cpu.power'), gpu = value('gpu.power'), pc = value('pc.power');
+  if (isNum(pc)) {
+    const measured = value('pc.power_measured') === 1;
+    // Added up from the parts, what isn't the processor's is the graphics cards' (all of them).
+    // Nothing left over and no card that says its power: unknown, not 0.
+    const over = Math.max(0, pc - (isNum(cpu) ? cpu : 0));
+    const cards = measured || (gpu === null && over <= 0.5) ? gpu : over;
+    return { total: measured ? pc : pc + rest, measured, cpu: isNum(cpu) ? cpu : null, gpu: isNum(cards) ? cards : null, rest: measured ? 0 : rest };
+  }
+  return isNum(cpu) && isNum(gpu) ? { total: cpu + gpu + rest, measured: false, cpu, gpu, rest } : null;
 }
 
 /** The readings whose history the sparklines start from (docs/develop/api/sensor-history.md, Sensor history: logged by default). */

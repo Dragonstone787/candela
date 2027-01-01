@@ -1,9 +1,9 @@
-// One frame for every page (docs/design/ui-plan.md, 5.1 to 5.5): at each width,
+// One frame for every page (docs/develop/website-kit.md, "Layout"): at each width,
 // every route has its title at the same place, the page area at the same left
 // edge with the same gutters, the page as wide as that area (no page sets a
 // width of its own), and its content starting at that left edge. Only the
-// window's width changes what is wide: the numbers are the plan's (5.1, and the
-// content widths of 4.4). A page whose template places it otherwise is named in
+// window's width changes what is wide: the numbers are the frame's
+// (docs/develop/website-frame.md, "The frame"). A page whose template places it otherwise is named in
 // EXCEPT, with why.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';

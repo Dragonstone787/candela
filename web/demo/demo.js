@@ -1,5 +1,5 @@
 // @ts-check
-// The demo's entry (docs/develop/fake-devices.md, "The demo on the web"): the built page loads it before
+// The demo's entry (docs/develop/fake-devices.md, "The demo on the website"): the built page loads it before
 // js/main.js. It puts the demo's service (service.js) behind `fetch('/api/…')` and the
 // live connection, so the website runs as it is, and adds the bar (bar.js). Only
 // tools/build.js puts it into a page; Candela itself carries nothing of it.

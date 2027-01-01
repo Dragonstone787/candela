@@ -1,12 +1,11 @@
 // @ts-check
-// Home (`#/home`, the start page): the dashboard (docs/design/ui-plan.md,
-// section 4). Status chips on top (only for what no card shows), then sections
-// of cards on the overview grid: Now (the alerts), System, Cooling, Graphics
-// card and Lighting, each with only what this PC has. The profile, the lights
-// and the master brightness are the sidebar's Now block's, not Home's. The Overview is built from the hardware (4.4, home/model.js) until
-// it is edited; other dashboards are tabs (`#/home/<id>`), kept by the service
-// (`GET/PUT /api/dashboards`, home/boards.js). A card whose reading or device
-// this PC lacks is left out. Edit mode (4.3) is home/editor.js, loaded when
+// Home (`#/home`, the start page): the dashboard (docs/develop/website.md, "Home"). Status chips
+// on top (only for what no card shows), then sections of cards on the overview grid: Now (the
+// alerts), System, Cooling, Graphics card and Lighting, each with only what this PC has. The
+// profile, the lights and the master brightness are the sidebar's Now block's, not Home's. The
+// Overview is built from the hardware (home/model.js) until it is edited; other dashboards are
+// tabs (`#/home/<id>`), kept by the service (`GET/PUT /api/dashboards`, home/boards.js). A card whose reading or device
+// this PC lacks is left out. Edit mode is home/editor.js, loaded when
 // Edit or "+ New" is pressed. Live data: home/live.js. The Lighting cards load
 // after the first frame.
 
@@ -29,13 +28,14 @@ import { deviceLedCount } from '../data.js';
 import { shownName } from '../lib/effect-words.js';
 import { presetWords } from '../lib/fans.js';
 import { fmtAge, fmtFixed } from '../lib/format.js';
+import { effectiveMemMhz } from '../lib/gpu-live.js';
 import { eventText } from '../lib/history.js';
-import { messages } from '../lib/i18n.js';
+import { formatNumber, messages } from '../lib/i18n.js';
 import { channelName, readingName, sensorNameOf } from '../lib/reading-names.js';
 import { enc } from '../lib/util.js';
 import { fmtReading } from '../kit/tile.js';
 import { now } from '../shell/now-state.js';
-import { REST_W, SPAN, HomeLive } from './home/live.js';
+import { SPAN, HomeLive } from './home/live.js';
 import { OVERVIEW, SUB, autoOverview, available, cardCols, contentHigh, overview, sectionRows, tracksFor } from './home/model.js';
 import { FRIENDLY } from './home/hardware.js';
 import { boards, loadBoards } from './home/boards.js';
@@ -96,8 +96,10 @@ const t = messages('home', {
   memory: 'Memory',
   'memory.load': '{v} in use',
   'memory.of': '{used} of {total}',
-  wholePc: 'Whole PC (estimate)',
-  'wholePc.sub': 'CPU {cpu} · GPU {gpu} · about {rest} for the rest',
+  wholePc: 'Whole PC',
+  'wholePc.about': 'Whole PC, about',
+  'wholePc.sub': 'CPU {cpu} · GPU {gpu} · rest {rest} W',
+  'wholePc.subMeasured': 'CPU {cpu} · GPU {gpu} W',
   fans: 'Fans',
   pump: 'Pump',
   'pump.of': 'Pump · {device}',
@@ -107,7 +109,7 @@ const t = messages('home', {
   'gpuFans.sub': { one: '{pct} · 1 fan', other: '{pct} · {n} fans' },
   'gpuFans.row': 'Fans',
   'gpuFans.group': 'Graphics card',
-  curve: 'Curve',
+  curve: 'Cooling profile',
   'curve.end': 'every fan and pump Candela runs',
   'curve.custom': 'Each fan and pump has its own setting.',
   power: 'Board power',
@@ -115,6 +117,7 @@ const t = messages('home', {
   'power.pct': 'of its power limit',
   clock: 'Core clock',
   'clock.mem': 'memory {v}',
+  'clock.memEffective': 'memory {v} effective',
   pins: '12V-2x6 · {hardware}',
   preset: 'Preset',
   'preset.end': 'saved per profile',
@@ -560,7 +563,8 @@ class HomePage extends CdElement {
       case 'gauge': {
         if (c.reading === 'cpu.temp') {
           const limit = isNum(safety?.cpu_critical) ? safety.cpu_critical : 95;
-          const sub = [isNum(d.cpuMax) ? t('cpu.max', { v: read(d.cpuMax, '°C') }) : '', d.found?.cpuTemp?.label || ''].filter(Boolean).join(' · ');
+          // The sensor's name is in the menu and on the page behind it: the line has the highest of the hour only.
+          const sub = isNum(d.cpuMax) ? t('cpu.max', { v: read(d.cpuMax, '°C') }) : '';
           return html`<cd-gauge fill label=${t('cpu.temp')} icon="s-temperature" kind="temperature" href="#/monitor" .value=${v('cpu.temp')} ?stale=${stale('cpu.temp')}
             unit="°C" min="20" max="100" .warn=${limit - 10} .limit=${limit} sub=${sub}></cd-gauge>`;
         }
@@ -661,13 +665,19 @@ class HomePage extends CdElement {
     }
     if (c.reading === 'gpu.clock') {
       const mem = d.found?.gpuMemClock ? v(d.found.gpuMemClock) : null;
+      // At its effective rate, as Performance writes it (an NVIDIA card's is twice the driver's number).
+      const eff = effectiveMemMhz({ vendor: d.gpuCard()?.vendor, live: { mem_clock_mhz: mem } });
+      const memText = eff !== null ? t('clock.memEffective', { v: read(eff, 'MHz') }) : isNum(mem) ? t('clock.mem', { v: read(mem, 'MHz') }) : '';
       return html`<cd-stat fill label=${t('clock')} icon="s-clock" kind="clock" href="#/performance" .value=${v('gpu.clock')} ?stale=${!isNum(v('gpu.clock'))} unit="MHz"
-        sub=${isNum(mem) ? t('clock.mem', { v: read(mem, 'MHz') }) : ''} .trend=${d.series.get('gpu.clock') ?? null} .span=${SPAN}></cd-stat>`;
+        sub=${memText} .trend=${d.series.get('gpu.clock') ?? null} .span=${SPAN}></cd-stat>`;
     }
     if (c.reading === 'whole-pc') {
       const w = d.wholePc();
-      return html`<cd-stat fill label=${t('wholePc')} icon="s-power" kind="power" .value=${w?.total ?? null} ?stale=${!w} unit="W"
-        sub=${w ? t('wholePc.sub', { cpu: read(w.cpu, 'W'), gpu: read(w.gpu, 'W'), rest: `${REST_W} W` }) : ''}></cd-stat>`;
+      const watts = (/** @type {number | null} */ x) => (isNum(x) ? formatNumber(Math.round(x)) : '–');
+      const sub = !w ? '' : w.measured ? (isNum(w.cpu) && isNum(w.gpu) ? t('wholePc.subMeasured', { cpu: watts(w.cpu), gpu: watts(w.gpu) }) : '')
+        : t('wholePc.sub', { cpu: watts(w.cpu), gpu: watts(w.gpu), rest: watts(w.rest) });
+      return html`<cd-stat fill label=${w && !w.measured ? t('wholePc.about') : t('wholePc')} icon="s-power" kind="power" .value=${w?.total ?? null} ?stale=${!w} unit="W"
+        sub=${sub} .trend=${d.series.get('whole-pc') ?? null} .span=${SPAN}></cd-stat>`;
     }
     return this.#sensorStat(c);
   }
@@ -751,8 +761,11 @@ class HomePage extends CdElement {
     // Devices that came back or work again since (newest first): their "is gone"
     // and "stopped working" are over.
     const back = new Set();
+    // An alert that is on is listed above already; its "raised" and "still on" not again.
+    const on = new Set(d.alerts.map((a) => String(a.id ?? '')));
     for (const e of d.events) {
       if (items.length >= ALERT_LINES) break;
+      if (e.kind === 'alert' && e.subject && on.has(e.subject)) continue;
       const look = eventLook(e);
       if (e.kind === 'device' && e.subject) {
         if (look.tone === 'ok') back.add(e.subject);

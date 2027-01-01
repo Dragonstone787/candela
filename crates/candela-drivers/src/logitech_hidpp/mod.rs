@@ -1592,9 +1592,12 @@ impl<I: HidIo> Device for Logitech<I> {
         }
     }
 
+    /// The emptiest battery of the devices that answer now; none while they sleep, are
+    /// off or gone, so an old level isn't shown or warned about as today's.
     fn battery(&self) -> Option<Battery> {
         self.members
             .iter()
+            .filter(|m| m.link == Link::Awake)
             .filter_map(|m| m.battery)
             .min_by_key(|b| b.percent)
     }

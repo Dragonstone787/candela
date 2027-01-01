@@ -25,8 +25,9 @@
 //!   switched off, then on 300 ms later; the switches are read back. Effects that
 //!   came up off are switched on again after 5, 15 and 45 s, while the read-back
 //!   doesn't match. An effect is never left between off and on by the service
-//!   stopping; a lost connection can, and the window the reconnection opens
-//!   switches it on.
+//!   stopping. A lost connection can: the effect is remembered from before it is
+//!   switched off until it is on again, and the next connection switches it on
+//!   first, whether re-arms by themselves are on or not.
 //! - **Remembering.** Once the lists have settled, effects Candela doesn't know
 //!   yet are remembered as they are (on or off); the card's switches change what
 //!   is remembered, and so do switches made in Wave Link itself while Candela is
@@ -643,6 +644,9 @@ struct Worker {
     reread: bool,
     window: Option<Window>,
     retry: Option<Retry>,
+    /// The effect a re-arm switched off and not yet on again: a connection lost in
+    /// between leaves it off, and the next one switches it on first.
+    left_off: Option<EffectKey>,
     busy: Option<Busy>,
     last: Option<Rearmed>,
     /// The effects' switches as last seen, to tell a switch made in Wave Link.
@@ -675,6 +679,7 @@ impl Worker {
             reread: false,
             window: None,
             retry: None,
+            left_off: None,
             busy: None,
             last: None,
             seen: Vec::new(),
@@ -858,6 +863,24 @@ impl Worker {
         if let Some(w) = &mut self.window {
             w.connected = true;
         }
+        self.switch_left_off();
+    }
+
+    /// Switches on the effect a re-arm left off when the connection broke, if it is
+    /// there and still off; it stays remembered while that can't be done.
+    fn switch_left_off(&mut self) {
+        let Some(key) = self.left_off.clone() else { return };
+        match self.snapshot.effect(&key).map(|e: &Effect| e.on) {
+            // Not listed (yet): kept for a later connection.
+            None => return,
+            Some(true) => {}
+            Some(false) => match self.switch_effect(&key, true) {
+                Ok(()) => tracing::info!("Wave Link: an effect a broken re-arm left off is on again"),
+                Err(Fail::Error(why)) => tracing::debug!("Wave Link: {why:?}"),
+                Err(f) => return self.failed(f),
+            },
+        }
+        self.left_off = None;
     }
 
     /// The connection is gone: look again at once (Wave Link may be restarting).
@@ -1179,16 +1202,23 @@ impl Worker {
                 self.busy = None;
                 return;
             }
+            // Remembered before it goes out: the answer may never come.
+            self.left_off = Some(key.clone());
             match self.switch_effect(key, false) {
                 Ok(()) => {}
                 Err(Fail::Error(why)) => {
                     tracing::debug!("Wave Link: {why:?}");
+                    self.left_off = None;
                     continue;
                 }
                 Err(f) => return self.abandon(cause, f),
             }
             std::thread::sleep(self.timing.gap);
-            match self.switch_effect(key, true) {
+            let back = self.switch_effect(key, true);
+            if !matches!(back, Err(Fail::Lost(_))) {
+                self.left_off = None;
+            }
+            match back {
                 Ok(()) => {}
                 // Read back as off, and switched on again by the retry.
                 Err(Fail::Error(why)) => tracing::debug!("Wave Link: {why:?}"),

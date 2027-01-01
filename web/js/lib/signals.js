@@ -23,6 +23,8 @@ export function signalOptions(signals, games) {
   const values = isObj(signals?.signals) ? signals.signals : {};
   const catalog = Array.isArray(signals?.catalog) ? signals.catalog : [];
   const sensors = Array.isArray(signals?.sensors) ? signals.sensors : [];
+  // The sensors each friendly signal is read from now, as the service chose them.
+  const from = isObj(signals?.from) ? signals.from : null;
   const gameNames = new Map((games?.games || []).map((g) => [g.id, g.name]));
   const groupOf = (name) => {
     const prefix = name.split('.')[0];
@@ -38,7 +40,8 @@ export function signalOptions(signals, games) {
   for (const c of catalog) {
     if (!c?.name || seen.has(c.name)) continue;
     seen.add(c.name);
-    items.push({ value: c.name, label: c.description || '', detail: shown(values[c.name], c.unit), group: groupOf(c.name), range: c.range, unit: c.unit, now: number(values[c.name]), at: items.length });
+    items.push({ value: c.name, label: c.description || '', detail: shown(values[c.name], c.unit), group: groupOf(c.name), range: c.range, unit: c.unit, now: number(values[c.name]), at: items.length,
+      ...(from ? { from: Array.isArray(from[c.name]) ? from[c.name].map(String) : [] } : {}) });
   }
   // Sensors keep the service's order (hardware, then kind, then name), grouped by the part of the PC they belong to.
   const hardware = [];

@@ -70,6 +70,8 @@ const t = messages('sessions.one', {
   thisTime: 'This time',
   lastTime: 'Last time',
   difference: 'Difference',
+  // The title of a difference to the last time: "against yesterday", "against 22 Dec".
+  against: 'against {day}',
 });
 
 const SECOND = 1000, MINUTE = 60 * SECOND, DAY = 86_400 * SECOND;
@@ -238,16 +240,18 @@ class MonSession extends CdElement {
   #when(s) {
     const one = dayOf(s.begin) === dayOf(s.end);
     const parts = [
-      s.running ? t('since', { when: whenOf(s.begin) }) : one ? t('span', { day: dayOf(s.begin), from: timeOf(s.begin), to: timeOf(s.end) }) : t('spanDays', { from: whenOf(s.begin), to: whenOf(s.end) }),
+      s.running ? t('since', { when: whenOf(s.begin, undefined, { within: true }) }) : one ? t('span', { day: dayOf(s.begin), from: timeOf(s.begin), to: timeOf(s.end) }) : t('spanDays', { from: whenOf(s.begin), to: whenOf(s.end) }),
       t('played', { length: lengthOf(s) }),
       ...(s.profile ? [t('profile', { name: s.profile })] : []),
     ];
     return html`<p class="gs-when">${parts.map((p) => html`<span>${p}</span>`)}</p>`;
   }
 
-  /** A difference to the last time, better or worse in words too. @param {Figure} f */
-  #difference(f) {
-    return f.diff ? html`<span class="gs-diff" data-verdict=${f.verdict || nothing}>${f.diff}${f.word ? html` <em>${f.word}</em>` : nothing}</span>` : nothing;
+  /** A difference to the last time, better or worse in words too; a screen reader says "1 °C more". @param {Figure} f @param {Session | null} [previous] */
+  #difference(f, previous) {
+    if (!f.diff) return nothing;
+    const title = previous ? t('against', { day: dayOf(previous.begin, undefined, { within: true }) }) : nothing;
+    return html`<span class="gs-diff" data-verdict=${f.verdict || nothing} title=${title}><span aria-hidden="true">${f.diff}</span><span class="vh">${f.spoken}</span>${f.word ? html` <em>${f.word}</em>` : nothing}</span>`;
   }
 
   /** @param {Session} s */
@@ -278,7 +282,7 @@ class MonSession extends CdElement {
       ${groups.map((g) => html`<tbody>
         <tr class="gs-group"><th scope="rowgroup" colspan=${previous ? 4 : 2}>${g.title}</th></tr>
         ${g.figures.map((f) => html`<tr data-figure=${f.key}><th scope="row">${f.label}${f.note ? html` <small>${f.note}</small>` : nothing}</th><td>${f.text}</td>
-          ${previous ? html`<td class="gs-was">${f.was || '–'}</td><td>${this.#difference(f)}</td>` : nothing}</tr>`)}
+          ${previous ? html`<td class="gs-was">${f.was || '–'}</td><td>${this.#difference(f, previous)}</td>` : nothing}</tr>`)}
       </tbody>`)}
     </table>`;
   }
@@ -298,10 +302,10 @@ class MonSession extends CdElement {
         ${logged.length ? html`<cd-button ghost small icon="download" label=${t('csv')} href=${exportUrl({ readings: logged, from: s.begin, to: s.end, session: s.gpu && s.id })}></cd-button>` : nothing}
         ${onThisPc() && !s.running ? html`<cd-button ghost small icon="trash" label=${t('delete')} @click=${() => this.#delete()}></cd-button>` : nothing}</span></div>
       <header class="gs-head">${sessionIcon(s, 'md')}<div>${s.running ? html`<cd-badge tone="ok">${t('running')}</cd-badge>` : nothing}${this.#when(s)}
-        <p class="gs-quiet">${previous ? html`${t('comparedWith')} <a href=${sessionHref(previous.id)}>${whenOf(previous.begin)}</a>` : t('first')}</p>
+        <p class="gs-quiet">${previous ? html`${t('comparedWith')} <a href=${sessionHref(previous.id)}>${whenOf(previous.begin, undefined, { within: true })}</a>` : t('first')}</p>
         ${changed ? html`<p class="gs-quiet" data-part="changed">${t('sinceThen', { what: changed })}</p>` : nothing}</div></header>
       <dl class="gs-heads">${headlineOf(s, previous).map((f) => html`<div data-figure=${f.key}><dt>${f.label}</dt>
-        <dd><b>${f.text.slice(0, -f.unit.length - 1)}</b> <span class="unit">${f.unit}</span></dd>${previous ? html`<dd>${this.#difference(f)}</dd>` : nothing}</div>`)}</dl>
+        <dd><b>${f.text.slice(0, -f.unit.length - 1)}</b> <span class="unit">${f.unit}</span></dd>${previous ? html`<dd>${this.#difference(f, previous)}</dd>` : nothing}</div>`)}</dl>
       ${s.frames ? (partlyMeasured(s) ? html`<p class="gs-quiet">${t('partFrames', { length: fmtUptime(s.frames.seconds) })}</p>` : nothing)
         : asks !== nothing ? asks
           : frames?.supported && !s.running ? html`<p class="gs-quiet">${t('noFrames')} <cd-help label=${t('measure')} .text=${t('measureHelp')}></cd-help></p>` : nothing}

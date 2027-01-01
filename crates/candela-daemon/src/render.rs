@@ -321,6 +321,9 @@ fn cycle_start(now: Instant, offset: f64, period: f64) -> Instant {
 /// way.
 const STILL_SETTLE: Duration = Duration::from_millis(900);
 
+/// A frame's values before rounding, in 8.8 fixed point (see `devices::Posted::fine`).
+type Fine = Vec<[u16; 3]>;
+
 /// What a device that only takes lighting that stands still shows.
 #[derive(Clone, Debug, PartialEq)]
 enum Look {
@@ -513,7 +516,9 @@ fn run(state: Arc<AppState>) {
     let mut last = Instant::now();
     let mut next = Instant::now();
     let mut buf: Vec<Rgb> = Vec::new();
-    let mut posts: Vec<(u64, Show)> = Vec::new();
+    // With a dithering device's values before rounding (see `Engine::device_frame_fine`).
+    let mut posts: Vec<(u64, Show, Option<Fine>)> = Vec::new();
+    let mut fine = Vec::new();
     let mut next_preview = Instant::now();
     let mut next_status = Instant::now();
     let (mut window_start, mut window_frames, mut window_busy) =
@@ -583,6 +588,7 @@ fn run(state: Arc<AppState>) {
             Vec::new()
         };
         let dim = state.devices.dim().to_bits();
+        let away = crate::session_events::away(&state);
 
         {
             let mut engine = lock(&state.engine);
@@ -602,8 +608,9 @@ fn run(state: Arc<AppState>) {
             }
             // Starts, stops or switches screen capture as the scene requires
             // (never blocks), and hands screen-ambience layers the latest picture.
-            // With the lights off nothing needs it.
-            let frame = lock(&state.screen).update(if lights_off { None } else { engine.screen_request() });
+            // With the lights off nothing needs it, nor with the screen off or the
+            // PC locked: nobody looks, and the layers fade out as without a picture.
+            let frame = lock(&state.screen).update(if lights_off || away { None } else { engine.screen_request() });
             engine.set_screen_frame(frame);
             engine.set_in_game(state.in_game.load(Ordering::Relaxed));
             // Likewise sound and the media session (see audio.rs; with the lights
@@ -625,9 +632,9 @@ fn run(state: Arc<AppState>) {
             // device by it wherever a scan has moved it in the list meanwhile.
             let map = lock(&state.engine_keys).clone();
             for (engine_index, &device_index) in map.iter().enumerate() {
-                engine.device_frame(engine_index, &mut buf);
+                engine.device_frame_fine(engine_index, &mut buf, &mut fine);
                 if engine.devices().get(engine_index).is_none_or(|d| d.output.still().is_none()) {
-                    posts.push((device_index, Show::Frame(buf.clone())));
+                    posts.push((device_index, Show::Frame(buf.clone()), (!fine.is_empty()).then(|| fine.clone())));
                     continue;
                 }
                 let look = || {
@@ -637,7 +644,7 @@ fn run(state: Arc<AppState>) {
                 };
                 let overlay = engine.overlay(engine_index).is_some();
                 if let Some(show) = stills.due(device_index, engine.revision(), look, overlay, &buf, now) {
-                    posts.push((device_index, show.clone()));
+                    posts.push((device_index, show.clone(), None));
                 }
             }
             // Screens in the lighting's colours take the lights (lcd/lighting.rs).
@@ -753,10 +760,10 @@ fn run(state: Arc<AppState>) {
         }
         resting = settled;
 
-        for (index, show) in posts.drain(..) {
+        for (index, show, fine) in posts.drain(..) {
             // Drawn for `now`: a device slower than the render loop is shown the
             // lighting for the moment its write goes out (see `worker::Sampler`).
-            state.devices.post_at(index, show, now);
+            state.devices.post_fine_at(index, show, fine, now);
         }
         for (index, cycle) in cycle_posts.drain(..) {
             state.devices.post_cycle(index, cycle);
@@ -1394,6 +1401,28 @@ mod tests {
         wait_for("drawing again", || !lock(&state.stats).idle);
         assert!(on.elapsed() < Duration::from_millis(500), "{:?}", on.elapsed());
         wait_for("captured again", || captures(&state) == (true, true));
+        state.shutdown.store(true, Ordering::SeqCst);
+        render.join().unwrap();
+        state.audio.shutdown();
+        lock(&state.screen).shutdown();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// With the screen off or the PC locked nobody looks: capture stops while the
+    /// lights stay on (the idle rule "keep"), and comes back with the screen.
+    #[test]
+    fn with_the_screen_off_or_locked_nothing_is_captured() {
+        let (state, dir, render) = lit_with_capture("away");
+        wait_for("the screen captured", || captures(&state).0);
+        crate::session_events::set_screen_off(&state, true);
+        wait_for("capture stops with the screen off", || !captures(&state).0);
+        assert!(!lock(&state.stats).idle, "the lights go on");
+        crate::session_events::set_screen_off(&state, false);
+        wait_for("captured again", || captures(&state).0);
+        crate::session_events::set_locked(&state, true);
+        wait_for("capture stops while locked", || !captures(&state).0);
+        crate::session_events::set_locked(&state, false);
+        wait_for("captured once unlocked", || captures(&state).0);
         state.shutdown.store(true, Ordering::SeqCst);
         render.join().unwrap();
         state.audio.shutdown();

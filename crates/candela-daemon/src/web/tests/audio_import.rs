@@ -61,7 +61,7 @@ async fn chosen_equalisers_are_saved_as_presets_and_nothing_is_applied() {
         let s = &cfg.micfx_saved[0];
         assert!(s.output);
         assert_eq!(s.device.as_deref(), Some("demo-out-headset"));
-        assert_eq!(s.settings["gain"], json!({"on": true, "db": -3.0}));
+        assert_eq!(s.settings["pre_gain"], json!({"on": true, "db": -3.0}));
         assert_eq!(cfg.micfx_outputs, effects_before, "nothing applied");
     }
     // Again: a new name.

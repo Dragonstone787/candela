@@ -1342,9 +1342,11 @@
     "effect": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": "heat",
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"
@@ -1352,6 +1354,7 @@
     "out": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": [
         {
@@ -1368,6 +1371,7 @@
         }
       ],
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"
@@ -1381,9 +1385,11 @@
     "effect": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": "heat",
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"
@@ -1391,6 +1397,7 @@
     "out": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": [
         {
@@ -1407,6 +1414,7 @@
         }
       ],
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"
@@ -1421,9 +1429,11 @@
     "effect": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": "heat",
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"
@@ -1431,6 +1441,7 @@
     "out": {
       "background": "#000000",
       "direction": "along",
+      "flash_limit": true,
       "mode": "spectrum",
       "palette": [
         {
@@ -1451,6 +1462,7 @@
         }
       ],
       "pulse": "beat",
+      "rise_ms": 0.0,
       "sensitivity": 1.0,
       "smoothing_ms": 0.0,
       "type": "audio"

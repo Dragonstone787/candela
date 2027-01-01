@@ -1,8 +1,7 @@
 // @ts-check
-// <cd-part-row>: one colour of a theme in the parts editor (docs/design/ui-plan.md,
-// 6.8): its swatch, which opens the kit's colour picker (the theme's palette
-// first, then any colour), what it colours, where the theme's colour came from,
-// and whether it was made readable or changed.
+// <cd-part-row>: one colour of a theme in the parts editor (docs/develop/themes.md): its swatch,
+// which opens the kit's colour picker (the theme's palette first, then any colour), what it
+// colours, where the theme's colour came from, and whether it was made readable or changed.
 //
 //   <cd-part-row label="Cards" value="#343746" original="#343746" from="editorWidget.background"
 //     .palette=${asPalette(resolved.palette.all)} contrast-with="#f8f8f2" contrast-as="background"

@@ -1,0 +1,578 @@
+{
+ "blend_modes":["normal","add","multiply","screen","lighten","darken"],
+ "effects":[
+  {
+   "description":"One colour everywhere.",
+   "example":{"color":"#ff7800","type":"solid"},
+   "kind":"solid",
+   "name":"Solid colour",
+   "params":[{"help":"","key":"color","kind":"color","label":"Colour"}]
+  },
+  {
+   "description":"A rainbow or a palette flowing across every device.",
+   "example":{
+    "angle":0,
+    "center_x":0.5,
+    "center_y":0.5,
+    "flow":0,
+    "palette":"rainbow",
+    "saturation":1,
+    "scale":1,
+    "shape":"straight",
+    "softness":1,
+    "speed":0.25,
+    "type":"rainbow_wave"
+   },
+   "kind":"rainbow_wave",
+   "name":"Rainbow wave",
+   "params":[
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
+    {
+     "help":"Straight bands, a spiral round a point, or rings out of a point",
+     "key":"shape",
+     "kind":"choice",
+     "label":"Shape",
+     "option_labels":["Straight","Spiral","Rings"],
+     "options":["straight","spiral","radial"]
+    },
+    {
+     "help":"How many times the effect fits across your setup",
+     "key":"scale",
+     "kind":"number",
+     "label":"Waves across canvas",
+     "marks":[[0.1,"One wide wave"],[0.5,"Once across"],[1,"One wave"],[2,"Two"],[4,"Many narrow"]],
+     "max":4,
+     "min":0.1
+    },
+    {
+     "help":"",
+     "key":"angle",
+     "kind":"number",
+     "label":"Direction",
+     "max":360,
+     "min":0,
+     "show":"direction",
+     "shown_if":{"key":"shape","values":["straight","spiral"]},
+     "unit":"°"
+    },
+    {
+     "help":"Where the spiral or rings start, 0 = left edge",
+     "key":"center_x",
+     "kind":"number",
+     "label":"Centre across",
+     "max":1,
+     "min":0,
+     "shown_if":{"key":"shape","values":["spiral","radial"]}
+    },
+    {"help":"0 = top edge","key":"center_y","kind":"number","label":"Centre down","max":1,"min":0,"shown_if":{"key":"shape","values":["spiral","radial"]}},
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {
+     "help":"Colours flowing into each other, or bands with edges",
+     "key":"softness",
+     "kind":"number",
+     "label":"Softness",
+     "marks":[[0,"Hard bands"],[0.5,"Soft bands"],[1,"Flowing"]],
+     "max":1,
+     "min":0
+    },
+    {
+     "help":"Even bands, or edges that ripple and bleed like watercolour",
+     "key":"flow",
+     "kind":"number",
+     "label":"Flow",
+     "marks":[[0,"Even"],[0.5,"Like watercolour"],[1,"Wandering"]],
+     "max":1,
+     "min":0
+    },
+    {
+     "help":"",
+     "key":"saturation",
+     "kind":"number",
+     "label":"Colour strength",
+     "marks":[[0,"White"],[0.5,"Pastel"],[1,"Full colour"]],
+     "max":1,
+     "min":0,
+     "show":"percent"
+    }
+   ]
+  },
+  {
+   "description":"Soft blotches of colour drifting into each other.",
+   "example":{"palette":"watercolour","saturation":1,"size":1,"softness":0.6,"speed":0.15,"type":"watercolour"},
+   "kind":"watercolour",
+   "name":"Watercolour",
+   "params":[
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":1,"min":0,"show":"speed"},
+    {
+     "help":"1 fits about two blotches across the setup",
+     "key":"size",
+     "kind":"number",
+     "label":"Blotch size",
+     "marks":[[0.2,"Fine"],[1,"Medium"],[4,"Large"]],
+     "max":4,
+     "min":0.2
+    },
+    {
+     "help":"Crisp blotches with darker edges, or colours fully blended",
+     "key":"softness",
+     "kind":"number",
+     "label":"Softness",
+     "marks":[[0,"Crisp"],[0.6,"Soft"],[1,"Blended"]],
+     "max":1,
+     "min":0
+    },
+    {
+     "help":"",
+     "key":"saturation",
+     "kind":"number",
+     "label":"Colour strength",
+     "marks":[[0,"White"],[0.5,"Pastel"],[1,"Full colour"]],
+     "max":1,
+     "min":0,
+     "show":"percent"
+    }
+   ]
+  },
+  {
+   "description":"A palette laid across the canvas, optionally scrolling.",
+   "example":{"angle":0,"palette":"sunset","scale":1,"speed":0.05,"type":"gradient"},
+   "kind":"gradient",
+   "name":"Gradient",
+   "params":[
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
+    {"help":"How many times the effect fits across your setup","key":"scale","kind":"number","label":"Repeats","max":4,"min":0.1}
+   ],
+   "retired":true
+  },
+  {
+   "description":"Everything fades through the colour wheel together.",
+   "example":{"saturation":1,"speed":0.1,"type":"spectrum_cycle"},
+   "kind":"spectrum_cycle",
+   "name":"Spectrum cycle",
+   "params":[
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":1,"min":-1,"show":"speed"},
+    {"help":"","key":"saturation","kind":"number","label":"Colour strength","max":1,"min":0,"show":"percent"}
+   ]
+  },
+  {
+   "description":"Slow fade in and out, stepping through the colours.",
+   "example":{"colors":["#00a0ff"],"min":0,"period":4,"type":"breathing"},
+   "kind":"breathing",
+   "name":"Breathing",
+   "params":[
+    {"help":"","key":"colors","kind":"colors","label":"Colours"},
+    {"help":"","key":"period","kind":"bindable","label":"Breath length","max":20,"min":0.5,"unit":"s"},
+    {"help":"","key":"min","kind":"number","label":"Lowest brightness","max":1,"min":0,"show":"percent"}
+   ]
+  },
+  {
+   "description":"Smooth flowing noise through a palette.",
+   "example":{"palette":"party","scale":1,"speed":0.25,"type":"plasma"},
+   "kind":"plasma",
+   "name":"Plasma",
+   "params":[
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":0,"show":"speed"},
+    {"help":"How many times the effect fits across your setup","key":"scale","kind":"number","label":"Detail","max":4,"min":0.2}
+   ]
+  },
+  {
+   "description":"Flames rising from the bottom of the canvas.",
+   "example":{"intensity":1,"palette":"fire","speed":1,"type":"fire"},
+   "kind":"fire",
+   "name":"Fire",
+   "params":[
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {"help":"Bind to GPU power for a load-reactive fire","key":"intensity","kind":"bindable","label":"Intensity","max":2,"min":0,"show":"percent"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":3,"min":0,"show":"speed"}
+   ]
+  },
+  {
+   "description":"Random sparkles fading out.",
+   "example":{"background":"#000000","colors":[],"density":0.15,"fade":0.8,"type":"twinkle"},
+   "kind":"twinkle",
+   "name":"Twinkle",
+   "params":[
+    {"help":"","key":"colors","kind":"colors","label":"Colours (empty = random)"},
+    {"help":"","key":"density","kind":"number","label":"Sparkles","max":2,"min":0},
+    {"help":"","key":"fade","kind":"number","label":"Fade time","max":5,"min":0.05,"unit":"s"},
+    {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
+   ]
+  },
+  {
+   "description":"A comet running along every zone, fan ring or strip.",
+   "example":{"bounce":false,"colors":["#ff2800"],"count":1,"length":0.35,"speed":0.5,"type":"chase"},
+   "kind":"chase",
+   "name":"Chase",
+   "params":[
+    {"help":"","key":"colors","kind":"colors","label":"Colours (per zone)"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":3,"min":-3,"show":"speed"},
+    {"help":"","key":"length","kind":"number","label":"Tail length","max":1,"min":0.05,"show":"percent"},
+    {"help":"","int":true,"key":"count","kind":"number","label":"How many","max":8,"min":1},
+    {"help":"","key":"bounce","kind":"bool","label":"There and back"}
+   ]
+  },
+  {
+   "description":"A band of light sweeping across the canvas.",
+   "example":{"angle":0,"background":"#000000","bounce":false,"color":"#00c8ff","speed":0.3,"tail":0,"type":"sweep","width":0.15},
+   "kind":"sweep",
+   "name":"Sweep",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
+    {"help":"","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"},
+    {"help":"The glow it leaves behind","key":"tail","kind":"number","label":"Tail","max":1,"min":0,"show":"percent"},
+    {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
+    {"help":"","key":"bounce","kind":"bool","label":"There and back"},
+    {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
+   ]
+  },
+  {
+   "description":"Drops falling across your setup, each with a tail.",
+   "example":{"amount":0.5,"angle":90,"background":"#000000","colors":["#1e6eff","#3caaff","#aadcff"],"length":0.15,"speed":0.4,"type":"rain"},
+   "kind":"rain",
+   "name":"Rain",
+   "params":[
+    {"help":"","key":"colors","kind":"colors","label":"Colours"},
+    {"help":"","key":"amount","kind":"number","label":"How much","marks":[[0.1,"A few drops"],[0.35,"Light rain"],[0.6,"Rain"],[1,"Downpour"]],"max":1,"min":0},
+    {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":0,"show":"speed"},
+    {"help":"","key":"length","kind":"number","label":"Tail length","max":1,"min":0.05,"show":"percent"},
+    {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
+    {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
+   ]
+  },
+  {
+   "description":"A live value from a sensor or game, as a bar or a colour.",
+   "example":{
+    "background":"#000000",
+    "direction":"along",
+    "mode":"fill",
+    "palette":"heat",
+    "type":"gauge",
+    "value":{"fallback":null,"input":[30,90],"output":[0,1],"signal":"gpu.temp","smoothing":1}
+   },
+   "kind":"gauge",
+   "name":"Gauge",
+   "params":[
+    {
+     "help":"Bind to a sensor or a game value, e.g. GPU temperature 30-90 °C or War Thunder's fuel",
+     "key":"value",
+     "kind":"bindable",
+     "label":"Value",
+     "max":1,
+     "min":0
+    },
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {"help":"","key":"mode","kind":"choice","label":"Mode","option_labels":["Fill","Colour"],"options":["fill","color"]},
+    {
+     "help":"Along each zone: every zone fills from its first LED. Left to right and the others: one bar across all LEDs of this layer. Custom order: as you pick them on the device.",
+     "key":"direction",
+     "kind":"choice",
+     "label":"Direction",
+     "option_labels":["Along each zone","Left to right","Right to left","Bottom to top","Top to bottom","Custom order"],
+     "options":["along","left_to_right","right_to_left","bottom_to_top","top_to_bottom","custom"]
+    },
+    {"help":"With Custom order: click the LEDs in the order the bar fills them","key":"order","kind":"led_order","label":"Fill order"},
+    {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
+   ]
+  },
+  {
+   "description":"LEDs behind a monitor take the colour of its edge.",
+   "example":{
+    "depth":0.12,
+    "fade_ms":1000,
+    "hold_ms":500,
+    "letterbox":true,
+    "map":[],
+    "saturation":1,
+    "screen":0,
+    "smoothing_ms":150,
+    "type":"screen_ambience",
+    "unmapped":"canvas"
+   },
+   "kind":"screen_ambience",
+   "name":"Screen ambience",
+   "params":[
+    {"help":"The monitor to follow","key":"screen","kind":"monitor","label":"Screen"},
+    {"help":"Which LEDs sit along which screen edge","key":"map","kind":"edge_map","label":"LED map"},
+    {
+     "advanced":true,
+     "help":"From the screen: the screen's colour at the LED's place on the canvas. Leave to the layers below: this layer leaves them out.",
+     "key":"unmapped",
+     "kind":"choice",
+     "label":"Unmapped LEDs",
+     "option_labels":["From the screen","Leave to the layers below"],
+     "options":["canvas","off"]
+    },
+    {
+     "advanced":true,
+     "help":"How far into the picture each LED looks",
+     "key":"depth",
+     "kind":"number",
+     "label":"How far in it looks",
+     "max":0.5,
+     "min":0.02,
+     "show":"percent"
+    },
+    {
+     "advanced":true,
+     "help":"Higher is calmer, lower reacts faster",
+     "key":"smoothing_ms",
+     "kind":"number",
+     "label":"Smoothing",
+     "max":1000,
+     "min":0,
+     "show":"seconds",
+     "unit":"s"
+    },
+    {"help":"","key":"saturation","kind":"number","label":"Colour strength","max":2,"min":0,"show":"percent"},
+    {"advanced":true,"help":"Ignore letterbox and pillarbox bars","key":"letterbox","kind":"bool","label":"Skip black bars"},
+    {
+     "help":"Keep the last colours this long when capture stops, or the picture goes black outside a game",
+     "key":"hold_ms",
+     "kind":"number",
+     "label":"Hold on black",
+     "max":10000,
+     "min":0,
+     "show":"seconds",
+     "unit":"s"
+    },
+    {"help":"Fade time after the hold","key":"fade_ms","kind":"number","label":"Then fade out","max":20000,"min":0,"show":"seconds","unit":"s"}
+   ]
+  },
+  {
+   "description":"Lights to what the PC plays or a microphone hears.",
+   "example":{
+    "background":"#000000",
+    "direction":"along",
+    "flash_limit":true,
+    "mode":"spectrum",
+    "palette":"heat",
+    "pulse":"beat",
+    "rise_ms":0,
+    "sensitivity":1,
+    "smoothing_ms":0,
+    "type":"audio"
+   },
+   "kind":"audio",
+   "name":"Audio",
+   "params":[
+    {
+     "help":"Level: a bar that fills with the loudness. Spectrum: the bands from bass to treble. Pulse: everything lights up with the beat or the loudness.",
+     "key":"mode",
+     "kind":"choice",
+     "label":"Mode",
+     "option_labels":["Level","Spectrum","Pulse"],
+     "options":["level","spectrum","pulse"]
+    },
+    {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
+    {
+     "help":"Along each zone, or across all LEDs of this layer, by where they sit",
+     "key":"direction",
+     "kind":"choice",
+     "label":"Direction",
+     "option_labels":["Along each zone","Left to right","Right to left","Bottom to top","Top to bottom"],
+     "options":["along","left_to_right","right_to_left","bottom_to_top","top_to_bottom"]
+    },
+    {
+     "help":"With Pulse: The beat flashes on every beat, Level follows the loudness",
+     "key":"pulse",
+     "kind":"choice",
+     "label":"Pulse follows",
+     "option_labels":["The beat","Level"],
+     "options":["beat","level"]
+    },
+    {"help":"Above 1 for quiet sound","key":"sensitivity","kind":"number","label":"Sensitivity","max":4,"min":0.25,"unit":"×"},
+    {
+     "advanced":true,
+     "help":"How slowly lights fall back",
+     "key":"smoothing_ms",
+     "kind":"number",
+     "label":"Smoothing",
+     "max":1000,
+     "min":0,
+     "show":"seconds",
+     "unit":"s"
+    },
+    {"advanced":true,"help":"How slowly lights rise","key":"rise_ms","kind":"number","label":"Rise time","max":300,"min":0,"show":"seconds","unit":"s"},
+    {"help":"At most 3 flashes a second","key":"flash_limit","kind":"bool","label":"Limit flashes","shown_if":{"key":"mode","values":["pulse"]}},
+    {"advanced":true,"help":"The unlit part, and everything while there is no sound","key":"background","kind":"color","label":"Background"},
+    {"help":"What this layer listens to: the choice on the Audio page, or its own device or app","key":"source","kind":"audio_source","label":"Sound from"}
+   ]
+  }
+ ],
+ "motions":[
+  {"colors":1,"goes_on":true,"group":"whole","id":"still","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":2,"goes_on":true,"group":"whole","id":"gradient","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":false,"group":"whole","id":"flash","seconds":0.95,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"breathe","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"blink","seconds":1,"size":0.3,"softness":0.2,"uses":["softness"]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"heartbeat","seconds":1.2,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"alarm","seconds":0.8,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":2,"goes_on":true,"group":"whole","id":"glow","seconds":2,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":2,"goes_on":true,"group":"whole","id":"faint","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"fade_to","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"whole","id":"course","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"whole","id":"cycle","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"whole","id":"hint","seconds":1.3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":2,"goes_on":false,"group":"moving","id":"wave","seconds":1,"size":0.25,"softness":1,"uses":["angle","size","softness"]},
+  {"colors":2,"goes_on":false,"group":"moving","id":"wipe","seconds":1,"size":0.3,"softness":0.3,"uses":["angle","softness"]},
+  {"colors":2,"goes_on":false,"group":"moving","id":"drain","seconds":1,"size":0.3,"softness":0.3,"uses":["angle","softness"]},
+  {"colors":2,"goes_on":true,"group":"moving","id":"chase","seconds":1.5,"size":0.3,"softness":0.5,"uses":["angle","size","softness"]},
+  {"colors":1,"goes_on":true,"group":"moving","id":"scanner","seconds":2,"size":0.18,"softness":0.7,"uses":["angle","size","softness"]},
+  {"colors":2,"goes_on":true,"group":"moving","id":"stripes","seconds":2,"size":0.25,"softness":0.3,"uses":["angle","size","softness"]},
+  {"colors":6,"goes_on":true,"group":"moving","id":"rainbow","seconds":3,"size":1,"softness":0.5,"uses":["angle","size"]},
+  {"colors":2,"goes_on":false,"group":"moving","id":"up","seconds":1.15,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":2,"goes_on":false,"group":"moving","id":"down","seconds":1.15,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":false,"group":"moving","id":"left","seconds":1.15,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":false,"group":"moving","id":"right","seconds":1.15,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":false,"group":"moving","id":"rise","seconds":3.1,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":2,"goes_on":true,"group":"moving","id":"fill","seconds":3.5,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":true,"group":"moving","id":"finish","seconds":3.5,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":false,"group":"moving","id":"burn","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":true,"group":"moving","id":"drift","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":2,"goes_on":true,"group":"moving","id":"turns","seconds":2,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":true,"group":"moving","id":"span","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":2,"goes_on":true,"group":"shapes","id":"pattern","seconds":1,"size":1,"softness":0,"uses":["pattern","angle","size","softness","origin"]},
+  {"colors":2,"goes_on":true,"group":"shapes","id":"shape","seconds":1,"size":1,"softness":0.5,"uses":["shape","softness"]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"pulse","seconds":2,"size":0.3,"softness":0.3,"uses":["origin","softness"]},
+  {"colors":2,"goes_on":false,"group":"shapes","id":"ring","seconds":0.95,"size":0.2,"softness":1,"uses":["origin","size","softness"]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"ring_in","seconds":0.95,"size":0.15,"softness":1,"uses":["origin","size","softness"]},
+  {"colors":4,"goes_on":false,"group":"shapes","id":"burst","seconds":2.4,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"beam","seconds":2,"size":0.25,"softness":0.5,"uses":["origin","size","softness"]},
+  {"colors":4,"goes_on":true,"group":"shapes","id":"halo","seconds":3,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"wheel","seconds":2,"size":0.25,"softness":0.4,"uses":["angle","origin","size","softness"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"spin","seconds":2.7,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":2,"goes_on":true,"group":"shapes","id":"heart","seconds":1.8,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"aid","seconds":2.7,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"arc","seconds":2,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"cross","seconds":1.5,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"claws","seconds":1.5,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":2,"goes_on":false,"group":"shapes","id":"slash","seconds":2.7,"size":0.13,"softness":0.5,"uses":["size"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"sides","seconds":1.5,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"middle","seconds":1.5,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"band","seconds":2,"size":0.34,"softness":0.5,"uses":["angle","size"]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"bar","seconds":2,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"border","seconds":2,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"edges","seconds":3.1,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":true,"group":"shapes","id":"throb","seconds":2,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"shapes","id":"frame","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":false,"group":"shapes","id":"flag","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"recoil","seconds":0.7,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":2,"goes_on":true,"group":"shapes","id":"checker","seconds":2,"size":0.25,"softness":0.5,"uses":["angle","size","softness"]},
+  {"colors":2,"goes_on":false,"group":"shapes","id":"splatter","seconds":3.1,"size":0.55,"softness":0.5,"uses":["size"]},
+  {"colors":2,"goes_on":true,"group":"shapes","id":"dead","seconds":3.5,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"sky","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"land","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"ground","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"shore","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":true,"group":"nature","id":"clouds","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"flight","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"fall","seconds":3,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":1,"goes_on":true,"group":"nature","id":"snow","seconds":4,"size":0.3,"softness":0.5,"uses":["angle","size"]},
+  {"colors":4,"goes_on":true,"group":"nature","id":"flames","seconds":2,"size":0.3,"softness":0.5,"uses":["angle"]},
+  {"colors":3,"goes_on":true,"group":"nature","id":"water","seconds":4,"size":0.5,"softness":0.5,"uses":["angle","size"]},
+  {"colors":3,"goes_on":true,"group":"nature","id":"aurora","seconds":6,"size":0.6,"softness":0.5,"uses":["angle","size"]},
+  {"colors":1,"goes_on":false,"group":"nature","id":"lightning","seconds":2,"size":0.18,"softness":0.5,"uses":["size"]},
+  {"colors":4,"goes_on":true,"group":"texture","id":"grain","seconds":3,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"texture","id":"noise","seconds":2,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":4,"goes_on":true,"group":"texture","id":"sparkle","seconds":1.8,"size":0.3,"softness":0.5,"uses":[]},
+  {"colors":5,"goes_on":true,"group":"texture","id":"confetti","seconds":2,"size":0.3,"softness":0.5,"uses":["size"]},
+  {"colors":2,"goes_on":true,"group":"texture","id":"matrix","seconds":2,"size":0.5,"softness":0.5,"uses":["angle","size"]},
+  {"colors":2,"goes_on":false,"group":"shapes","id":"stars","seconds":2.4,"size":0.3,"softness":0.5,"uses":["origin"]},
+  {"colors":1,"goes_on":false,"group":"shapes","id":"pillars","seconds":2.4,"size":0.3,"softness":0.5,"uses":[]}
+ ],
+ "palettes":["rainbow","fire","heat","ocean","forest","lava","sunset","ice","neon","party","toxic","gold","watercolour","pastel"],
+ "reactions":[
+  {
+   "description":"Everything flashes the colour, then fades out.",
+   "example":{"color":"#ffbe00","duration_ms":450,"type":"flash"},
+   "kind":"flash",
+   "name":"Flash",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"}
+   ]
+  },
+  {
+   "description":"A ring expanding from a point on the canvas.",
+   "example":{"color":"#ffbe00","duration_ms":900,"origin":null,"type":"ripple","width":0.12},
+   "kind":"ripple",
+   "name":"Ripple",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
+    {"help":"How wide the band of light is","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"},
+    {"help":"","key":"origin","kind":"origin","label":"Starts from"}
+   ]
+  },
+  {
+   "description":"A few smooth pulses.",
+   "example":{"color":"#ffbe00","count":3,"period_ms":300,"type":"pulse"},
+   "kind":"pulse",
+   "name":"Pulse",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","int":true,"key":"count","kind":"number","label":"Pulses","max":10,"min":1,"step":1},
+    {"help":"","key":"period_ms","kind":"number","label":"Each pulse","max":2000,"min":100,"show":"seconds","unit":"s"}
+   ]
+  },
+  {
+   "description":"Hard on/off flashing.",
+   "example":{"color":"#ffbe00","duration_ms":600,"hz":3,"type":"strobe"},
+   "kind":"strobe",
+   "name":"Strobe",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
+    {"help":"","key":"hz","kind":"number","label":"Flashes","max":10,"min":0.5,"unit":"per second"}
+   ]
+  },
+  {
+   "description":"One band of light crossing the canvas.",
+   "example":{"angle":0,"color":"#ffbe00","duration_ms":700,"type":"sweep","width":0.2},
+   "kind":"sweep",
+   "name":"Sweep",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
+    {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
+    {"help":"How wide the band of light is","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"}
+   ]
+  },
+  {
+   "description":"The colour stays on, with a short fade in and out.",
+   "example":{"color":"#ffbe00","duration_ms":1000,"fade_ms":150,"type":"solid"},
+   "kind":"solid",
+   "name":"Steady colour",
+   "params":[
+    {"help":"","key":"color","kind":"color","label":"Colour"},
+    {
+     "help":"How long it stays on, unless it stays on while the event lasts",
+     "key":"duration_ms",
+     "kind":"number",
+     "label":"Length",
+     "max":10000,
+     "min":100,
+     "show":"seconds",
+     "unit":"s"
+    },
+    {"help":"How long it takes to fade in and out","key":"fade_ms","kind":"number","label":"Fade","max":1000,"min":0,"show":"seconds","unit":"s"}
+   ]
+  },
+  {
+   "description":"One of your animations, or one from the library.",
+   "example":{"duration_ms":800,"tracks":[{"colors":["#ffbe00"],"motion":"ring"}],"type":"animation"},
+   "kind":"animation",
+   "name":"Animation",
+   "params":[
+    {"help":"How long one round lasts","key":"duration_ms","kind":"number","label":"Round","max":20000,"min":100,"show":"seconds","unit":"s"},
+    {"help":"The rest between two rounds while it holds","key":"pause_ms","kind":"number","label":"Rest","max":10000,"min":0,"show":"seconds","unit":"s"},
+    {"help":"1 to 8 motions drawn over each other, the first at the bottom","key":"tracks","kind":"tracks","label":"Tracks"}
+   ]
+  }
+ ]
+}

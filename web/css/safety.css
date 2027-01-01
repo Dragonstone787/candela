@@ -1,4 +1,4 @@
-/* The safety layer (docs/design/ui-plan.md, 6.12): what keeps a warning on screen
+/* The safety layer (docs/develop/website-kit.md, "Layers"): what keeps a warning on screen
    whatever a theme's own CSS does. app.css puts it first of Candela's layers, and
    for !important rules the first layer wins: nothing after it, a theme's
    !important included, overrides these.

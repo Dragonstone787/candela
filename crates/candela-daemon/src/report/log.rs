@@ -81,6 +81,8 @@ const SHOWN: &[&str] = &[
     "candela::modules",
     "candela::monitor",
     "candela::mqtt",
+    // A light's id stands in quotes.
+    "candela::netlights",
     "candela::nvml_ids",
     "candela::osd",
     // A pack's name stands in quotes.

@@ -216,7 +216,7 @@ pub fn login_task_xml(user: &str, launcher: &Path) -> String {
         r#"<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
-    <Description>Candela: RGB lighting, hardware monitor and game effects</Description>
+    <Description>Candela controls the lights, fans and screens in your PC, whichever brands they come from.</Description>
   </RegistrationInfo>
   <Triggers>
     <LogonTrigger>

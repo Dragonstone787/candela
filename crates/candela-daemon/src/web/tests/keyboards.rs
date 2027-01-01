@@ -264,6 +264,11 @@ async fn keys_changed_elsewhere_are_noticed_and_kept_or_put_back() {
 
     edit(&|copy| copy["last"]["map"]["keys"][caps] = json!(0x39));
     assert_eq!(app.get(KEYS).await["elsewhere"], 1);
+    // Another key changed meanwhile: the one changed elsewhere is still noticed.
+    let other = done(&app, "PATCH", KEYS, json!({ "changes": [{ "at": at(Y), "was": 0x1D, "to": 4 }] })).await;
+    assert_eq!((key(&other, Y), &other["elsewhere"]), (4, &json!(1)));
+    let other = done(&app, "PATCH", KEYS, json!({ "changes": [{ "at": at(Y), "was": 4, "to": 0x1D }] })).await;
+    assert_eq!(other["elsewhere"], 1, "only Keep it this way drops it");
     let kept = done(&app, "POST", &format!("{KEYS}/keep"), json!({})).await;
     assert_eq!((key(&kept, "3.0"), &kept["elsewhere"]), (0x29, &json!(0)));
 

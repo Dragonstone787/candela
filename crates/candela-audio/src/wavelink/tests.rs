@@ -94,6 +94,9 @@ struct World {
     outbox: Vec<Value>,
     /// Close the connection now.
     hang_up: bool,
+    /// Close it after the next switch that turns an effect off, without answering
+    /// that switch (the connection breaking in the middle of a re-arm).
+    hang_up_after_off: bool,
     /// Stop reading and answering (a Wave Link that hangs).
     deaf: bool,
 }
@@ -311,6 +314,9 @@ fn answer(world: &Mutex<World>, text: &str) -> Vec<String> {
         return vec![json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()];
     }
     let mut notes = Vec::new();
+    let switches_off = |list: &Value| list.as_array().into_iter().flatten().any(|e| e["isEnabled"] == json!(false));
+    let off = switches_off(&params["effects"]) || params["inputs"].as_array().into_iter().flatten().any(|i| switches_off(&i["effects"]));
+    let hang_up = off && std::mem::take(&mut w.hang_up_after_off);
     let result = match method.as_str() {
         "getApplicationInfo" => w.info.clone(),
         "getInputDevices" => json!({"inputDevices": w.devices}),
@@ -343,6 +349,10 @@ fn answer(world: &Mutex<World>, text: &str) -> Vec<String> {
         }
         _ => return error(-32601),
     };
+    if hang_up {
+        w.hang_up = true;
+        return Vec::new();
+    }
     let mut out = vec![json!({"jsonrpc": "2.0", "id": id, "result": result}).to_string()];
     out.extend(notes.iter().map(Value::to_string));
     out
@@ -877,6 +887,31 @@ fn by_itself_only_in_the_window_after_wake_and_once() {
     service.rearm().unwrap();
     until("re-armed on request", || fake.writes().len() == 12);
     until("recorded", || service.status().last.is_some_and(|l| l.cause == Cause::Request));
+    fake.all_allowed();
+}
+
+/// A connection that breaks between a re-arm's off and on: the next one switches
+/// the effect on first, though re-arms by themselves are off.
+#[test]
+fn an_effect_a_broken_re_arm_left_off_is_switched_on_by_the_next_connection() {
+    let folder = Folder::new("left_off");
+    let fake = Fake::start(wave_link());
+    folder.port(fake.port);
+    let settings = Settings { auto_rearm: false, ..Settings::default() };
+    let (service, saved) = start(&folder, settings, quick(), false);
+    until("remembered", || remembered(&saved, 3));
+    let connections = fake.with(|w| w.connections);
+    fake.with(|w| w.hang_up_after_off = true);
+    service.rearm().unwrap();
+    until("went away", || service.status().last.is_some_and(|l| l.outcome == Outcome::Failed));
+    // Wave Link switched it off and the connection broke before the "on".
+    until("connected again", || fake.with(|w| w.connections) > connections && service.status().state == State::Connected);
+    let both_on = || fake.with(|w| w.channels[0]["effects"][0]["isEnabled"] == json!(true) && w.devices[0]["inputs"][0]["effects"][0]["isEnabled"] == json!(true));
+    until("on again", both_on);
+    let writes = fake.writes();
+    assert_eq!(writes.len(), 2, "off, and on by the new connection: {writes:?}");
+    assert_eq!((writes[0].0 == writes[1].0, writes[0].1, writes[1].1), (true, false, true), "{writes:?}");
+    assert!(service.status().window.is_none(), "no window opened");
     fake.all_allowed();
 }
 

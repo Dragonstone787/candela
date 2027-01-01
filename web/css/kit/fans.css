@@ -38,7 +38,7 @@ cd-fans[fill] { overflow: hidden auto; }
 
 @media (forced-colors: active) {
   .kit-fan-bar { border: 1px solid; }
-  .kit-fan-bar > i { background: currentColor; }
+  .kit-fan-bar > i, .kit-fan[data-tone] .kit-fan-bar > i { background: CanvasText; forced-color-adjust: none; }
 }
 
 /* <cd-channel-row>: a channel as a row of a board. The columns (name, speed,
@@ -94,6 +94,8 @@ cd-channel-row[data-tone="warn"] :is(.kit-ch-kind, .kit-ch-status) { color: var(
 .kit-ch-rpm { display: flex; align-items: baseline; justify-content: flex-end; gap: var(--sp-4); white-space: nowrap; }
 .kit-ch-rpm b { font: var(--type-label); font-weight: 600; font-variant-numeric: tabular-nums; }
 .kit-ch-unit { color: var(--text-3); font: var(--type-caption); }
+/* The duty beside the speed, on a phone only, where its column is gone. */
+.kit-ch-rpm-duty { display: none; gap: var(--sp-4); color: var(--text-2); font: var(--type-small); font-variant-numeric: tabular-nums; }
 .kit-ch-none { color: var(--text-3); }
 .kit-ch-duty { display: grid; grid-template-columns: minmax(0, 1fr) 5ch; align-items: center; gap: var(--sp-8); color: var(--text-2); font: var(--type-small); }
 .kit-ch-duty > .kit-ch-none { grid-column: 1 / -1; text-align: right; }
@@ -102,7 +104,7 @@ cd-channel-row[data-tone="warn"] :is(.kit-ch-kind, .kit-ch-status) { color: var(
 .kit-ch-bar > i { position: absolute; inset: 0; border-radius: inherit; background: var(--accent); transform: scaleX(var(--v, 0)); transform-origin: left center; transition: transform var(--dur-2) var(--ease); }
 cd-channel-row[data-tone="bad"] .kit-ch-bar > i { background: var(--bad); }
 .kit-ch-spark { height: 22px; color: var(--text-3); }
-cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
+cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent-text); }
 .kit-ch-mode, .kit-ch-follows { display: grid; min-width: 0; }
 .kit-ch-mode cd-select { display: block; min-width: 0; }
 .kit-ch-mode select { width: 100%; }
@@ -127,12 +129,13 @@ cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
   .kit-ch-mode { grid-area: mode; padding-inline-start: var(--sp-8); }
   .kit-ch-follows { grid-area: follows; }
   .kit-ch-duty, .kit-ch-spark { display: none; }
+  .kit-ch-rpm-duty { display: inline-flex; }
 }
 
 @media (forced-colors: active) {
   cd-channel-row[open] .kit-ch-row { outline: 2px solid; outline-offset: -2px; }
   .kit-ch-bar { border: 1px solid; }
-  .kit-ch-bar > i { background: currentColor; }
+  .kit-ch-bar > i, cd-channel-row[data-tone] .kit-ch-bar > i { background: CanvasText; forced-color-adjust: none; }
 }
 
 /* ─── The Cooling page's layout (pages/fans.js) ───
@@ -183,6 +186,10 @@ cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
 @container cool-strip (width < 520px) {
   .cool-profile { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "choice" "now"; }
   .cool-profile > cd-segmented { justify-self: stretch; }
+  /* Two by two, in every language, so no choice is hidden off to the side. */
+  .cool-profile > cd-segmented .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .cool-profile > cd-segmented .seg label > span { padding-inline: var(--sp-6); }
+  .cool-profile > cd-segmented .seg-text { overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* The board. */
@@ -195,6 +202,8 @@ cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
 .cool-group-name a:hover { text-decoration-line: underline; }
 .cool-group-name .i { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
 .cool-group-kind { color: var(--text-3); font: var(--type-caption); }
+.cool-absent-item { display: flex; align-items: center; gap: var(--sp-8); padding: var(--sp-8) 0; color: var(--text-2); font: var(--type-small); }
+.cool-absent-item .i { flex: none; width: var(--icon-sm); height: var(--icon-sm); color: var(--text-3); }
 .cool-locked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-8); margin: 0; color: var(--text-2); font: var(--type-small); }
 .cool-locked-tag { padding: 0 var(--sp-6); border: 1px solid var(--line-strong); border-radius: var(--r-4); font: var(--type-caption); font-weight: 600; white-space: nowrap; }
 .cool-locked-why { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
@@ -212,7 +221,8 @@ cd-channel-row:is([open], :hover) .kit-ch-spark { color: var(--accent); }
 .cool-rest { font-weight: 400; }
 .cool-rest.cool-curve-link { color: var(--text-2); font-weight: 400; }
 .cool-src { display: inline-flex; align-items: baseline; gap: var(--sp-4); min-width: 0; color: var(--text-2); white-space: nowrap; }
-.cool-src-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The source keeps a least width ("CPU" whole): the name beside it gives way first. */
+.cool-src-name { min-width: 4ch; overflow: hidden; text-overflow: ellipsis; }
 .cool-src > b { flex: none; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .cool-unit { flex: none; color: var(--text-3); font: var(--type-caption); }
 .cool-by { color: var(--accent-text); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

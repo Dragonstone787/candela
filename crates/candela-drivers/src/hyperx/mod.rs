@@ -358,6 +358,8 @@ pub struct HyperX<I: HidIo> {
     mute_missing: bool,
     battery: Option<Battery>,
     next_battery: Option<Instant>,
+    /// A battery read went out and no reply came yet.
+    battery_asked: bool,
 }
 
 impl<I: HidIo> HyperX<I> {
@@ -426,6 +428,7 @@ impl<I: HidIo> HyperX<I> {
             mute,
             battery: None,
             next_battery: None,
+            battery_asked: false,
         };
         let mut notes = Vec::new();
         let mut abnt2 = false;
@@ -721,11 +724,14 @@ impl<I: HidIo> HyperX<I> {
         for report in self.port.drain()? {
             if let Some(b) = variant_d::battery_reply(&report) {
                 self.battery = Some(b);
+                self.battery_asked = false;
             }
             match variant_d::event(&report) {
                 Some(variant_d::Event::Wakes) => woke = true,
                 Some(variant_d::Event::Sleeps) => {
                     tracing::debug!("{}: going to sleep", self.info.name);
+                    // No old level while it sleeps; the next read brings it back.
+                    self.battery = None;
                 }
                 None => {}
             }
@@ -734,14 +740,13 @@ impl<I: HidIo> HyperX<I> {
     }
 
     /// Reads the Dart's battery (section 10.3) and waits for the reply; no reply
-    /// leaves it as it was.
+    /// means it is asleep or off, and its level unknown.
     fn read_battery(&mut self) -> DeviceResult<()> {
         self.next_battery = Some(self.clock.now() + self.timing.battery);
         self.port.send(&variant_d::read(variant_d::BATTERY))?;
         let wait = self.timing.ack_mouse;
-        if let Some(b) = self.port.read_until(wait, variant_d::battery_reply)? {
-            self.battery = Some(b);
-        }
+        self.battery = self.port.read_until(wait, variant_d::battery_reply)?;
+        self.battery_asked = false;
         Ok(())
     }
 
@@ -753,6 +758,10 @@ impl<I: HidIo> HyperX<I> {
         let now = self.clock.now();
         if self.next_battery.is_none_or(|t| now >= t) {
             self.next_battery = Some(now + self.timing.battery);
+            if std::mem::replace(&mut self.battery_asked, true) {
+                // The last read got no reply: off or out of range.
+                self.battery = None;
+            }
             self.port.send(&variant_d::read(variant_d::BATTERY))?;
         }
         Ok(woke)

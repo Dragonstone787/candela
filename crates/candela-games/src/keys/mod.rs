@@ -96,6 +96,9 @@ pub struct Action {
     pub changed: bool,
     /// Each a set of keys held together; none: the action has no key.
     pub bindings: Vec<Binding>,
+    /// A shorter name, for a drawn key where the name doesn't fit ("Gas").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
 }
 
 /// Parts held together. Any of them may be a key: War Thunder has Alt and Ctrl, Star
@@ -119,6 +122,31 @@ pub enum Part {
     /// Anything else, in words to show: a stick's button, or a key name Candela
     /// doesn't know.
     Other(String),
+    /// A stick's or pad's button by its number on the device, 1 first; `device` is its
+    /// name, empty where the file doesn't say. The page says it in its own words.
+    Stick { device: String, button: u32 },
+    /// A stick's axis, by the game's number.
+    StickAxis(u32),
+    /// A mouse axis, by the game's number.
+    MouseAxis(u32),
+    /// A key by the game's own number, which Candela can't place.
+    Code(u32),
+}
+
+impl Part {
+    /// What isn't a key or a mouse button, in English words (the page has its own):
+    /// "Joystick, button 3", "Key 250". `None` for a key and a mouse button.
+    pub fn english(&self) -> Option<String> {
+        Some(match self {
+            Part::Key(_) | Part::Mouse(_) => return None,
+            Part::Other(w) => w.clone(),
+            Part::Stick { device, button } if device.is_empty() => format!("Joystick, button {button}"),
+            Part::Stick { device, button } => format!("{device}, button {button}"),
+            Part::StickAxis(n) => format!("Joystick axis {n}"),
+            Part::MouseAxis(n) => format!("Mouse axis {n}"),
+            Part::Code(n) => format!("Key {n}"),
+        })
+    }
 }
 
 /// Why a file wasn't understood: in English, with the line where it is known.

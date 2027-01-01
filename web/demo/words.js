@@ -11,6 +11,8 @@ const en = {
   startOver: 'Start over',
   startOverHelp: 'Forget every change made in this demo',
   notHere: 'Not in the demo: nothing is connected here.',
+  // What an alert's reading says now, as the service has it (crates/candela-daemon/src/alerts/words.rs).
+  alerts: { pin: 'pin {pin}, {value}', pins: 'All {n} pins carry current', drives: 'All drives fine', ofLimit: '{name}, {value} of {limit}' },
   maker: {
     guide: 'How a new device gets into Candela',
     hide: 'Hide the guide',
@@ -61,6 +63,7 @@ export const WORDS = {
     startOver: 'Von vorn',
     startOverHelp: 'Alle Änderungen in dieser Demo vergessen',
     notHere: 'Nicht in der Demo: Hier ist nichts angeschlossen.',
+    alerts: { pin: 'Pin {pin}, {value}', pins: 'Alle {n} Pins führen Strom', drives: 'Alle Laufwerke in Ordnung', ofLimit: '{name}, {value} von {limit}' },
     maker: {
       guide: 'So kommt ein neues Gerät in Candela',
       hide: 'Anleitung ausblenden',
@@ -107,6 +110,7 @@ export const WORDS = {
     startOver: 'Empezar de nuevo',
     startOverHelp: 'Olvidar todos los cambios hechos en esta demo',
     notHere: 'No está en la demo: aquí no hay nada conectado.',
+    alerts: { pin: 'pin {pin}, {value}', pins: 'Los {n} pines llevan corriente', drives: 'Todas las unidades bien', ofLimit: '{name}, {value} de {limit}' },
     maker: {
       guide: 'Cómo llega un dispositivo nuevo a Candela',
       hide: 'Ocultar la guía',
@@ -153,6 +157,7 @@ export const WORDS = {
     startOver: 'Recommencer',
     startOverHelp: 'Oublier toutes les modifications faites dans cette démo',
     notHere: 'Pas dans la démo : rien n’est connecté ici.',
+    alerts: { pin: 'broche {pin}, {value}', pins: 'Les {n} broches conduisent du courant', drives: 'Tous les disques vont bien', ofLimit: '{name}, {value} sur {limit}' },
     maker: {
       guide: 'Comment un nouvel appareil arrive dans Candela',
       hide: 'Masquer le guide',
@@ -199,6 +204,7 @@ export const WORDS = {
     startOver: 'Recomeçar',
     startOverHelp: 'Esquecer todas as alterações feitas nesta demo',
     notHere: 'Não está na demo: nada está conectado aqui.',
+    alerts: { pin: 'pino {pin}, {value}', pins: 'Os {n} pinos conduzem corrente', drives: 'Todas as unidades bem', ofLimit: '{name}, {value} de {limit}' },
     maker: {
       guide: 'Como um dispositivo novo chega ao Candela',
       hide: 'Ocultar o guia',

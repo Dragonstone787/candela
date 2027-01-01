@@ -11,6 +11,7 @@ import { CdElement, icon } from '../base/element.js';
 import { html, live, nothing, repeat, signal } from '../base/lit.js';
 import { api, LONG_TIMEOUT, reportError, store, toast } from '../core.js';
 import { poll } from '../ui.js';
+import { askForAdmin, canElevate, notAdminText } from '../admin.js';
 import { onThisPc } from '../shell.js';
 import { isObj, uid } from '../lib/util.js';
 import { formatList, formatNumber, messages } from '../lib/i18n.js';
@@ -472,12 +473,13 @@ class CdGameLightingDetails extends CdElement {
     if (store.status?.admin === true || !onThisPc() || !SOURCES.some((s) => filesOf(r, s.id).some((f) => f.path))) return nothing;
     const run = (/** @type {any} */ e) => e.currentTarget.run(async () => {
       try {
-        await api.post('/api/admin', {}, { timeout: LONG_TIMEOUT });
+        await askForAdmin();
         toast(t('restarts'), { kind: 'ok', timeout: 6000 });
       } catch (err) { reportError(err, t('adminFailed')); }
     });
+    // An account that isn't an administrator gets no button: it can't work there.
     return html`<div class="gl-admin" data-part="admin"><span>${t('adminText')}</span><cd-help label=${t('adminAbout')} .text=${t('adminHelp')}></cd-help>
-      <cd-button small label=${t('runAdmin')} busy-label=${t('waiting')} @click=${run}></cd-button></div>`;
+      ${canElevate() ? html`<cd-button small label=${t('runAdmin')} busy-label=${t('waiting')} @click=${run}></cd-button>` : html`<span>${notAdminText()}</span>`}</div>`;
   }
 
   render() {

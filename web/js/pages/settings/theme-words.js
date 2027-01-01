@@ -101,6 +101,7 @@ messages('settings.theme-from', {
   hue: '{key} is a status colour',
   textColour: 'the text colour',
   theCanvas: 'the canvas',
+  moved: 'moved so that the status colours differ',
 });
 
 /** Where a colour came from: "palette #1a2b3c (editor.background doesn't fit this level)". @param {string} from */

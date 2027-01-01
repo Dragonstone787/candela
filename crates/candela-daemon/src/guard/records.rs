@@ -15,12 +15,17 @@
 //!   through. A clean end leaves no file. Never with `--demo` (but for the guard's test switch, which records
 //!   the demo's virtual devices only).
 //! - The file is written as a whole through a temporary one
-//!   (`candela_core::files::write`), and removed when it holds no entry. One that
-//!   can't be read is left alone: never trusted, never overwritten; then nothing is
-//!   recorded until it is gone, and the log says so.
+//!   (`candela_core::files::write`), and removed when it holds no entry. Each entry
+//!   is read for itself: one this version can't read (written by a newer one) is
+//!   kept as it is, and written back with the others. A file that can't be read at
+//!   all is never trusted nor overwritten: at the start, after the rescue's own look
+//!   at it, it is set aside as `fan-records.json.bad` and a new one begun. A write
+//!   that fails is tried again with the next change, and every page says so
+//!   meanwhile ([`Kept::trouble`]).
 
 use candela_core::{FanChannel, FanKind, RescueBy};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -110,7 +115,14 @@ impl Entry {
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Body {
     #[serde(default)]
-    channels: Vec<Entry>,
+    channels: Vec<Value>,
+}
+
+/// What the file holds: the entries this version reads, and those it can't, as they are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Read {
+    pub entries: Vec<Entry>,
+    pub unknown: Vec<Value>,
 }
 
 /// The records file.
@@ -125,6 +137,7 @@ impl RecordFile {
         Self { path: config.with_file_name(FILE) }
     }
 
+    #[cfg(test)]
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -133,23 +146,49 @@ impl RecordFile {
         self.path.exists()
     }
 
-    /// Every entry; none without the file. `Err`: it can't be read (left alone),
-    /// is larger than [`LIMIT`], or is a link while links are refused (a process
-    /// with administrator rights, `candela_games::files`).
+    /// Every entry this version reads; none without the file. `Err`: it can't be read
+    /// (left alone), is larger than [`LIMIT`], or is a link while links are refused (a
+    /// process with administrator rights, `candela_games::files`).
     pub fn load(&self) -> Result<Vec<Entry>, String> {
+        self.read().map(|r| r.entries)
+    }
+
+    /// Every entry, each read for itself: those this version can't read are kept as
+    /// they are. `Err` as [`RecordFile::load`].
+    pub fn read(&self) -> Result<Read, String> {
         let text = match candela_games::files::read_text(&self.path, LIMIT) {
             Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Read::default()),
             Err(e) => return Err(format!("{} can't be read: {e}", self.path.display())),
         };
-        serde_json::from_str::<Body>(&text)
-            .map(|b| b.channels)
-            .map_err(|e| format!("{} can't be read ({e}); it is left as it is, and can be deleted", self.path.display()))
+        let body = serde_json::from_str::<Body>(&text)
+            .map_err(|e| format!("{} can't be read ({e}); it is left as it is, and can be deleted", self.path.display()))?;
+        let mut read = Read::default();
+        for v in body.channels {
+            match serde_json::from_value::<Entry>(v.clone()) {
+                Ok(e) => read.entries.push(e),
+                Err(_) => read.unknown.push(v),
+            }
+        }
+        Ok(read)
+    }
+
+    /// Sets the file aside as `fan-records.json.bad`, for one that can't be read.
+    pub fn set_aside(&self) -> Result<(), String> {
+        let bad = self.path.with_extension("json.bad");
+        candela_core::files::rename(&self.path, &bad).map_err(|e| format!("can't move {} aside: {e}", self.path.display()))
     }
 
     /// Writes `entries` as the whole file (removes it when there are none).
+    #[cfg(test)]
     pub fn store(&self, entries: &[Entry]) -> Result<(), String> {
-        if entries.is_empty() {
+        self.store_with(entries, &[])
+    }
+
+    /// Writes `entries` and the entries this version can't read, `unknown`, as the
+    /// whole file (removes it when there are none).
+    pub fn store_with(&self, entries: &[Entry], unknown: &[Value]) -> Result<(), String> {
+        if entries.is_empty() && unknown.is_empty() {
             return match candela_core::files::remove(&self.path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
                     Err(format!("can't remove {}: {e}", self.path.display()))
@@ -157,7 +196,9 @@ impl RecordFile {
                 _ => Ok(()),
             };
         }
-        let text = serde_json::to_vec_pretty(&Body { channels: entries.to_vec() }).map_err(|e| e.to_string())?;
+        let mut channels: Vec<Value> = entries.iter().filter_map(|e| serde_json::to_value(e).ok()).collect();
+        channels.extend(unknown.iter().cloned());
+        let text = serde_json::to_vec_pretty(&Body { channels }).map_err(|e| e.to_string())?;
         candela_core::files::write(&self.path, &text).map_err(|e| format!("can't write {}: {e}", self.path.display()))
     }
 }
@@ -170,8 +211,13 @@ pub struct Kept {
     file: Option<RecordFile>,
     /// The file's entries as far as known.
     entries: Vec<Entry>,
-    /// The file can't be read: nothing is written until it is gone.
+    /// Its entries this version can't read, written back as they are.
+    unknown: Vec<Value>,
+    /// The file can't be read and couldn't be set aside: nothing is written until it
+    /// is gone.
     broken: bool,
+    /// The last change didn't reach the file: why. Tried again with the next.
+    failed: Option<String>,
     /// The keys this run wrote: only those are removed when let go of. (Entries an
     /// earlier run left, of devices that weren't there, stay until a rescue finds them
     /// or this run takes them over.)
@@ -187,17 +233,29 @@ pub struct Kept {
 
 impl Kept {
     /// The records next to `config`, as the file holds them now (after the start's
-    /// rescue). `only_virtual`: a demo with the guard's test switch.
+    /// rescue, which had its own look at it). A file that can't be read is set aside
+    /// and a new one begun. `only_virtual`: a demo with the guard's test switch.
     pub fn open(config: &Path, only_virtual: bool) -> Self {
         let file = RecordFile::next_to(config);
-        let (entries, broken) = match file.load() {
-            Ok(entries) => (entries, false),
-            Err(e) => {
-                tracing::warn!("fan records: {e}; Candela's emergency service can't rescue USB fans and pumps meanwhile");
-                (Vec::new(), true)
-            }
+        let (read, broken, failed) = match file.read() {
+            Ok(read) => (read, false, None),
+            Err(e) => match file.set_aside() {
+                Ok(()) => {
+                    tracing::warn!("fan records: {e}; set aside as {}.bad, and a new one begun", FILE);
+                    (Read::default(), false, None)
+                }
+                Err(aside) => {
+                    tracing::warn!("fan records: {e}; {aside:?}: Candela's emergency service can't rescue USB fans and pumps meanwhile");
+                    (Read::default(), true, Some(e))
+                }
+            },
         };
-        Self { file: Some(file), entries, broken, only_virtual, ..Default::default() }
+        Self { file: Some(file), entries: read.entries, unknown: read.unknown, broken, failed, only_virtual, ..Default::default() }
+    }
+
+    /// Why the channels taken over aren't all recorded now, while they aren't.
+    pub fn trouble(&self) -> Option<&str> {
+        self.failed.as_deref().filter(|_| !self.closed)
     }
 
     /// Whether channels of a device found at `place` are recorded.
@@ -214,6 +272,9 @@ impl Kept {
         let key = entry.key();
         self.ours.insert(key.clone());
         if self.entries.contains(&entry) {
+            if self.failed.is_some() {
+                self.save();
+            }
             return;
         }
         self.entries.retain(|e| e.key() != key);
@@ -256,7 +317,7 @@ impl Kept {
         for k in keys {
             self.ours.remove(k);
         }
-        if self.entries.len() != before {
+        if self.entries.len() != before || self.failed.is_some() {
             self.save();
         }
     }
@@ -265,22 +326,27 @@ impl Kept {
         let Some(file) = &self.file else {
             return;
         };
-        // (Not over one that became unreadable meanwhile.)
-        if file.load().is_err() {
-            if !self.said {
-                tracing::warn!("fan records: {} can't be read: left as it is, nothing recorded", file.path().display());
-                self.said = true;
+        // (Not over one that became unreadable meanwhile: tried again with the next change.)
+        let done = match file.read() {
+            Ok(_) => file.store_with(&self.entries, &self.unknown),
+            Err(e) => Err(format!("{e}: left as it is, tried again later")),
+        };
+        match done {
+            Ok(()) => {
+                if self.failed.take().is_some() {
+                    tracing::info!("fan records: written again");
+                }
+                self.said = false;
             }
-            self.broken = true;
-            return;
-        }
-        match file.store(&self.entries) {
-            Ok(()) => self.said = false,
-            Err(e) if !self.said => {
-                tracing::warn!("fan records: {e}; Candela's emergency service may not rescue these fans and pumps");
-                self.said = true;
+            Err(e) => {
+                if !self.said {
+                    tracing::warn!("fan records: {e}; Candela's emergency service may not rescue these fans and pumps");
+                    self.said = true;
+                } else {
+                    tracing::debug!("fan records: {e}");
+                }
+                self.failed = Some(e);
             }
-            Err(e) => tracing::debug!("fan records: {e}"),
         }
     }
 
@@ -409,17 +475,61 @@ mod tests {
         let _ = std::fs::remove_dir_all(d);
     }
 
+    /// At the start (after the rescue's look), a file that can't be read is set aside
+    /// whole and a new one begun: the channels taken over from then on are recorded.
     #[test]
-    fn a_broken_file_is_left_alone() {
+    fn a_broken_file_is_set_aside_and_a_new_one_begun() {
         let d = dir("broken");
         let config = d.join("config.json");
         let file = RecordFile::next_to(&config);
         std::fs::write(file.path(), "{ not json").unwrap();
         assert!(file.load().is_err());
         let mut kept = Kept::open(&config, false);
+        assert_eq!(std::fs::read_to_string(d.join("fan-records.json.bad")).unwrap(), "{ not json", "neither trusted nor lost");
         kept.take(entry("hub", "port1", Rescue::Full));
-        kept.let_go(&[("hub".into(), "port1".into())]);
-        assert_eq!(std::fs::read_to_string(file.path()).unwrap(), "{ not json", "neither trusted nor overwritten");
+        assert_eq!(file.load().unwrap(), [entry("hub", "port1", Rescue::Full)]);
+        assert_eq!(kept.trouble(), None);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// An entry of a kind this version doesn't know (a newer one wrote it) doesn't make
+    /// the others unreadable, and stays in the file.
+    #[test]
+    fn an_entry_this_version_cant_read_stays_and_spoils_nothing() {
+        let d = dir("unknown");
+        let config = d.join("config.json");
+        let file = RecordFile::next_to(&config);
+        let known = serde_json::to_value(entry("hub", "port1", Rescue::Full)).unwrap();
+        let newer = serde_json::json!({"device": "x", "place": {"by": "bluetooth"}, "channel": "fan1"});
+        std::fs::write(file.path(), serde_json::to_vec(&serde_json::json!({"channels": [known, newer]})).unwrap()).unwrap();
+        assert_eq!(file.load().unwrap(), [entry("hub", "port1", Rescue::Full)]);
+        let mut kept = Kept::open(&config, false);
+        kept.take(entry("hub", "port2", Rescue::Full));
+        let read = file.read().unwrap();
+        assert_eq!(read.entries, [entry("hub", "port1", Rescue::Full), entry("hub", "port2", Rescue::Full)]);
+        assert_eq!(read.unknown, std::slice::from_ref(&newer), "kept as it is");
+        kept.let_go(&kept.ours());
+        assert_eq!(file.read().unwrap().unknown, [newer]);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// A file that went bad while the service runs isn't overwritten; recording goes
+    /// on once it is gone, and meanwhile the trouble is said.
+    #[test]
+    fn recording_is_tried_again_after_a_passing_error() {
+        let d = dir("passing");
+        let config = d.join("config.json");
+        let file = RecordFile::next_to(&config);
+        let mut kept = Kept::open(&config, false);
+        kept.take(entry("hub", "port1", Rescue::Full));
+        std::fs::write(file.path(), "{ not json").unwrap();
+        kept.take(entry("hub", "port2", Rescue::Full));
+        assert_eq!(std::fs::read_to_string(file.path()).unwrap(), "{ not json", "not overwritten");
+        assert!(kept.trouble().is_some());
+        std::fs::remove_file(file.path()).unwrap();
+        kept.take(entry("hub", "port2", Rescue::Full));
+        assert_eq!(file.load().unwrap(), [entry("hub", "port1", Rescue::Full), entry("hub", "port2", Rescue::Full)]);
+        assert_eq!(kept.trouble(), None);
         let _ = std::fs::remove_dir_all(d);
     }
 

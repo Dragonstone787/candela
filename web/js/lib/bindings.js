@@ -245,6 +245,18 @@ export function inputForReading(input, before, after) {
 }
 
 /**
+ * The input range when a reading's name is typed in full and left (not picked):
+ * as for a picked one ([`inputForReading`]) when it is another reading Candela
+ * knows, `after`; as it was otherwise.
+ * @param {number[]} input @param {string} current  The reading before. @param {string} name  The one typed.
+ * @param {{ range?: number[], unit?: string } | null} before
+ * @param {{ range?: number[], unit?: string } | null} after
+ */
+export function inputForTyped(input, current, name, before, after) {
+  return after && name !== current ? inputForReading(input, before, after) : input;
+}
+
+/**
  * A binding in a few words, for its chip: "gpu.temp 30–90 → 0–1, smoothing 0.5 s",
  * "higher of cpu.temp and gpu.temp, on a curve".
  * @param {Record<string, any>} b

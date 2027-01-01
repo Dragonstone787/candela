@@ -157,8 +157,9 @@ fn euro_truck_simulator_2_over_http_poll() {
     assert_eq!(names(&u.events), vec!["ets2.engine_stop", "ets2.fuel_warning", "ets2.paused"]);
     assert_eq!(value(&u, "ets2.blinker_left"), Some(0.0));
 
-    // The telemetry server is closed: not running.
+    // The telemetry server is closed: still running through two missed answers, then not.
     drop(server);
+    assert!(ets2.poll().status.running && ets2.poll().status.running);
     let u = ets2.poll();
     assert!(!u.status.running && u.signals.is_empty());
     assert_eq!(ets2.poll_interval(&u.status), Duration::from_secs(2));

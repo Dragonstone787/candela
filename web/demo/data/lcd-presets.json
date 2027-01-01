@@ -5,7 +5,7 @@
    "description":"Round screens, such as 480×480 AIO pump heads",
    "id":"round_twin_rings",
    "layout":{
-    "background":{"center":[0.5,0.45],"radius":0.62,"stops":[{"color":"background","pos":0},{"color":"background/50","pos":1}],"type":"radial_gradient"},
+    "background":{"center":[0.5,0.45],"radius":0.62,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"radial_gradient"},
     "elements":[
      {
       "center":[0.5,0.5],
@@ -77,12 +77,13 @@
    "description":"Round screens, such as 480×480 AIO pump heads",
    "id":"round_power",
    "layout":{
-    "background":{"center":[0.5,0.5],"radius":0.55,"stops":[{"color":"background","pos":0},{"color":"background/34","pos":1}],"type":"radial_gradient"},
+    "background":{"center":[0.5,0.5],"radius":0.55,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"radial_gradient"},
     "elements":[
      {
       "center":[0.5,0.5],
       "colors":[{"color":"accent","pos":0},{"color":"good","pos":0.45},{"color":"warn","pos":0.75},{"color":"critical","pos":1}],
       "gradient":true,
+      "group":"GPU",
       "max":600,
       "min":0,
       "radius":0.41,
@@ -99,6 +100,7 @@
       "color":"text",
       "colors":[],
       "decimals":0,
+      "group":"GPU",
       "label":"GPU POWER",
       "label_color":"label",
       "label_pos":"above",
@@ -114,6 +116,7 @@
      {
       "color":"accent",
       "fill":"accent/25",
+      "group":"GPU",
       "interval_ms":1000,
       "line_width":0.007,
       "max":null,
@@ -123,8 +126,9 @@
       "type":"sparkline",
       "value":"gpu.power"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.5,0.845],"size":0.055,"text":"{gpu.temp}°C","type":"text"}
+     {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.845],"size":0.055,"text":"{gpu.temp}°C","type":"text"}
     ],
+    "groups":[{"name":"GPU","when":"always"}],
     "mask_round":true,
     "name":"Power gauge",
     "smoothing_ms":250
@@ -143,7 +147,7 @@
     "background":{
      "center":[0.5,0.42],
      "radius":0.66,
-     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.7},{"color":"background/36","pos":1}],
+     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.7},{"color":"background_end","pos":1}],
      "type":"radial_gradient"
     },
     "elements":[
@@ -151,6 +155,7 @@
       "center":[0.5,0.5],
       "colors":[{"color":"accent","pos":0},{"color":"accent","pos":0.5},{"color":"warn","pos":1}],
       "gradient":true,
+      "group":"Cooling",
       "max":50,
       "min":20,
       "radius":0.435,
@@ -162,12 +167,13 @@
       "type":"ring",
       "value":"aio.coolant_temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.5,0.27],"size":0.06,"text":"COOLANT","type":"text"},
+     {"align":"center","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.27],"size":0.06,"text":"COOLANT","type":"text"},
      {
       "align":"center",
       "color":"text",
       "colors":[],
       "decimals":1,
+      "group":"Cooling",
       "label":"",
       "label_color":null,
       "label_pos":"above",
@@ -183,6 +189,7 @@
      {
       "color":"accent",
       "fill":"accent/19",
+      "group":"Cooling",
       "interval_ms":5000,
       "line_width":0.007,
       "max":null,
@@ -192,8 +199,9 @@
       "type":"sparkline",
       "value":"aio.coolant_temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.5,0.795],"size":0.052,"text":"PUMP {aio.pump_rpm} RPM","type":"text"}
+     {"align":"center","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.795],"size":0.052,"text":"PUMP {aio.pump_rpm} RPM","type":"text"}
     ],
+    "groups":[{"name":"Cooling","when":"always"}],
     "mask_round":true,
     "name":"Coolant",
     "smoothing_ms":250
@@ -209,7 +217,7 @@
    "description":"Round screens, such as 480×480 AIO pump heads",
    "id":"round_three",
    "layout":{
-    "background":{"center":[0.5,0.5],"radius":0.6,"stops":[{"color":"background","pos":0},{"color":"background/50","pos":1}],"type":"radial_gradient"},
+    "background":{"center":[0.5,0.5],"radius":0.6,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"radial_gradient"},
     "elements":[
      {
       "center":[0.5,0.5],
@@ -259,7 +267,7 @@
       "type":"ring",
       "value":"aio.coolant_temp"
      },
-     {"align":"center","color":"accent","max_width":null,"pos":[0.335,0.285],"size":0.055,"text":"CPU","type":"text"},
+     {"align":"center","color":"accent","group":"CPU","max_width":null,"pos":[0.335,0.285],"size":0.055,"text":"CPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -280,7 +288,7 @@
       "value":"cpu.temp"
      },
      {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.335,0.475],"size":0.05,"text":"{cpu.load}%","type":"text"},
-     {"align":"center","color":"good","max_width":null,"pos":[0.665,0.285],"size":0.055,"text":"GPU","type":"text"},
+     {"align":"center","color":"good","group":"GPU","max_width":null,"pos":[0.665,0.285],"size":0.055,"text":"GPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -301,7 +309,7 @@
       "value":"gpu.temp"
      },
      {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.665,0.475],"size":0.05,"text":"{gpu.load}%","type":"text"},
-     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.6],"size":0.055,"text":"COOLANT","type":"text"},
+     {"align":"center","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.6],"size":0.055,"text":"COOLANT","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -340,7 +348,7 @@
     "background":{
      "center":[0.5,0.5],
      "radius":0.56,
-     "stops":[{"color":"background","pos":0},{"color":"background/87","pos":0.72},{"color":"background/29","pos":1}],
+     "stops":[{"color":"background","pos":0},{"color":"background/87","pos":0.72},{"color":"background_end","pos":1}],
      "type":"radial_gradient"
     },
     "elements":[
@@ -349,6 +357,7 @@
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":0.6},{"color":"critical","pos":1}],
       "count":140,
       "glow":true,
+      "group":"CPU",
       "max":100,
       "min":0,
       "radius":0.4,
@@ -362,6 +371,7 @@
       "center":[0.5,0.5],
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":0.55},{"color":"critical","pos":1}],
       "gradient":true,
+      "group":"CPU",
       "max":95,
       "min":25,
       "radius":0.305,
@@ -378,6 +388,7 @@
       "color":"text",
       "colors":[],
       "decimals":0,
+      "group":"CPU",
       "label":"CPU",
       "label_color":"label",
       "label_pos":"above",
@@ -391,8 +402,9 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.5,0.625],"size":0.05,"text":"{cpu.load}% LOAD","type":"text"}
+     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.625],"size":0.05,"text":"{cpu.load}% LOAD","type":"text"}
     ],
+    "groups":[{"name":"CPU","when":"always"}],
     "mask_round":true,
     "name":"Orbit",
     "smoothing_ms":250
@@ -411,11 +423,23 @@
     "background":{
      "center":[0.5,0.5],
      "radius":0.56,
-     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.78},{"color":"background/47","pos":1}],
+     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.78},{"color":"background_end","pos":1}],
      "type":"radial_gradient"
     },
     "elements":[
-     {"align":"center","color":"label","group":"Clock","max_width":null,"pos":[0.5,0.3],"size":0.052,"text":"{date}","type":"text"},
+     {"center":[0.5,0.5],"color":"text","group":"Clock","radius":0.45,"second_color":"critical","ticks":"text","type":"clock","width":0.019},
+     {
+      "align":"center",
+      "color":"label",
+      "group":"Clock",
+      "max_width":null,
+      "plate":{"border_width":0.008,"color":"background","corner":0.02,"padding":0.014},
+      "pos":[0.5,0.3],
+      "size":0.052,
+      "text":"{date}",
+      "type":"text"
+     },
+     {"center":[0.3,0.52],"fill":"background","group":"CPU","radius":0.088,"stroke":null,"stroke_width":0.008,"type":"circle"},
      {
       "center":[0.3,0.52],
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":0.55},{"color":"critical","pos":1}],
@@ -423,11 +447,11 @@
       "group":"CPU",
       "max":95,
       "min":25,
-      "radius":0.085,
+      "radius":0.072,
       "round_caps":true,
       "start_angle":0,
       "sweep":360,
-      "thickness":0.014,
+      "thickness":0.012,
       "track":"text/8",
       "type":"ring",
       "value":"cpu.temp"
@@ -445,13 +469,24 @@
       "min":0,
       "pos":[0.3,0.52],
       "scale":1,
-      "size":0.07,
+      "size":0.06,
       "thresholds":[{"above":80,"color":"warn"},{"above":90,"color":"critical"}],
       "type":"value",
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.3,0.655],"size":0.052,"text":"CPU","type":"text"},
+     {
+      "align":"center",
+      "color":"label",
+      "group":"CPU",
+      "max_width":null,
+      "plate":{"border_width":0.008,"color":"background","corner":0.02,"padding":0.012},
+      "pos":[0.3,0.64],
+      "size":0.046,
+      "text":"CPU",
+      "type":"text"
+     },
+     {"center":[0.7,0.52],"fill":"background","group":"GPU","radius":0.088,"stroke":null,"stroke_width":0.008,"type":"circle"},
      {
       "center":[0.7,0.52],
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
@@ -459,11 +494,11 @@
       "group":"GPU",
       "max":90,
       "min":25,
-      "radius":0.085,
+      "radius":0.072,
       "round_caps":true,
       "start_angle":0,
       "sweep":360,
-      "thickness":0.014,
+      "thickness":0.012,
       "track":"text/8",
       "type":"ring",
       "value":"gpu.temp"
@@ -481,14 +516,23 @@
       "min":0,
       "pos":[0.7,0.52],
       "scale":1,
-      "size":0.07,
+      "size":0.06,
       "thresholds":[{"above":80,"color":"warn"},{"above":90,"color":"critical"}],
       "type":"value",
       "unit":"°",
       "value":"gpu.temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.7,0.655],"size":0.052,"text":"GPU","type":"text"},
-     {"center":[0.5,0.5],"color":"text","group":"Clock","radius":0.45,"second_color":"critical","ticks":"text","type":"clock","width":0.019}
+     {
+      "align":"center",
+      "color":"label",
+      "group":"GPU",
+      "max_width":null,
+      "plate":{"border_width":0.008,"color":"background","corner":0.02,"padding":0.012},
+      "pos":[0.7,0.64],
+      "size":0.046,
+      "text":"GPU",
+      "type":"text"
+     }
     ],
     "groups":[{"name":"CPU","when":"always"},{"name":"GPU","when":"always"},{"name":"Clock","when":"always"}],
     "mask_round":true,
@@ -583,11 +627,11 @@
     "background":{
      "center":[0.5,0.36],
      "radius":0.7,
-     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.7},{"color":"background/43","pos":1}],
+     "stops":[{"color":"background","pos":0},{"color":"background","pos":0.7},{"color":"background_end","pos":1}],
      "type":"radial_gradient"
     },
     "elements":[
-     {"fit":"cover","group":"Media","image":"media.art","opacity":1,"rect":[0,0,1,1],"type":"image"},
+     {"aspect":1,"fit":"cover","group":"Media","image":"media.art","opacity":1,"rect":[0,0,1,1],"type":"image"},
      {
       "corner":0,
       "fill":null,
@@ -623,7 +667,7 @@
      {"align":"center","color":"text","fallback":"","group":"Media","max_width":0.58,"pos":[0.5,0.75],"size":0.055,"text":"{media.artist}","type":"text"},
      {
       "center":[0.5,0.5],
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "count":80,
       "glow":true,
       "group":"Media",
@@ -685,7 +729,7 @@
       "value":"cpu.temp"
      },
      {"corner":0,"fill":"text/22","rect":[0.497,0.57,0.006,0.17],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"center","color":"text/75","group":"CPU","max_width":null,"pos":[0.665,0.6],"size":0.05,"text":"GPU","type":"text"},
+     {"align":"center","color":"text/75","group":"GPU","max_width":null,"pos":[0.665,0.6],"size":0.05,"text":"GPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -723,7 +767,7 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_gauges",
    "layout":{
-    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background/58","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.04,"fill":"text/4","group":"CPU","rect":[0.03,0.03,0.455,0.57],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.04,"fill":"text/4","group":"GPU","rect":[0.515,0.03,0.455,0.57],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -763,7 +807,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.2575,0.535],"size":0.062,"text":"CPU","type":"text"},
+     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.2575,0.535],"size":0.062,"text":"CPU","type":"text"},
      {
       "center":[0.7425,0.28],
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
@@ -799,8 +843,8 @@
       "unit":"°",
       "value":"gpu.temp"
      },
-     {"align":"center","color":"label","max_width":null,"pos":[0.7425,0.535],"size":0.062,"text":"GPU","type":"text"},
-     {"align":"left","color":"label","max_width":null,"pos":[0.07,0.7],"size":0.056,"text":"CPU LOAD","type":"text"},
+     {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.7425,0.535],"size":0.062,"text":"GPU","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.07,0.7],"size":0.056,"text":"CPU LOAD","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.93,0.7],"size":0.056,"text":"{cpu.load}%","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":1}],
@@ -815,7 +859,7 @@
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"left","color":"label","max_width":null,"pos":[0.07,0.84],"size":0.056,"text":"GPU LOAD","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.07,0.84],"size":0.056,"text":"GPU LOAD","type":"text"},
      {"align":"right","color":"text","group":"GPU","max_width":null,"pos":[0.93,0.84],"size":0.056,"text":"{gpu.load}%","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":1}],
@@ -847,10 +891,10 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_large",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/42","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
-     {"corner":0,"fill":"text/8","rect":[0,0.497,1,0.006],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"label","max_width":null,"pos":[0.06,0.085],"size":0.085,"text":"CPU","type":"text"},
+     {"corner":0,"fill":"text/8","group":"CPU","rect":[0,0.497,1,0.006],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.06,0.085],"size":0.085,"text":"CPU","type":"text"},
      {"align":"right","color":"label","group":"CPU","max_width":null,"pos":[0.94,0.085],"size":0.085,"text":"{cpu.load}%","type":"text"},
      {
       "align":"center",
@@ -884,7 +928,7 @@
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"left","color":"label","max_width":null,"pos":[0.06,0.585],"size":0.085,"text":"GPU","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.06,0.585],"size":0.085,"text":"GPU","type":"text"},
      {"align":"right","color":"label","group":"GPU","max_width":null,"pos":[0.94,0.585],"size":0.085,"text":"{gpu.load}%","type":"text"},
      {
       "align":"center",
@@ -935,7 +979,7 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_tiles",
    "layout":{
-    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background/58","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.04,"fill":"text/4","group":"CPU","rect":[0.04,0.04,0.44,0.44],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.04,"fill":"text/4","group":"GPU","rect":[0.52,0.04,0.44,0.44],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -1072,13 +1116,14 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_big_number",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {
       "align":"center",
       "color":"text",
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
       "decimals":0,
+      "group":"GPU",
       "label":"GPU",
       "label_color":"label",
       "label_pos":"above",
@@ -1095,6 +1140,7 @@
      {
       "color":"good",
       "fill":"good/20",
+      "group":"GPU",
       "interval_ms":1000,
       "line_width":0.008,
       "max":null,
@@ -1104,11 +1150,12 @@
       "type":"sparkline",
       "value":"gpu.temp"
      },
-     {"align":"left","color":"label","max_width":null,"pos":[0.08,0.81],"size":0.045,"text":"LOAD {gpu.load}%","type":"text"},
-     {"align":"right","color":"label","max_width":null,"pos":[0.92,0.81],"size":0.045,"text":"{gpu.power} W","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.08,0.81],"size":0.045,"text":"LOAD {gpu.load}%","type":"text"},
+     {"align":"right","color":"label","group":"GPU","max_width":null,"pos":[0.92,0.81],"size":0.045,"text":"{gpu.power} W","type":"text"},
      {
       "colors":[{"color":"good","pos":0}],
       "gradient":false,
+      "group":"GPU",
       "max":100,
       "min":0,
       "rect":[0.08,0.86,0.84,0.035],
@@ -1119,6 +1166,7 @@
       "vertical":false
      }
     ],
+    "groups":[{"name":"GPU","when":"always"}],
     "mask_round":true,
     "name":"Big number",
     "smoothing_ms":250
@@ -1134,14 +1182,15 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_coolant",
    "layout":{
-    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background/46","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
-     {"align":"left","color":"label","max_width":null,"pos":[0.07,0.1],"size":0.065,"text":"COOLANT","type":"text"},
+     {"align":"center","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.1],"size":0.065,"text":"COOLANT","type":"text"},
      {
       "align":"center",
       "color":"text",
       "colors":[{"color":"accent","pos":0},{"color":"accent","pos":0.5},{"color":"warn","pos":1}],
       "decimals":1,
+      "group":"Cooling",
       "label":"",
       "label_color":null,
       "label_pos":"above",
@@ -1157,6 +1206,7 @@
      {
       "color":"accent",
       "fill":"accent/19",
+      "group":"Cooling",
       "interval_ms":5000,
       "line_width":0.008,
       "max":null,
@@ -1166,9 +1216,10 @@
       "type":"sparkline",
       "value":"aio.coolant_temp"
      },
-     {"align":"left","color":"label","max_width":null,"pos":[0.07,0.885],"size":0.058,"text":"PUMP {aio.pump_rpm}","type":"text"},
-     {"align":"right","color":"label","max_width":null,"pos":[0.93,0.885],"size":0.058,"text":"FANS {aio.fan_rpm}","type":"text"}
+     {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.07,0.885],"size":0.058,"text":"PUMP {aio.pump_rpm}","type":"text"},
+     {"align":"right","color":"label","group":"Cooling","max_width":null,"pos":[0.93,0.885],"size":0.058,"text":"FANS {aio.fan_rpm}","type":"text"}
     ],
+    "groups":[{"name":"Cooling","when":"always"}],
     "mask_round":true,
     "name":"Coolant",
     "smoothing_ms":250
@@ -1184,7 +1235,7 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_three",
    "layout":{
-    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background/53","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.035,"fill":"text/4","group":"CPU","rect":[0.03,0.03,0.94,0.295],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.03,0.3525,0.94,0.295],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -1308,18 +1359,18 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_chart",
    "layout":{
-    "background":{"angle":170,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":170,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
-     {"center":[0.085,0.095],"fill":"accent","radius":0.016,"stroke":null,"stroke_width":0.008,"type":"circle"},
-     {"align":"left","color":"label","max_width":null,"pos":[0.12,0.095],"size":0.055,"text":"CPU","type":"text"},
-     {"center":[0.555,0.095],"fill":"good","radius":0.016,"stroke":null,"stroke_width":0.008,"type":"circle"},
-     {"align":"left","color":"label","max_width":null,"pos":[0.59,0.095],"size":0.055,"text":"GPU","type":"text"},
+     {"center":[0.085,0.095],"fill":"accent","group":"CPU","radius":0.016,"stroke":null,"stroke_width":0.008,"type":"circle"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.12,0.095],"size":0.055,"text":"CPU","type":"text"},
+     {"center":[0.555,0.095],"fill":"good","group":"GPU","radius":0.016,"stroke":null,"stroke_width":0.008,"type":"circle"},
+     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.59,0.095],"size":0.055,"text":"GPU","type":"text"},
      {"corner":0.03,"fill":"text/3","rect":[0.04,0.32,0.92,0.64],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/8","rect":[0.08,0.463,0.73,0.003],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/8","rect":[0.08,0.63,0.73,0.003],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/8","rect":[0.08,0.797,0.73,0.003],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"align":"right","color":"text/41","max_width":null,"pos":[0.92,0.4645],"size":0.045,"text":"80°","type":"text"},
-     {"align":"right","color":"text/41","group":"CPU","max_width":null,"pos":[0.92,0.6315],"size":0.045,"text":"60°","type":"text"},
+     {"align":"right","color":"text/41","max_width":null,"pos":[0.92,0.6315],"size":0.045,"text":"60°","type":"text"},
      {"align":"right","color":"text/41","max_width":null,"pos":[0.92,0.7985],"size":0.045,"text":"40°","type":"text"},
      {
       "align":"left",
@@ -1406,7 +1457,7 @@
     "background":{
      "center":[0.5,0.5],
      "radius":0.72,
-     "stops":[{"color":"background","pos":0},{"color":"background/87","pos":0.6},{"color":"background/34","pos":1}],
+     "stops":[{"color":"background","pos":0},{"color":"background/87","pos":0.6},{"color":"background_end","pos":1}],
      "type":"radial_gradient"
     },
     "elements":[
@@ -1480,7 +1531,7 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_clock",
    "layout":{
-    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":165,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"align":"center","color":"label","group":"Clock","max_width":null,"pos":[0.5,0.075],"size":0.05,"text":"{time.ampm}","type":"text"},
      {"align":"center","color":"text","group":"Clock","max_width":0.9,"pos":[0.5,0.265],"size":0.27,"text":"{time}","type":"text"},
@@ -1500,7 +1551,7 @@
      {"align":"center","color":"label","group":"Clock","max_width":null,"pos":[0.5,0.525],"size":0.065,"text":"{date}","type":"text"},
      {"corner":0.035,"fill":"text/4","group":"CPU","rect":[0.04,0.64,0.445,0.32],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.515,0.64,0.445,0.32],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"center","color":"accent","max_width":null,"pos":[0.2625,0.7],"size":0.052,"text":"CPU","type":"text"},
+     {"align":"center","color":"accent","group":"CPU","max_width":null,"pos":[0.2625,0.7],"size":0.052,"text":"CPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -1533,7 +1584,7 @@
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"center","color":"good","max_width":null,"pos":[0.7375,0.7],"size":0.052,"text":"GPU","type":"text"},
+     {"align":"center","color":"good","group":"GPU","max_width":null,"pos":[0.7375,0.7],"size":0.052,"text":"GPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -1586,17 +1637,28 @@
    "description":"Square screens, such as 480×480 AIO pump heads",
    "id":"square_now_playing",
    "layout":{
-    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background/49","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":160,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
-     {"corner":0.025,"fill":"text/5","rect":[0.21,0.06,0.58,0.58],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"center":[0.5,0.35],"fill":null,"radius":0.12,"stroke":"text/11","stroke_width":0.01,"type":"circle"},
-     {"center":[0.5,0.35],"fill":"text/11","radius":0.025,"stroke":null,"stroke_width":0.008,"type":"circle"},
-     {"fit":"cover","image":"media.art","opacity":1,"rect":[0.21,0.06,0.58,0.58],"type":"image"},
-     {"align":"center","color":"text","fallback":"Nothing playing","max_width":0.88,"pos":[0.5,0.72],"size":0.07,"text":"{media.title}","type":"text"},
-     {"align":"center","color":"text","fallback":"","max_width":0.84,"pos":[0.5,0.8],"size":0.055,"text":"{media.artist}","type":"text"},
+     {"corner":0.025,"fill":"text/5","group":"Media","rect":[0.21,0.06,0.58,0.58],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"center":[0.5,0.35],"fill":null,"group":"Media","radius":0.12,"stroke":"text/11","stroke_width":0.01,"type":"circle"},
+     {"center":[0.5,0.35],"fill":"text/11","group":"Media","radius":0.025,"stroke":null,"stroke_width":0.008,"type":"circle"},
+     {"aspect":1,"fit":"cover","group":"Media","image":"media.art","opacity":1,"rect":[0.21,0.06,0.58,0.58],"type":"image"},
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "align":"center",
+      "color":"text",
+      "fallback":"Nothing playing",
+      "group":"Media",
+      "max_width":0.88,
+      "pos":[0.5,0.72],
+      "size":0.07,
+      "text":"{media.title}",
+      "type":"text"
+     },
+     {"align":"center","color":"text","fallback":"","group":"Media","max_width":0.84,"pos":[0.5,0.8],"size":0.055,"text":"{media.artist}","type":"text"},
+     {
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.08,0.86,0.036,0.1],
@@ -1607,8 +1669,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.1325,0.86,0.036,0.1],
@@ -1619,8 +1682,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.185,0.86,0.036,0.1],
@@ -1631,8 +1695,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.2375,0.86,0.036,0.1],
@@ -1643,8 +1708,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.29,0.86,0.036,0.1],
@@ -1655,8 +1721,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.3425,0.86,0.036,0.1],
@@ -1667,8 +1734,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.395,0.86,0.036,0.1],
@@ -1679,8 +1747,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.4475,0.86,0.036,0.1],
@@ -1691,8 +1760,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.5,0.86,0.036,0.1],
@@ -1703,8 +1773,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.5525,0.86,0.036,0.1],
@@ -1715,8 +1786,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.605,0.86,0.036,0.1],
@@ -1727,8 +1799,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.6575,0.86,0.036,0.1],
@@ -1739,8 +1812,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.71,0.86,0.036,0.1],
@@ -1751,8 +1825,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.7625,0.86,0.036,0.1],
@@ -1763,8 +1838,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.815,0.86,0.036,0.1],
@@ -1775,8 +1851,9 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
+      "group":"Media",
       "max":1,
       "min":0,
       "rect":[0.8675,0.86,0.036,0.1],
@@ -1787,6 +1864,7 @@
       "vertical":true
      }
     ],
+    "groups":[{"name":"Media","when":"always"}],
     "mask_round":true,
     "name":"Now playing",
     "smoothing_ms":100
@@ -1825,7 +1903,7 @@
      },
      {"align":"left","color":"text","group":"Clock","max_width":null,"pos":[0.06,0.09],"size":0.08,"text":"{time}","type":"text"},
      {"align":"right","color":"text/78","group":"Clock","max_width":null,"pos":[0.94,0.09],"size":0.055,"text":"{date}","type":"text"},
-     {"align":"left","color":"text/75","max_width":null,"pos":[0.07,0.715],"size":0.055,"text":"CPU","type":"text"},
+     {"align":"left","color":"text/75","group":"CPU","max_width":null,"pos":[0.07,0.715],"size":0.055,"text":"CPU","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -1845,7 +1923,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"left","color":"text/75","max_width":null,"pos":[0.53,0.715],"size":0.055,"text":"GPU","type":"text"},
+     {"align":"left","color":"text/75","group":"GPU","max_width":null,"pos":[0.53,0.715],"size":0.055,"text":"GPU","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -1882,10 +1960,10 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_panel",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.08,0.765],"size":0.04,"text":"GPU POWER","type":"text"},
-     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.08,0.83],"size":0.04,"text":"MEMORY","type":"text"},
+     {"align":"left","color":"label","group":"Memory","max_width":null,"pos":[0.08,0.83],"size":0.04,"text":"MEMORY","type":"text"},
      {
       "center":[0.5,0.195],
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":0.55},{"color":"critical","pos":1}],
@@ -1921,7 +1999,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.31],"size":0.04,"text":"{cpu.load}% LOAD","type":"text"},
+     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.27],"size":0.04,"text":"{cpu.load}% LOAD","type":"text"},
      {
       "center":[0.5,0.545],
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
@@ -1957,7 +2035,7 @@
       "unit":"°",
       "value":"gpu.temp"
      },
-     {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.66],"size":0.04,"text":"{gpu.load}% LOAD","type":"text"},
+     {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.62],"size":0.04,"text":"{gpu.load}% LOAD","type":"text"},
      {"align":"right","color":"text","group":"GPU","max_width":null,"pos":[0.92,0.765],"size":0.04,"text":"{gpu.power} W","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"warn","pos":0.7},{"color":"critical","pos":1}],
@@ -2018,17 +2096,17 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_sensors",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"align":"left","color":"text","group":"Clock","max_width":null,"pos":[0.07,0.05],"size":0.13,"text":"{time}","type":"text"},
      {"align":"right","color":"label","group":"Clock","max_width":null,"pos":[0.93,0.05],"size":0.052,"text":"{date}","type":"text"},
-     {"corner":0.035,"fill":"text/4","rect":[0.04,0.1,0.92,0.27],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0.035,"fill":"text/4","group":"CPU","rect":[0.04,0.1,0.92,0.27],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.04,0.39,0.92,0.37],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.035,"fill":"text/4","rect":[0.04,0.78,0.92,0.19],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"accent","group":"Clock","max_width":null,"pos":[0.08,0.128],"size":0.05,"text":"CPU","type":"text"},
-     {"align":"left","color":"good","max_width":null,"pos":[0.08,0.418],"size":0.05,"text":"GPU","type":"text"},
-     {"align":"left","color":"warn","max_width":null,"pos":[0.08,0.808],"size":0.05,"text":"SYSTEM","type":"text"},
-     {"align":"left","color":"label","group":"Clock","max_width":null,"pos":[0.08,0.168],"size":0.042,"text":"TEMPERATURE","type":"text"},
+     {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.08,0.128],"size":0.05,"text":"CPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.08,0.418],"size":0.05,"text":"GPU","type":"text"},
+     {"align":"left","color":"warn","group":"Memory","max_width":null,"pos":[0.08,0.808],"size":0.05,"text":"SYSTEM","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.08,0.168],"size":0.042,"text":"TEMPERATURE","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.92,0.168],"size":0.05,"text":"{cpu.temp}°C","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":0.55},{"color":"critical","pos":1}],
@@ -2043,7 +2121,7 @@
       "value":"cpu.temp",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"Clock","max_width":null,"pos":[0.08,0.218],"size":0.042,"text":"LOAD","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.08,0.218],"size":0.042,"text":"LOAD","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.92,0.218],"size":0.05,"text":"{cpu.load}%","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":1}],
@@ -2058,7 +2136,7 @@
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"Clock","max_width":null,"pos":[0.08,0.268],"size":0.042,"text":"CLOCK","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.08,0.268],"size":0.042,"text":"CLOCK","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.92,0.268],"size":0.05,"text":"{cpu.clock} MHz","type":"text"},
      {
       "colors":[{"color":"accent","pos":0}],
@@ -2073,7 +2151,7 @@
       "value":"cpu.clock",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"Clock","max_width":null,"pos":[0.08,0.318],"size":0.042,"text":"POWER","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.08,0.318],"size":0.042,"text":"POWER","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.92,0.318],"size":0.05,"text":"{cpu.power} W","type":"text"},
      {
       "colors":[{"color":"warn","pos":0},{"color":"critical","pos":1}],
@@ -2094,7 +2172,7 @@
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"GPU",
-      "max":90,
+      "max":105,
       "min":25,
       "rect":[0.08,0.477,0.84,0.007],
       "rounding":1,
@@ -2193,7 +2271,7 @@
       "value":"mem.load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"Memory","max_width":null,"pos":[0.08,0.898],"size":0.042,"text":"COOLANT","type":"text"},
+     {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.08,0.898],"size":0.042,"text":"COOLANT","type":"text"},
      {"align":"right","color":"text","group":"Cooling","max_width":null,"pos":[0.92,0.898],"size":0.05,"text":"{aio.coolant_temp:1}°C","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"accent","pos":0.5},{"color":"warn","pos":1}],
@@ -2208,7 +2286,7 @@
       "value":"aio.coolant_temp",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"Memory","max_width":null,"pos":[0.08,0.943],"size":0.042,"text":"PUMP","type":"text"},
+     {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.08,0.943],"size":0.042,"text":"PUMP","type":"text"},
      {"align":"right","color":"text","group":"Cooling","max_width":null,"pos":[0.92,0.943],"size":0.05,"text":"{aio.pump_rpm} RPM","type":"text"}
     ],
     "groups":[
@@ -2233,7 +2311,7 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_three",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/94","pos":0.6},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.04,"fill":"text/4","group":"CPU","rect":[0.04,0.035,0.92,0.29],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.04,"fill":"text/4","group":"GPU","rect":[0.04,0.355,0.92,0.29],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -2274,8 +2352,8 @@
       "value":"cpu.temp"
      },
      {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.5,0.135],"size":0.07,"text":"CPU","type":"text"},
-     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.185],"size":0.05,"text":"LOAD {cpu.load}%","type":"text"},
-     {"align":"left","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.225],"size":0.05,"text":"{cpu.clock} MHz","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":0.43,"pos":[0.5,0.185],"size":0.05,"text":"LOAD {cpu.load}%","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":0.43,"pos":[0.5,0.225],"size":0.05,"text":"{cpu.clock} MHz","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":1}],
       "gradient":true,
@@ -2325,8 +2403,8 @@
       "value":"gpu.temp"
      },
      {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.5,0.455],"size":0.07,"text":"GPU","type":"text"},
-     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.505],"size":0.05,"text":"LOAD {gpu.load}%","type":"text"},
-     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.545],"size":0.05,"text":"{gpu.clock} MHz","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.43,"pos":[0.5,0.505],"size":0.05,"text":"LOAD {gpu.load}%","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.43,"pos":[0.5,0.545],"size":0.05,"text":"{gpu.clock} MHz","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":1}],
       "gradient":true,
@@ -2375,8 +2453,8 @@
       "value":"aio.coolant_temp"
      },
      {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.775],"size":0.07,"text":"COOLANT","type":"text"},
-     {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.825],"size":0.05,"text":"PUMP {aio.pump_rpm} RPM","type":"text"},
-     {"align":"left","color":"label","group":"Cooling","max_width":null,"pos":[0.5,0.865],"size":0.05,"text":"FANS {aio.fan_rpm} RPM","type":"text"},
+     {"align":"left","color":"label","group":"Cooling","max_width":0.43,"pos":[0.5,0.825],"size":0.05,"text":"PUMP {aio.pump_rpm} RPM","type":"text"},
+     {"align":"left","color":"label","group":"Cooling","max_width":0.43,"pos":[0.5,0.865],"size":0.05,"text":"FANS {aio.fan_rpm} RPM","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
@@ -2407,7 +2485,7 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_charts",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.04,"fill":"text/3","group":"CPU","rect":[0.04,0.02,0.92,0.305],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.04,"fill":"text/3","group":"GPU","rect":[0.04,0.345,0.92,0.305],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -2415,7 +2493,7 @@
      {"corner":0,"fill":"text/7","group":"CPU","rect":[0.08,0.2075,0.84,0.002],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/7","group":"GPU","rect":[0.08,0.5325,0.84,0.002],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/7","group":"GPU","rect":[0.08,0.8575,0.84,0.002],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"accent","max_width":null,"pos":[0.08,0.065],"size":0.055,"text":"CPU","type":"text"},
+     {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.08,0.065],"size":0.055,"text":"CPU","type":"text"},
      {
       "align":"right",
       "color":"text",
@@ -2448,7 +2526,7 @@
       "type":"sparkline",
       "value":"cpu.temp"
      },
-     {"align":"left","color":"good","max_width":null,"pos":[0.08,0.39],"size":0.055,"text":"GPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.08,0.39],"size":0.055,"text":"GPU","type":"text"},
      {
       "align":"right",
       "color":"text",
@@ -2481,7 +2559,7 @@
       "type":"sparkline",
       "value":"gpu.temp"
      },
-     {"align":"left","color":"warn","max_width":null,"pos":[0.08,0.715],"size":0.055,"text":"GPU POWER","type":"text"},
+     {"align":"left","color":"warn","group":"GPU","max_width":null,"pos":[0.08,0.715],"size":0.055,"text":"GPU POWER","type":"text"},
      {
       "align":"right",
       "color":"text",
@@ -2530,7 +2608,7 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_clock",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.5},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.5},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"align":"center","color":"label","group":"Clock","max_width":null,"pos":[0.5,0.04],"size":0.05,"text":"{time.ampm}","type":"text"},
      {"align":"center","color":"text","group":"Clock","max_width":0.92,"pos":[0.5,0.14],"size":0.33,"text":"{time}","type":"text"},
@@ -2563,6 +2641,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.36,
       "min":0,
       "pos":[0.26,0.505],
       "scale":1,
@@ -2596,6 +2675,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.36,
       "min":0,
       "pos":[0.74,0.505],
       "scale":1,
@@ -2629,6 +2709,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.36,
       "min":0,
       "pos":[0.26,0.815],
       "scale":1,
@@ -2661,6 +2742,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.36,
       "min":0,
       "pos":[0.74,0.815],
       "scale":1,
@@ -2765,16 +2847,16 @@
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.3535,0.45,0.293,0.15],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.667,0.45,0.293,0.15],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.1865,0.49],"size":0.045,"text":"HOT SPOT","type":"text"},
-     {"align":"center","color":"text","group":"GPU","max_width":null,"pos":[0.1865,0.555],"size":0.075,"text":"{gpu.hotspot}°C","type":"text"},
+     {"align":"center","color":"text","group":"GPU","max_width":0.28,"pos":[0.1865,0.555],"size":0.075,"text":"{gpu.hotspot}°C","type":"text"},
      {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.49],"size":0.045,"text":"POWER","type":"text"},
-     {"align":"center","color":"text","group":"GPU","max_width":null,"pos":[0.5,0.555],"size":0.075,"text":"{gpu.power} W","type":"text"},
+     {"align":"center","color":"text","group":"GPU","max_width":0.28,"pos":[0.5,0.555],"size":0.075,"text":"{gpu.power} W","type":"text"},
      {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.8135,0.49],"size":0.045,"text":"FAN","type":"text"},
-     {"align":"center","color":"text","group":"GPU","max_width":null,"pos":[0.8135,0.555],"size":0.075,"text":"{gpu.fan}%","type":"text"},
+     {"align":"center","color":"text","group":"GPU","max_width":0.28,"pos":[0.8135,0.555],"size":0.075,"text":"{gpu.fan}%","type":"text"},
      {"corner":0.035,"fill":"text/4","group":"GPU","rect":[0.04,0.625,0.92,0.345],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"label","max_width":null,"pos":[0.08,0.665],"size":0.048,"text":"TEMPERATURE","type":"text"},
-     {"align":"right","color":"good","max_width":null,"pos":[0.65,0.665],"size":0.048,"text":"GPU","type":"text"},
-     {"align":"right","color":"warn","max_width":null,"pos":[0.92,0.665],"size":0.048,"text":"HOT SPOT","type":"text"},
-     {"corner":0,"fill":"text/7","rect":[0.08,0.8075,0.84,0.002],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"align":"left","color":"label","group":"GPU","max_width":null,"pos":[0.08,0.665],"size":0.048,"text":"TEMPERATURE","type":"text"},
+     {"align":"right","color":"good","group":"GPU","max_width":null,"pos":[0.65,0.665],"size":0.048,"text":"GPU","type":"text"},
+     {"align":"right","color":"warn","group":"GPU","max_width":null,"pos":[0.92,0.665],"size":0.048,"text":"HOT SPOT","type":"text"},
+     {"corner":0,"fill":"text/7","group":"GPU","rect":[0.08,0.8075,0.84,0.002],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {
       "color":"warn",
       "fill":null,
@@ -2821,12 +2903,12 @@
    "description":"Tall panels, such as 720×1280 motherboard LCDs and the 1080×2288 OLED Curve",
    "id":"tall_now_playing",
    "layout":{
-    "background":{"angle":170,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.65},{"color":"background/43","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":170,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.65},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.04,"fill":"text/5","group":"Media","rect":[0.1,0.04,0.8,0.45],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"center":[0.5,0.265],"fill":null,"group":"Media","radius":0.2,"stroke":"text/11","stroke_width":0.012,"type":"circle"},
      {"center":[0.5,0.265],"fill":"text/11","group":"Media","radius":0.04,"stroke":null,"stroke_width":0.008,"type":"circle"},
-     {"fit":"cover","group":"Media","image":"media.art","opacity":1,"rect":[0.1,0.04,0.8,0.45],"type":"image"},
+     {"aspect":1,"fit":"cover","group":"Media","image":"media.art","opacity":1,"rect":[0.1,0.04,0.8,0.45],"type":"image"},
      {
       "align":"center",
       "color":"text",
@@ -2840,7 +2922,7 @@
      },
      {"align":"center","color":"text","fallback":"","group":"Media","max_width":0.8,"pos":[0.5,0.6],"size":0.055,"text":"{media.artist}","type":"text"},
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2853,7 +2935,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2866,7 +2948,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2879,7 +2961,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2892,7 +2974,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2905,7 +2987,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2918,7 +3000,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2931,7 +3013,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2944,7 +3026,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2957,7 +3039,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2970,7 +3052,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2983,7 +3065,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -2996,7 +3078,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3009,7 +3091,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3022,7 +3104,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3035,7 +3117,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3047,7 +3129,7 @@
       "value":"audio.band.15",
       "vertical":true
      },
-     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.2,0.835],"size":0.045,"text":"CPU","type":"text"},
+     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.22,0.855],"size":0.045,"text":"CPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -3058,8 +3140,9 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.26,
       "min":0,
-      "pos":[0.2,0.9],
+      "pos":[0.22,0.9],
       "scale":1,
       "size":0.11,
       "thresholds":[{"above":80,"color":"warn"},{"above":90,"color":"critical"}],
@@ -3067,7 +3150,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.5,0.835],"size":0.045,"text":"GPU","type":"text"},
+     {"align":"center","color":"label","group":"GPU","max_width":null,"pos":[0.5,0.855],"size":0.045,"text":"GPU","type":"text"},
      {
       "align":"center",
       "color":"text",
@@ -3078,6 +3161,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.26,
       "min":0,
       "pos":[0.5,0.9],
       "scale":1,
@@ -3087,8 +3171,8 @@
       "unit":"°",
       "value":"gpu.temp"
      },
-     {"align":"center","color":"label","group":"CPU","max_width":null,"pos":[0.8,0.835],"size":0.045,"text":"TIME","type":"text"},
-     {"align":"center","color":"text","group":"Clock","max_width":null,"pos":[0.8,0.9],"size":0.11,"text":"{time}","type":"text"}
+     {"align":"center","color":"label","group":"Clock","max_width":null,"pos":[0.78,0.855],"size":0.045,"text":"TIME","type":"text"},
+     {"align":"center","color":"text","group":"Clock","max_width":0.26,"pos":[0.78,0.9],"size":0.11,"text":"{time}","type":"text"}
     ],
     "groups":[{"name":"CPU","when":"always"},{"name":"GPU","when":"always"},{"name":"Media","when":"always"},{"name":"Clock","when":"always"}],
     "mask_round":true,
@@ -3140,6 +3224,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.42,
       "min":0,
       "pos":[0.07,0.835],
       "scale":1,
@@ -3149,7 +3234,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"left","color":"text/69","group":"CPU","max_width":null,"pos":[0.07,0.905],"size":0.048,"text":"{cpu.load}% LOAD","type":"text"},
+     {"align":"left","color":"text/69","group":"CPU","max_width":0.42,"pos":[0.07,0.905],"size":0.048,"text":"{cpu.load}% LOAD","type":"text"},
      {"align":"left","color":"text/75","group":"GPU","max_width":null,"pos":[0.55,0.765],"size":0.055,"text":"GPU","type":"text"},
      {
       "align":"left",
@@ -3161,6 +3246,7 @@
       "label_color":null,
       "label_pos":"above",
       "max":100,
+      "max_width":0.42,
       "min":0,
       "pos":[0.55,0.835],
       "scale":1,
@@ -3170,7 +3256,7 @@
       "unit":"°",
       "value":"gpu.temp"
      },
-     {"align":"left","color":"text/69","group":"GPU","max_width":null,"pos":[0.55,0.905],"size":0.048,"text":"{gpu.load}% LOAD","type":"text"}
+     {"align":"left","color":"text/69","group":"GPU","max_width":0.42,"pos":[0.55,0.905],"size":0.048,"text":"{gpu.load}% LOAD","type":"text"}
     ],
     "groups":[{"name":"CPU","when":"always"},{"name":"GPU","when":"always"},{"name":"Clock","when":"always"}],
     "mask_round":true,
@@ -3188,11 +3274,11 @@
    "description":"Wide bar screens, such as 1920×480 and 1280×400 case and monitor-stand screens",
    "id":"wide_strip",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/55","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.06,"fill":"text/4","group":"CPU","rect":[0.02,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"corner":0.06,"fill":"text/4","rect":[0.345,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"corner":0.06,"fill":"text/4","rect":[0.67,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0.06,"fill":"text/4","group":"GPU","rect":[0.345,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0.06,"fill":"text/4","group":"Memory","rect":[0.67,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.045,0.19],"size":0.1,"text":"CPU","type":"text"},
      {"align":"right","color":"label","group":"CPU","max_width":0.12,"pos":[0.305,0.19],"size":0.085,"text":"{cpu.load}%","type":"text"},
      {
@@ -3241,7 +3327,7 @@
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"left","color":"good","group":"CPU","max_width":null,"pos":[0.37,0.19],"size":0.1,"text":"GPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.37,0.19],"size":0.1,"text":"GPU","type":"text"},
      {"align":"right","color":"label","group":"GPU","max_width":0.12,"pos":[0.63,0.19],"size":0.085,"text":"{gpu.load}%","type":"text"},
      {
       "align":"left",
@@ -3289,7 +3375,7 @@
       "value":"gpu.load",
       "vertical":false
      },
-     {"align":"left","color":"warn","group":"GPU","max_width":null,"pos":[0.695,0.19],"size":0.1,"text":"MEMORY","type":"text"},
+     {"align":"left","color":"warn","group":"Memory","max_width":null,"pos":[0.695,0.19],"size":0.1,"text":"MEMORY","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -3355,14 +3441,14 @@
    "description":"Wide bar screens, such as 1920×480 and 1280×400 case and monitor-stand screens",
    "id":"wide_sensors",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/55","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.05,"fill":"text/4","group":"CPU","rect":[0.02,0.04,0.31,0.92],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"corner":0.05,"fill":"text/4","rect":[0.345,0.04,0.31,0.92],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0.05,"fill":"text/4","group":"GPU","rect":[0.345,0.04,0.31,0.92],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.05,"fill":"text/4","rect":[0.67,0.04,0.31,0.92],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"accent","max_width":null,"pos":[0.04,0.12],"size":0.075,"text":"CPU","type":"text"},
-     {"align":"left","color":"good","max_width":null,"pos":[0.365,0.12],"size":0.075,"text":"GPU","type":"text"},
-     {"align":"left","color":"warn","max_width":null,"pos":[0.69,0.12],"size":0.075,"text":"SYSTEM","type":"text"},
+     {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.04,0.12],"size":0.075,"text":"CPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.365,0.12],"size":0.075,"text":"GPU","type":"text"},
+     {"align":"left","color":"warn","group":"Memory","max_width":null,"pos":[0.69,0.12],"size":0.075,"text":"SYSTEM","type":"text"},
      {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.04,0.255],"size":0.06,"text":"TEMP","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":0.12,"pos":[0.31,0.255],"size":0.066,"text":"{cpu.temp}°C","type":"text"},
      {
@@ -3378,45 +3464,45 @@
       "value":"cpu.temp",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.04,0.38],"size":0.06,"text":"LOAD","type":"text"},
-     {"align":"right","color":"text","group":"CPU","max_width":0.12,"pos":[0.31,0.38],"size":0.066,"text":"{cpu.load}%","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.04,0.375],"size":0.06,"text":"LOAD","type":"text"},
+     {"align":"right","color":"text","group":"CPU","max_width":0.12,"pos":[0.31,0.375],"size":0.066,"text":"{cpu.load}%","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"secondary","pos":1}],
       "gradient":true,
       "group":"CPU",
       "max":100,
       "min":0,
-      "rect":[0.04,0.422,0.27,0.014],
+      "rect":[0.04,0.417,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"cpu.load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.1,"pos":[0.04,0.505],"size":0.06,"text":"CLOCK","type":"text"},
-     {"align":"right","color":"text","group":"CPU","max_width":0.16,"pos":[0.31,0.505],"size":0.066,"text":"{cpu.clock} MHz","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":0.1,"pos":[0.04,0.495],"size":0.06,"text":"CLOCK","type":"text"},
+     {"align":"right","color":"text","group":"CPU","max_width":0.16,"pos":[0.31,0.495],"size":0.066,"text":"{cpu.clock} MHz","type":"text"},
      {
       "colors":[{"color":"accent","pos":0}],
       "gradient":false,
       "group":"CPU",
       "max":5500,
       "min":0,
-      "rect":[0.04,0.547,0.27,0.014],
+      "rect":[0.04,0.537,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"cpu.clock",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.04,0.63],"size":0.06,"text":"POWER","type":"text"},
-     {"align":"right","color":"text","group":"CPU","max_width":0.12,"pos":[0.31,0.63],"size":0.066,"text":"{cpu.power} W","type":"text"},
+     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.04,0.615],"size":0.06,"text":"POWER","type":"text"},
+     {"align":"right","color":"text","group":"CPU","max_width":0.12,"pos":[0.31,0.615],"size":0.066,"text":"{cpu.power} W","type":"text"},
      {
       "colors":[{"color":"warn","pos":0},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"CPU",
       "max":200,
       "min":0,
-      "rect":[0.04,0.672,0.27,0.014],
+      "rect":[0.04,0.657,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
@@ -3431,18 +3517,18 @@
       "line_width":0.01,
       "max":100,
       "min":0,
-      "rect":[0.04,0.7,0.27,0.2],
+      "rect":[0.04,0.685,0.27,0.215],
       "samples":120,
       "type":"sparkline",
       "value":"cpu.load"
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.365,0.255],"size":0.06,"text":"TEMP","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.255],"size":0.06,"text":"TEMP","type":"text"},
      {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.255],"size":0.066,"text":"{gpu.temp}°C","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"GPU",
-      "max":90,
+      "max":105,
       "min":25,
       "rect":[0.365,0.297,0.27,0.014],
       "rounding":1,
@@ -3451,82 +3537,82 @@
       "value":"gpu.temp",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.365,0.38],"size":0.06,"text":"HOT SPOT","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.38],"size":0.066,"text":"{gpu.hotspot}°C","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.375],"size":0.06,"text":"HOT SPOT","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.375],"size":0.066,"text":"{gpu.hotspot}°C","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"GPU",
       "max":105,
       "min":25,
-      "rect":[0.365,0.422,0.27,0.014],
+      "rect":[0.365,0.417,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.hotspot",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.14,"pos":[0.365,0.505],"size":0.06,"text":"LOAD","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.505],"size":0.066,"text":"{gpu.load}%","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.495],"size":0.06,"text":"LOAD","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.495],"size":0.066,"text":"{gpu.load}%","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":1}],
       "gradient":true,
       "group":"GPU",
       "max":100,
       "min":0,
-      "rect":[0.365,0.547,0.27,0.014],
+      "rect":[0.365,0.537,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"CPU","max_width":0.1,"pos":[0.365,0.63],"size":0.06,"text":"CLOCK","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.16,"pos":[0.635,0.63],"size":0.066,"text":"{gpu.clock} MHz","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.1,"pos":[0.365,0.615],"size":0.06,"text":"CLOCK","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.16,"pos":[0.635,0.615],"size":0.066,"text":"{gpu.clock} MHz","type":"text"},
      {
       "colors":[{"color":"good","pos":0}],
       "gradient":false,
       "group":"GPU",
       "max":3000,
       "min":0,
-      "rect":[0.365,0.672,0.27,0.014],
+      "rect":[0.365,0.657,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.clock",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.755],"size":0.06,"text":"POWER","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.755],"size":0.066,"text":"{gpu.power} W","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.735],"size":0.06,"text":"POWER","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.735],"size":0.066,"text":"{gpu.power} W","type":"text"},
      {
       "colors":[{"color":"warn","pos":0},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"GPU",
       "max":600,
       "min":0,
-      "rect":[0.365,0.797,0.27,0.014],
+      "rect":[0.365,0.777,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.power",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.88],"size":0.06,"text":"FAN","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.88],"size":0.066,"text":"{gpu.fan}%","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.365,0.855],"size":0.06,"text":"FAN","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.635,0.855],"size":0.066,"text":"{gpu.fan}%","type":"text"},
      {
       "colors":[{"color":"good","pos":0}],
       "gradient":false,
       "group":"GPU",
       "max":100,
       "min":0,
-      "rect":[0.365,0.922,0.27,0.014],
+      "rect":[0.365,0.897,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.fan",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.69,0.255],"size":0.06,"text":"MEMORY","type":"text"},
+     {"align":"left","color":"label","group":"Memory","max_width":0.14,"pos":[0.69,0.255],"size":0.06,"text":"MEMORY","type":"text"},
      {"align":"right","color":"text","group":"Memory","max_width":0.12,"pos":[0.96,0.255],"size":0.066,"text":"{mem.load}%","type":"text"},
      {
       "colors":[{"color":"warn","pos":0},{"color":"critical","pos":1}],
@@ -3541,40 +3627,40 @@
       "value":"mem.load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.69,0.38],"size":0.06,"text":"VRAM","type":"text"},
-     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.96,0.38],"size":0.066,"text":"{gpu.vram_load}%","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.69,0.375],"size":0.06,"text":"VRAM","type":"text"},
+     {"align":"right","color":"text","group":"GPU","max_width":0.12,"pos":[0.96,0.375],"size":0.066,"text":"{gpu.vram_load}%","type":"text"},
      {
       "colors":[{"color":"warn","pos":0},{"color":"critical","pos":1}],
       "gradient":true,
       "group":"GPU",
       "max":100,
       "min":0,
-      "rect":[0.69,0.422,0.27,0.014],
+      "rect":[0.69,0.417,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"gpu.vram_load",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.14,"pos":[0.69,0.505],"size":0.06,"text":"COOLANT","type":"text"},
-     {"align":"right","color":"text","group":"Cooling","max_width":0.12,"pos":[0.96,0.505],"size":0.066,"text":"{aio.coolant_temp:1}°C","type":"text"},
+     {"align":"left","color":"label","group":"Cooling","max_width":0.14,"pos":[0.69,0.495],"size":0.06,"text":"COOLANT","type":"text"},
+     {"align":"right","color":"text","group":"Cooling","max_width":0.12,"pos":[0.96,0.495],"size":0.066,"text":"{aio.coolant_temp:1}°C","type":"text"},
      {
       "colors":[{"color":"accent","pos":0},{"color":"accent","pos":0.5},{"color":"warn","pos":1}],
       "gradient":true,
       "group":"Cooling",
       "max":50,
       "min":20,
-      "rect":[0.69,0.547,0.27,0.014],
+      "rect":[0.69,0.537,0.27,0.014],
       "rounding":1,
       "track":"text/6",
       "type":"bar",
       "value":"aio.coolant_temp",
       "vertical":false
      },
-     {"align":"left","color":"label","group":"GPU","max_width":0.1,"pos":[0.69,0.63],"size":0.06,"text":"PUMP","type":"text"},
-     {"align":"right","color":"text","group":"Cooling","max_width":0.16,"pos":[0.96,0.63],"size":0.066,"text":"{aio.pump_rpm} RPM","type":"text"},
-     {"align":"left","color":"text","group":"Clock","max_width":null,"pos":[0.69,0.77],"size":0.13,"text":"{time}","type":"text"},
-     {"align":"right","color":"label","group":"Clock","max_width":null,"pos":[0.96,0.895],"size":0.06,"text":"{date}","type":"text"}
+     {"align":"left","color":"label","group":"Cooling","max_width":0.1,"pos":[0.69,0.615],"size":0.06,"text":"PUMP","type":"text"},
+     {"align":"right","color":"text","group":"Cooling","max_width":0.16,"pos":[0.96,0.615],"size":0.066,"text":"{aio.pump_rpm} RPM","type":"text"},
+     {"align":"left","color":"text","group":"Clock","max_width":0.135,"pos":[0.69,0.835],"size":0.13,"text":"{time}","type":"text"},
+     {"align":"right","color":"label","group":"Clock","max_width":0.12,"pos":[0.96,0.859],"size":0.06,"text":"{date}","type":"text"}
     ],
     "groups":[
      {"name":"CPU","when":"always"},
@@ -3598,7 +3684,7 @@
    "description":"Wide bar screens, such as 1920×480 and 1280×400 case and monitor-stand screens",
    "id":"wide_charts",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.05,"fill":"text/3","group":"CPU","rect":[0.02,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.05,"fill":"text/3","group":"GPU","rect":[0.345,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
@@ -3606,7 +3692,7 @@
      {"corner":0,"fill":"text/6","group":"CPU","rect":[0.045,0.6633,0.26,0.004],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/6","group":"GPU","rect":[0.37,0.6633,0.26,0.004],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0,"fill":"text/6","group":"GPU","rect":[0.695,0.6633,0.26,0.004],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"align":"left","color":"accent","max_width":null,"pos":[0.045,0.165],"size":0.08,"text":"CPU","type":"text"},
+     {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.045,0.165],"size":0.08,"text":"CPU","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -3639,7 +3725,7 @@
       "type":"sparkline",
       "value":"cpu.temp"
      },
-     {"align":"left","color":"good","max_width":null,"pos":[0.37,0.165],"size":0.08,"text":"GPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.37,0.165],"size":0.08,"text":"GPU","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -3672,7 +3758,7 @@
       "type":"sparkline",
       "value":"gpu.temp"
      },
-     {"align":"left","color":"warn","max_width":null,"pos":[0.695,0.165],"size":0.08,"text":"GPU POWER","type":"text"},
+     {"align":"left","color":"warn","group":"GPU","max_width":null,"pos":[0.695,0.165],"size":0.08,"text":"GPU POWER","type":"text"},
      {
       "align":"left",
       "color":"text",
@@ -3721,12 +3807,12 @@
    "description":"Wide bar screens, such as 1920×480 and 1280×400 case and monitor-stand screens",
    "id":"wide_clock",
    "layout":{
-    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background/47","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":180,"stops":[{"color":"background","pos":0},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"align":"left","color":"label","group":"Clock","max_width":null,"pos":[0.045,0.15],"size":0.08,"text":"{time.ampm}","type":"text"},
      {"align":"left","color":"text","group":"Clock","max_width":0.42,"pos":[0.04,0.46],"size":0.46,"text":"{time}","type":"text"},
      {"align":"left","color":"label","group":"Clock","max_width":0.42,"pos":[0.045,0.8],"size":0.1,"text":"{date}","type":"text"},
-     {"corner":0,"fill":"text/8","rect":[0.4985,0.14,0.003,0.72],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0,"fill":"text/8","group":"GPU","rect":[0.4985,0.14,0.003,0.72],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"align":"left","color":"accent","group":"CPU","max_width":null,"pos":[0.54,0.22],"size":0.09,"text":"CPU","type":"text"},
      {"align":"right","color":"text","group":"CPU","max_width":null,"pos":[0.96,0.22],"size":0.1,"text":"{cpu.temp}°C","type":"text"},
      {
@@ -3792,7 +3878,7 @@
     "background":{"angle":180,"stops":[{"color":"good/15","pos":0},{"color":"background/33","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"corner":0.05,"fill":"text/4","rect":[0.02,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
-     {"corner":0.05,"fill":"text/4","rect":[0.345,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"corner":0.05,"fill":"text/4","group":"GPU","rect":[0.345,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {"corner":0.05,"fill":"text/4","group":"GPU","rect":[0.67,0.06,0.31,0.88],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":0.6},{"color":"critical","pos":1}],
@@ -3807,7 +3893,7 @@
       "value":"gpu.temp",
       "vertical":true
      },
-     {"align":"left","color":"good","group":"Game","max_width":null,"pos":[0.075,0.19],"size":0.09,"text":"GPU","type":"text"},
+     {"align":"left","color":"good","group":"GPU","max_width":null,"pos":[0.075,0.19],"size":0.09,"text":"GPU","type":"text"},
      {"align":"right","color":"text","fallback":"","group":"Game","max_width":0.115,"pos":[0.305,0.19],"size":0.08,"text":"{game.fps} FPS","type":"text"},
      {
       "align":"left",
@@ -3831,7 +3917,7 @@
      },
      {"align":"left","color":"label","group":"GPU","max_width":0.24,"pos":[0.075,0.74],"size":0.07,"text":"HOT SPOT {gpu.hotspot}°","type":"text"},
      {"align":"left","color":"label","group":"GPU","max_width":0.24,"pos":[0.075,0.855],"size":0.07,"text":"MEMORY {gpu.vram_temp}°","type":"text"},
-     {"align":"left","color":"label","group":"Game","max_width":0.12,"pos":[0.37,0.17],"size":0.065,"text":"LOAD","type":"text"},
+     {"align":"left","color":"label","group":"GPU","max_width":0.12,"pos":[0.37,0.17],"size":0.065,"text":"LOAD","type":"text"},
      {"align":"right","color":"text","group":"GPU","max_width":0.135,"pos":[0.63,0.17],"size":0.075,"text":"{gpu.load}%","type":"text"},
      {
       "colors":[{"color":"good","pos":0},{"color":"warn","pos":1}],
@@ -3892,7 +3978,9 @@
       "vertical":false
      },
      {"align":"left","color":"label","group":"GPU","max_width":0.26,"pos":[0.695,0.17],"size":0.07,"text":"TEMPERATURE","type":"text"},
-     {"corner":0,"fill":"text/6","group":"GPU","rect":[0.695,0.5675,0.26,0.004],"stroke":null,"stroke_width":0.008,"type":"rect"},
+     {"align":"left","color":"good","group":"GPU","max_width":0.12,"pos":[0.695,0.275],"size":0.055,"text":"GPU","type":"text"},
+     {"align":"right","color":"warn","group":"GPU","max_width":0.12,"pos":[0.955,0.275],"size":0.055,"text":"HOT SPOT","type":"text"},
+     {"corner":0,"fill":"text/6","group":"GPU","rect":[0.695,0.5975,0.26,0.004],"stroke":null,"stroke_width":0.008,"type":"rect"},
      {
       "color":"warn",
       "fill":null,
@@ -3901,7 +3989,7 @@
       "line_width":0.011,
       "max":105,
       "min":30,
-      "rect":[0.695,0.27,0.26,0.6],
+      "rect":[0.695,0.33,0.26,0.54],
       "samples":120,
       "type":"sparkline",
       "value":"gpu.hotspot"
@@ -3914,7 +4002,7 @@
       "line_width":0.011,
       "max":105,
       "min":30,
-      "rect":[0.695,0.27,0.26,0.6],
+      "rect":[0.695,0.33,0.26,0.54],
       "samples":120,
       "type":"sparkline",
       "value":"gpu.temp"
@@ -3939,11 +4027,11 @@
    "description":"Wide bar screens, such as 1920×480 and 1280×400 case and monitor-stand screens",
    "id":"wide_now_playing",
    "layout":{
-    "background":{"angle":100,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.6},{"color":"background/49","pos":1}],"type":"linear_gradient"},
+    "background":{"angle":100,"stops":[{"color":"background","pos":0},{"color":"background","pos":0.6},{"color":"background_end","pos":1}],"type":"linear_gradient"},
     "elements":[
      {"center":[0.13,0.5],"fill":"text/4","group":"Media","radius":0.16,"stroke":"text/9","stroke_width":0.008,"type":"circle"},
      {"center":[0.13,0.5],"fill":"text/11","group":"Media","radius":0.035,"stroke":null,"stroke_width":0.008,"type":"circle"},
-     {"fit":"contain","group":"Media","image":"media.art","opacity":1,"rect":[0.025,0.08,0.21,0.84],"type":"image"},
+     {"aspect":1,"fit":"contain","group":"Media","image":"media.art","opacity":1,"rect":[0.025,0.08,0.21,0.84],"type":"image"},
      {
       "align":"left",
       "color":"text",
@@ -3957,7 +4045,7 @@
      },
      {"align":"left","color":"text","fallback":"","group":"Media","max_width":0.43,"pos":[0.27,0.46],"size":0.095,"text":"{media.artist}","type":"text"},
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3970,7 +4058,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3983,7 +4071,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -3996,7 +4084,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4009,7 +4097,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4022,7 +4110,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4035,7 +4123,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4048,7 +4136,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4061,7 +4149,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4074,7 +4162,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4087,7 +4175,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4100,7 +4188,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4113,7 +4201,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4126,7 +4214,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4139,7 +4227,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4152,7 +4240,7 @@
       "vertical":true
      },
      {
-      "colors":[{"color":"secondary","pos":0},{"color":"critical","pos":1}],
+      "colors":[{"color":"secondary","pos":0},{"color":"accent","pos":1}],
       "gradient":true,
       "group":"Media",
       "max":1,
@@ -4197,7 +4285,7 @@
      },
      {"align":"left","color":"text","group":"Clock","max_width":0.3,"pos":[0.03,0.66],"size":0.3,"text":"{time}","type":"text"},
      {"align":"left","color":"text/78","group":"Clock","max_width":0.3,"pos":[0.03,0.88],"size":0.085,"text":"{date}","type":"text"},
-     {"align":"right","color":"text/75","max_width":null,"pos":[0.8,0.6],"size":0.075,"text":"CPU","type":"text"},
+     {"align":"right","color":"text/75","group":"CPU","max_width":null,"pos":[0.8,0.6],"size":0.075,"text":"CPU","type":"text"},
      {
       "align":"right",
       "color":"text",
@@ -4218,7 +4306,7 @@
       "unit":"°",
       "value":"cpu.temp"
      },
-     {"align":"right","color":"text/75","max_width":null,"pos":[0.97,0.6],"size":0.075,"text":"GPU","type":"text"},
+     {"align":"right","color":"text/75","group":"GPU","max_width":null,"pos":[0.97,0.6],"size":0.075,"text":"GPU","type":"text"},
      {
       "align":"right",
       "color":"text",

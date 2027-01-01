@@ -38,6 +38,7 @@ A headset's ChatMix dial drives the value while `dial` is on (the default) and a
 
 - SteelSeries Arctis: `chatmix_game` and `chatmix_chat`, read as chat − game.
 - HyperX Cloud Alpha S: `chat_mix`, −8..+8, times 12.5.
+- HyperX Cloud Alpha 2 (its base): `chat_dial`, −5..+5, times 20.
 - Astro: `balance` in % game, read as (50 − balance) × 2.
 
 The dial counts from its first move after ChatMix is on. The slider (`PATCH` `value`) wins until the dial moves again. A
@@ -97,11 +98,13 @@ goes back. A change counts after 2 s, so switching windows for a moment changes 
     { "exe": "aces.exe", "name": "War Thunder", "running": true, "playing": true,
       "volume": 1.0, "heard": 0.5, "muted": false, "plays_on": ["{0.0.0.00000000}.{…}"],
       "output": "{0.0.0.00000000}.{…}", "output_name": "Headset Earphone (Arctis Nova 7)", "output_connected": true,
+      "output_set": true,
       "tag": "game", "chatmix": { "state": "turned_down", "share": 0.5 },
       "icon": "/api/audio/apps/aces.exe/icon?v=3f1c0a9b5d2e4c71" },
     { "exe": "discord.exe", "name": "discord.exe", "running": false, "playing": false,
       "volume": null, "heard": null, "muted": null, "plays_on": [],
       "output": null, "output_name": null, "output_connected": null,
+      "output_set": null,
       "tag": "chat", "chatmix": { "state": "own_level", "share": 1.0 }, "icon": null } ] }
 ```
 
@@ -117,7 +120,9 @@ goes back. A change counts after 2 s, so switching windows for a moment changes 
   - `muted`: all of its sessions or streams are muted.
   - `plays_on`: the outputs it plays on now, by id.
   - `output`: the output chosen for it, or null for the default. `output_name` is that output's name now, or when it was
-    chosen, and `output_connected` says whether it is there.
+    chosen, and `output_connected` says whether it is there. `output_set` says whether the system has that output set
+    for it now (null with none chosen, or while it isn't running). A program that plays elsewhere with it set must start
+    again to move; the page then says "Plays on Speakers, chosen Headset" in amber and why.
   - `chatmix.state`: `off` (ChatMix off, or no tag), `own_level` (tagged and playing at its own level, because the value
     is 0 or on its side, or the tag is `music`), `turned_down` (playing at `share` of its own level, which also happens
     to `music` while someone talks) or `in_mix` (an audio mix's channel, left alone). `share` is what its tag gets at
@@ -186,7 +191,7 @@ A change counts within a quarter of a second.
 ```js
 { "enabled": true,
   "rows": [ { "program": "aces.exe", "name": "War Thunder", "headphones": "bass_boost", "microphone": "broadcast",
-              "chatmix": -40, "output": "{0.0.0.00000000}.{…}" } ],
+              "chatmix": -40, "output": "{0.0.0.00000000}.{…}", "output_name": "Headset Earphone (Arctis Nova 7)" } ],
   "everything_else": { "program": "", "headphones": "flat", "microphone": null, "chatmix": 0, "output": null },
   "active": "aces", "in_front": "aces.exe", "how": "foreground", "effects": true,
   "presets": { "headphones": [ { "id": "flat", "name": "Flat" }, … ],
@@ -207,6 +212,12 @@ A change counts within a quarter of a second.
 - `program`: a file name, compared without case or `.exe`. Each may be there once.
 - `name`: optional, up to 64 characters.
 - `headphones`, `microphone`, `chatmix` (−100..100) and `output` (an output's id): each null to leave it as it is.
+- `output_name`: optional. The service sets it to the output's name while that is listed, and keeps the one it had
+  while it isn't. A row's output is found by its id, else by this name when exactly one output has it (plugged into
+  another USB port). One that isn't there when the row applies is made the default once it comes, while the row
+  still applies and nobody changed the default output meanwhile.
+- The default output a row set, and the one before it, are written to ChatMix's journal too. At the next start after a
+  crash or a power cut the one before comes back, if the row's is still the default.
 
 The change is kept, and the answer is as `GET`'s. A row that applies now applies again with its new values, and turning
 the profiles off puts everything back. 400 for a bad value and 422 for a field that isn't a row's, and nothing is kept

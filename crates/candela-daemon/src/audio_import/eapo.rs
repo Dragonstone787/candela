@@ -480,7 +480,7 @@ mod tests {
             .collect();
         assert_eq!(got, want);
         let patch = c.patch();
-        assert_eq!(patch["gain"], serde_json::json!({"on": true, "db": -5.4}));
+        assert_eq!(patch["pre_gain"], serde_json::json!({"on": true, "db": -5.4}));
         assert_eq!(patch["eq"]["on"], true);
         assert!(!patch.contains_key("compressor") && !patch.contains_key("limiter"), "unchanged");
         assert_eq!(r.how, How::All);

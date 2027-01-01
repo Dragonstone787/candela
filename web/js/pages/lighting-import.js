@@ -20,7 +20,7 @@ import { badge, emptyState, importWindow, note, selectInput, textInput } from '.
 import { hidePrivate } from '../kit/secret.js';
 import { onThisPc } from '../shell.js';
 import { profileHref } from '../lib/profiles.js';
-import { messages } from '../lib/i18n.js';
+import { messages, served } from '../lib/i18n.js';
 
 const tr = messages('profiles.import', {
   title: 'Import lighting from other programs',
@@ -34,6 +34,7 @@ const tr = messages('profiles.import', {
   deviceFor: 'Candela device for {name}',
   choose: 'Choose a device… (or skip it)',
   check: 'Check',
+  allSticks: 'All {n} memory sticks',
   pieceOn: '{what} on {place}',
   approx: '{from} (approximate: {what})',
   nothing: 'Nothing of it can be imported.',
@@ -53,8 +54,8 @@ const tr = messages('profiles.import', {
   all: 'Select all',
   none: 'None',
   empty: 'No lighting from other programs found',
-  emptyIn: 'Candela looked in {places}. Name another folder or an exported file below.',
-  emptyName: 'Name a folder or an exported file below: OpenRGB’s configuration folder, a .cueprofile or a .ChromaEffects file.',
+  emptyIn: 'Candela looked in {places}. Name another folder or an exported file above.',
+  emptyName: 'Name a folder or an exported file above: OpenRGB’s configuration folder, a .cueprofile or a .ChromaEffects file.',
   unknown: { one: '{n} other program found, format not known', other: '{n} other programs found, format not known' },
   tickFirst: 'Tick the profiles to import first.',
   chooseFor: 'choose a Candela device for {device} in “{profile}”, or untick it',
@@ -75,9 +76,19 @@ const tr = messages('profiles.import', {
 /** The longest profile name the service takes. */
 const MAX_NAME = 64;
 
+/** The choice of every memory stick the import proposes together. */
+const ALL = '*all';
+
+/**
+ * What the service says about an import (why something is left out, how sure a device
+ * is, the warning), in the language on show; one there are no words for stays as it came.
+ * (web/test/service-words.test.js holds them to the service's.) @param {unknown} text
+ */
+const importSaid = (text) => served('service.lightingImport', String(text));
+
 /** A list of things left out, each with why. @param {any[]} list */
 function skippedList(list) {
-  return h('ul', { class: 'imp-list' }, list.map((s) => h('li', {}, h('span', {}, s.what), h('span', { class: 'help' }, ` — ${s.why}`))));
+  return h('ul', { class: 'imp-list' }, list.map((s) => h('li', {}, h('span', {}, s.what), h('span', { class: 'help' }, ` — ${importSaid(s.why)}`))));
 }
 
 /** @param {unknown} list */
@@ -97,8 +108,10 @@ const arr = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
  */
 function deviceRow(d, options, changed) {
   const m = isObj(d.match) ? d.match : {};
+  // The memory as a whole: its first stick with the others (`also`), offered as one choice.
+  const all = typeof m.device === 'string' && Array.isArray(m.also) && m.also.length ? [m.device, ...m.also.map(String)] : [];
   // Only a sure match starts ticked: a "Check" one is the user's to confirm.
-  const state = { on: !!(d.importable && m.device && m.sure), target: typeof m.device === 'string' ? m.device : '' };
+  const state = { on: !!(d.importable && m.device && m.sure), target: all.length ? ALL : typeof m.device === 'string' ? m.device : '', all };
   const box = /** @type {HTMLInputElement} */ (h('input', { type: 'checkbox', checked: state.on, disabled: !d.importable }));
   box.addEventListener('change', () => {
     state.on = box.checked;
@@ -106,7 +119,7 @@ function deviceRow(d, options, changed) {
   });
   const sel = selectInput({
     label: tr('deviceFor', { name: d.name }),
-    options: [{ value: '', label: tr('choose') }, ...options],
+    options: [{ value: '', label: tr('choose') }, ...(all.length ? [{ value: ALL, label: tr('allSticks', { n: all.length }) }] : []), ...options],
     value: state.target,
     onChange: (v) => {
       state.target = v;
@@ -123,7 +136,7 @@ function deviceRow(d, options, changed) {
       h('label', { class: 'imp-line' }, box, h('strong', {}, d.name)),
       sel,
       m.device && !m.sure ? badge(tr('check'), 'warn') : null,
-      m.why ? h('span', { class: 'help' }, String(m.why)) : null),
+      m.why ? h('span', { class: 'help' }, importSaid(m.why)) : null),
     pieces.length ? h('ul', { class: 'imp-list' }, pieces.map((x) => h('li', {}, tr('pieceOn', { what: x.what, place: x.place }),
       h('span', { class: 'help' }, ` — ${x.approx ? tr('approx', { from: x.from, what: x.approx }) : x.from}`)))) : h('p', { class: 'help' }, tr('nothing')),
     p && Array.isArray(p.layers) && p.layers.length ? [h('p', {}, tr('layers', { name: p.name })), h('ul', { class: 'imp-list' }, p.layers.map((/** @type {string} */ l) => h('li', {}, l)))] : null,
@@ -198,7 +211,7 @@ export function openImport(done = () => {}) {
         mine.push(...profiles);
         return h('div', { class: 'imp-file' },
           hidePrivate(h('p', { class: 'help imp-path' }, f.path, typeof f.version === 'string' ? ` · ${tr('version', { version: f.version })}` : '', f.old ? ` · ${tr('oldCopy')}` : '')),
-          f.problem ? note(tr('unread', { why: f.problem }), 'bad') : null,
+          f.problem ? note(tr('unread', { why: importSaid(f.problem) }), 'bad') : null,
           notesOf(f.notes),
           !f.problem && !profiles.length ? h('p', { class: 'help' }, tr('noProfile')) : null,
           profiles.map((b) => b.el));
@@ -216,7 +229,7 @@ export function openImport(done = () => {}) {
       located.length ? h('details', { class: 'imp-more' },
         h('summary', {}, tr('unknown', { n: located.length })),
         h('ul', {}, located.map((x) => h('li', {}, hidePrivate(h('span', {}, `${x.program_name}: ${x.path}`)), h('span', { class: 'help' }, ` — ${x.why}`))))) : null,
-      v?.fight ? note(String(v.fight), 'warn') : null);
+      v?.fight ? note(importSaid(v.fight), 'warn') : null);
   }
 
   /** "Import selected": every ticked profile with its ticked devices. */
@@ -231,11 +244,11 @@ export function openImport(done = () => {}) {
     const items = [];
     for (const b of chosen) {
       fill(b.result);
-      /** @type {Record<string, string>} */
+      /** @type {Record<string, string | string[]>} */
       const devices = {};
       for (const d of b.devices.filter((x) => x.importable && x.state.on)) {
         if (!d.state.target) problems.push(tr('chooseFor', { device: d.name, profile: b.p.name }));
-        else devices[d.key] = d.state.target;
+        else devices[d.key] = d.state.target === ALL ? d.state.all : d.state.target;
       }
       if (!Object.keys(devices).length) problems.push(tr('tickOne', { profile: b.p.name }));
       if (!b.name()) problems.push(tr('giveName', { profile: b.p.name }));

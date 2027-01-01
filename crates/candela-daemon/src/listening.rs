@@ -3,14 +3,15 @@
 //! doesn't have (yet: Wi-Fi after the sign-in, another one from the router), or a port
 //! another program holds. Candela then listens on this PC only (`127.0.0.1`, the same
 //! port, else the next free ones) and runs everything else, and the page and the tray
-//! say so. It doesn't look for the chosen address again: the next start does.
-//! An address given with `--bind` stays strict.
+//! say so. It looks for the chosen address again every [`LOOK_AGAIN`] and, once it
+//! can be had, listens there too (`web/wanted.rs`); the note then goes. An address
+//! given with `--bind` stays strict.
 
 use crate::language::{Lang, Text};
 use serde_json::{Value, json};
 use std::net::{SocketAddr, TcpListener};
-use std::sync::OnceLock;
-use std::time::Instant;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// The address that couldn't be had, why, and where Candela listens instead.
 #[derive(Clone, Debug)]
@@ -24,8 +25,11 @@ pub struct Fallback {
 /// The port of the default address (`127.0.0.1:7733`), for an address without one.
 const DEFAULT_PORT: u16 = 7733;
 
-/// This run's, when it had to.
-static FALLBACK: OnceLock<Fallback> = OnceLock::new();
+/// This run's, when it had to, until the chosen address could be had after all.
+static FALLBACK: Mutex<Option<Fallback>> = Mutex::new(None);
+
+/// How often the chosen address is tried again while it can't be had.
+pub const LOOK_AGAIN: Duration = Duration::from_secs(15);
 
 /// Listens at `bind`, as [`crate::instance::listen`] does; when `saved` (the address
 /// comes from the settings, not `--bind`) and it can't be had, on `127.0.0.1` with
@@ -51,14 +55,40 @@ pub fn listen(bind: &str, strict: bool, saved: bool) -> anyhow::Result<(TcpListe
 /// Keeps this run's fallback for [`status`] and [`notices`].
 pub fn remember(fallback: Option<Fallback>) {
     if let Some(f) = fallback {
-        let _ = FALLBACK.set(f);
+        *crate::state::lock(&FALLBACK) = Some(f);
     }
 }
 
+/// The address that couldn't be had at the start and is still looked for.
+pub fn wanted() -> Option<String> {
+    crate::state::lock(&FALLBACK).as_ref().map(|f| f.wanted.clone())
+}
+
+/// The chosen address could be had after all: the note goes.
+pub fn found() {
+    crate::state::lock(&FALLBACK).take();
+}
+
+/// Whether two website addresses are the same (as addresses when both are, else as
+/// written).
+pub fn same_address(a: &str, b: &str) -> bool {
+    match (a.trim().parse::<SocketAddr>(), b.trim().parse::<SocketAddr>()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a.trim().eq_ignore_ascii_case(b.trim()),
+    }
+}
+
+/// This run's note while its address is still `chosen` (the one saved in the
+/// settings now): one changed meanwhile counts from the next start, and the note
+/// doesn't name the old one.
+fn current(chosen: &str) -> Option<Fallback> {
+    crate::state::lock(&FALLBACK).as_ref().filter(|f| same_address(&f.wanted, chosen)).cloned()
+}
+
 /// For `/api/status` (`listening`): `null`, or the address that couldn't be had, why,
-/// and where Candela listens instead.
-pub fn status() -> Value {
-    FALLBACK.get().map_or(Value::Null, |f| json!({ "wanted": f.wanted, "why": f.why, "on": f.on.to_string() }))
+/// and where Candela listens instead; while it is still `chosen`.
+pub fn status_for(chosen: &str) -> Value {
+    current(chosen).map_or(Value::Null, |f| json!({ "wanted": f.wanted, "why": f.why, "on": f.on.to_string() }))
 }
 
 const TITLE: Text = [
@@ -76,9 +106,9 @@ const TEXT: Text = [
     "O endereço do site {wanted} não pode ser usado agora. Ventoinhas, luzes e alertas funcionam normalmente.",
 ];
 
-/// The tray's notice of it (`notices` in `/api/status`), in `lang`.
-pub fn notices(lang: Lang) -> Vec<Value> {
-    FALLBACK.get().map_or_else(Vec::new, |f| vec![notice(f, lang)])
+/// The tray's notice of it (`notices` in `/api/status`), in `lang`; while it is still `chosen`.
+pub fn notices_for(lang: Lang, chosen: &str) -> Vec<Value> {
+    current(chosen).map_or_else(Vec::new, |f| vec![notice(&f, lang)])
 }
 
 fn notice(f: &Fallback, lang: Lang) -> Value {
@@ -116,5 +146,6 @@ mod tests {
         // One that can be had: no fallback.
         let (_, none) = listen("127.0.0.1:0", true, true).unwrap();
         assert!(none.is_none());
+        assert!(same_address("0.0.0.0:7733", " 0.0.0.0:7733") && !same_address("0.0.0.0:7733", "127.0.0.1:7733"));
     }
 }

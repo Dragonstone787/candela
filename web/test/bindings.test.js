@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   bindingInput, bindingSummary, combineValues, curveAt, curveFromLinear, eventMatches, eventNameFor,
-  fallbackValue, holdInput, inputForReading, mapBinding, rearmText, roundedAt, setSmoothingSeconds, smoothingSeconds,
+  fallbackValue, holdInput, inputForReading, inputForTyped, mapBinding, rearmText, roundedAt, setSmoothingSeconds, smoothingSeconds,
   sortCurve, thresholdProblem, thresholdSide, thresholdState, thresholdText,
 } from '../js/lib/bindings.js';
 import { mapBinding as fromLayers } from '../js/lib/layers.js';
@@ -167,4 +167,11 @@ test('another reading brings its usual range, unless somebody chose one that sti
   assert.deepEqual(inputForReading([40, 70], cpu, speed), [0, 400], 'chosen in °C says nothing about km/h');
   assert.deepEqual(inputForReading([40, 70], null, speed), [40, 70], 'nothing known about the old one');
   assert.deepEqual(inputForReading([30, 90], cpu, { unit: '' }), [30, 90], 'no usual range known');
+});
+
+test('a reading typed in full brings its range as a picked one does', () => {
+  const cpu = { unit: '°C', range: [30, 90] }, revs = { unit: '', range: [0, 1] };
+  assert.deepEqual(inputForTyped([30, 90], 'cpu.temp', 'race.revs', cpu, revs), [0, 1], 'the tutorial’s rev light');
+  assert.deepEqual(inputForTyped([40, 70], 'cpu.temp', 'cpu.temp', cpu, cpu), [40, 70], 'the same reading again');
+  assert.deepEqual(inputForTyped([30, 90], 'cpu.temp', 'race.rev', cpu, null), [30, 90], 'a name Candela doesn’t know');
 });

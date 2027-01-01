@@ -835,7 +835,7 @@ mod tests {
         let layout = preset("square_gauges");
         let picked = pick(&row(16, |_| lin("#ff2000"))).unwrap();
         let lit = lit_colours(&layout, &Lighting { accent: picked.accent, secondary: picked.secondary, amount: 1.0, backdrop: None }, None);
-        assert_eq!((lit.accent.to_hex(), lit.secondary.to_hex()), ("#ff2000".to_string(), "#c51600".to_string()));
+        assert_eq!((lit.accent.to_hex(), lit.secondary.to_hex()), ("#ff2000".to_string(), "#c41500".to_string()));
     }
 
     #[test]

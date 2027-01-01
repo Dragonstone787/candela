@@ -405,7 +405,7 @@ fn a_board_that_does_not_prove_its_head_is_left_alone() {
         };
         let (keys, built) = try_board(pid, len, state);
         let e = built.err().expect("left alone");
-        assert!(e.contains("leaves it alone"), "{e}");
+        assert!(e.contains("left alone") && !e.contains("section"), "{e}");
         // Reads only (7.12 step 1).
         for m in keys.io.writes() {
             let command = if m[1] == 0x08 { m[2] } else { m[4] };

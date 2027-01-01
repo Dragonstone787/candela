@@ -163,9 +163,10 @@ pub fn run_hidden(
     Ok((code, String::from_utf8_lossy(&output).trim().to_string()))
 }
 
-/// Starts `program` on its own (the tray app after installing).
-pub fn start(program: &Path) -> Result<(), Said> {
+/// Starts `program` on its own with `args` (the tray app after installing).
+pub fn start_with(program: &Path, args: &[&str]) -> Result<(), Said> {
     Command::new(program)
+        .args(args)
         .current_dir(program.parent().unwrap_or(Path::new(".")))
         .spawn()
         .map(drop)

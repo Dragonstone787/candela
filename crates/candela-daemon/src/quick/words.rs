@@ -7,7 +7,7 @@
 //! in [`REFUSALS`], and any other is shown as it is.
 
 use super::microphone::NO_MICROPHONE;
-use super::{DEMO_MICROPHONES, DEMO_SONGS, Display, Done, NO_COUNTDOWN, Refused};
+use super::{DEMO_MICROPHONES, DEMO_SONGS, Display, Done, NO_ANSWER, NO_COUNTDOWN, Refused};
 use crate::fans::cooling;
 use crate::gpu::refusals;
 use crate::hotkeys::send;
@@ -116,6 +116,14 @@ const HOLD: Text = [
     "Microfone mudo: segure a tecla para falar",
 ];
 
+const TALK_SWITCH: Text = [
+    "Windows hides this key while you hold it (a window with administrator rights is in front): this press turned the microphone on; press it again to mute",
+    "Windows verbirgt diese Taste, solange du sie hältst (ein Fenster mit Administratorrechten ist vorn): Dieser Druck hat das Mikrofon eingeschaltet; drück sie noch einmal, um es stummzuschalten",
+    "Windows cache cette touche tant que vous la maintenez (une fenêtre avec les droits d’administrateur est au premier plan) : cet appui a allumé le micro ; appuyez de nouveau pour le couper",
+    "Windows oculta esta tecla mientras la mantienes (hay delante una ventana con derechos de administrador): esta pulsación encendió el micrófono; púlsala otra vez para silenciarlo",
+    "O Windows esconde esta tecla enquanto você a segura (uma janela com direitos de administrador está na frente): este toque ligou o microfone; toque de novo para silenciá-lo",
+];
+
 const TALK_NO_KEY: Text = [
     "The microphone is muted; its key isn't connected",
     "Das Mikrofon ist stumm; seine Taste ist nicht angeschlossen",
@@ -180,6 +188,12 @@ const REFUSALS: &[(&str, [&str; 4])] = &[
         "El programa que reproduce no puede hacerlo ahora",
         "O programa que está reproduzindo não pode fazer isso agora",
     ]),
+    (NO_ANSWER, [
+        "Der Player hat nicht geantwortet",
+        "Le lecteur n’a pas répondu",
+        "El reproductor no ha respondido",
+        "O player não respondeu",
+    ]),
     (DEMO_SONGS, [
         "Die Titel der Demo lassen sich nicht steuern",
         "Les morceaux de la démo ne se commandent pas",
@@ -242,6 +256,36 @@ const REFUSALS: &[(&str, [&str; 4])] = &[
     ]),
 ];
 
+/// The short names of the friendly signals ([`super::short_name`]), as the website's
+/// readings say them; the first of each is the English one.
+const SHORT_NAMES: [Text; 20] = [
+    ["CPU", "CPU", "CPU", "CPU", "CPU"],
+    ["CPU load", "CPU-Auslastung", "Charge du CPU", "Carga de la CPU", "Carga da CPU"],
+    ["CPU power", "CPU-Leistung", "Puissance du CPU", "Potencia de la CPU", "Potência da CPU"],
+    ["CPU clock", "CPU-Takt", "Fréquence du CPU", "Frecuencia de la CPU", "Frequência da CPU"],
+    ["GPU", "GPU", "GPU", "GPU", "GPU"],
+    ["GPU hot spot", "GPU-Hotspot", "Point chaud du GPU", "Punto caliente de la GPU", "Ponto quente da GPU"],
+    ["GPU memory", "GPU-Speicher", "Mémoire du GPU", "Memoria de la GPU", "Memória da GPU"],
+    ["GPU load", "GPU-Auslastung", "Charge du GPU", "Carga de la GPU", "Carga da GPU"],
+    ["GPU power", "GPU-Leistung", "Puissance du GPU", "Potencia de la GPU", "Potência da GPU"],
+    ["GPU clock", "GPU-Takt", "Fréquence du GPU", "Frecuencia de la GPU", "Frequência da GPU"],
+    ["GPU fan", "GPU-Lüfter", "Ventilateur du GPU", "Ventilador de la GPU", "Ventoinha da GPU"],
+    ["Memory", "Arbeitsspeicher", "Mémoire vive", "Memoria", "Memória"],
+    ["Drives", "Laufwerke", "Disques", "Unidades", "Unidades"],
+    ["Fullest volume", "Vollstes Volume", "Volume le plus rempli", "Volumen más lleno", "Volume mais cheio"],
+    ["Disk read", "Laufwerke: Lesen", "Disques : lecture", "Unidades: lectura", "Unidades: leitura"],
+    ["Disk write", "Laufwerke: Schreiben", "Disques : écriture", "Unidades: escritura", "Unidades: gravação"],
+    ["Download", "Download", "Réception", "Descarga", "Download"],
+    ["Upload", "Upload", "Envoi", "Subida", "Upload"],
+    ["Battery", "Akku", "Batterie", "Batería", "Bateria"],
+    ["Coolant", "Kühlmittel", "Liquide", "Líquido", "Líquido"],
+];
+
+/// A friendly signal's short name in `lang`, from its English one; `None` for others.
+pub(crate) fn short_name(english: &str, lang: Lang) -> Option<&'static str> {
+    SHORT_NAMES.iter().find(|t| t[0] == english).map(|t| lang.of_text(t))
+}
+
 /// What an action did: "Profile: Gaming".
 pub fn done(lang: Lang, done: &Done) -> String {
     let say = |text: &Text| lang.of_text(text).to_string();
@@ -297,6 +341,11 @@ pub fn done(lang: Lang, done: &Done) -> String {
 /// What the first use of hold to talk leaves behind.
 pub fn hold_to_talk(lang: Lang) -> String {
     lang.of_text(&HOLD).to_string()
+}
+
+/// Hold to talk works as a switch: Windows hides its key while it is held.
+pub fn talk_switch(lang: Lang) -> String {
+    lang.of_text(&TALK_SWITCH).to_string()
 }
 
 /// Hold to talk keeps the microphone muted, and the device with its key is gone.

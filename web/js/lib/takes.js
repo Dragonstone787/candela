@@ -7,7 +7,7 @@
 // setting, record again, compare". Pure helpers, so the tests can check them
 // without a page.
 
-import { formatDate, messages } from './i18n.js';
+import { formatTime, messages } from './i18n.js';
 import { isObj } from './util.js';
 import { noiseChoices, presetName, signedDb, volumeOf } from './micfx.js';
 
@@ -139,4 +139,4 @@ export function settingsWords(v, id) {
 }
 
 /** A time of day, as the language on show says it. @param {number} ms */
-export const clockOf = (ms) => formatDate(ms, { hour: '2-digit', minute: '2-digit' });
+export const clockOf = (ms) => formatTime(ms);

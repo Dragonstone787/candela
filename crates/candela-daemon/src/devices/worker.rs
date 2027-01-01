@@ -298,6 +298,11 @@ pub(super) struct Sampler {
     /// ones replaced by a newer frame before it could write them.
     posts: u32,
     dropped: u32,
+    /// For a device that dithers: how many of its writes the sampler dithered, its
+    /// own frame count for dithering, and whether the last one showed the newest
+    /// frame in full.
+    dithered: u64,
+    full: bool,
 }
 
 impl Sampler {
@@ -349,8 +354,15 @@ impl Sampler {
                 && b.at < latest.at
                 && latest.at - b.at <= MAX_BLEND_GAP
         });
+        // A device that dithers mixes the values before rounding and dithers once.
+        let fine = latest.fine.as_ref();
+        let before = before.filter(|b| fine.is_none() || b.fine.as_ref().is_some_and(|f| Some(f.len()) == fine.map(Vec::len)));
         let Some(before) = before else {
-            return Some(latest.colors.clone());
+            self.full = true;
+            return Some(match fine {
+                Some(fine) => dither(&mut self.dithered, fine, fine, 1.0),
+                None => latest.colors.clone(),
+            });
         };
         let gap = latest.at - before.at;
         // A write later than a frame after the newest (the render loop is late or
@@ -365,8 +377,13 @@ impl Sampler {
         // The moment shown, `now - behind`, as a share of the way from `before`
         // to `latest`.
         let k = ((lag + gap).as_secs_f64() - behind.as_secs_f64()) / gap.as_secs_f64();
+        self.full = k >= 1.0;
+        if let (Some(a), Some(b)) = (before.fine.as_ref(), fine) {
+            return Some(dither(&mut self.dithered, a, b, k));
+        }
         Some(blend(&before.colors, &latest.colors, k))
     }
+
 
     /// How far behind the newest frame's moment the lighting shown is (see the
     /// type docs).
@@ -378,7 +395,12 @@ impl Sampler {
     /// the device shows `shown`, or (`mixed`) parts of several frames. Unless that
     /// is the newest frame in full, the device is owed it (see [`Sampler::due`]).
     pub(super) fn shown(&mut self, shown: &[Rgb], mixed: bool) {
-        self.owed = mixed || self.latest.as_ref().is_some_and(|l| l.colors != shown);
+        self.owed = mixed
+            || self.latest.as_ref().is_some_and(|l| match l.fine {
+                // Dithered here: in full when it was the newest frame's values.
+                Some(_) => !self.full,
+                None => l.colors != shown,
+            });
     }
 
     /// After a failed write: nothing is owed, the next frame tries again (as for
@@ -399,8 +421,27 @@ impl Sampler {
     /// nothing newer came. The write's outcome says what is owed after it.
     pub(super) fn finish(&mut self) -> Option<Vec<Rgb>> {
         self.owed = false;
-        self.latest.as_ref().map(|l| l.colors.clone())
+        self.full = true;
+        let latest = self.latest.as_ref()?;
+        match &latest.fine {
+            Some(fine) => Some(dither(&mut self.dithered, fine, fine, 1.0)),
+            None => Some(latest.colors.clone()),
+        }
     }
+}
+
+/// `a` moved `k` of the way to `b` (values before rounding, see `Posted::fine`),
+/// dithered as frame `frame` of the device's own count, which moves on.
+fn dither(frame: &mut u64, a: &[[u16; 3]], b: &[[u16; 3]], k: f64) -> Vec<Rgb> {
+    let n = *frame;
+    *frame += 1;
+    let w = (k.clamp(0.0, 1.0) * 256.0).round() as u32;
+    let mix = |x: u16, y: u16| ((u32::from(x) * (256 - w) + u32::from(y) * w + 128) >> 8) as u16;
+    a.iter()
+        .zip(b)
+        .enumerate()
+        .map(|(led, (x, y))| candela_core::output::dither([mix(x[0], y[0]), mix(x[1], y[1]), mix(x[2], y[2])], n, led))
+        .collect()
 }
 
 /// `a` moved `k` of the way to `b` (0 to 1).
@@ -1292,6 +1333,7 @@ fn finish(status: &Mutex<WorkerStatus>, state: WorkerState, health: Health, erro
     s.health = health;
     s.retry_at = None;
     s.warning = None;
+    s.warning_weight = Default::default();
     s.fans_left_to = None;
     if error.is_some() {
         s.last_error.clone_from(&error);
@@ -2121,6 +2163,7 @@ fn session(device: &mut dyn Device, w: &Shared, ctl: &mut Ctl) -> End {
             // Read without the status locked: the driver may wait for its radio.
             let playback = device.playback();
             let mut warning = device.warning();
+            let weight = warning.as_ref().map_or_else(Default::default, |_| device.warning_weight());
             let fans_left_to = device.fans_left_to();
             // The allowance of stored writes is used up for now.
             if rate.still.is_some() {
@@ -2137,6 +2180,7 @@ fn session(device: &mut dyn Device, w: &Shared, ctl: &mut Ctl) -> End {
                 }
                 s.warning = warning;
             }
+            s.warning_weight = weight;
             s.fans_left_to = fans_left_to;
             s.frames += window_frames as u64;
             s.fps = window_frames as f32 / elapsed.as_secs_f32();
@@ -2190,6 +2234,7 @@ fn started(w: &Shared, name: &str) {
         tracing::info!("{name}: running again");
     }
     s.stuck = 0;
+    s.woke_try = false;
     s.state = WorkerState::Running;
     s.error = None;
     s.health = Health::Connected;

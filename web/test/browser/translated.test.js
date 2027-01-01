@@ -11,6 +11,7 @@ import { answer, PAGES } from './demo-pages.js';
 import { startDemo } from './demo-site.js';
 import { firstWait, skipReason, until } from './harness.js';
 import { markTranslations, textsOnPage, unmarked } from './marked.js';
+import { WORDS } from '../../demo/words.js';
 
 const skip = await skipReason();
 
@@ -78,6 +79,8 @@ const SIGNS = word([
   'rpm', 'RPM', 'MHz', 'GHz', 'kHz', 'Hz', 'mV', 'mA', 'kW', 'kWh', 'Wh', 'ms', 'min', 'fps', 'FPS', 'GB', 'MB', 'KB', 'kB', 'TB', 'GiB', 'MiB', 'KiB', 'GT', 'MT', 'dB', 'px', 'mm', 'cm', 'km', 'kt', 'dpi', 'DPI', 'Gbit', 'Mbit', 'bit',
   'CPU', 'GPU', 'RAM', 'VRAM', 'SSD', 'NVMe', 'HDR', 'SDR', 'USB', 'LED', 'LEDs', 'LCD', 'RGB', 'ARGB', 'IP', 'TDP', 'PWM', 'OSD', 'CSS', 'JSON', 'MQTT', 'GDDR6', 'GDDR6X', 'GDDR7',
 ]);
+/** An alert's reading, which the demo says in the visitor's language with words of its own, as the service does. */
+const SAID = new RegExp(Object.values(WORDS.de.alerts).map((t) => escaped(t).replace('\\{name\\}', '[^⟦⟧]+').replace(/\\\{\w+\\\}/g, '[\\d,]+(?: °C| A)?')).join('|'), 'gu');
 /** What joins the parts of a list: Intl's words, not Candela's. */
 const JOINS = word(['und', 'oder']);
 
@@ -85,7 +88,7 @@ const JOINS = word(['und', 'oder']);
 const uncut = (text) => text.replace(/(\p{L}+)…/gu, (all, start) => (NAMES.some((n) => n.startsWith(start)) ? ' ' : all));
 
 /** The words of a text that no translation, no name and no sign accounts for. @param {string} text */
-const left = (text) => uncut(unmarked(text).replace(/\s+/g, ' ')).replace(OWN, ' ').replace(CODES, ' ').replace(SIGNS, ' ').replace(JOINS, ' ').trim();
+const left = (text) => uncut(unmarked(text).replace(/\s+/g, ' ')).replace(SAID, ' ').replace(OWN, ' ').replace(CODES, ' ').replace(SIGNS, ' ').replace(JOINS, ' ').trim();
 
 describe('every text is translated', { skip, concurrency: 3 }, () => {
   /** @type {Awaited<ReturnType<typeof startDemo>>} */
@@ -154,6 +157,38 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
     }));
     assert.ok(shown > 100, `${shown} opened`);
     assert.deepEqual([...found.values()], []);
+  });
+
+  test('on a phone of 360 px no two tiles of Home read the same, and a curve’s source on Cooling keeps its first letters, in every language', async () => {
+    /** What of each text reads as cut (its letters before the “…”). @param {import('playwright-core').Page} page @param {string} css */
+    const reads = (page, css) => page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((el) => el.getClientRects().length).map((el) => {
+      const text = el.textContent?.trim() ?? '';
+      if (el.scrollWidth <= el.clientWidth + 1) return text;
+      const range = document.createRange(), node = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) ?? el.firstChild;
+      if (!node) return '';
+      const room = el.getBoundingClientRect().width;
+      let n = 0;
+      for (let k = 1; k <= (node.textContent?.length ?? 0); k++) {
+        range.setStart(node, 0);
+        range.setEnd(node, k);
+        if (range.getBoundingClientRect().width > room) break;
+        n = k;
+      }
+      return `${(node.textContent ?? '').slice(0, n).trim()}…`;
+    }), css);
+    for (const language of ['en-GB', 'de-DE', 'es-ES', 'fr-FR', 'pt-BR']) {
+      const { page, context } = await h.page({ width: 360, height: 800, touch: true, language });
+      await open(page, 'home');
+      await page.waitForSelector('cd-home-page .home-sec[data-id="system"] .kit-tile-label');
+      await page.waitForTimeout(500);
+      const tiles = await reads(page, 'cd-home-page .home-sec[data-id="system"] .kit-tile-label');
+      assert.equal(new Set(tiles).size, tiles.length, `${language}: ${tiles.join(' | ')}`);
+      await open(page, 'cooling');
+      await page.waitForSelector('.cool-src-name');
+      const sources = await reads(page, '.cool-src-name');
+      for (const x of sources) assert.ok(!/^.{0,2}…$/u.test(x), `${language}: a curve’s source reads “${x}”`);
+      await context.close();
+    }
   });
 
   test('on every page', async () => {

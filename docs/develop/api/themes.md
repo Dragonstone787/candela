@@ -123,7 +123,7 @@ A package is read in the service only, and nothing in it is ever run. These limi
   across disks.
 - Every path is relative and inside the package: no `..` out, no leading `/` or `\`, no drive letter, no NUL. No two
   entries have the same path, and links are never read.
-- At most 40 themes, 320 theme files read in all and 2000 token rules, with each theme file at most 256 KB. Includes go
+- At most 100 themes, of which you tick the ones to keep, 320 theme files read in all and 2000 token rules, with each theme file at most 256 KB. Includes go
   at most 8 deep and never in a circle.
 
 One import (or install) runs at a time, and another gives 409.
@@ -143,20 +143,23 @@ from their names (`github-light-default`, then `-2`, `-3`, …) and answers `{"i
 The service contacts open-vsx.org only for these two requests, when the user searches or installs. The page never does.
 
 `GET /api/themes/openvsx/search?q=dracula` (this PC only) returns Open VSX's colour themes for the words, at most 8, the
-most downloaded first. Only those under an open licence are listed (0BSD, Apache-2.0, BSD-2-Clause, BSD-3-Clause,
-CC0-1.0, ISC, MIT, MPL-2.0 or Unlicense). The words, at most 100 characters, go to open-vsx.org.
+most downloaded first. Only those Candela can install are listed: under an open licence (0BSD, Apache-2.0, BSD-2-Clause,
+BSD-3-Clause, CC0-1.0, ISC, MIT, MPL-2.0 or Unlicense), with colour themes in their manifest, and with no other licence
+there. The service looks at 16 extensions, and at 16 more when fewer than 8 of them are left. `closed` counts the ones
+it left out because their licence isn't an open one. The words, at most 100 characters, go to open-vsx.org.
 
 ```json
 { "extensions": [ { "namespace": "dracula-theme", "name": "theme-dracula",
     "display_name": "Dracula Theme Official", "description": "The official Dracula Theme…",
     "version": "2.25.1", "licence": "MIT", "downloads": 483792,
-    "source_url": "https://github.com/dracula/visual-studio-code.git" } ] }
+    "source_url": "https://github.com/dracula/visual-studio-code.git" } ],
+  "closed": 3 }
 ```
 
 `POST /api/themes/openvsx/install` (this PC only) with
 `{"namespace": "dracula-theme", "name": "theme-dracula", "version": "2.25.1"}` downloads the package (at most 20 MB, 2
 minutes). The service checks its SHA-256 against the one Open VSX publishes, and that the package's own manifest names
-the same extension, version and licence. Then it answers like an import. Open VSX's errors, and a package that isn't
+the same extension and version, and the same licence or none. Then it answers like an import. Open VSX's errors, and a package that isn't
 what it says, give 502 with the reason. Each request to open-vsx.org has 10 seconds, https only.
 
 ## Appearance

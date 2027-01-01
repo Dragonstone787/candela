@@ -100,8 +100,15 @@ test('time marks: round steps on the clock, or counting back from now', () => {
   assert.equal(timeLabel(1e6, { end: 1e6 + 10 * MIN, step: 5 * MIN }), '−10 min');
   assert.equal(timeLabel(1e6, { end: 1e6 + 30000, step: 10000 }), '−30 s');
   assert.equal(timeLabel(0, { end: 3 * 3600000, step: 3600000 }), '−3 h');
+  const as = (/** @type {string} */ region) => Object.defineProperty(globalThis, 'navigator', { value: { languages: [region] }, configurable: true });
+  as('en-GB');
   assert.match(timeLabel(Date.UTC(2026, 0, 1, 19, 40), { step: MIN }), /^\d\d:\d\d$/);
   assert.match(timeLabel(Date.UTC(2026, 0, 1, 19, 40, 30), { step: 1000 }), /^\d\d:\d\d:\d\d$/);
+  // A 12-hour clock as the session above the graph writes it.
+  as('en-US');
+  assert.equal(timeLabel(new Date(2026, 0, 1, 19, 40).getTime(), { step: MIN }), '7:40 PM');
+  assert.equal(timeLabel(new Date(2026, 0, 1, 8, 5, 30).getTime(), { step: 1000 }), '8:05:30 AM');
+  as('en-GB');
   const midnight = new Date(2026, 11, 13).getTime();
   assert.match(markLabel(midnight, 6 * 3600000), /^(13 Dec|Dec 13)$/, 'a mark at midnight reads as the date');
   setLanguage('de');

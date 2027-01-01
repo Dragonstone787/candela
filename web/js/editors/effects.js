@@ -101,7 +101,9 @@ function renderFx(effect, ctx, t, cols, rows, out) {
           const wx = Math.sin(y * s * 0.7 + ts * 0.6) * 0.6, wy = Math.sin(x * s * 0.6 - ts * 0.5) * 0.6;
           const v = Math.sin((x + wx) * s + ts) + Math.sin((y + wy) * s * 1.3 - ts * 0.7) + Math.sin((x + y) * s * 0.5 + ts * 0.4);
           let pos = v / 6 + 0.5 + ts * 0.02;
-          pos = fxBands(pos, ctx.bands || 6, clamp(fxNum(e.softness, 0.6), 0, 1));
+          const soft = clamp(fxNum(e.softness, 0.6), 0, 1);
+          // As the service: a palette whose ends differ goes there and back.
+          pos = ctx.round ? fxBands(pos, ctx.bands || 6, soft) : 1 - Math.abs(2 * fxBands(mod(pos * 0.5, 1), 2 * (ctx.bands || 6), soft) - 1);
           const p = pal(pos), sat = clamp(fxNum(e.saturation, 1), 0, 1), m = Math.max(p[0], p[1], p[2]);
           c = p.map((ch) => m - (m - ch) * sat);
           break;
@@ -112,9 +114,16 @@ function renderFx(effect, ctx, t, cols, rows, out) {
           const period = Math.max(0.4, fxNum(e.period, 4));
           const ph = t / period;
           const list = colors || [[255, 255, 255]];
-          const base = list[Math.floor(ph) % list.length];
-          const lo = Math.max(0.15, fxNum(e.min, 0));
-          const k = lo + (1 - lo) * (0.5 - 0.5 * Math.cos(TAU * (ph % 1)));
+          const n = list.length, at = Math.floor(ph) % n, frac = ph % 1;
+          const min = fxNum(e.min, 0), lo = Math.max(0.15, min);
+          const k = lo + (1 - lo) * (0.5 - 0.5 * Math.cos(TAU * frac));
+          // As the service: a breath that never goes dark fades to the next colour over its darkest third.
+          let base = list[at];
+          if (min > 0 && n > 1 && (frac < 1 / 6 || frac >= 5 / 6)) {
+            const [from, to, u] = frac < 1 / 6 ? [list[(at + n - 1) % n], base, 0.5 + frac * 3] : [base, list[(at + 1) % n], (frac - 5 / 6) * 3];
+            const mix = u * u * (3 - 2 * u);
+            base = from.map((v, i) => v + (to[i] - v) * mix);
+          }
           c = [base[0] * k, base[1] * k, base[2] * k];
           break;
         }

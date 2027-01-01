@@ -106,6 +106,7 @@ const MICFX_PRESETS = /** @type {Record<string, any>} */ ({
 
 /** An output's Flat: every stage off, its values ready. */
 const FLAT = {
+  pre_gain: { on: false, db: 0 },
   eq: { on: false, bands: fourBands() },
   compressor: { on: false, threshold_db: -20, ratio: 2.5, attack_ms: 10, release_ms: 150, knee_db: 6, makeup_db: 3 },
   limiter: { on: false, ceiling_db: -1 },
@@ -161,6 +162,7 @@ const MICFX_OUTPUT_LIMITS = {
   ...MICFX_LIMITS,
   'eq.gain_db': { min: -12, max: 12, step: 0.5, unit: 'dB' },
   'gain.db': { min: -30, max: 12, step: 0.5, unit: 'dB' },
+  'pre_gain.db': { min: -30, max: 12, step: 0.5, unit: 'dB' },
 };
 
 /** The noise removal's strengths (`noise_strengths` of `GET /api/micfx`). */
@@ -347,6 +349,8 @@ export function service({ here = true, settings = {}, platform = 'windows', gpus
     // The sound devices (`GET /api/audio/devices`): the speakers and a headset
     // (an Arctis Nova 7 Candela runs, `linked`), the Wave:3 and the PC's own
     // microphone, with their levels.
+    /** The questions `GET /api/audio/devices` was asked: which microphones it measures. @type {string[]} */
+    devicesAsked: [],
     devices: /** @type {Record<string, any>} */ ({
       supported: true, app_capture: true,
       outputs: [{ id: 'spk', name: 'Speakers', default: true, linked: null }, { id: 'headset', name: 'Headset Earphone', default: false, linked: LINKED_HEADSET }],
@@ -749,7 +753,10 @@ export function service({ here = true, settings = {}, platform = 'windows', gpus
       Object.assign(state.audio.settings, body);
       return state.audio;
     },
-    'GET /api/audio/devices': () => state.devices,
+    'GET /api/audio/devices': (/** @type {{ query: URLSearchParams }} */ { query }) => {
+      state.devicesAsked.push(query.toString());
+      return state.devices;
+    },
     'GET /api/audio/apps': apps,
     // The Mixer's strips take a game's icon from the catalogue; none found on this pretend PC.
     'GET /api/games/catalog': () => ({ games: [{ id: 'war_thunder', name: 'War Thunder', process: 'aces.exe', installed: true, icon: null }] }),

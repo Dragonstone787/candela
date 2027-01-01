@@ -24,6 +24,9 @@ impl Keys for Fake {
     fn unregister(&mut self, number: i32) {
         self.on.remove(&number);
     }
+    fn num_lock(&self) -> bool {
+        true
+    }
 }
 
 pub(super) fn config(v: Value) -> Config {
@@ -302,10 +305,42 @@ fn hold_to_talk_mutes_when_the_key_comes_up_and_gives_the_microphone_back() {
     settings_changed(&state);
     let (mut fake, mut now) = (Fake::default(), Registered::default());
     reload(&state, &mut now, &mut fake);
-    press::pressed(&state, &presses, now.get(1).unwrap().clone(), |_, _| panic!("no microphone to hold open"));
+    // (Its key is asked for as it is pressed, then nothing is held open.)
+    press::pressed(&state, &presses, now.get(1).unwrap().clone(), |_, _| true);
     until("it was refused", || lock(&state.hotkeys.lasts).contains_key("k1"));
     assert_eq!(view(&state, Lang::En, &German)["hotkeys"][0]["last"]["ok"], false);
     assert!(!state.microphone.holding());
+    presses.close();
+}
+
+#[test]
+fn hold_to_talk_whose_key_reads_up_as_it_is_pressed_works_as_a_switch_and_says_so_once() {
+    let settings = json!({ "hotkeys": [{ "id": "k1", "key": "F13", "do": { "action": "microphone_talk" } }] });
+    let state = service_in("talk-switch", settings, false);
+    let presses = press::start(&state).unwrap();
+    settings_changed(&state);
+    let (mut fake, mut now) = (Fake::default(), Registered::default());
+    reload(&state, &mut now, &mut fake);
+    let want = now.get(1).unwrap().clone();
+    let last = || lock(&state.hotkeys.lasts).get("k1").map(|l| l.done.clone());
+    // Hidden: the key reads up as it is pressed. The microphone is on and stays on.
+    press::pressed(&state, &presses, want.clone(), |_, _| false);
+    until("it is on", || last() == Some(Ok(Done::Microphone(true))));
+    assert!(state.microphone.holding() && !state.microphone.muted_by_hold(), "on, not muted");
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(!state.microphone.muted_by_hold(), "still on after the key is up");
+    // The next press mutes it, whatever the key reads now.
+    lock(&state.hotkeys.lasts).clear();
+    press::pressed(&state, &presses, want.clone(), |_, _| true);
+    until("it is muted", || last() == Some(Ok(Done::Microphone(false))));
+    assert!(state.microphone.muted_by_hold());
+    // Seen down as it is pressed: hold to talk as ever, muted once it comes up.
+    static LOOKS: AtomicU32 = AtomicU32::new(0);
+    lock(&state.hotkeys.lasts).clear();
+    press::pressed(&state, &presses, want, |_, _| LOOKS.fetch_add(1, Ordering::SeqCst) < 4);
+    until("muted when it came up", || last() == Some(Ok(Done::Microphone(false))));
+    assert_eq!(LOOKS.load(Ordering::SeqCst), 5, "asked once as it was pressed, then while held");
+    assert!(state.microphone.muted_by_hold());
     presses.close();
 }
 
@@ -543,4 +578,96 @@ fn a_key_name_from_a_newer_version_costs_that_hotkey_only_and_is_kept() {
     let (mut fake, mut now) = (Fake::default(), Registered::default());
     reload(&state, &mut now, &mut fake);
     assert_eq!(states(&state)[1..], ["k1 works", "k2 unreadable", "k3 works"]);
+}
+
+#[test]
+fn a_player_that_never_answers_keeps_neither_the_microphone_nor_a_countdown_waiting() {
+    let state = service("player", json!({}));
+    let presses = Arc::new(press::Presses::default());
+    let key = Hotkey::parse("F13").unwrap().unwrap();
+    let want = |id: &str, action: Action| Wanted { id: id.into(), key, action };
+    let done = |id: &str| lock(&state.hotkeys.lasts).get(id).map(|l| l.done.clone());
+    let (hang_up, hangs) = mpsc::channel::<()>();
+    press::media(&state, &presses, want("play", Action::MediaPlayPause), move |_, _| {
+        let _ = hangs.recv();
+        Ok(Done::Media(candela_audio::MediaCommand::PlayPause))
+    }, (Duration::from_millis(50), Duration::from_secs(60)));
+    // The thread of the other keys isn't even there: these go by themselves.
+    press::pressed(&state, &presses, want("mic", Action::MicrophoneToggle), |_, _| false);
+    press::pressed(&state, &presses, want("cancel", Action::CancelShutdown), |_, _| false);
+    until("the microphone and the countdown", || done("mic").is_some() && done("cancel").is_some());
+    until("the player didn't answer", || done("play").is_some());
+    assert_eq!(done("play"), Some(Err(Refused::Unavailable(crate::quick::NO_ANSWER.into()))));
+    // A press while the player still waits is dropped.
+    let asked = Arc::new(AtomicU32::new(0));
+    let counted = Arc::clone(&asked);
+    press::media(&state, &presses, want("next", Action::MediaNext), move |_, _| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        Ok(Done::Media(candela_audio::MediaCommand::Next))
+    }, (Duration::from_millis(50), Duration::from_secs(60)));
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(asked.load(Ordering::SeqCst), 0);
+    assert_eq!(done("next"), None);
+    // Once it answers, the next press goes.
+    hang_up.send(()).unwrap();
+    until("the late answer", || done("play").is_some_and(|d| d.is_ok()));
+    let counted = Arc::clone(&asked);
+    until("the next press", || {
+        let counted = Arc::clone(&counted);
+        press::media(&state, &presses, want("next", Action::MediaNext), move |_, _| {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(Done::Media(candela_audio::MediaCommand::Next))
+        }, (Duration::from_secs(5), Duration::from_secs(5)));
+        std::thread::sleep(Duration::from_millis(20));
+        done("next").is_some()
+    });
+}
+
+/// The media keys come back by themselves after a player that never answers, and no more
+/// than a few threads wait for such players.
+#[test]
+fn a_player_that_never_answers_blocks_the_media_keys_for_some_seconds_only() {
+    let state = service("player-hangs", json!({}));
+    let presses = Arc::new(press::Presses::default());
+    let key = Hotkey::parse("F13").unwrap().unwrap();
+    let done = |id: &str| lock(&state.hotkeys.lasts).get(id).map(|l| l.done.clone());
+    let short = (Duration::from_millis(10), Duration::from_millis(30));
+    let asked = Arc::new(AtomicU32::new(0));
+    let (hang_up, hangs) = mpsc::channel::<()>();
+    let hangs = Arc::new(Mutex::new(hangs));
+    // Presses until the player was asked once more, or said that it doesn't answer.
+    for n in 1..=press::PLAYERS_ASKED as u32 {
+        until("the next press asks again", || {
+            let (counted, hangs) = (Arc::clone(&asked), Arc::clone(&hangs));
+            press::media(&state, &presses, Wanted { id: "play".into(), key, action: Action::MediaPlayPause }, move |_, _| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let _ = lock(&hangs).recv();
+                Ok(Done::Media(candela_audio::MediaCommand::PlayPause))
+            }, short);
+            std::thread::sleep(Duration::from_millis(20));
+            asked.load(Ordering::SeqCst) >= n
+        });
+    }
+    let next = |id: &str| {
+        let counted = Arc::clone(&asked);
+        press::media(&state, &presses, Wanted { id: id.into(), key, action: Action::MediaNext }, move |_, _| {
+            counted.fetch_add(100, Ordering::SeqCst);
+            Ok(Done::Media(candela_audio::MediaCommand::Next))
+        }, short);
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    // As many wait as may: the press says so at once, and starts no thread.
+    until("no more are asked", || {
+        next("more");
+        done("more").is_some()
+    });
+    assert_eq!(done("more"), Some(Err(Refused::Unavailable(crate::quick::NO_ANSWER.into()))));
+    assert_eq!(asked.load(Ordering::SeqCst), press::PLAYERS_ASKED as u32);
+    // One of them answers after all, too late to count: there is room for the next.
+    hang_up.send(()).unwrap();
+    until("the next press goes", || {
+        next("later");
+        done("later").is_some_and(|d| d.is_ok())
+    });
+    drop(hang_up);
 }

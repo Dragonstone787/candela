@@ -140,7 +140,7 @@ const BY_PART: &[(&str, &[&str])] = &[
     ("candela::system::official", &["self.pin.version", "got", "hex(&self.pin.sha256)", "what", "pin.url", "e.text()"]),
     ("candela::system::official_win", &[r#"failed("not deleted")"#]),
     ("candela::tray", &[r#"last_error.map(|e| format!(": {e}")).unwrap_or_default()"#]),
-    ("candela::update", &["release.version", "r.version"]),
+    ("candela::update", &["release.version", "r.version", "from", "total"]),
     ("candela::update::journal", &["more"]),
     ("candela::update::trial", &["from", "j.to", "j.from", "starts", "to"]),
     ("candela::usb_power", &["describe(&win::WinRegistry, &key)", "place", "device_key(hub)"]),
@@ -169,7 +169,6 @@ const BY_PART: &[(&str, &[&str])] = &[
     ("candela_audio::wavelink::service", &[r#"version.as_deref().unwrap_or("3")"#, "r", "rearmed"]),
     ("candela_capture::etw::trace", &["describe(status)"]),
     ("candela_capture::linux", &["p"]),
-    ("candela_net::mdns", &["service"]),
     ("candela_net::wiz", &["code"]),
     ("candela_openrgb", &["opts.port", "protocol"]),
     ("candela_openrgb::connection", &["request", "p.header.dev_id", "ack_status::name(status)", "other"]),
@@ -203,6 +202,8 @@ static NAMED: LazyLock<Regex> = LazyLock::new(|| {
 const MAKERS: &[&str] = &["kind.name()", "a.kind.name()", "self.kind.name()", "info.product_name()"];
 /// Sentences that never come into the log or a report, by the part that has them.
 const ELSEWHERE: &[(&str, &str)] = &[
+    // A shared sensor's name in Home Assistant, never logged.
+    ("candela::mqtt::ha", "{part} {}"),
     // What `candela --restore-mixes` prints; the uninstaller reads the last.
     ("candela_audio::mixes::windows", "Put back {exe}'s volume."),
     ("candela_audio::mixes::windows", "{exe}'s volume was changed since"),

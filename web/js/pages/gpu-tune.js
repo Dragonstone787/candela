@@ -26,8 +26,8 @@
 //   as the main button and Apply second. Above them the search's
 //   options: its length (Quick, Standard, Thorough; only when the service lists
 //   lengths, and only then is `length` sent) and the game step (Quake II RTX).
-//   The page explains nothing in its text: the "?"s do (docs/design/ui-plan.md,
-//   "Minimum text").
+//   The page explains nothing in its text: the "?"s do (docs/develop/website.md,
+//   "Rules").
 // - "How Candela keeps it safe" in the section's head: a "?" with the paragraph
 //   and the details (the voltage held at stock, the heat stops that can and
 //   can't fire, other tools' curves, the rules every value passes).
@@ -643,7 +643,7 @@ export class CdGpuTune extends CdElement {
     // The readings are of this run once the first answer came; without them (an older service) the coverage and the list say it.
     const r = this.#readings.of(live.run_id) ? this.#readings : null;
     const failed = (live.steps ?? []).some((/** @type {Answer} */ x) => x.state === 'fail');
-    const stop = html`<cd-button small danger icon="pause" data-role="stop-tune" label=${live.stopping ? say('stopping') : say('stop')} ?disabled=${!!live.stopping}
+    const stop = html`<cd-button small danger icon="stop" data-role="stop-tune" label=${live.stopping ? say('stopping') : say('stop')} ?disabled=${!!live.stopping}
       @click=${(/** @type {Event} */ e) => this.#stop(/** @type {any} */ (e.currentTarget), live)}></cd-button>`;
     return html`<cd-card class="gpu-tune-live" data-role="tune-live" heading=${what} .actions=${stop}>
       <cd-stack>

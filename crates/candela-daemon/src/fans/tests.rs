@@ -1082,6 +1082,15 @@ fn device_sensors_become_signals_and_a_sensor_source() {
 }
 
 #[test]
+fn a_power_reading_offered_to_curves_says_its_usual_range() {
+    let rig = Rig::new("power-range");
+    lock(&rig.state.signals).set("gpu.power", 30.0);
+    let sensors = view_all(&rig.state)["sensors"].clone();
+    let power = sensors.as_array().unwrap().iter().find(|s| s["id"] == "gpu.power").unwrap();
+    assert_eq!((power["unit"].as_str(), &power["range"]), (Some("W"), &serde_json::json!([0.0, 600.0])));
+}
+
+#[test]
 fn a_wireless_devices_battery_is_a_reading_and_the_lowest_a_signal() {
     use crate::batteries::{Batteries, LOWEST};
     let rig = Rig::new("batteries");
@@ -1117,6 +1126,8 @@ fn a_wireless_devices_battery_is_a_reading_and_the_lowest_a_signal() {
     assert_eq!(look(&mut b, at(12, false), &[]), (Some(12.0), vec!["Recorder".to_string()], 1));
     assert_eq!(look(&mut b, at(12, true), &[]), (Some(100.0), vec![], 1));
     assert_eq!(look(&mut b, None, &[]), (Some(100.0), vec![], 0));
+    // One charging at a level that can't be told has no reading.
+    assert_eq!(look(&mut b, Some(Battery::charging_unknown()), &[]), (Some(100.0), vec![], 0));
     // A receiver has a reading for each of its devices, and tells of the emptiest itself.
     let of = |key: &str, name: &str, v| {
         SensorReading::new(format!("test:mouse/battery_{key}"), "Receiver", SensorKind::Other, format!("{name} battery"), v).with_unit("%")
@@ -1821,4 +1832,97 @@ fn a_curve_follows_a_calculated_sensor_and_the_override_its_real_temperatures() 
     // Without its inputs it has no value: the curve falls back.
     lock(&rig.state.signals).remove_prefix("sensor:test/");
     assert!(crate::calculated::tick(&rig.state, &[]).is_empty());
+}
+
+/// A hub with fan settings that isn't there is listed with its saved names, as one
+/// Candela should set but can't; one that runs, one turned off and a graphics card
+/// aren't.
+#[test]
+fn a_controller_with_settings_that_isnt_there_is_missing() {
+    let rig = Rig::new("missing");
+    let (here, _log) = Recorder::new("test:here");
+    rig.adopt(here);
+    rig.set("test:here", "fan", fixed(40.0));
+    rig.set("test:gone", "port1", FanConfig { label: Some("Front".into()), ..fixed(40.0) });
+    rig.set("test:gone", "port2", FanConfig { label: Some("Rear".into()), ..Default::default() });
+    rig.set("test:gone", "port3", FanConfig::default());
+    rig.set("test:off", "port1", fixed(40.0));
+    rig.set("nvml:GPU-1", "fan1", fixed(40.0));
+    {
+        let mut cfg = lock(&rig.state.config);
+        cfg.devices.insert("test:off".into(), DeviceSettings { enabled: false, ..Default::default() });
+    }
+    let start = Instant::now();
+    while !rig.state.devices.snapshot().iter().any(|s| s.info.id == "test:here" && !s.fan_channels.is_empty()) {
+        assert!(start.elapsed() < Duration::from_secs(5), "the recorder runs");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let missing = missing(&lock(&rig.state.config), &rig.state.devices.snapshot());
+    assert_eq!(missing.len(), 1, "{missing:?}");
+    let m = &missing[0];
+    assert_eq!((m.device.as_str(), m.error.as_deref()), ("test:gone", None));
+    assert_eq!(m.channels, [("port1".to_string(), Some("Front".to_string()), true), ("port2".to_string(), Some("Rear".to_string()), false)]);
+    // Taken out for good: its settings can be forgotten, but not those of one that is there.
+    assert!(matches!(forget_missing(&rig.state, "test:here"), Err(PutError::Invalid(m)) if m == STILL_THERE));
+    assert!(matches!(forget_missing(&rig.state, "test:off"), Err(PutError::Invalid(_))), "turned off isn't missing");
+    assert!(matches!(forget_missing(&rig.state, "test:never"), Err(PutError::NotFound(_))));
+    forget_missing(&rig.state, "test:gone").unwrap();
+    let cfg = lock(&rig.state.config);
+    assert!(super::missing(&cfg, &rig.state.devices.snapshot()).is_empty());
+    let kept: Vec<&String> = cfg.fans.keys().collect();
+    assert_eq!(kept, ["nvml:GPU-1", "test:here", "test:off"], "the other devices' settings stay");
+}
+
+/// Whether `text` is what the English `pattern` says, its `{placeholders}` any text.
+fn says(pattern: &str, text: &str) -> bool {
+    let mut parts = Vec::new();
+    let mut rest = pattern;
+    while let Some(open) = rest.find('{') {
+        parts.push(&rest[..open]);
+        rest = rest[open..].find('}').map_or("", |close| &rest[open + close + 1..]);
+    }
+    parts.push(rest);
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if parts.len() == 1 {
+        return text == first;
+    }
+    let Some(mut left) = text.strip_prefix(first) else { return false };
+    for p in &parts[1..parts.len() - 1] {
+        match left.find(p) {
+            Some(i) if !p.is_empty() => left = &left[i + p.len()..],
+            _ if p.is_empty() => {}
+            _ => return false,
+        }
+    }
+    left.ends_with(last) && !left.is_empty()
+}
+
+#[test]
+fn every_fan_text_has_its_words_in_the_website() {
+    let words = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/js/lib/devices.js"));
+    // The English `said.` patterns: 'said.x': 'text' or "text".
+    let patterns: Vec<String> = words
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("'said."))
+        .filter_map(|l| l.split_once("': ").map(|(_, v)| v.trim_end_matches(',')))
+        .map(|v| v[1..v.len() - 1].replace("\\'", "'"))
+        .collect();
+    assert!(patterns.len() > 20, "{patterns:?}");
+    let texts = [
+        NOT_RUNNING.to_string(),
+        format!("{NOT_RUNNING}: timed out waiting for the device"),
+        super::NOT_FOUND.to_string(),
+        super::HANDED_BACK.to_string(),
+        super::DISABLED.to_string(),
+        super::LIGHTING_HANDED_BACK.to_string(),
+        super::NOT_LEFT.to_string(),
+        super::left_to_text("iCUE"),
+        super::gpu::GONE.to_string(),
+        super::lost_curves_text(&["c1".to_string()]),
+        super::lost_curves_text(&["c1".to_string(), "c2".to_string()]),
+        super::no_value_text(&["CPU", "GPU"]),
+    ];
+    for t in &texts {
+        assert!(patterns.iter().any(|p| says(p, t)), "no said. pattern for {t:?}");
+    }
 }

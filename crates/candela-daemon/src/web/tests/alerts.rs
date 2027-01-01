@@ -97,6 +97,44 @@ async fn wrong_alert_rules_are_refused() {
 }
 
 #[tokio::test]
+async fn a_temperature_limit_no_pc_reaches_is_refused() {
+    let app = TestApp::new("alerts-hot");
+    let rule = |limit: f64| json!({ "name": "Coolant", "when": "above", "signal": "aio.coolant_temp", "limit": limit, "for_s": 10 });
+    // "62,5" read without its comma.
+    let (status, v) = app.send("POST", "/api/alerts", rule(625.0)).await;
+    assert_eq!(status, BAD, "{v}");
+    assert!(v["error"].as_str().unwrap().contains("at most 150 °C"), "{v}");
+    let (status, v) = app.send("POST", "/api/alerts", rule(62.5)).await;
+    assert_eq!(status, OK, "{v}");
+    let id = v["alert"]["id"].as_str().unwrap().to_string();
+    let (status, _) = app.send("PUT", &format!("/api/alerts/{id}"), rule(625.0)).await;
+    assert_eq!(status, BAD);
+    // A reading in another unit may go higher: a clock.
+    let fast = json!({ "name": "Fast", "when": "above", "signal": "gpu.clock", "limit": 2000, "for_s": 10 });
+    let (status, v) = app.send("POST", "/api/alerts", fast).await;
+    assert_eq!(status, OK, "{v}");
+}
+
+#[tokio::test]
+async fn an_alert_without_its_limit_is_refused() {
+    let app = TestApp::new("alerts-no-limit");
+    let rule = json!({ "name": "Typo", "when": "above", "signal": "cpu.temp", "lmit": 90, "for_s": 10, "power": "shutdown" });
+    let (status, v) = app.send("POST", "/api/alerts", rule).await;
+    assert_eq!(status, BAD, "{v}");
+    assert_eq!(v["error"], "above and below need a limit");
+    let (status, _) = app.send("POST", "/api/alerts", json!({ "name": "Cold", "when": "below", "signal": "x", "limit": null })).await;
+    assert_eq!(status, BAD);
+    let (status, v) = app.send("POST", "/api/alerts", json!({ "name": "Pump", "when": "stalled" })).await;
+    assert_eq!(status, OK, "other conditions need none: {v}");
+    let id = v["alert"]["id"].as_str().unwrap().to_string();
+    let (status, _) = app.send("PUT", &format!("/api/alerts/{id}"), json!({ "name": "Hot", "when": "above", "signal": "cpu.temp" })).await;
+    assert_eq!(status, BAD, "nor when changed");
+    // A saved rule without one still loads.
+    let saved: crate::alerts::AlertRule = serde_json::from_value(json!({ "name": "Old", "when": "above", "signal": "cpu.temp" })).unwrap();
+    assert_eq!(saved.limit, 0.0);
+}
+
+#[tokio::test]
 async fn a_countdown_can_be_cancelled_from_a_paired_computer() {
     let app = TestApp::new("alerts-cancel");
     // Nothing counts down: nothing to cancel, from here or a paired computer.

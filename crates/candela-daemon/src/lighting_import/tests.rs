@@ -315,6 +315,23 @@ fn g2_colours_as_fractions_and_periods() {
 }
 
 #[test]
+fn a_g_hub_scanner_comes_as_a_sweep_there_and_back_with_a_tail() {
+    let kitt = json!({"id": "KITT", "zoneType": "ZONE_PRIMARY", "kittParams": {"color": {"hex": "#ff0000"}, "periodInMs": 2000, "intensity": 100}});
+    let doc = ghub_doc(
+        json!([{"id": "c", "attribute": "FIRMWARE_LIGHTING_SETTINGS", "firmwareLightingSettings": {"effects": [kitt]}}]),
+        json!([{"slotId": "g815_lighting_setting_firmware", "cardId": "c"}]),
+        json!({}),
+    );
+    let p = &ghub::profiles(&doc)[0];
+    let piece = &dev(p, "g815").pieces[0];
+    assert!(matches!(piece.look, Look::Sweep { bounce: true, tail, .. } if tail > 0.0), "{:?}", piece.look);
+    let r = resolve(std::slice::from_ref(piece), &g815());
+    let e = serde_json::to_value(&r.layers[0].effect).unwrap();
+    assert_eq!((e["type"].as_str(), e["bounce"].as_bool()), (Some("sweep"), Some(true)));
+    assert!(e["tail"].as_f64().unwrap() > 0.0);
+}
+
+#[test]
 fn g3_per_key_picture_on_the_g815() {
     let mut codes = serde_json::Map::new();
     let white = json!({"hex": "#ffffff"});
@@ -539,6 +556,30 @@ fn a1_aura_static_script_on_each_device() {
     let board = target("asus:0b05:19af", "ROG STRIX X570-E GAMING", "ASUS", DeviceKind::Motherboard, vec![ZoneInfo::new("Board", 5, ZoneLayout::Linear)]);
     let m = matching::suggest(&p.devices[0].hint, &[board]);
     assert_eq!((m.device.as_deref(), m.sure), (Some("asus:0b05:19af"), false));
+}
+
+#[test]
+fn aura_memory_is_offered_the_sticks_whatever_their_maker_all_of_them_for_the_one_entry() {
+    let profile = xml::parse_str(A1_PROFILE).unwrap();
+    let script = xml::parse_str(&aura_script("StaticSingleEff", "0")).unwrap();
+    let p = aura::read(Some(&profile), Some(&script), None).unwrap();
+    let memory = &p.devices[2].hint;
+    assert_eq!(memory.vendor, None, "the sticks carry their own maker");
+    assert_eq!(p.devices[1].hint.vendor.as_deref(), Some("ASUS"));
+    let stick = |addr: &str| target(&format!("dram_lighting:i801:{addr}"), &format!("Kingston FURY (0x{addr})"), "Kingston", DeviceKind::Memory, vec![ZoneInfo::new("Stick", 8, ZoneLayout::Linear)]);
+    let board = target("asus:0b05:19af", "ROG STRIX X570-E GAMING", "ASUS", DeviceKind::Motherboard, vec![ZoneInfo::new("Board", 5, ZoneLayout::Linear)]);
+    // One stick: offered, to check.
+    let m = matching::suggest(memory, &[board.clone(), stick("58")]);
+    assert_eq!((m.device.as_deref(), m.sure, m.also.len()), (Some("dram_lighting:i801:58"), false, 0));
+    // Two: both, for the one entry.
+    let m = matching::suggest(memory, &[board, stick("58"), stick("59")]);
+    assert_eq!((m.device.as_deref(), m.sure), (Some("dram_lighting:i801:58"), false));
+    assert_eq!(m.also, vec!["dram_lighting:i801:59".to_string()]);
+    assert_eq!(m.why.as_deref(), Some("all 2 memory sticks: check"));
+    // The import takes one device for an entry, or several.
+    let item: Item = serde_json::from_value(json!({"path": "x", "profile": "p", "devices": {"a": "one", "b": ["s1", "s2"]}})).unwrap();
+    assert_eq!(item.devices["a"].ids(), ["one".to_string()]);
+    assert_eq!(item.devices["b"].ids(), ["s1".to_string(), "s2".to_string()]);
 }
 
 #[test]

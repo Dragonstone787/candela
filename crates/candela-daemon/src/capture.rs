@@ -844,6 +844,8 @@ fn device_view(d: &UsbDevice, on: &[OnUsb]) -> Value {
         "usage_pages": pages,
         // A keyboard or mouse: its input reports won't be captured.
         "private_input": d.private_input(),
+        // That is a card reader, a bar code scanner or a security key.
+        "reader": candela_capture::privacy::reader_device(&d.interfaces),
         "keyboard": candela_capture::privacy::keyboard_device(&d.interfaces),
         // What Candela has on it, and whether it drives it now (something on and
         // not handed back): the maker's app and Candela would fight over it.

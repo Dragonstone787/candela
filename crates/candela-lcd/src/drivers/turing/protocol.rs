@@ -13,11 +13,6 @@
 /// The serial speed every revision is opened with. Over USB it is nominal.
 pub const BAUD: u32 = 115_200;
 
-/// A 16-bit RGB565 colour.
-pub fn rgb565(r: u8, g: u8, b: u8) -> u16 {
-    (u16::from(r & 0xf8) << 8) | (u16::from(g & 0xfc) << 3) | u16::from(b >> 3)
-}
-
 /// A brightness in percent as 0 (off) to 255 (brightest).
 pub fn level(percent: u8) -> u8 {
     (u32::from(percent.min(100)) * 255 / 100) as u8
@@ -273,6 +268,7 @@ mod tests {
         assert_eq!(rev_a::bitmap(10, 20, 100, 200).to_vec(), hex("02 81 41 B4 DB C5"));
         assert_eq!(rev_a::command(rev_a::SCREEN_OFF, 0, 0, 0, 0), [0, 0, 0, 0, 0, 0x6c]);
         // Red, little-endian on revision A, big-endian on B.
+        let rgb565 = |r, g, b| crate::drivers::rgb565::rgb565_at([r, g, b], 0, 0);
         assert_eq!(rgb565(255, 0, 0).to_le_bytes(), [0x00, 0xf8]);
         assert_eq!(rgb565(255, 0, 0).to_be_bytes(), [0xf8, 0x00]);
         assert_eq!(rgb565(0, 255, 0), 0x07e0);

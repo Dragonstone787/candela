@@ -1,5 +1,5 @@
 // @ts-check
-// Home's live data, while Home shows (docs/design/ui-plan.md, 4): the readings
+// Home's live data, while Home shows (docs/develop/website.md, "Home"): the readings
 // once a second from `GET /api/quick` (with the lighting, the brightness, the
 // profile and the cooling preset), their last two minutes for the sparklines
 // (started from the sensor history, 1 s steps, then each new value), the fans
@@ -15,7 +15,7 @@ import { MAX_ASKED, getEvents, getHistory } from '../../lib/history.js';
 import { Series } from '../../lib/series.js';
 import { placeName } from '../../lib/reading-names.js';
 import { isObj } from '../../lib/util.js';
-import { LOGGED, MAX_QUICK, findHardware, quickNames } from './hardware.js';
+import { LOGGED, MAX_QUICK, findHardware, quickNames, wholePcDraw } from './hardware.js';
 
 /** How much of each reading the sparklines show, ms. */
 export const SPAN = 120_000;
@@ -169,6 +169,8 @@ export class HomeLive {
     const fans = this.gpuFanRpm();
     if (fans !== null) this.seen.add('gpu.fans');
     this.#push('gpu.fans', fans, t);
+    // The whole PC's draw, for its tile's line: the number beside it, second by second.
+    this.#push('whole-pc', this.wholePc()?.total ?? null, t);
     // The memory in use, per cent, for the Memory tile's line.
     const mem = this.memory();
     this.#push('memory', mem ? (mem.used / mem.total) * 100 : this.value('mem.load'), t);
@@ -189,27 +191,36 @@ export class HomeLive {
 
   /** The sparklines' first two minutes, and the CPU's highest of the hour, from the history. */
   async #seed() {
-    await this.#seedSeries(LOGGED);
+    // The Memory tile's line is the memory in use, which the history logs as mem.load; Whole PC's
+    // is the service's sum, with the rest added as on the tile while no power supply measures it.
+    const rest = this.value('pc.power_measured') === 1 ? 0 : REST_W;
+    await this.#seedSeries([...LOGGED, 'mem.load', 'pc.power'], { 'mem.load': 'memory', 'pc.power': 'whole-pc' }, { 'pc.power': rest });
     const hour = await getHistory({ readings: ['cpu.temp'], from: '-1h', points: 1 });
     const max = hour.readings[0]?.max ?? hour.readings[0]?.v ?? [];
     for (const v of max) if (isNum(v)) this.cpuMax = Math.max(this.cpuMax ?? -Infinity, v);
     this.bump();
   }
 
-  /** The last two minutes of `names` from the history, before the live values pushed meanwhile. @param {readonly string[]} names */
-  async #seedSeries(names) {
+  /**
+   * The last two minutes of `names` from the history, before the live values pushed meanwhile;
+   * `as`: a line of another name than its reading's, `plus`: what is added to a reading's values.
+   * @param {readonly string[]} names @param {Record<string, string>} [as] @param {Record<string, number>} [plus]
+   */
+  async #seedSeries(names, as = {}, plus = {}) {
     const a = await getHistory({ readings: [...names], from: '-2m', step: 1 });
     for (const r of a.readings) {
+      const name = as[r.name] ?? r.name;
       const values = r.v ?? r.avg;
       if (!values || !values.some(isNum)) continue;
       const s = new Series(KEEP);
       const n = Math.min(a.t.length, values.length);
-      for (let k = 0; k < n; k++) s.add(values[k], a.t[k]);
+      const more = plus[r.name] ?? 0;
+      for (let k = 0; k < n; k++) s.add(isNum(values[k]) ? values[k] + more : values[k], a.t[k]);
       // The live values pushed meanwhile come after.
-      const had = this.series.get(r.name);
+      const had = this.series.get(name);
       if (had) for (let k = 0; k < had.count; k++) if (had.time(k) > (a.latest_ms ?? 0)) s.add(had.at(k), had.time(k));
       s.version++;
-      this.series.set(r.name, s);
+      this.series.set(name, s);
       this.seen.add(r.name);
     }
   }
@@ -306,10 +317,9 @@ export class HomeLive {
     return several && typeof card.place === 'string' && card.place ? `${card.name} · ${placeName(card.place)}` : String(card.name ?? '');
   }
 
-  /** The whole PC's draw: processor and graphics card, and the allowance for the rest; null without both. */
+  /** The whole PC's draw (hardware.js, wholePcDraw); null without a value. */
   wholePc() {
-    const cpu = this.value('cpu.power'), gpu = this.value('gpu.power');
-    return isNum(cpu) && isNum(gpu) ? { total: cpu + gpu + REST_W, cpu, gpu } : null;
+    return wholePcDraw((n) => this.value(n), REST_W);
   }
 
   /** The memory in use and in all, GB, from the sensors; null without them. */

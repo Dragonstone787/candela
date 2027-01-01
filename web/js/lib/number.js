@@ -4,12 +4,16 @@
 // and a range in words. <cd-number> uses them.
 
 import { decimalsFor, fmtNum, languageMark } from './format.js';
-import { language, messages, writable } from './i18n.js';
+import { messages } from './i18n.js';
 
 const t = messages('shell.range', {
   between: 'from {min} to {max}',
   least: 'at least {min}',
   most: 'at most {max}',
+});
+
+const said = messages('shell.typed', {
+  readAs: 'Read as {value}',
 });
 
 /**
@@ -37,17 +41,46 @@ export function readNumber(text, { unit = '', decimal = '.' } = {}) {
 }
 
 /**
- * The decimal mark ("." or ",") typed text is read with: that of the language on
- * show, as the numbers beside it; on an English page the browser's.
+ * Whether typed text can be read two ways: one point or comma that isn't the
+ * reader's decimal mark, before exactly three digits ("1,500" on an English
+ * page is 1500, "1.500" on a German one 1.5). A field then says what it read.
+ * @param {string} text
+ * @param {{ unit?: string, decimal?: string }} [opts]
  */
-export function decimalMark() {
-  if (language() !== 'en') return languageMark();
-  try {
-    return new Intl.NumberFormat(writable(globalThis.navigator?.language ?? '') || undefined).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? '.';
-  } catch {
-    return '.';
-  }
+export function twoWays(text, { unit = '', decimal = '.' } = {}) {
+  let t = String(text ?? '').trim().replace(/[−–]/g, '-');
+  if (unit && t.toLowerCase().endsWith(unit.toLowerCase())) t = t.slice(0, -unit.length);
+  t = t.replace(/[\s'’_]/g, '');
+  const m = /^[+-]?\d{1,3}([.,])\d{3}$/.exec(t);
+  return !!m && m[1] !== decimal;
 }
+
+/**
+ * Typed text read as the page reads it (the decimal mark of `decimalMark()`):
+ * null when it is empty, NaN when it is no number.
+ * @param {string} text
+ * @param {string} [unit]
+ */
+export const readTyped = (text, unit = '') => readNumber(text, { unit, decimal: decimalMark() });
+
+/**
+ * What a field says under typed text that can be read two ways ("Read as
+ * 1500 °C"), else "".
+ * @param {string} text
+ * @param {string} [unit]
+ */
+export function readAsText(text, unit = '') {
+  if (!twoWays(text, { unit, decimal: decimalMark() })) return '';
+  const n = readTyped(text, unit);
+  return n == null || Number.isNaN(n) ? '' : said('readAs', { value: numberText(n, unit, 4) });
+}
+
+/**
+ * The decimal mark ("." or ",") typed text is read with: that of the numbers beside
+ * it, the language on show in the browser's region, so a number read back from a
+ * field is the number written there.
+ */
+export const decimalMark = () => languageMark();
 
 /**
  * Where `steps` steps (up when positive) from `v` go: to the grid of `step`

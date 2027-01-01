@@ -37,6 +37,8 @@ const t = messages('modules.makers', {
   onlyHere: 'Only on the PC Candela runs on',
   verified: 'Verified',
   notVerified: 'Not verified',
+  verifiedUntil: 'Verified until {date}',
+  verifiedUntilHelp: 'Its entry on Candela’s public list ended on {date}. It stays verified, as it was installed before; a version installed later isn’t.',
   verifiedHelp: 'Candela’s public list says that this package is signed with the manufacturer’s own key.',
   notVerifiedHelp: 'Nobody checked who made this package. Its fans and pumps run only with experimental drivers on.',
   keyHelp: 'Every new version has to be signed with the same key: {key}.',
@@ -351,8 +353,12 @@ export const addTitle = () => t('addTitle');
 
 /** @param {any} p  a package as `GET /api/makers` has it */
 function badge(p) {
-  return html`<cd-badge tone=${p.verified ? 'ok' : 'warn'}>${t(p.verified ? 'verified' : 'notVerified')}</cd-badge>
-    <cd-help label=${t(p.verified ? 'verified' : 'notVerified')} .text=${[t(p.verified ? 'verifiedHelp' : 'notVerifiedHelp'), t('keyHelp', { key: p.key })]}></cd-help>`;
+  // Its entry ended, and it stays verified as it was installed before (`verified_until`).
+  const until = p.verified && typeof p.verified_until === 'string' ? formatDate(new Date(`${p.verified_until}T00:00:00Z`), { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+  const label = until ? t('verifiedUntil', { date: until }) : t(p.verified ? 'verified' : 'notVerified');
+  const help = until ? t('verifiedUntilHelp', { date: until }) : t(p.verified ? 'verifiedHelp' : 'notVerifiedHelp');
+  return html`<cd-badge tone=${p.verified ? 'ok' : 'warn'}>${label}</cd-badge>
+    <cd-help label=${label} .text=${[help, t('keyHelp', { key: p.key })]}></cd-help>`;
 }
 
 /** @param {any} p */

@@ -181,8 +181,8 @@
     }
   ],
   "actions": {
-    "spaceship_movement/v_strafe_forward": { "name": "Throttle forward" },
-    "spaceship_movement/v_strafe_back": { "name": "Throttle back" },
+    "spaceship_movement/v_strafe_forward": { "name": "Throttle forward", "short": "Gas +" },
+    "spaceship_movement/v_strafe_back": { "name": "Throttle back", "short": "Gas −" },
     "spaceship_movement/v_strafe_left": { "name": "Strafe left" },
     "spaceship_movement/v_strafe_right": { "name": "Strafe right" },
     "spaceship_movement/v_strafe_up": { "name": "Strafe up" },
@@ -191,7 +191,7 @@
     "spaceship_movement/v_roll_right": { "name": "Roll right" },
     "spaceship_movement/v_afterburner": { "name": "Boost" },
     "spaceship_movement/v_space_brake": { "name": "Space brake" },
-    "spaceship_movement/v_ifcs_vector_decoupling_toggle": { "name": "Decoupled mode" },
+    "spaceship_movement/v_ifcs_vector_decoupling_toggle": { "name": "Decoupled mode", "short": "Decouple" },
     "spaceship_movement/v_toggle_landing_system": { "name": "Landing gear" },
     "spaceship_movement/v_atc_request": { "name": "Request landing" },
     "spaceship_movement/v_autoland": { "name": "Auto land" },
@@ -205,7 +205,7 @@
     "spaceship_general/v_exit": { "name": "Leave seat" },
     "spaceship_general/v_flightready": { "name": "Flight ready" },
     "spaceship_power/v_power_toggle": { "name": "Power on/off" },
-    "spaceship_power/v_power_toggle_thrusters": { "name": "Thrusters on/off" },
+    "spaceship_power/v_power_toggle_thrusters": { "name": "Thrusters on/off", "short": "Thrust" },
     "spaceship_power/v_power_toggle_shields": { "name": "Shields on/off" },
     "spaceship_power/v_power_toggle_weapons": { "name": "Weapons on/off" },
     "spaceship_power/v_engineering_assignment_weapons_increase": { "name": "More power to weapons" },

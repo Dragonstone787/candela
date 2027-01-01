@@ -22,6 +22,7 @@ import { columnBars, decimate, emptyStretches, markLabel, niceTicks, pace, timeL
 import { cancelFrame, entrySize, fitCanvas, frame, onColors, themeColors, watchSize, watchView } from './clock.js';
 import { joinGroup } from './sync.js';
 import { fmtNumber } from './tile.js';
+import { unitText } from '../lib/format.js';
 import { DASHES, swatch } from './legend.js';
 import { messages } from '../lib/i18n.js';
 
@@ -104,7 +105,7 @@ const PAD_TOP = 8, PAD_BOTTOM = 20, PAD_SIDE = 8, LABEL_GAP = 6;
 let ids = 0;
 
 /** A reading's value with its unit. @param {GraphSeries} s @param {number} val */
-const textOf = (s, val) => `${fmtNumber(val, { digits: s.digits ?? null, unit: s.unit ?? '', kind: s.kind ?? '' })}${s.unit ? ` ${s.unit}` : ''}`;
+const textOf = (s, val) => `${fmtNumber(val, { digits: s.digits ?? null, unit: s.unit ?? '', kind: s.kind ?? '' })}${s.unit ? ` ${unitText(s.unit)}` : ''}`;
 
 /**
  * Several readings over time. Give it `series` (GraphSeries) and, for things
@@ -723,7 +724,7 @@ export class CdGraph extends CdElement {
     const rightUnit = shown.find((s) => s.axis === 'right')?.unit ?? '';
     const tickText = (/** @type {number} */ t, /** @type {number} */ step, /** @type {string} */ unit) => {
       const digits = Math.max(0, Math.min(3, -Math.floor(Math.log10(step) + 1e-9) + (String(step).includes('25') ? 1 : 0)));
-      return `${fmtNumber(t, { digits })}${unit ? ` ${unit}` : ''}`;
+      return `${fmtNumber(t, { digits })}${unit ? ` ${unitText(unit)}` : ''}`;
     };
 
     ctx.font = this.#font;

@@ -232,7 +232,7 @@ describe('Lighting › Layout', { skip }, () => {
       assert.equal(m.over, 0, `${width}: nothing past the window`);
       assert.ok(height - m.stage.bottom <= 2, `${width}: the stage reaches the window's bottom: ${m.stage.bottom} of ${height}`);
       assert.ok(m.list.right <= m.stage.left, `${width}: the list, then the stage`);
-      assert.ok(m.list.width >= 230 && m.list.width <= 290, `${width}: the list's width: ${m.list.width}`);
+      assert.ok(m.list.width >= 230 && m.list.width <= 420, `${width}: the list's width, 240 to 420 px: ${m.list.width}`);
       assert.equal(m.place, null, `${width}: nothing picked, no Placement`);
       assert.equal(m.hintText, false, 'no paragraph of hints under the stage');
       assert.ok(m.toolTip, 'the hints in a tip on the toolbar');
@@ -292,6 +292,27 @@ describe('Lighting › Layout', { skip }, () => {
     await page.waitForTimeout(300);
     assert.deepEqual(state[BOARD].placement, board, 'the board stays where it was');
     assert.ok(Math.abs(Number(await page.getByLabel('X in millimetres').inputValue()) - 120) > 1, 'the fields show the board now');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('Placement reads a comma for decimals, steps with Up and Down, and puts back what is no number', async () => {
+    const { api, state } = service();
+    const { page, problems, context } = await h.page({ width: 1920, height: 1080, api });
+    await liveService(page);
+    await openLayout(page, h.url);
+    await page.locator('.lt-devices .tree-item', { hasText: 'ROG Astral' }).click();
+    const turn = page.getByLabel('Rotation in degrees');
+    await turn.fill('12,5');
+    await turn.press('Enter');
+    await soon(() => state[GPU].placement.rotation === 12.5, 'the card was turned by 12.5°');
+    await turn.fill('20');
+    await turn.press('ArrowUp');
+    assert.equal(await turn.inputValue(), '21');
+    await soon(() => state[GPU].placement.rotation === 21, 'one step on');
+    await turn.fill('left');
+    await turn.press('Tab');
+    assert.equal(await turn.inputValue(), '21');
     assert.deepEqual(real(problems), []);
     await context.close();
   });

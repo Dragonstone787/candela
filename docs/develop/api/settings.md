@@ -168,6 +168,8 @@ How the file is read and written, and what it holds:
     pump head was put on a CPU socket once), `headers_with_board` (header items put back with their motherboard, see
     [Headers](device-placement.md#headers)), `zone_sizes`, `calibration`, `output`, `reactions`, `options`, `setup`, and
     `sleep`, the look while the PC sleeps or is off (left out while it is `keep`)
+  - `twins`: the ids two devices with one serial number were told apart by, their USB port added, so that each keeps
+    its id at the next start whatever order the system lists them in ([Devices](devices.md)); left out while empty
   - `lcds`, `profiles` and `active_profile`, `profile_fade_ms`, `modules`, `tray_icon`
   - `network_lights` ([Lights on the network](network-lights.md)), `dashboards` ([Home dashboards](home-dashboards.md)),
     `lighting_library` ([Saved looks and own palettes](effects.md#saved-looks-and-own-palettes)) and `appearance`
@@ -220,7 +222,7 @@ beside the configuration:
 
 - `config.json` is the configuration without this PC's fields: `bind`, `tailscale`, `updates.repo`,
   `lcd_patched_firmware`, `smbus.pawnio_module_dir`, `mqtt.node_id`, `games.companions`, `alerts_offered`,
-  `vendor_autostart` and `fan_measured`.
+  `vendor_autostart`, `fan_measured` and `twins`.
 - Those files are in `themes/`, `adapters/`, `components/`, `devices/` (device rules), `sounds/` (part `sensors`, with
   the alerts) and `pictures/`. Each picture may have up to 16 MB, and all together 64 MB, the oldest first. The rest is
   listed in `left_out`. A component, device rule or adapter file put in by hand under a name a setup file can't hold
@@ -297,7 +299,8 @@ Secrets are left out unless asked for: `pairing_code`, `pack_key`, `mqtt.passwor
   left out (a picture over the limits), a script adapter (which no import writes) and what the file holds that its
   checks refused stay. A part
   that fails its checks is refused alone, and the rest is applied. Running things follow at once, as when the settings
-  change on their own pages. `later` names the parts that wait for the next start (start-up settings, the tray icon
+  change on their own pages. A running device whose setup or LED count the file doesn't have is opened again once, after
+  the other changes, since only opening it takes those back. `later` names the parts that wait for the next start (start-up settings, the tray icon
   turned off, graphics cards' saved values).
 
   Secrets the file doesn't carry stay as they are, but only for the same destination. This PC's broker password stays

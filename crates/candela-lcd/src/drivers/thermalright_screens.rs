@@ -13,6 +13,7 @@
 //! of those Candela must never send (section 11).
 
 use crate::encode::{JpegEncoder, JpegSettings, Subsampling, jpeg_info};
+use super::rgb565::rgb565_at;
 use crate::frame::{Fit, Frame};
 use candela_core::{DeviceError, DeviceOption, DeviceResult};
 
@@ -53,13 +54,13 @@ impl Pixels {
         if self == Pixels::Bgr888 { 3 } else { 2 }
     }
 
-    /// Adds the raw pixel `[r, g, b]` to `out`.
-    fn put(self, [r, g, b]: [u8; 3], out: &mut Vec<u8>) {
+    /// Adds the raw pixel `[r, g, b]` at (`x`, `y`) of the picture to `out`.
+    fn put(self, [r, g, b]: [u8; 3], (x, y): (usize, usize), out: &mut Vec<u8>) {
         match self {
-            Pixels::Rgb565Be => out.extend(rgb565(r, g, b).to_be_bytes()),
-            Pixels::Bgr565Le => out.extend(rgb565(b, g, r).to_le_bytes()),
+            Pixels::Rgb565Be => out.extend(rgb565_at([r, g, b], x, y).to_be_bytes()),
+            Pixels::Bgr565Le => out.extend(rgb565_at([b, g, r], x, y).to_le_bytes()),
             Pixels::Bgr888 => out.extend([b, g, r]),
-            Pixels::Rgb565Le | Pixels::Jpeg { .. } => out.extend(rgb565(r, g, b).to_le_bytes()),
+            Pixels::Rgb565Le | Pixels::Jpeg { .. } => out.extend(rgb565_at([r, g, b], x, y).to_le_bytes()),
         }
     }
 }
@@ -158,20 +159,15 @@ pub fn picture_header(pixels: Pixels, size: (u32, u32), len: usize) -> [u8; HEAD
     head
 }
 
-/// A colour in five, six and five bits.
-pub fn rgb565(r: u8, g: u8, b: u8) -> u16 {
-    ((u16::from(r) & 0xF8) << 8) | ((u16::from(g) & 0xFC) << 3) | (u16::from(b) >> 3)
-}
-
 /// The pixels of `frame` row by row, each row between two `margin`s of black.
 fn raw_pixels(frame: &Frame, pixels: Pixels, margin: usize) -> Vec<u8> {
     let (w, h) = (frame.width() as usize, frame.height() as usize);
     let mut out = Vec::with_capacity((w + 2 * margin) * h * pixels.bytes());
     let black = vec![0; margin * pixels.bytes()];
-    for row in frame.rgba().chunks_exact(w * 4) {
+    for (y, row) in frame.rgba().chunks_exact(w * 4).enumerate() {
         out.extend_from_slice(&black);
-        for p in row.chunks_exact(4) {
-            pixels.put([p[0], p[1], p[2]], &mut out);
+        for (x, p) in row.chunks_exact(4).enumerate() {
+            pixels.put([p[0], p[1], p[2]], (margin + x, y), &mut out);
         }
         out.extend_from_slice(&black);
     }
@@ -415,6 +411,19 @@ mod tests {
         let mut plain = Painter::new(Panel::new("t", (4, 2), LE, 0));
         assert!(plain.set_option("mirror", &json!(true)).is_err());
         assert_eq!(plain.options().len(), 1);
+    }
+
+    #[test]
+    fn sixteen_bit_pixels_are_dithered_by_their_place() {
+        // A dark grey between two steps: cut off, red and blue would both fall to 16.
+        let grey = Frame::solid(8, 8, [20, 20, 20]);
+        let out = Painter::new(Panel::new("t", (8, 8), LE, 0)).payload(&grey).unwrap();
+        let reds: Vec<u16> = out
+            .chunks(2)
+            .map(|p| u16::from_le_bytes([p[0], p[1]]) >> 11)
+            .collect();
+        assert_eq!(reds.iter().filter(|&&r| r == 3).count(), 32, "{reds:?}");
+        assert_eq!(reds.iter().filter(|&&r| r == 2).count(), 32);
     }
 
     #[test]

@@ -152,14 +152,14 @@
   },
   {
    "available":true,
-   "default":false,
+   "default":true,
    "from":["lhm/ram/load/0"],
    "group":"Common",
    "label":"Memory",
-   "logged":false,
+   "logged":true,
    "name":"mem.load",
    "part":"memory",
-   "stored":false,
+   "stored":true,
    "unit":"%"
   },
   {
@@ -1042,7 +1042,7 @@
    "name":"sensor:lhm/nic/ethernet/throughput/8",
    "part":"src:lhm/nic/ethernet",
    "stored":false,
-   "unit":"MB/s"
+   "unit":"Mbit/s"
   },
   {
    "available":true,
@@ -1054,7 +1054,7 @@
    "name":"sensor:lhm/nic/ethernet/throughput/7",
    "part":"src:lhm/nic/ethernet",
    "stored":false,
-   "unit":"MB/s"
+   "unit":"Mbit/s"
   },
   {
    "available":true,
@@ -2111,6 +2111,7 @@
    "part":"src:wireview/DEMO0WV2",
    "stored":false,
    "unit":"W"
-  }
+  },
+  {"available":true,"default":true,"group":"Other","label":"Whole PC","logged":true,"name":"pc.power","stored":true,"unit":"W"}
  ]
 }

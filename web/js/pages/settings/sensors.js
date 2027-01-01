@@ -14,6 +14,7 @@ import { row, switchRow, val, valueRow } from './board.js';
 import { status } from '../../state.js';
 import { t as words, here, optional, settings, stage, value } from './store.js';
 import { messages } from '../../lib/i18n.js';
+import { api, reportError, toast } from '../../core.js';
 
 const tr = messages('settings.sensors', {
   sources: 'Sensor sources',
@@ -43,6 +44,9 @@ const tr = messages('settings.sensors', {
   superio: 'Motherboard sensors',
   superioText: 'Fan speeds, temperatures and voltages from the motherboard’s Super I/O chip on Windows. Needs PawnIO, administrator rights, experimental drivers and the motherboard fans module (Modules).',
   findItself: 'Find it by itself',
+  // Tries again a port that answered nothing three times and was left alone.
+  lookAgain: 'Look again',
+  lookingAgain: 'Looking for the WireView again',
 });
 
 /** The sources: which settings key, id of the row, title, and text. */
@@ -89,8 +93,16 @@ function sourceRow(key, id, heading, text) {
         @change=${(/** @type {Event} */ e) => {
           const t = /** @type {any} */ (e.currentTarget).value;
           stage('sensors', id, path, typeof t === 'string' && t.trim() ? t.trim() : null);
-        }}></cd-input>`,
+        }}></cd-input>${key === 'wireview_port' && !off ? html`<cd-button small label=${tr('lookAgain')} @click=${lookAgain}></cd-button>` : nothing}`,
   });
+}
+
+/** Starts the sources afresh: a WireView port left alone after it answered nothing is tried again. */
+async function lookAgain() {
+  try {
+    await api.post('/api/sensors/look-again', {});
+    toast(tr('lookingAgain'));
+  } catch (e) { reportError(e); }
 }
 
 /** The Sensor sources card's rows. */

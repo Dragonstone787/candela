@@ -1,9 +1,8 @@
 // @ts-check
-// Cards and rows of settings as the Audio page draws them (docs/design/ui-plan.md
-// 5.3, "Settings form"): cards flowing into columns, a row for each setting with
-// its state, the notes such a page starts with; and what the Settings page uses
-// too: a copy button, a link out and the note about the translation. Settings'
-// own rows and cards are board.js's.
+// Cards and rows of settings as the Audio page draws them (docs/develop/website-kit.md, "Layout",
+// "Settings form"): cards flowing into columns, a row for each setting with its state, the notes
+// such a page starts with; and what the Settings page uses too: a copy button, a link out and the
+// note about the translation. Settings' own rows and cards are board.js's.
 
 import { html, nothing } from '../../base/lit.js';
 import { catalogue, messages } from '../../lib/i18n.js';

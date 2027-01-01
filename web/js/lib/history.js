@@ -11,6 +11,7 @@ import { gpuSaid } from './gpu-words.js';
 import { messages, said } from './i18n.js';
 import { Series } from './series.js';
 import { enc } from './util.js';
+import { keyed } from './page-key.js';
 
 // The service's sentences on what happened (history/events.rs and who records them),
 // each under its kind: word for word its texts.
@@ -196,7 +197,7 @@ export const getHistory = (ask, options) => api.get(`/api/history?${historyQuery
  * session's id, whose driver and tuning get columns too.
  * @param {HistoryAsk & { session?: string }} ask
  */
-export const exportUrl = ({ session, ...ask }) => `/api/history/export?${historyQuery(ask)}${session ? `&session=${enc(session)}` : ''}`;
+export const exportUrl = ({ session, ...ask }) => keyed(`/api/history/export?${historyQuery(ask)}${session ? `&session=${enc(session)}` : ''}`);
 
 /**
  * What is logged and what could be, by group.

@@ -134,16 +134,16 @@ pub(crate) const NEVER_OPENED: [(u16, u16, &str); 3] = [
     (
         0x26CE,
         0x01A4,
-        "ASRock's LED dongle: another protocol, and it saves every write",
+        "ASRock's LED dongle: it speaks another protocol and saves every change",
     ),
     (
         0x26CE,
         0x01C4,
-        "ASRock's monitor with lighting: another protocol",
+        "ASRock's monitor with lighting: it speaks another protocol",
     ),
     (
         0x0416,
         0x3F00,
-        "a controller in Nuvoton's boot loader: firmware programming only",
+        "a lighting controller in its update mode",
     ),
 ];

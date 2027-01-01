@@ -17,6 +17,14 @@ texts! {
         "Deteniendo Candela (primero devuelve los dispositivos)…",
         "Parando o Candela (ele devolve os dispositivos antes)…",
     ];
+    /// Uninstalling, after a service that had to be ended by force.
+    HANDING_FANS_BACK = [
+        "Handing the fans back to the board (up to 90 seconds)…",
+        "Die Lüfter werden ans Mainboard zurückgegeben (bis zu 90 Sekunden)…",
+        "Rétrocession des ventilateurs à la carte mère (jusqu’à 90 secondes)…",
+        "Devolviendo los ventiladores a la placa base (hasta 90 segundos)…",
+        "Devolvendo as ventoinhas à placa-mãe (até 90 segundos)…",
+    ];
     WAITING_FOR_SCREEN = [
         "Candela is writing a screen's memory, which must not be cut off. Waiting up to 5 minutes…",
         "Candela schreibt gerade den Speicher eines Displays, das darf nicht abbrechen. Bis zu 5 Minuten Wartezeit…",
@@ -104,6 +112,13 @@ texts! {
         "Suppression de la tâche de connexion de chaque compte et des raccourcis du menu Démarrer…",
         "Quitando la tarea de inicio de sesión de cada cuenta y los accesos directos del menú Inicio…",
         "Removendo a tarefa de logon de cada conta e os atalhos do menu Iniciar…",
+    ];
+    RESTORING_STARTUPS = [
+        "Turning back on the programs Candela kept from starting with Windows…",
+        "Die Programme, die Candela am Start mit Windows gehindert hat, werden wieder eingeschaltet…",
+        "Réactivation des programmes que Candela empêchait de démarrer avec Windows…",
+        "Volviendo a activar los programas que Candela impedía iniciar con Windows…",
+        "Reativando os programas que o Candela impedia de iniciar com o Windows…",
     ];
     RESTORING_VOLUMES = [
         "Putting back the volumes Candela's audio mixes gave your programs…",

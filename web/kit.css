@@ -65,7 +65,7 @@ cd-form > [layout="row"] > .ctl > * { max-width: 100%; }
 /* Layout components fill the column; single controls keep their own width. */
 cd-form > [layout="row"] > .ctl > :is(cd-stack, cd-toolbar, cd-grid, cd-list, cd-prose) { justify-self: stretch; }
 cd-form > [layout="row"] > .ctl > :is(.switch-line, .seg) { min-height: var(--ctl-h); }
-cd-form > :is(cd-form-row, div) > .ctl > :is(input[type="text"], textarea, cd-input) { width: 100%; }
+cd-form > :is(cd-form-row, div) > .ctl > :is(input[type="text"]:not([data-number]), textarea, cd-input) { width: 100%; }
 cd-form > :not([layout="row"]) { grid-column: 1 / -1; }
 cd-form .lab-last { white-space: nowrap; }
 @container (min-width: 481px) { .imp > cd-form { grid-template-columns: max-content minmax(0, 1fr); } }
@@ -102,6 +102,9 @@ cd-slider[vertical] input[type="range"]::-webkit-slider-thumb { margin-top: 0; m
 cd-slider[vertical] input.num { width: 56px; }
 .kit-label { color: var(--text-2); }
 .kit-status { color: var(--text-2); font: var(--type-caption); }
+/* Under a number typed that reads two ways ("1,500"): how it is read (lib/number.js readAsText). */
+.num-read { margin: 0; color: var(--text-2); font: var(--type-caption); }
+.num-read-at:empty { display: contents; }
 .warn-status .kit-status { color: var(--warn); }
 .kit-label label { cursor: pointer; }
 .kit-last { white-space: nowrap; }
@@ -147,7 +150,7 @@ cd-help { display: inline-grid; vertical-align: middle; }
 }
 .help-btn::after { content: ""; position: absolute; inset: calc(var(--sp-2) * -1); }
 .help-btn:hover { color: var(--text); border-color: var(--text-3); background: var(--hover); }
-.help-btn[aria-expanded="true"] { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
+.help-btn[aria-expanded="true"] { color: var(--accent-text); border-color: var(--accent-line); background: var(--accent-soft); }
 
 /* Tabs over a panel look like the page tabs. */
 .page-tabs [role="tab"] {
@@ -417,6 +420,18 @@ cd-event-list { display: grid; gap: var(--sp-8); justify-items: start; min-width
 .kit-vt-set[aria-expanded="true"] .chev { transform: rotate(90deg); }
 .kit-vt-set .count { color: var(--text-3); }
 .kit-vt tbody tr.kit-vt-member > th[scope="row"] { padding-left: calc(var(--sp-16) + var(--icon-sm)); color: var(--text-2); }
+/* The row a search result opened: marked, fading out (as a setting row, setting-row.css). */
+.kit-vt tbody tr.kit-vt-mark { animation: kit-vt-mark 2.4s var(--ease-exit) both; }
+@keyframes kit-vt-mark {
+  0%, 60% { background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
+  100% { background-color: transparent; box-shadow: inset 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-vt tbody tr.kit-vt-mark { animation: none; background-color: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--focus); }
+}
+@media (forced-colors: active) {
+  .kit-vt tbody tr.kit-vt-mark { outline: 2px solid; outline-offset: -2px; }
+}
 .kit-vt .kit-vt-pin-cell { width: 1%; padding-left: 0; padding-right: var(--sp-4); }
 .kit-vt-pin { position: relative; display: block; width: var(--sp-24); height: var(--sp-24); padding: 0; border: 0; border-radius: var(--r-4); background: transparent; color: var(--text-3); cursor: pointer; opacity: 0.45; }
 /* The icon (index.html's i-pin) as a mask: no SVG in each row. */

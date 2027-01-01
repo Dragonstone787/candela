@@ -1,14 +1,14 @@
-// The theme engine (js/theme/engine.js, docs/design/ui-plan.md section 6):
+// The theme engine (js/theme/engine.js, docs/develop/themes.md):
 // Candela Light and Dark give the tokens of css/tokens.css exactly, no role of a
 // built-in or bundled theme is below its contrast target, T3 Code's themes keep
-// T3 Code's colours, and the worked examples of the plan stay as they are
+// T3 Code's colours, and the worked examples stay as they are
 // (golden files in test/fixtures/theme-golden/; UPDATE_GOLDEN=1 writes them again
 // after a deliberate change).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
 import {
-  contrast, dist, fromTwo, harvest, hex, hexa, lch, MAP, ownKey, parse, resolve, ROLES, SERIES_KEYS, SHADOWS, toVsCode, workbench,
+  contrast, dist, fromTwo, harvest, hex, hexa, lch, MAP, ownKey, parse, resolve, ROLES, SERIES_KEYS, SHADOWS, STATES_APART, statesApart, toVsCode, workbench,
 } from '../js/theme/engine.js';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -139,6 +139,24 @@ test('T3 Code’s themes keep T3 Code’s colours for the roles it names, and it
   assert.equal(byId('t3-ocean-dark').colors['candela.accent'], '#5bd0d6ff');
 });
 
+test('no card colour of a reading looks like OK, warning or bad, in any theme Candela comes with', () => {
+  const css = read('web/css/tokens.css');
+  for (const vars of [block(css, ':root, [data-theme="light"] {'), block(css, '[data-theme="dark"] {')]) {
+    for (const kind of ['temperature', 'load', 'fan', 'power', 'clock', 'game']) {
+      for (const st of ['ok', 'warn', 'bad']) assert.notEqual(vars[`tile-${kind}`], vars[st], `tokens.css: tile-${kind} is ${st}`);
+    }
+  }
+  for (const theme of [...builtIn, ...t3, ...bundled]) {
+    const r = resolve(theme);
+    for (const role of ROLES.filter((x) => x.startsWith('tile-') && x !== 'tile-load')) {
+      for (const st of ['ok', 'warn', 'bad']) {
+        const d = dist(/** @type {any} */ (parse(r.roles[role])), /** @type {any} */ (parse(r.roles[st])));
+        assert.ok(d >= 0.04, `${theme.id}: ${role} ${r.roles[role]} looks like ${st} ${r.roles[st]} (${d.toFixed(3)})`);
+      }
+    }
+  }
+});
+
 test('the high-contrast theme reads at 7 : 1, its lines at 3 : 1', () => {
   const r = resolve(byId('candela-hc'));
   assert.ok(r.hc && r.dark);
@@ -168,7 +186,7 @@ for (const id of ['dracula', 'catppuccin-mocha', 'github-light']) {
   });
 }
 
-test('the worked examples match the plan’s table (section 6.5)', () => {
+test('the worked examples keep their colours', () => {
   /** role → [Dracula, Catppuccin Mocha, GitHub Light] */
   const table = {
     canvas: ['#282a36', '#1e1e2e', '#f6f8fa'],
@@ -185,7 +203,7 @@ test('the worked examples match the plan’s table (section 6.5)', () => {
     ok: ['#50fa7b', '#a6e3a1', '#1a7f37'],
     warn: ['#ffb86c', '#fab387', '#9a6700'],
     bad: ['#ff7670', '#f38ba8', '#d1242f'],
-    'tile-temperature': ['#ffb86c', '#fab387', '#953800'],
+    'tile-temperature': ['#ffafbe', '#ffaab9', '#953800'],
     'series-1': ['#ff79c6', '#cba6f7', '#0969da'],
   };
   ['dracula', 'catppuccin-mocha', 'github-light'].forEach((id, i) => {
@@ -304,4 +322,39 @@ test('an accent from outside takes the place of every theme’s own, T3 Code’s
     // The theme's other colours stay.
     assert.equal(r.roles.canvas, resolve(theme).roles.canvas);
   }
+});
+
+// "By time" and "System" swap the two themes: a group's colour (a chart's line, a
+// device's tag) keeps its hue, so the violet group stays violet in the evening.
+test('Candela Light and Dark give each chart line and device tag the same hue', () => {
+  const css = read('web/css/tokens.css');
+  const light = block(css, ':root, [data-theme="light"] {');
+  for (const opener of ['[data-theme="dark"] {', '  :root:not([data-theme="light"]) {']) {
+    const dark = block(css, opener);
+    for (const role of [...Array.from({ length: 8 }, (_, i) => `series-${i + 1}`), ...Array.from({ length: 6 }, (_, i) => `tag-${i + 1}`)]) {
+      const a = lch(parse(light[role])).h, b = lch(parse(dark[role])).h;
+      const turn = Math.abs(((a - b + 540) % 360) - 180);
+      assert.ok(turn <= 25, `${opener} ${role}: light ${light[role]} (${Math.round(a)}°), dark ${dark[role]} (${Math.round(b)}°)`);
+    }
+  }
+});
+
+test('on any background OK, warning and bad stay apart, and a moved background is listed', () => {
+  const close = [];
+  for (let r = 0; r < 8; r++) for (let g = 0; g < 8; g++) for (let b = 0; b < 8; b++) {
+    const bg = `#${[r, g, b].map((x) => (x * 36).toString(16).padStart(2, '0')).join('')}`;
+    const x = resolve(fromTwo('Mine', bg, '#3b82f6'));
+    if (statesApart(x) < STATES_APART) close.push(`${bg}: ${x.roles.ok} ${x.roles.warn} ${x.roles.bad}`);
+  }
+  assert.deepEqual(close, []);
+  // A slate blue in the middle: the three were nearly the same white.
+  // "Make my own" keeps the moved background in the theme it writes.
+  assert.notEqual(fromTwo('Mine', '#5b7083', '#3b82f6').colors['editor.background'], '#5b7083');
+  const slate = resolve({ name: 'Slate', type: 'dark', colors: { 'editor.background': '#5b7083' } });
+  assert.ok(statesApart(slate) >= STATES_APART);
+  assert.notEqual(slate.roles.canvas, '#5b7083');
+  assert.ok(slate.pairs.some((p) => p.moved === 'canvas' && p.was !== undefined), 'the contrast report lists the moved background');
+  assert.match(slate.from.canvas, /moved so that the status colours differ/);
+  // A background with room keeps its colour.
+  assert.ok(!resolve(fromTwo('Mine', '#1e1e1e', '#3b82f6')).pairs.some((p) => p.moved));
 });

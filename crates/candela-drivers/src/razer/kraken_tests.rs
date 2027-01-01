@@ -323,7 +323,11 @@ fn the_memory_format_writes_only_changes_ten_times_a_second() {
     let w = rig.io.writes();
     assert_eq!(w.len(), 6);
     assert_eq!(w[4], write_ram(LIVE_COLOUR, &[1, 2, 3]).to_vec(), "the newest colour");
-    assert_eq!(rig.dev.capabilities().output.max_fps(), Some(10.0));
+    assert_eq!(
+        rig.dev.capabilities().output.still(),
+        Some(Duration::from_secs(1)),
+        "no moving effects: it may store every colour"
+    );
 }
 
 #[test]

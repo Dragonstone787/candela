@@ -185,14 +185,15 @@ export function listed(g) {
 
 /**
  * @param {{ hotkeys?: any[], supported?: boolean, display?: string, taken?: string[], keyboards?: any[], mice?: any[], controllers?: any[], decks?: any[], actions?: any[], games?: Record<string, any>,
- *   talkMuted?: boolean }} [o]
+ *   talkMuted?: boolean, admin?: boolean | null }} [o]
  *   `hotkeys`: those there are, each with `key` and `do`; `taken`: keys another program has; `controllers`: the other devices with buttons; `decks`: the Stream Decks listed;
- *   `games`: the games whose keys can be read, by id; `talkMuted`: hold to talk keeps the microphone muted while its key isn't connected.
+ *   `games`: the games whose keys can be read, by id; `talkMuted`: hold to talk keeps the microphone muted while its key isn't connected;
+ *   `admin`: whether the service has administrator rights.
  * @returns {{ api: Record<string, unknown>, press: (key: string) => void, hold: (keys: string[], last?: string) => void, state: { hotkeys: any[], note: boolean, display: string, paused: number[], taken: string[] } }}
  *   `press`: a key that only the keyboard itself tells of is pressed ("Ctrl+G1"). `hold`: those are held on the devices now, `last` was pressed last.
  */
 export function keyboardService({ hotkeys = [], supported = true, display = 'Ctrl+Shift+O', taken = [], keyboards = KEYBOARDS, mice = MICE, controllers = [], decks = [], actions = ACTIONS, games = GAMES,
-  talkMuted = false } = {}) {
+  talkMuted = false, admin = null } = {}) {
   let next = 1;
   /** What goes with an action, by its name. @param {any} action */
   const what = (action) => {
@@ -243,7 +244,7 @@ export function keyboardService({ hotkeys = [], supported = true, display = 'Ctr
   const state = { hotkeys: /** @type {any[]} */ ([]), note: true, display, paused: /** @type {number[]} */ ([]), taken, talkMuted };
   state.hotkeys = hotkeys.map(full);
   const view = () => ({
-    supported, note: state.note, talk_muted: state.talkMuted, hotkeys: state.hotkeys, display: { key: state.display, sign: signOf(state.display), on: true, state: state.display ? 'works' : null },
+    supported, note: state.note, talk_muted: state.talkMuted, admin, hotkeys: state.hotkeys, display: { key: state.display, sign: signOf(state.display), on: true, state: state.display ? 'works' : null },
   });
   const holder = (/** @type {string} */ key, /** @type {string | undefined} */ except) => (except !== 'osd' && state.display === key
     ? { id: 'osd', do: { action: 'display_toggle' }, name: 'On-screen display on/off', what: null }
@@ -254,6 +255,7 @@ export function keyboardService({ hotkeys = [], supported = true, display = 'Ctr
   const problemOf = (/** @type {string} */ key) => {
     const [bare, held] = [key.split('+').pop() ?? '', key.split('+').slice(0, -1)];
     if (bare === 'F12') return 'debugger';
+    if (held.includes('Ctrl') && (bare === 'Pause' || bare === 'ScrollLock')) return 'break';
     if (key === 'Ctrl+Alt+Delete' || key === 'Win+L') return 'windows';
     if (TYPES.test(bare) && !held.some((m) => m !== 'Shift')) return 'types';
     return !held.length && !OWN.test(bare) && !NUMBERED.test(bare) && !MOUSE.test(bare) && !/^(F(1[3-9]|2[0-4])|Pause|ScrollLock|Volume.*|Media.*)$/.test(bare) ? 'alone' : null;
@@ -293,7 +295,11 @@ export function keyboardService({ hotkeys = [], supported = true, display = 'Ctr
       const on = NUMBERED.exec(key.split('+').pop() ?? '')?.[2];
       const shared = MOUSE.test(key.split('+').pop() ?? '') || (!!on && !on.startsWith('0fd9'));
       const played = inGames(key);
+      // A number pad's digit whose key with Num Lock off is another hotkey's.
+      const twinOf = { Numpad1: 'End', Numpad3: 'PageDown', Numpad7: 'Home', Numpad9: 'PageUp' }[key.split('+').pop() ?? ''];
+      const twin = twinOf && holder([...key.split('+').slice(0, -1), twinOf].join('+'), body.except);
       return {
+        ...(twin ? { num_lock: { key: [...key.split('+').slice(0, -1), twinOf].join('+'), name: twin.name } } : {}),
         key, sign: signOf(key), problem: problemOf(key), types: altgr(key), common: /^Ctrl\+(Shift\+)?[A-Z]$/.test(key), taken: !shared && state.taken.includes(key),
         used_by: other && { id: other.id, do: other.do, name: other.name, what: other.what }, heard: heard(key), device: deviceName(key), shared,
         ...(played.length ? { games: played } : {}),

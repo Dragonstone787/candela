@@ -246,7 +246,8 @@ impl Default for Target {
 
 /// A socket on port 5353 that shares it with the system's own mDNS responder,
 /// joined to the group: multicast answers to anyone's question. Best effort.
-fn group_listener() -> Option<UdpSocket> {
+/// Joined on each of `from`, or on the card the system picks when it is empty.
+fn group_listener(from: &[Ipv4Addr]) -> Option<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
     s.set_reuse_address(true).ok()?;
@@ -255,22 +256,25 @@ fn group_listener() -> Option<UdpSocket> {
     s.bind(&SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, PORT)).into())
         .ok()?;
     let s: UdpSocket = s.into();
-    s.join_multicast_v4(&GROUP, &Ipv4Addr::UNSPECIFIED).ok()?;
+    if from.is_empty() {
+        s.join_multicast_v4(&GROUP, &Ipv4Addr::UNSPECIFIED).ok()?;
+    } else if from.iter().filter(|ip| s.join_multicast_v4(&GROUP, ip).is_ok()).count() == 0 {
+        return None;
+    }
     Some(s)
 }
 
-/// Asks for `service` and collects the instances that answer within `wait`.
-pub fn browse(service: &str, wait: Duration, target: Target) -> Vec<Instance> {
-    let Ok(socket) = UdpSocket::bind(if target.to.ip().is_loopback() {
-        "127.0.0.1:0"
-    } else {
-        "0.0.0.0:0"
-    }) else {
+/// Asks for `service` from each of `from` (this PC's own addresses; empty: the one
+/// the system picks) and collects the instances that answer within `wait`.
+pub fn browse(service: &str, wait: Duration, target: Target, from: &[Ipv4Addr]) -> Vec<Instance> {
+    let loopback = [Ipv4Addr::LOCALHOST];
+    let from = if target.to.ip().is_loopback() { &loopback[..] } else { from };
+    let Ok(socket) = crate::senders::Senders::bind(from) else {
         return Vec::new();
     };
-    let _ = socket.set_multicast_ttl_v4(255);
+    socket.set_multicast_ttl_v4(255);
     let group = if target.listen_group {
-        group_listener()
+        group_listener(from)
     } else {
         None
     };
@@ -283,20 +287,26 @@ pub fn browse(service: &str, wait: Duration, target: Target) -> Vec<Instance> {
     while started.elapsed() < wait {
         // Ask at once and again a third of the way in.
         if asked == 0 || (asked == 1 && started.elapsed() >= wait / 3) {
-            if let Err(e) = socket.send_to(&q, target.to) {
-                tracing::debug!("mDNS search for {service}: {e}");
-            }
+            socket.send_to(&q, target.to);
             asked += 1;
         }
         let slice = Duration::from_millis(50);
-        for s in std::iter::once(&socket).chain(group.as_ref()) {
-            let _ = s.set_read_timeout(Some(slice));
-            if let Ok((n, from)) = s.recv_from(&mut buf)
+        socket.set_read_timeout(slice);
+        for on_group in [false, true] {
+            let got = match (on_group, &group) {
+                (false, _) => socket.recv_from(&mut buf),
+                (true, Some(g)) => {
+                    let _ = g.set_read_timeout(Some(slice));
+                    g.recv_from(&mut buf)
+                }
+                (true, None) => continue,
+            };
+            if let Ok((n, at)) = got
                 && let Some(records) = parse(&buf[..n])
                 && kept + records.len() <= MAX_HEARD
             {
                 kept += records.len();
-                heard.push((records, from.ip()));
+                heard.push((records, at.ip()));
             }
         }
     }
@@ -489,6 +499,7 @@ pub(crate) mod tests {
                 to,
                 listen_group: false,
             },
+            &[],
         );
         t.join().unwrap();
         assert_eq!(found.len(), 1);

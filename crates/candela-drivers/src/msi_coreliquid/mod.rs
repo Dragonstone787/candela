@@ -63,7 +63,7 @@ use crate::read_only::{ReadOnly, Source, answer, describe, drain, report_descrip
 use crate::{Opened, SupportedDevice, device_nodes};
 use candela_core::{
     Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, FanChannel, FanReading, FanSet,
-    SensorKind, SensorReading,
+    SensorKind, SensorReading, Weight,
 };
 use hidapi::HidApi;
 use std::time::{Duration, Instant};
@@ -430,6 +430,14 @@ impl<I: HidIo> Cooler<I> {
         turns.unwrap_or(c.slots[0])
     }
 
+    /// A channel's speed: the slowest of its fans that have turned once, so that one
+    /// that stands still shows; the first slot's while none has turned.
+    fn speed(&self, c: &Channel) -> Option<u32> {
+        let rpm = |slot: usize| self.status.and_then(|s| s.rpm[slot]).map(u32::from);
+        let turned = c.slots.iter().copied().filter(|&s| self.turned[s]);
+        turned.filter_map(rpm).min().or_else(|| rpm(self.stands_for(c)))
+    }
+
     /// The only write. Nothing else goes to the cooler: no feature report, the ring's
     /// among them (question 28).
     fn send(&mut self, m: Message) -> DeviceResult<()> {
@@ -683,6 +691,11 @@ fn outruns(want: &[Run; SLOTS]) -> bool {
 }
 
 impl<I: HidIo> Source for Cooler<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // Every one of them reads its coolant's temperature.
+        candela_core::Facts { coolant: true, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -797,6 +810,11 @@ impl<I: HidIo> Source for Cooler<I> {
         Some(text.into())
     }
 
+    fn warning_weight(&self) -> Weight {
+        // The cooler doesn't take the speeds, or the liquid is hot.
+        if self.missed >= TRIES || (self.given.is_some() && self.hot) { Weight::Danger } else { Weight::Hint }
+    }
+
     fn stop(&mut self) -> DeviceResult<()> {
         self.tried = false;
         self.let_go()
@@ -883,7 +901,7 @@ impl<I: HidIo> Source for Cooler<I> {
                 let slot = self.stands_for(c);
                 FanReading::new(
                     c.id,
-                    self.status.and_then(|s| s.rpm[slot]).map(u32::from),
+                    self.speed(c),
                     self.status.map(|s| f32::from(s.duty[slot])),
                 )
             })

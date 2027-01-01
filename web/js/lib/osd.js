@@ -368,6 +368,25 @@ export function anchorFor(x, y, size, screen) {
   };
 }
 
+/** The gap from an edge a layer gets when it had none there. */
+export const EDGE_GAP = 16;
+
+/**
+ * The distance after the point changed from `from` to `to`: 0 along an axis that
+ * is in the middle now; along one at an edge the distance it had if it was at an
+ * edge before too, else {@link EDGE_GAP}.
+ * @param {string} from
+ * @param {string} to
+ * @param {number[]} [offset]
+ * @returns {number[]}
+ */
+export function offsetFor(from, to, offset) {
+  const [was, now] = [sides(from), sides(to)];
+  const o = Array.isArray(offset) ? offset : [];
+  const one = (/** @type {number} */ i) => (now[i] === 1 ? 0 : was[i] === 1 ? EDGE_GAP : Number(o[i]) || 0);
+  return [one(0), one(1)];
+}
+
 /* ─── The preview: the whole screen, or a close-up at real size ─── */
 
 /**
@@ -1254,7 +1273,7 @@ export function newGroup(id, name, parent = '') {
 export const BACKGROUNDS = Object.freeze({
   plate: { plate: true, color: '#111214', opacity: 0.784, radius: 6, padding: 8, border_color: '#ffffff', border_width: 0, edge: 'none' },
   bare: { plate: false, color: '#111214', opacity: 0.784, radius: 6, padding: 2, border_color: '#ffffff', border_width: 0, edge: 'outline' },
-  glass: { plate: true, color: '#0b0d12', opacity: 0.45, radius: 10, padding: 10, border_color: '#ffffff', border_width: 1, edge: 'shadow' },
+  glass: { plate: true, color: '#0b0d12', opacity: 0.7, radius: 10, padding: 10, border_color: '#ffffff', border_width: 1, edge: 'shadow' },
   solid: { plate: true, color: '#000000', opacity: 1, radius: 0, padding: 6, border_color: '#ffffff', border_width: 0, edge: 'none' },
   none: { plate: false, color: '#111214', opacity: 0.784, radius: 6, padding: 8, border_color: '#ffffff', border_width: 0, edge: 'none' },
 });

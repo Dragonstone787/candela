@@ -131,6 +131,17 @@ pub(super) async fn stop_test(State(s): St, peer: Option<Peer>) -> ApiResult {
     Ok(Json(blocking(move || measure::stop(&st)).await?))
 }
 
+/// `DELETE /api/fans/{device}`: forgets the fan settings of a device that is missing
+/// now; 409 while it is there.
+pub(super) async fn forget_device(State(s): St, peer: Option<Peer>, Path(device): Path<String>) -> ApiResult {
+    from_this_pc(peer)?;
+    let st = Arc::clone(&s);
+    match blocking(move || fans::forget_missing(&st, &device)).await? {
+        Err(PutError::Invalid(m)) => Err(ApiError::conflict(m)),
+        r => answer(r),
+    }
+}
+
 /// `DELETE /api/fans/{device}/{channel}/measured`: forgets what a run measured.
 pub(super) async fn forget_measured(
     State(s): St,

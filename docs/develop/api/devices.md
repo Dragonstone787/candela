@@ -15,6 +15,7 @@
                "product": "lianli.sl_inf_120" } ],
   "capabilities": { "output": { "type": "live", "max_fps": 60.0 }, "keepalive_ms": null, "notes": [] },
   "source": "virtual",
+  "facts": { "link": null, "coolant": false, "memory": "never", "firmware": "never" },
   "enabled": true,
   "linked": true,
   "placement": { "x": 3, "y": 3, "w": 22.89, "h": 25.5, "rotation": 0, "mirror": false },
@@ -47,6 +48,19 @@
 }
 ```
 
+- `id`: most USB devices have their serial number in it. When two of one driver report the same one, the first
+  found keeps that id and each other one gets its USB port added (`…:usb-1-4.2:1.0`; on Windows its HID path), which
+  stays the same as long as it stays in that port. Such an id is kept in the settings (`twins`), and one whose id with
+  its port is known keeps it, also when the system lists it first or it is found alone, so the two never swap. Both
+  then have the note "Same serial number as the other …, told apart by the USB port." Its sensors' ids start with its
+  own id, and the emergency service finds each by its port too, the one with the plain id by the place it recorded.
+- `facts`: what the driver states about the device, for its About tab; where it states nothing, the page says
+  nothing. `link`: `cable`, `receiver`, `bluetooth` or `network`, from the driver, or from the end of the name it gives
+  the device ("… (wired)", "… (receiver)"); null when not known, also for a product with "Wireless" in its name.
+  `coolant`: it reads the temperature of the coolant. `memory`: `never` when nothing that may write to its memory is
+  there (an effect it keeps for the sleep, keys it keeps, a setting it keeps itself), `when_asked` otherwise; null for
+  one that takes still colours only, one on the network, OpenRGB's and a maker's package's. `firmware`: `never` for
+  Candela's own drivers, none of which updates firmware; null for a maker's package.
 - `kind`: `motherboard`, `gpu`, `memory`, `fan`, `cooler`, `led_strip`, `keyboard`,
   `mouse`, `mousepad`, `headset`, `display`, `controller`, `power_supply`, `virtual`,
   `other`.
@@ -72,8 +86,9 @@
   - `zone_colors`: one colour per zone, up to `max_fps`.
   - `still`: only lighting that stands still. A frame goes out about a second after it last changed, and at most one
     every `min_interval_ms`. After 60 in quick succession the device gets only one every ten minutes, or one an hour if
-    it's known to store every change. What it shows while effects move on it is under `still` below. Identifying such a
-    device answers 409.
+    it's known to store every change. What it shows while effects move on it is under `still` below. A moving layer
+    covered by an opaque one above doesn't count: black over a rainbow stands still. Identifying such a device answers
+    409.
   - `loop_upload`: uploaded animations, at most one every `min_interval_ms`.
   - `effects_only`: only the device's own effects.
 - `source`: `hid` (native USB drivers), `smbus` (native graphics-card and RAM drivers over SMBus/I²C), `super_io` (the
@@ -97,6 +112,9 @@
   - `off`: turned off, or handed back (`handed_back`).
 - `status.last_error`: the last error, kept after the device recovered (`error` is the current one). `reconnects` is how
   often the device was started or opened again after a failure, and `panics` how many driver panics were caught.
+- `status.warning`: what the driver says the user should know now, while the device runs; left out when there is
+  nothing. `status.warning_weight` is `danger` when hardware may come to harm, or `pump_fault` when the device reports
+  that its pump fails, and is left out for a hint. Both raise the alert `danger` (see [Alerts](alerts.md)).
 - `status.fps`: frames sent in the last second.
   - `fps_min`, `fps_avg` and `fps_max` cover the time since the device started, but only the seconds in which the
     picture kept changing. Seconds where nearly every frame repeated the last one are left out, so a still scene doesn't
@@ -347,7 +365,9 @@ default is `{"gamma": "srgb", "dither": false}`.
   - A number from 1.0 to 3.0: sends `light^(1/gamma)`. 2.2 is close to sRGB.
 - `dither`: shows the levels between two 8-bit values by alternating between them
   from frame to frame, so slow fades and dim colours don't step. While a device
-  dithers, its frames keep changing, so the render loop never rests.
+  dithers, its frames keep changing, so the render loop never rests. A device slower than the render loop, which is
+  shown the lighting between two frames, mixes them before they are rounded and dithers once, as each write goes out,
+  so its dim colours keep their level and tint.
 - Either field may be left out and takes its default. A change applies from the next frame, without a rescan, and is
   saved in the device's settings only when it isn't the default.
 

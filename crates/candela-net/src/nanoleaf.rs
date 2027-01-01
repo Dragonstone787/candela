@@ -411,6 +411,8 @@ pub struct Nanoleaf {
     watch: Option<Watch>,
     last: Vec<u8>,
     refind: Refind,
+    /// How many panels it has, when they aren't the ones Candela last read.
+    panels_now: Option<usize>,
 }
 
 impl Nanoleaf {
@@ -463,6 +465,7 @@ impl Nanoleaf {
             watch: None,
             last: Vec::new(),
             refind: Refind::new(),
+            panels_now: None,
             light: light.clone(),
         })
     }
@@ -503,6 +506,12 @@ impl Device for Nanoleaf {
         caps = caps.with_note(
             "Nanoleaf takes at most 10 frames a second; each fades in over a tenth of a second.",
         );
+        if let Some(n) = self.panels_now {
+            caps = caps.with_note(format!(
+                "The light has {n} panels now, {} when Candela last read it: press Read it again (About) to place them all.",
+                self.light.layout.panels.len()
+            ));
+        }
         if self.version == Version::V1 {
             caps = caps.with_note("This controller's firmware streams the old way: panels with an id above 255 stay as they are. Updating it in Nanoleaf's app helps.");
         }
@@ -533,6 +542,13 @@ impl Device for Nanoleaf {
                 info.name, self.light.host
             )));
         }
+        // Panels added or taken off since it was read: said as WLED says other LEDs.
+        let ids = |panels: &[Panel]| {
+            let mut ids: Vec<u16> = panels.iter().map(|p| p.id).collect();
+            ids.sort_unstable();
+            ids
+        };
+        self.panels_now = (ids(&info.panels) != ids(&self.light.layout.panels)).then_some(info.panels.len());
         if self.before.is_none() {
             self.before = Some(info.state);
         }
@@ -898,6 +914,28 @@ mod tests {
             serde_json::from_str::<Value>(&puts[2]).unwrap(),
             json!({"on": {"value": false}})
         );
+    }
+
+    #[test]
+    fn panels_added_since_it_was_read_are_said_as_wled_says_leds() {
+        let fake = fake_nanoleaf(true);
+        let mut light = read("127.0.0.1", fake.http.port(), "tok").unwrap();
+        let mut dev = Nanoleaf::open(&light).unwrap();
+        dev.stream_port = fake.udp.port();
+        dev.start().unwrap();
+        assert!(!dev.capabilities().notes.iter().any(|n| n.contains("panels now")));
+        dev.stop().unwrap();
+        // One panel was added after it was read.
+        light.layout.panels.pop();
+        let mut dev = Nanoleaf::open(&light).unwrap();
+        dev.stream_port = fake.udp.port();
+        dev.start().unwrap();
+        let notes = dev.capabilities().notes;
+        assert!(
+            notes.iter().any(|n| n.starts_with("The light has 2 panels now, 1 when Candela last read it")),
+            "{notes:?}"
+        );
+        dev.stop().unwrap();
     }
 
     #[test]

@@ -816,7 +816,8 @@ fn a_vial_board_at_brightness_0_stays_dark_and_says_why() {
     s.set(&[0x07, 0x81, 0x01]);
     let mut dev = connect_mock(&s.mock, false, true).unwrap();
     dev.start().unwrap();
-    assert!(dev.capabilities().notes.iter().any(|n| n == VIAL_DARK_NOTE));
+    assert_eq!(dev.warning().as_deref(), Some(VIAL_DARK), "at the head of the page");
+    assert!(!dev.capabilities().notes.iter().any(|n| n.contains("brightness was 0")));
     dev.write_frame(&[RED]).unwrap();
     dev.stop().unwrap();
     s.check();

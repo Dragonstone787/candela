@@ -252,7 +252,44 @@ pub(crate) fn view(s: &AppState) -> Value {
         "search": search,
         "decided": cfg.modules.is_some(),
         "experimental_drivers": cfg.experimental_drivers || s.overrides.experimental(&cfg),
+        "left_out": left_out(),
     })
+}
+
+/// The USB ids the drivers leave out on purpose ([`candela_drivers::rules::never_opened`]),
+/// each with its module, its name where the driver gives one (`Name: why`), and why, in
+/// the words a person reads: "as above" spelled out, the protocol descriptions' section
+/// numbers left out. The Modules page's search shows them, in place of a device rule
+/// the service would refuse.
+fn left_out() -> Vec<Value> {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static PLACES: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r" \((?:part \d+, )?(?:sections? [\d.]+(?: and [\d.]+)?|question \d+)\)").expect("a valid pattern")
+    });
+    static FILE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\S+\.md \(section \d+\) ").expect("a valid pattern"));
+    let mut before: Option<(&str, String)> = None;
+    candela_drivers::rules::never_opened()
+        .map(|(driver, id, why)| {
+            let why = PLACES.replace_all(&FILE.replace_all(why, "its protocol description "), "").into_owned();
+            // A name of its own, not "a SteelSeries headset …" or "the Krakens' bootloader …".
+            let named = why
+                .split_once(": ")
+                .filter(|(n, _)| !["a ", "an ", "the "].iter().any(|a| n.starts_with(a)));
+            let (name, mut reason) = match named {
+                Some((n, r)) => (Some(n.to_string()), r.to_string()),
+                None => (None, why.clone()),
+            };
+            if let Some(rest) = reason.strip_prefix("as above")
+                && let Some((_, last)) = before.as_ref().filter(|(d, _)| *d == driver)
+            {
+                reason = format!("{last}{rest}");
+            }
+            before = Some((driver, reason.clone()));
+            let (vid, pid) = (format!("{:04x}", id.vid), format!("{:04x}", id.pid));
+            json!({ "vid": vid, "pid": pid, "module": module_id(driver), "name": name, "why": reason })
+        })
+        .collect()
 }
 
 /// A module's own switches with their values: one per family of memory sticks for

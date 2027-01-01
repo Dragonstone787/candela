@@ -1,6 +1,6 @@
 // @ts-check
 // Devices (`#/devices`, `#/devices/<id>/<tab>`, `#/devices/group:memory`):
-// the list of devices beside the open one (docs/design/ui-plan.md 8.2), in the
+// the list of devices beside the open one (docs/develop/website.md, "The pages"), in the
 // kit's <cd-split> as Cooling's and Performance's. Where there is room (a page
 // of 768 px or more: a window of 900 px) the list stays on the left and the
 // device takes the rest, up to a largest width; narrower, the list alone, and a
@@ -57,6 +57,7 @@ import { GROUP_TABS, groupBrightness, groupFacts, groupHandBack, groupMembersOf,
 import { addDashboardWindow, listOrder } from './devices/list.js';
 import './devices/unopened.js';
 import { mountNotices } from './devices/notices.js';
+import { mayReconnect, reconnect, reconnectLabel } from './devices/reconnect.js';
 import { isLit, openingTab, screenTrouble, setupStart, stateOf, stillOnly, TABS, tabsOf, usualState } from './devices/model.js';
 import { layoutWarning, screenOwner, setEnabled, standaloneLcds } from './devices/tabs.js';
 import { handBack, takeBack } from './devices/handback.js';
@@ -253,13 +254,14 @@ class DevicesPage extends CdElement {
 
   /** @param {KeyboardEvent} e */
   #step(e) {
-    if (e.key !== '[' && e.key !== ']') return;
+    // The place of the key: [ and ] on a US keyboard, Ü and + on a German one, one key each.
+    if (e.code !== 'BracketLeft' && e.code !== 'BracketRight') return;
     const t = /** @type {HTMLElement} */ (e.target);
     if (e.ctrlKey || e.metaKey || e.altKey || t?.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
     const ids = listOrder();
     const at = ids.indexOf(this.route[0] || '');
     if (ids.length < 2) return;
-    const next = ids[mod((at < 0 ? -1 : at) + (e.key === ']' ? 1 : -1), ids.length)];
+    const next = ids[mod((at < 0 ? -1 : at) + (e.code === 'BracketRight' ? 1 : -1), ids.length)];
     e.preventDefault();
     // Each device opens on its own tab (the one open on it last).
     location.hash = next.startsWith('group:') ? `#/devices/${next}` : deviceHref(next);
@@ -560,6 +562,7 @@ class DevicesPage extends CdElement {
       ...(stillOnly(d) ? [] : [{ label: tr('identify'), icon: 'identify', value: 'identify', detail: tr('identifyTitle'),
         disabled: !d.enabled || !!handed || store.features.highlight === false || this.identifying, run: () => { this.#identify(d); } }]),
       ...this.#handBackItem(target, handed, !!d.enabled, !d.enabled),
+      ...(mayReconnect(d) ? [{ label: reconnectLabel(), icon: 'refresh', value: 'reconnect', disabled: !onThisPc(), run: () => { reconnect(d); } }] : []),
       { separator: true },
       { label: tr('rename'), icon: 'edit', value: 'rename', run: () => { this.renaming = true; } },
     ];

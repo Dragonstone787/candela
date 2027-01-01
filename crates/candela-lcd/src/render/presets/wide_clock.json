@@ -1,7 +1,7 @@
 {
   "name": "Clock",
   "background": { "type": "linear_gradient", "angle": 180,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/47" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Memory" }, { "name": "Clock" } ],
   "elements": [
     { "type": "text", "group": "Clock", "text": "{time.ampm}", "pos": [0.045, 0.15], "size": 0.08, "align": "left",
@@ -10,7 +10,7 @@
       "max_width": 0.42 },
     { "type": "text", "group": "Clock", "text": "{date}", "pos": [0.045, 0.8], "size": 0.1, "align": "left",
       "max_width": 0.42, "color": "label" },
-    { "type": "rect", "rect": [0.4985, 0.14, 0.003, 0.72], "fill": "text/8" },
+    { "type": "rect", "group": "GPU", "rect": [0.4985, 0.14, 0.003, 0.72], "fill": "text/8" },
     { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.54, 0.22], "size": 0.09, "align": "left",
       "color": "accent" },
     { "type": "text", "group": "CPU", "text": "{cpu.temp}°C", "pos": [0.96, 0.22], "size": 0.1, "align": "right" },

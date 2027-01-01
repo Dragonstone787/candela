@@ -1,4 +1,4 @@
-// Cooling (`#/cooling`, docs/design/ui-plan.md 8.4), and a device's Fans tab:
+// Cooling (`#/cooling`, docs/develop/website.md, "The pages"), and a device's Fans tab:
 // fan and pump channels, presets, shared curves and the safety override. This
 // is the one place where fans are set: each channel's mode, and what the
 // running profile sets over it (a profile's page shows what it sets and links
@@ -42,7 +42,7 @@ import {
 import { Series } from '../lib/series.js';
 import { getHistory } from '../lib/history.js';
 import {
-  api, btn, busy, deviceHref, emit, fill, guardUnsaved, h, icon, iconBtn,
+  api, btn, busy, deviceHref, LONG_TIMEOUT, emit, fill, guardUnsaved, h, icon, iconBtn,
   loadDevices, on, PAGES, reportError, storage, store, svg, toast, unsavedWork,
 } from '../core.js';
 import {
@@ -50,7 +50,7 @@ import {
   segmented, selectInput, textInput,
 } from '../ui.js';
 import { onThisPc } from '../shell.js';
-import { fanChannelsOf, findDevice, loadFans } from '../data.js';
+import { fanChannelsOf, findDevice, loadFans, patchDevice } from '../data.js';
 import { curveEditor } from '../editors/curve.js';
 import { pawnioNotice } from '../pawnio.js';
 import { adminButton } from './performance.js';
@@ -77,6 +77,9 @@ import '../kit/tabs.js';
 import { tileText } from '../kit/tile.js';
 import { actions } from '../kit/menu.js';
 
+/** Whether a name says a pump is there, as the service reads it (`fans/measured.rs`). */
+const namesAPump = (/** @type {string} */ name) => /pump|pompe|bomba/i.test(name);
+
 /** The page's words (lib/i18n.js), in one place. */
 const tr = messages('cooling', {
   title: 'Cooling',
@@ -93,6 +96,12 @@ const tr = messages('cooling', {
   noDeviceChannelsText: 'This device reports no fan or pump channels.',
   missing: 'This channel isn’t here',
   missingText: 'Its device may be unplugged or turned off.',
+  notFound: 'Not found',
+  reconnect: 'Reconnect',
+  reconnectFailed: 'Couldn’t reconnect {name}',
+  forgetDevice: 'Forget {name}?',
+  forgetDeviceText: 'Candela deletes the settings it keeps for {fans}: speeds and names. Do this when the device is out of the PC for good.',
+  forgetDeviceFailed: 'Couldn’t forget {name}',
   graphicsCard: 'Graphics card',
   openPerformance: 'Open the Performance page',
   // A channel's and a curve's context menu.
@@ -224,12 +233,12 @@ const tr = messages('cooling', {
   neverBelow: 'never below {floor} %',
   curveMade: '“{name}” made',
   curveApplied: '“{name}” applied',
-  curveMadeFollow: { one: '“{name}” made, {n} channel follow it', other: '“{name}” made, {n} channels follow it' },
-  curveAppliedFollow: { one: '“{name}” applied, {n} channel follow it', other: '“{name}” applied, {n} channels follow it' },
+  curveMadeFollow: { one: '“{name}” made, {n} channel follows it', other: '“{name}” made, {n} channels follow it' },
+  curveAppliedFollow: { one: '“{name}” applied, {n} channel follows it', other: '“{name}” applied, {n} channels follow it' },
   saveFailed: 'Couldn\'t save “{name}”',
   deleteTitle: 'Delete “{name}”?',
   deleteFollowed: {
-    one: '{n} channel follow it. Candela stops managing them: fans go back to the motherboard, pumps to their exit speed.',
+    one: '{n} channel follows it. Candela stops managing it: a fan goes back to the motherboard, a pump to its exit speed.',
     other: '{n} channels follow it. Candela stops managing them: fans go back to the motherboard, pumps to their exit speed.',
   },
   deleteAlso: {
@@ -294,6 +303,11 @@ const tr = messages('cooling', {
   dragHelp: 'Drag points; double-click adds one, dragging one off the chart removes it. Arrow keys move the focused point, + and − add and remove. Ctrl+Z undoes. Edits run when you press Apply.',
   aboutDrag: 'How to edit the curve',
   nameExample: 'For example Front intake',
+  connected: 'Connected here',
+  connectedFan: 'Fan',
+  connectedPump: 'Pump',
+  connectedHelp: 'A pump never runs below 50 % and gets full speed when it stands still.',
+  pumpHeader: 'This header is a pump’s on this board.',
   fallbackLabel: 'Speed if the sensor is lost',
   fallback: 'If the sensor is lost',
   exitLabel: 'Speed when Candela stops',
@@ -636,6 +650,31 @@ function curveInputNow(sensors, combine) {
   return combine === 'average' ? vals.reduce((a, b) => a + b, 0) / vals.length : Math.max(...vals);
 }
 
+/**
+ * The highest value of the last day of readings without a usual range (a
+ * calculated sensor in watts), from the history; `null` while asked or unknown.
+ * @type {Map<string, number|null>}
+ */
+const dayHigh = new Map();
+
+/** Asks the history for the day's highest of those `sensors` that need one, then calls `then` once if any came. @param {string[]} sensors @param {() => void} then */
+function loadDayHigh(sensors, then) {
+  const ids = (sensors || []).filter((id) => {
+    const s = fanSensor(id);
+    return s && s.unit && s.unit !== '°C' && s.unit !== '%' && !Array.isArray(s.range) && !dayHigh.has(id);
+  });
+  if (!ids.length) return;
+  for (const id of ids) dayHigh.set(id, null);
+  getHistory({ readings: ids, from: '-1d', step: 600 }).then((a) => {
+    let any = false;
+    for (const r of a?.readings || []) {
+      const vals = (r.max ?? r.v ?? []).filter((/** @type {unknown} */ v) => typeof v === 'number');
+      if (ids.includes(r.name) && vals.length) { dayHigh.set(r.name, Math.max(...vals)); any = true; }
+    }
+    if (any) then();
+  }, () => { /* no history: the value now */ });
+}
+
 /** The chart's x axis for a curve on `sensors` through `points`: unit, title and range. */
 function curveAxis(sensors, points) {
   const s = fanSensor(sensors?.[0]);
@@ -643,11 +682,15 @@ function curveAxis(sensors, points) {
   const names = (sensors || []).map(sensorLabel);
   const title = `${names.length ? names.join(' / ') : tr('temperature')}, ${unit}`;
   const small = unit === '°C' || unit === '%';
+  // Other units over the reading's usual range (a graphics card 0 to 600 W), else
+  // up to the day's highest, so a curve can be drawn while the PC idles.
+  const usual = Array.isArray(s?.range) && s.range.length === 2 ? s.range.map(Number) : null;
+  const high = Math.max(num(dayHigh.get(sensors?.[0] || '')), num(s?.value));
   let [a, b] = unit === '°C' ? (/coolant|liquid|water/i.test(`${s?.id} ${s?.name}`) ? [20, 60] : [20, 100])
-    : unit === '%' ? [0, 100] : [0, Math.max(100, Math.ceil((num(s?.value) * 1.5) / 50) * 50)];
+    : unit === '%' ? [0, 100] : usual ? [Math.min(0, usual[0]), usual[1]] : [0, Math.max(100, high * 1.2)];
   const pad = small ? 5 : (b - a) / 20;
   for (const q of points || []) { a = Math.min(a, q[0] - pad); b = Math.max(b, q[0] + pad); }
-  const round = small ? 10 : 50;
+  const round = small ? 10 : b - a <= 20 ? 1 : b - a <= 200 ? 10 : 50;
   return { unit, title, range: [Math.max(0, Math.floor(a / round) * round), Math.ceil(b / round) * round] };
 }
 
@@ -786,6 +829,7 @@ function sharedCurveEditor(curve, { onDone, onCancel, channels: showChannels = t
   function buildEditor() {
     editor?.destroy();
     const ax = curveAxis(draft.sensors, draft.points);
+    loadDayHigh(draft.sensors, buildEditor);
     editor = curveEditor({
       points: draft.points, smooth: draft.smooth, limits: {}, kind: 'fan', range: ax.range, axis: ax.title, unit: ax.unit, tall: true,
       live: () => { const v = curveInputNow(draft.sensors, draft.combine); return typeof v === 'number' ? { temp: v } : null; },
@@ -1328,21 +1372,16 @@ function channelDetail(c0, signal, { modes = true } = {}) {
       dirtyText.textContent = dirty ? tr('notApplied') : '';
     };
     const sHint = sensorHint(draft);
-    const sensorSel = sensorSelect(draft.sensor, (v) => { draft.sensor = v; sHint.sync(); sync(); editor.redrawLive(); });
+    const sensorSel = sensorSelect(draft.sensor, (v) => { draft.sensor = v; sHint.sync(); sync(); rebuild(); });
     const smoothSeg = segmented({ label: tr('shape'), value: draft.smooth ? 'smooth' : 'straight', cls: 'sm', options: [{ value: 'smooth', label: tr('smooth') }, { value: 'straight', label: tr('straight') }], onChange: (v) => { draft.smooth = v === 'smooth'; editor.setSmooth(draft.smooth); sync(); } });
     const startFrom = h('div', { class: 'inline start-from' }, h('span', { class: 'help' }, tr('startFrom')),
       fanPresets(c.kind).map((p) => btn(presetWords(p).name, () => editor.set(clone(p.points)), { sm: true, ghost: true })));
     const sensor = () => fanSensor(draft.sensor);
-    const rangeFor = () => {
-      const s = sensor();
-      let [a, b] = /coolant|liquid|water/i.test(`${s?.id} ${s?.name}`) ? [20, 60] : s && s.unit !== '°C' ? [0, 100] : [20, 100];
-      for (const q of draft.points) { a = Math.min(a, Math.floor((q[0] - 5) / 10) * 10); b = Math.max(b, Math.ceil((q[0] + 5) / 10) * 10); }
-      return [Math.max(0, a), b];
-    };
+    const axis = () => curveAxis([draft.sensor, ...draft.sensors].filter(Boolean), draft.points);
     const makeEditor = () => curveEditor({
       points: draft.points, smooth: draft.smooth, limits: curveLimits(), speed: curveSpeed(), kind: c.kind, tall: true,
-      range: rangeFor(),
-      axis: sensor() ? `${sourceName(sensor().name)}, ${sensor().unit || '°C'}` : `${tr('temperature')}, °C`,
+      range: axis().range,
+      axis: axis().title,
       unit: sensor()?.unit || '°C',
       live: () => {
         // The operating point: the temperature the controller used and the duty it runs at,
@@ -1361,14 +1400,20 @@ function channelDetail(c0, signal, { modes = true } = {}) {
       onChange: (pts) => { draft.points = pts; sync(); },
     });
     editor = makeEditor();
-    // Another unit draws it again, with the edits not applied yet.
-    const unitPick = unitChoice(() => {
+    loadDayHigh([draft.sensor], () => rebuild());
+    const hystUnit = h('span', { class: 'unit' }, sensor()?.unit || '°C');
+    // Another sensor or unit draws it again, its axis and the hysteresis' unit
+    // included, with the edits not applied yet.
+    function rebuild() {
       const old = editor;
       editor = makeEditor();
       old.el.replaceWith(editor.el);
       old.destroy();
-      buildAdvanced();
-    });
+      hystUnit.textContent = sensor()?.unit || '°C';
+      hystIn.setAttribute('aria-label', tr('hysteresisIn', { unit: hystUnit.textContent }));
+      loadDayHigh([draft.sensor], () => rebuild());
+    }
+    const unitPick = unitChoice(() => { rebuild(); buildAdvanced(); });
     const respIn = numberInput({ value: draft.response_s, min: 0, max: CURVE_LIMITS.response_s, step: 0.5, label: tr('responseSeconds'), width: '72px', onChange: (v) => { draft.response_s = v; sync(); } });
     const hystIn = numberInput({ value: draft.hysteresis, min: 0, max: CURVE_LIMITS.hysteresis, step: 0.5, label: tr('hysteresisIn', { unit: sensor()?.unit || '°C' }), width: '72px', onChange: (v) => { draft.hysteresis = v; sync(); } });
     const scope = selectInput({ label: tr('applyTo'), value: 'this', options: [{ value: 'this', label: tr('applyThis') }, { value: 'device', label: tr('applyDevice') }, { value: 'all', label: tr('applyAll') }], onChange: () => {} });
@@ -1393,7 +1438,7 @@ function channelDetail(c0, signal, { modes = true } = {}) {
     return h('div', { class: 'curve-panel' },
       h('div', { class: 'curve-top' },
         h('label', { class: 'inline' }, h('span', { class: 'lab' }, tr('sensor')), sensorSel),
-        moreSensors(draft, () => { sHint.sync(); sync(); editor.redrawLive(); }),
+        moreSensors(draft, () => { sHint.sync(); sync(); rebuild(); }),
         h('div', { class: 'inline' }, h('span', { class: 'lab' }, tr('shape')), smoothSeg),
         unitPick ? h('div', { class: 'inline' }, h('span', { class: 'lab' }, tr('unit')), unitPick) : null,
         startFrom),
@@ -1401,10 +1446,43 @@ function channelDetail(c0, signal, { modes = true } = {}) {
       editor.el,
       h('div', { class: 'curve-bottom' },
         h('label', { class: 'inline' }, h('span', { class: 'lab' }, tr('response')), respIn, h('span', { class: 'unit' }, 's')),
-        h('label', { class: 'inline' }, h('span', { class: 'lab' }, tr('hysteresis')), hystIn, h('span', { class: 'unit' }, sensor()?.unit || '°C'), infoTip(tr('hysteresisTip'))),
+        h('label', { class: 'inline' }, h('span', { class: 'lab' }, tr('hysteresis')), hystIn, hystUnit, infoTip(tr('hysteresisTip'))),
         h('label', { class: 'inline' }, h('span', { class: 'lab' }, tr('applyTo')), scope),
         h('div', { class: 'inline push' }, dirtyText, revertBtn, applyBtn,
           infoTip(tr('dragHelp'), tr('aboutDrag')))));
+  }
+
+  /** The hub's own choice of what a port drives (`<channel>_drives`), where it has one. */
+  function hubDrives() {
+    const opts = findDevice(c.device)?.options;
+    return Array.isArray(opts) ? opts.find((/** @type {any} */ o) => o?.key === `${c.channel}_drives`) || null : null;
+  }
+
+  /**
+   * "Connected here: Fan | Pump": the hub's own choice where it has one (the same
+   * words, one truth), else the channel's own setting. A header the board names a
+   * pump's stays one.
+   */
+  function connectedRow() {
+    const hub = hubDrives();
+    const fixed = !hub && !!c.pump_header;
+    const value = hub ? (hub.value === 'Pump' ? 'pump' : 'fan') : fixed ? 'pump' : (c.config?.connected || (c.kind === 'pump' ? 'pump' : 'fan'));
+    const seg = segmented({
+      label: tr('connected'), value, cls: 'sm',
+      options: [{ value: 'fan', label: tr('connectedFan'), disabled: fixed }, { value: 'pump', label: tr('connectedPump') }],
+      onChange: async (v) => {
+        if (hub) {
+          try {
+            await patchDevice(c.device, { options: { [hub.key]: v === 'pump' ? 'Pump' : 'Fan' } });
+            await loadDevices(true).catch(() => {});
+            await loadFans(true).catch(() => {});
+          } catch (e) { reportError(e, tr('changeFailed', { name: chanName(c) })); seg.set(value); }
+        } else if (!(await save({ connected: v }))) seg.set(value);
+      },
+    });
+    seg.dataset.role = 'connected';
+    return h('div', { class: 'opt-line' }, h('span', { class: 'lab' }, tr('connected')),
+      h('div', { class: 'ctl' }, seg, infoTip(fixed ? tr('pumpHeader') : tr('connectedHelp'))));
   }
 
   function buildAdvanced() {
@@ -1412,8 +1490,11 @@ function channelDetail(c0, signal, { modes = true } = {}) {
     fill(adv, h('summary', {}, icon('chev'), h('span', {}, tr('advanced')), h('span', { class: 'fan-adv-line' }, advancedLine())), body);
     body.append(byProfile.control);
     const base = cfg();
-    const label = textInput({ value: base.label || c.label || '', placeholder: sensorName(c.name || '') || tr('name'), label: tr('name'), maxlength: 40, onChange: (v) => save({ label: v.trim() || null }) });
+    // A name that says pump sets "Connected here" too, unless it was chosen.
+    const named = (/** @type {string} */ v) => (!base.connected && !hubDrives() && namesAPump(v) ? { connected: 'pump' } : {});
+    const label = textInput({ value: base.label || c.label || '', placeholder: sensorName(c.name || '') || tr('name'), label: tr('name'), maxlength: 40, onChange: (v) => save({ label: v.trim() || null, ...named(v) }).then((ok) => ok && named(v).connected && build()) });
     body.append(h('div', { class: 'opt-line' }, h('span', { class: 'lab' }, tr('name')), h('div', { class: 'ctl' }, label, h('span', { class: 'help' }, tr('nameExample')))));
+    if (!gpu) body.append(connectedRow());
     if (mode === 'preset' || mode === 'curve') {
       const fb = numberInput({ value: num(base.fallback_duty, c.kind === 'pump' ? 100 : 70), min: floor, max: 100, step: 1, int: true, width: '72px', label: tr('fallbackLabel'), onChange: (v) => save({ fallback_duty: v }) });
       body.append(h('div', { class: 'opt-line' }, h('span', { class: 'lab' }, tr('fallback')), h('div', { class: 'ctl' }, fb, h('span', { class: 'unit' }, '%'))));
@@ -1923,6 +2004,52 @@ class CdCoolingFans extends CdElement {
     return (store.fans?.channels || []).filter((c) => !this.device || c.device === this.device);
   }
 
+  /** Devices with fan settings whose fans aren't there: not found, or failed to open (`missing`). */
+  get absent() {
+    const all = Array.isArray(store.fans?.missing) ? store.fans.missing : [];
+    return all.filter((/** @type {any} */ m) => isObj(m) && (!this.device || m.device === this.device));
+  }
+
+  /** Opens a missing device afresh: its own Reconnect, or a look for devices when it isn't found. @param {any} m @param {any} button */
+  async #reconnect(m, button) {
+    if (button) button.busy = true;
+    try {
+      const url = m.error ? `/api/devices/${enc(m.device)}/reconnect` : '/api/devices/rescan';
+      await api.post(url, undefined, { timeout: LONG_TIMEOUT });
+      await Promise.all([loadDevices(true).catch(() => {}), loadFans(true).catch(() => {})]);
+    } catch (e) { reportError(e, tr('reconnectFailed', { name: m.device_name })); } finally { if (button) button.busy = false; }
+  }
+
+  /** Deletes a missing device's fan settings, once asked: the group and its alert go. @param {any} m @param {any} button */
+  async #forget(m, button) {
+    const name = m.device_name || m.device;
+    const fans = formatList((Array.isArray(m.channels) ? m.channels : []).map((/** @type {any} */ c) => c.label || c.channel));
+    if (!(await confirmDialog({ title: tr('forgetDevice', { name }), message: tr('forgetDeviceText', { fans }), confirm: tr('forget') }))) return;
+    if (button) button.busy = true;
+    try {
+      await api.del(`/api/fans/${enc(m.device)}`);
+      await loadFans(true).catch(() => {});
+    } catch (e) { reportError(e, tr('forgetDeviceFailed', { name })); } finally { if (button) button.busy = false; }
+  }
+
+  /** A missing device's group: its saved fan names, "Not found" or its error, and Reconnect. @param {any} m @param {boolean} here */
+  #absentGroup(m, here) {
+    const channels = Array.isArray(m.channels) ? m.channels : [];
+    return html`<section class="cool-group cool-absent" data-device=${m.device} data-role="absent">
+      <div class="cool-group-head">
+        <h2 class="cool-group-name">${litIcon('fan')}<span>${m.device_name || m.device}</span></h2>
+        <span class="cool-locked">${litIcon('warn')}<span>${m.error ? deviceError(m.error) : tr('notFound')}</span></span>
+        <cd-button small label=${tr('reconnect')} data-role="absent-reconnect" ?disabled=${!here}
+          @click=${(/** @type {Event} */ e) => this.#reconnect(m, e.currentTarget)}></cd-button>
+        ${here ? html`<cd-button small ghost label=${tr('forget')} data-role="absent-forget"
+          @click=${(/** @type {Event} */ e) => this.#forget(m, e.currentTarget)}></cd-button>` : nothing}
+      </div>
+      <div class="cool-rows" role="list" aria-label=${m.device_name || m.device}>
+        ${channels.map((/** @type {any} */ c) => html`<div class="cool-item cool-absent-item" role="listitem">${litIcon('fan')}<span>${c.label || c.channel}</span></div>`)}
+      </div>
+    </section>`;
+  }
+
   /** The key of the channel open: the page's, or the one picked on a device's tab. */
   get openKey() {
     if (this.linked) return this.selected;
@@ -1996,22 +2123,36 @@ class CdCoolingFans extends CdElement {
     this.#trend = t;
     // The service logs each channel's speed as `fan:<device>/<channel>`, and the sensors by their ids.
     const fan = `fan:${c.device}/${c.channel}`;
-    const names = [fan, ...inputs.filter((x) => x.sensors.length === 1).map((x) => x.sensors[0])];
+    // Every sensor of each input, combined per step as the service does (the hottest or the average).
+    const names = [...new Set([fan, ...inputs.flatMap((x) => x.sensors)])];
     getHistory({ readings: names, from: '-10m', step: 2 }).then((a) => {
       if (this.#trend !== t || !Array.isArray(a?.t)) return;
+      /** @type {Map<string, any[]>} */
+      const got = new Map();
       for (const r of a.readings || []) {
         const values = r.v ?? r.avg;
-        if (!Array.isArray(values) || !values.some((v) => typeof v === 'number')) continue;
-        const at = r.name === fan ? -1 : inputs.findIndex((x) => x.sensors.length === 1 && x.sensors[0] === r.name);
-        const old = r.name === fan ? t.rpm : t.temps[at];
-        if (!old) continue;
+        if (Array.isArray(values) && values.some((v) => typeof v === 'number')) got.set(r.name, values);
+      }
+      /** @param {Series} old @param {(k: number) => number|undefined} at */
+      const merged = (old, at) => {
         const s = new Series(600);
-        for (let k = 0; k < Math.min(a.t.length, values.length); k++) s.add(values[k], a.t[k]);
+        for (let k = 0; k < a.t.length; k++) { const v = at(k); if (typeof v === 'number') s.add(v, a.t[k]); }
         // The live values taken meanwhile come after.
         for (let k = 0; k < old.count; k++) if (old.time(k) > (a.latest_ms ?? 0)) s.add(old.at(k), old.time(k));
         s.version++;
-        if (at < 0) t.rpm = s; else t.temps[at] = s;
-      }
+        return s;
+      };
+      const rpm = got.get(fan);
+      if (rpm) t.rpm = merged(t.rpm, (k) => rpm[k]);
+      inputs.forEach((x, i) => {
+        const cols = x.sensors.map((id) => got.get(id)).filter(Boolean);
+        if (!cols.length) return;
+        t.temps[i] = merged(t.temps[i], (k) => {
+          const vals = cols.map((col) => col?.[k]).filter((v) => typeof v === 'number');
+          if (!vals.length) return undefined;
+          return x.combine === 'average' ? vals.reduce((p, q) => p + q, 0) / vals.length : Math.max(...vals);
+        });
+      });
       build();
       this.requestUpdate();
     }, () => { /* no history: the live values only */ });
@@ -2233,6 +2374,8 @@ class CdCoolingFans extends CdElement {
     const otherPc = here ? nothing : html`<cd-note text=${tr('otherPc')}></cd-note>`;
     if (!store.fans) return html`${otherPc}<p class="cool-loading" role="status">${tr('loading')}</p>`;
     const list = this.channels;
+    const absent = this.absent.map((/** @type {any} */ m) => this.#absentGroup(m, here));
+    if (!list.length && absent.length) return html`${otherPc}<div class="cool-board kit-ch-board">${absent}</div>`;
     if (!list.length) {
       return html`${otherPc}<cd-empty heading=${this.device ? tr('noDeviceChannels') : tr('noChannels')}
         text=${this.device ? tr('noDeviceChannelsText') : tr('noChannelsText')}></cd-empty>`;
@@ -2258,6 +2401,7 @@ class CdCoolingFans extends CdElement {
           ${this.#groupHead(dev, chans, names[i])}
           <div class="cool-rows" role="list" aria-label=${names[i]}>${repeat(chans, (c) => chanKey(c), (c) => this.#item(c, chanKey(c) === key, here))}</div>
         </section>`)}
+        ${absent}
       </div>`;
   }
 

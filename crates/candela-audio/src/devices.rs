@@ -9,9 +9,12 @@
 //! inputs are opened, and their levels measured, only when asked for (opening a
 //! microphone shows Windows' "microphone in use" mark), and stay open for
 //! [`KEEP_INPUTS`] after that: other parts of the page ask without them in between.
+//! Which ones: one by its id, or all of them but those on Bluetooth ([`Inputs`]).
+//! Opening a Bluetooth headset's microphone switches the headset to its call sound,
+//! so only asking for it by its id opens it.
 
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -87,11 +90,45 @@ pub fn meter(peak: f32) -> f32 {
     ((20.0 * peak.log10() + METER_RANGE_DB) / METER_RANGE_DB).clamp(0.0, 1.0)
 }
 
+/// The inputs to measure: all but those on Bluetooth, and these by their id.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Inputs {
+    pub all: bool,
+    pub ids: BTreeSet<String>,
+}
+
+impl Inputs {
+    /// None of them.
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    /// All but those on Bluetooth.
+    pub fn all() -> Self {
+        Self { all: true, ids: BTreeSet::new() }
+    }
+
+    /// This one only, Bluetooth or not.
+    pub fn one(id: &str) -> Self {
+        Self { all: false, ids: BTreeSet::from([id.to_string()]) }
+    }
+
+    /// Whether any is asked for.
+    pub fn any(&self) -> bool {
+        self.all || !self.ids.is_empty()
+    }
+
+    /// Whether the input `id` is opened and measured.
+    pub fn wants(&self, id: &str, bluetooth: bool) -> bool {
+        self.ids.contains(id) || (self.all && !bluetooth)
+    }
+}
+
 /// Lists devices and reads levels, on the monitor's thread.
 pub(crate) trait Lister {
     fn list(&mut self) -> Result<DeviceList, String>;
-    /// Puts the levels into `out`; inputs' only when `inputs`.
-    fn levels(&mut self, inputs: bool, out: &mut BTreeMap<String, f32>);
+    /// Puts the levels into `out`; inputs' only those `inputs` asks for.
+    fn levels(&mut self, inputs: &Inputs, out: &mut BTreeMap<String, f32>);
 }
 
 /// Which devices the monitor shows.
@@ -105,8 +142,8 @@ pub enum DeviceSource {
 
 struct Shared {
     asked: Mutex<Instant>,
-    /// When the inputs were last asked for.
-    inputs: Mutex<Option<Instant>>,
+    /// When all inputs were last asked for, and when each one by its id.
+    inputs: Mutex<(Option<Instant>, BTreeMap<String, Instant>)>,
     running: AtomicBool,
     snapshot: Mutex<Option<DeviceSnapshot>>,
     ready: Condvar,
@@ -124,7 +161,7 @@ impl DeviceMonitor {
             source,
             shared: Arc::new(Shared {
                 asked: Mutex::new(Instant::now()),
-                inputs: Mutex::new(None),
+                inputs: Mutex::new((None, BTreeMap::new())),
                 running: AtomicBool::new(false),
                 snapshot: Mutex::new(None),
                 ready: Condvar::new(),
@@ -133,11 +170,18 @@ impl DeviceMonitor {
     }
 
     /// The devices and levels now: starts the thread if it isn't running and waits
-    /// up to `wait` for its first look. `inputs`: measure the inputs too.
-    pub fn get(&self, inputs: bool, wait: Duration) -> Option<DeviceSnapshot> {
-        *lock(&self.shared.asked) = Instant::now();
-        if inputs {
-            *lock(&self.shared.inputs) = Some(Instant::now());
+    /// up to `wait` for its first look. `inputs`: the inputs to measure too.
+    pub fn get(&self, inputs: &Inputs, wait: Duration) -> Option<DeviceSnapshot> {
+        let now = Instant::now();
+        *lock(&self.shared.asked) = now;
+        {
+            let mut asked = lock(&self.shared.inputs);
+            if inputs.all {
+                asked.0 = Some(now);
+            }
+            for id in &inputs.ids {
+                asked.1.insert(id.clone(), now);
+            }
         }
         if !self.shared.running.swap(true, Ordering::AcqRel) {
             *lock(&self.shared.snapshot) = None;
@@ -204,9 +248,9 @@ fn look(source: DeviceSource, shared: &Shared) {
             listed = Some(Instant::now());
         }
         let mut levels = BTreeMap::new();
-        let inputs = lock(&shared.inputs).is_some_and(|at| at.elapsed() < KEEP_INPUTS);
+        let inputs = asked_inputs(shared);
         if list.is_ok() {
-            lister.levels(inputs, &mut levels);
+            lister.levels(&inputs, &mut levels);
         }
         let snap = match &list {
             Ok(l) => DeviceSnapshot {
@@ -227,6 +271,14 @@ fn look(source: DeviceSource, shared: &Shared) {
     drop(lister);
     *lock(&shared.snapshot) = None;
     shared.running.store(false, Ordering::Release);
+}
+
+/// The inputs asked for within [`KEEP_INPUTS`]; forgets the others.
+fn asked_inputs(shared: &Shared) -> Inputs {
+    let mut asked = lock(&shared.inputs);
+    let recent = |at: &Instant| at.elapsed() < KEEP_INPUTS;
+    asked.1.retain(|_, at| recent(at));
+    Inputs { all: asked.0.as_ref().is_some_and(recent), ids: asked.1.keys().cloned().collect() }
 }
 
 /// Made-up devices for demo mode, with levels that move like music on the
@@ -286,7 +338,7 @@ impl Lister for DemoLister {
         Ok(demo_list())
     }
 
-    fn levels(&mut self, inputs: bool, out: &mut BTreeMap<String, f32>) {
+    fn levels(&mut self, inputs: &Inputs, out: &mut BTreeMap<String, f32>) {
         let t = self.start.elapsed().as_secs_f32();
         // A beat at 120 BPM falling between beats, with some wobble per source.
         let beat = |bpm: f32, gain: f32, phase: f32| {
@@ -318,7 +370,7 @@ impl Lister for DemoLister {
         out.insert("app:spotify.exe".into(), beat(120.0, 0.8, 0.0));
         out.insert("app:aces.exe".into(), beat(84.0, 0.6, 0.3));
         out.insert("app:firefox.exe".into(), 0.0);
-        if inputs {
+        if inputs.any() {
             // Someone speaks now and then: syllables for a few seconds, then a
             // pause with the room's hiss.
             let speech = |every: f32, talks: f32, offset: f32, gain: f32| {
@@ -328,10 +380,17 @@ impl Lister for DemoLister {
                     0.004
                 }
             };
-            out.insert("input:demo-in-mic".into(), speech(7.0, 3.2, 0.0, 0.8));
-            out.insert("input:demo-in-headset".into(), speech(11.0, 2.4, 4.0, 0.5));
-            out.insert("input:demo-in-line".into(), 0.002);
-            out.insert("input:demo-in-cable".into(), 0.0);
+            let levels = [
+                ("demo-in-mic", speech(7.0, 3.2, 0.0, 0.8)),
+                ("demo-in-headset", speech(11.0, 2.4, 4.0, 0.5)),
+                ("demo-in-line", 0.002),
+                ("demo-in-cable", 0.0),
+            ];
+            for (id, level) in levels {
+                if inputs.wants(id, false) {
+                    out.insert(format!("input:{id}"), level);
+                }
+            }
         }
     }
 }
@@ -352,7 +411,7 @@ mod tests {
     #[test]
     fn the_demo_monitor_lists_and_measures_then_stops() {
         let m = DeviceMonitor::new(DeviceSource::Demo);
-        let snap = m.get(false, Duration::from_secs(5)).expect("a first look");
+        let snap = m.get(&Inputs::none(), Duration::from_secs(5)).expect("a first look");
         assert!(snap.error.is_none());
         assert_eq!(snap.list.outputs.len(), 4);
         assert_eq!(snap.list.inputs.len(), 4);
@@ -368,7 +427,7 @@ mod tests {
         // Ask for inputs: they come with the next look.
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
-            let snap = m.get(true, Duration::from_secs(1)).unwrap();
+            let snap = m.get(&Inputs::all(), Duration::from_secs(1)).unwrap();
             if snap.levels.contains_key("input:demo-in-mic") {
                 break;
             }
@@ -382,23 +441,48 @@ mod tests {
         let m = DeviceMonitor::new(DeviceSource::Demo);
         let measured = |snap: DeviceSnapshot| snap.levels.contains_key("input:demo-in-mic");
         let deadline = Instant::now() + Duration::from_secs(30);
-        while !measured(m.get(true, Duration::from_secs(1)).unwrap()) {
+        while !measured(m.get(&Inputs::all(), Duration::from_secs(1)).unwrap()) {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(20));
         }
         // Another part of the page asks without them, just after.
         std::thread::sleep(METER_EVERY * 3);
-        assert!(measured(m.get(false, Duration::from_secs(1)).unwrap()), "still open");
+        assert!(measured(m.get(&Inputs::none(), Duration::from_secs(1)).unwrap()), "still open");
         // Nobody asked for them for longer.
         std::thread::sleep(KEEP_INPUTS + METER_EVERY * 3);
-        assert!(!measured(m.get(false, Duration::from_secs(1)).unwrap()));
+        assert!(!measured(m.get(&Inputs::none(), Duration::from_secs(1)).unwrap()));
+    }
+
+    #[test]
+    fn one_input_asked_for_by_its_id_is_the_only_one_measured() {
+        let m = DeviceMonitor::new(DeviceSource::Demo);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let snap = loop {
+            let snap = m.get(&Inputs::one("demo-in-headset"), Duration::from_secs(1)).unwrap();
+            if snap.levels.contains_key("input:demo-in-headset") {
+                break snap;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let inputs: Vec<&String> = snap.levels.keys().filter(|k| k.starts_with("input:")).collect();
+        assert_eq!(inputs, ["input:demo-in-headset"]);
+    }
+
+    #[test]
+    fn all_inputs_leave_out_those_on_bluetooth_unless_asked_for_by_id() {
+        assert!(Inputs::all().wants("usb", false));
+        assert!(!Inputs::all().wants("headset", true));
+        assert!(Inputs::one("headset").wants("headset", true));
+        assert!(!Inputs::one("headset").wants("usb", false));
+        assert!(!Inputs::none().any());
     }
 
     #[cfg(not(windows))]
     #[test]
     fn native_listing_is_unsupported_here() {
         let m = DeviceMonitor::new(DeviceSource::Native);
-        let snap = m.get(false, Duration::from_secs(5)).unwrap();
+        let snap = m.get(&Inputs::none(), Duration::from_secs(5)).unwrap();
         assert!(snap.error.is_some() && snap.list.outputs.is_empty());
     }
 }

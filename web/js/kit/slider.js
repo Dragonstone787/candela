@@ -2,9 +2,10 @@
 // <cd-slider>: a slider with a number field beside it, for a value in a range.
 
 import { CdControl } from './control.js';
-import { html, nothing } from '../base/lit.js';
+import { html, live, nothing } from '../base/lit.js';
 import { clamp, num } from '../lib/util.js';
-import { decimalsFor, fieldNum, fmtNum } from '../lib/format.js';
+import { decimalsFor, fmtNum } from '../lib/format.js';
+import { readAsText, readTyped, stepNumber } from '../lib/number.js';
 import { messages } from '../lib/i18n.js';
 import { holdFingerInput } from '../lib/finger-slider.js';
 
@@ -29,7 +30,9 @@ const LOG_STEPS = 1000;
 /**
  * The slider moves in steps (arrow keys, Page Up/Down, Home/End); the field
  * takes an exact number (typed, or with the arrow keys) and counts on Enter or
- * on leaving it, clamped to the range. `percent` shows 0…1 as 0…100 %, `unit`
+ * on leaving it, clamped to the range, read with a point or a comma for decimals
+ * (text that reads two ways, "1,500", says under it how it is read before it
+ * counts). `percent` shows 0…1 as 0…100 %, `unit`
  * names the unit beside the field. `log` spreads the range by ratios instead
  * (a frequency: 20 to 200 Hz takes as much of the slider as 2 to 20 kHz), with
  * the value it lands on rounded to three figures and to `step`, and said as
@@ -51,6 +54,7 @@ export class CdSlider extends CdControl {
     unit: {},
     topText: { attribute: 'top-text' },
     vertical: { type: Boolean, reflect: true },
+    typed: { state: true },
   };
 
   constructor() {
@@ -66,6 +70,8 @@ export class CdSlider extends CdControl {
     /** Words for the slider's top end, '' for its number. */
     this.topText = '';
     this.vertical = false;
+    /** Text typed in the number field that hasn't counted yet. @type {string | null} */
+    this.typed = null;
     holdFingerInput(this);
   }
 
@@ -73,7 +79,7 @@ export class CdSlider extends CdControl {
   #atTop(v) { return !!this.topText && v >= this.max; }
 
   /** What the number field shows for `v`: '' at a top end named in words. @param {number} v */
-  #fieldText(v) { return this.#atTop(v) ? '' : fieldNum(v * this.#scale, decimalsFor(this.#fieldStep)); }
+  #fieldText(v) { return this.#atTop(v) ? '' : fmtNum(v * this.#scale, decimalsFor(this.#fieldStep)); }
 
   /** Whether the slider spreads the range by ratios: `log`, over a range above 0. */
   get #logScale() { return this.log && this.min > 0 && this.max > this.min; }
@@ -110,15 +116,33 @@ export class CdSlider extends CdControl {
   /** @param {Event} e */
   #typed(e) {
     e.stopPropagation();
+    this.typed = null;
     const field = /** @type {HTMLInputElement} */ (e.target);
-    const v = Number(field.value) / this.#scale;
-    if (field.value === '' || !Number.isFinite(v)) {
+    const n = readTyped(field.value, this.percent ? '%' : this.unit);
+    const v = (n ?? NaN) / this.#scale;
+    if (!Number.isFinite(v)) {
       // Not a number: the value it had comes back.
       field.value = this.#fieldText(this.value);
       return;
     }
     this.value = clamp(v, this.min, this.max);
     // Clamped to the same value as before, the field still shows the clamped one.
+    field.value = this.#fieldText(this.value);
+    this.emit('input');
+    this.emit('change');
+  }
+
+  /** Up and Down in the number field step it, as in the browser's own number fields. @param {KeyboardEvent} e */
+  #fieldKey(e) {
+    const steps = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    if (!steps || this.disabled || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const field = /** @type {HTMLInputElement} */ (e.target);
+    const typed = readTyped(field.value, this.percent ? '%' : this.unit);
+    const from = typed != null && Number.isFinite(typed) ? typed : num(this.value, this.min) * this.#scale;
+    const v = stepNumber(from, steps, { step: this.#fieldStep, min: this.min * this.#scale, max: this.max * this.#scale }) / this.#scale;
+    this.typed = null;
+    this.value = clamp(v, this.min, this.max);
     field.value = this.#fieldText(this.value);
     this.emit('input');
     this.emit('change');
@@ -136,19 +160,23 @@ export class CdSlider extends CdControl {
     const unit = this.percent ? '%' : this.unit;
     const name = this.label || t('value');
     const top = this.#atTop(v);
+    const read = this.typed != null ? readAsText(this.typed, unit) : '';
     return this.frame(html`<span class="fader">
       <input type="range" id=${this.controlId} min=${logScale ? 0 : min} max=${logScale ? LOG_STEPS : max} step=${logScale ? 1 : this.#rangeStep}
         .value=${String(logScale ? this.#logPos(v) : v)} aria-valuetext=${top ? this.topText : logScale ? `${fmtNum(v, d)}${unit ? ` ${unit}` : ''}` : nothing}
         .style=${fill} ?disabled=${this.disabled} aria-label=${this.nameAttr()} aria-describedby=${this.describedBy()}
         @input=${(/** @type {Event} */ e) => this.#slide(e)} @change=${(/** @type {Event} */ e) => this.#slid(e)}>
       <span class="num-wrap">
-        <input type="number" class="num" min=${min * this.#scale} max=${max * this.#scale} step=${this.#fieldStep}
-          .value=${top ? '' : fieldNum(v * this.#scale, d)} placeholder=${top ? this.topText : nothing} ?disabled=${this.disabled}
+        <input type="text" role="spinbutton" class="num" data-number inputmode=${min * this.#scale >= 0 ? 'decimal' : 'text'} autocomplete="off" spellcheck="false"
+          aria-valuemin=${min * this.#scale} aria-valuemax=${max * this.#scale} aria-valuenow=${top ? nothing : Number((v * this.#scale).toFixed(d))}
+          .value=${live(this.typed ?? (top ? '' : fmtNum(v * this.#scale, d)))} placeholder=${top ? this.topText : nothing} ?disabled=${this.disabled}
           aria-label=${this.percent ? t('inPercent', { name }) : unit ? t('inUnit', { name, unit }) : name}
-          @input=${(/** @type {Event} */ e) => e.stopPropagation()} @change=${(/** @type {Event} */ e) => this.#typed(e)}>
+          aria-describedby=${read ? `${this.controlId}-read` : nothing}
+          @input=${(/** @type {Event} */ e) => { e.stopPropagation(); this.typed = /** @type {HTMLInputElement} */ (e.target).value; }}
+          @change=${(/** @type {Event} */ e) => this.#typed(e)} @keydown=${(/** @type {KeyboardEvent} */ e) => this.#fieldKey(e)}>
         ${unit && !top ? html`<span class="unit" aria-hidden="true">${unit}</span>` : nothing}
       </span>
-    </span>`);
+    </span><div class="num-read-at" role="status">${read ? html`<p class="num-read" id=${`${this.controlId}-read`}>${read}</p>` : nothing}</div>`);
   }
 }
 customElements.define('cd-slider', CdSlider);

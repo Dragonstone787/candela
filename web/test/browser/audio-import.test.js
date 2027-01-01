@@ -171,4 +171,19 @@ describe('Audio: import equalisers from other programs', { skip }, () => {
     assert.deepEqual(problems, []);
     await context.close();
   });
+  test('in Simple, the saved presets are in the list of presets, under Yours, and one is used from there', async () => {
+    const { api, state } = service({ settings: { optional_modules: ['micfx'] } });
+    state.micfx.saved = [{ name: 'Speakers bass', output: true, from: 'Equalizer APO: x', device: 'spk', settings: BASS, enabled: null }];
+    const { page, problems, context, calls } = await h.page({ width: 1440, height: 900, api });
+    await page.goto(`${h.url}/#/audio/devices/spk`);
+    const preset = page.locator('.au-panel[data-device="spk"] cd-select[data-role="afx-preset"] select');
+    await preset.waitFor({ timeout: 8000 });
+    assert.deepEqual(await preset.locator('optgroup').evaluateAll((g) => g.map((x) => [x.getAttribute('label'), [...x.querySelectorAll('option')].map((o) => o.textContent?.trim())])),
+      [['Yours', ['Speakers bass']]]);
+    await preset.selectOption('saved:Speakers bass');
+    await page.locator('cd-toast', { hasText: 'Saved preset Speakers bass used' }).waitFor();
+    assert.deepEqual(changes(calls), [`PATCH /api/micfx ${JSON.stringify({ output: 'spk', settings: BASS, enabled: true })}`]);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
 });

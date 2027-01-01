@@ -330,6 +330,11 @@ fn a_channel_shows_the_readings_of_a_fan_that_turns() {
     assert_eq!(value(&s, "fan2"), None, "shown with its channel");
     assert_eq!(value(&s, "fan3"), Some(250.0));
     assert_eq!(value(&s, "pump"), None);
+    // The third stops: the channel shows it, though the second still turns.
+    d.source.io.status[6] = 0;
+    d.source.read().unwrap();
+    let r = d.fan_readings();
+    assert_eq!(r[0], FanReading::new("radiator", Some(0), Some(45.0)));
 }
 
 #[test]
@@ -1209,6 +1214,7 @@ fn hot_liquid_takes_everything_to_full_speed() {
     tick(&mut d, &wants);
     assert_eq!(sent(&mut d)[0], setup(0x40, [FULL; SLOTS]));
     assert!(d.warning().is_some());
+    assert_eq!(d.warning_weight(), Weight::Danger);
     liquid(&mut d, 57);
     tick(&mut d, &wants);
     assert!(sent(&mut d).is_empty());
@@ -1644,6 +1650,7 @@ fn a_cooler_that_has_what_is_wanted_is_not_reported() {
             tick(&mut d, &[("pump", 80.0)]);
         }
         assert_eq!(d.warning().as_deref(), Some("The cooler doesn't take the speeds."));
+        assert_eq!(d.warning_weight(), Weight::Danger);
         d.source.io.broken = Box::new(|_| None);
         for _ in 0..200 {
             d.set_fan("pump", FanSet::Hardware).unwrap_or(());
@@ -1651,5 +1658,6 @@ fn a_cooler_that_has_what_is_wanted_is_not_reported() {
         }
         assert_eq!(has(&d), [[4, 0]; SLOTS]);
         assert_eq!(d.warning(), None, "{family:?}");
+        assert_eq!(d.warning_weight(), Weight::Hint);
     }
 }

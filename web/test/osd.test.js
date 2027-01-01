@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  anchorFor, changedKey, fpsSourceText, frameRateText, hasProgram, isLinked, ITEM_PRESETS, LayerFocus, layerPosition, layerZoom,
+  anchorFor, EDGE_GAP, offsetFor, changedKey, fpsSourceText, frameRateText, hasProgram, isLinked, ITEM_PRESETS, LayerFocus, layerPosition, layerZoom,
   layerSummary, metricEntry, moveItem, newLayerId, osdStatusText, packEntry, presetShown, resolvedStyle, ruleText, usesFrameTimes, monitorOf, monitorWord, withPreset,
 } from '../js/lib/osd.js';
 
@@ -66,6 +66,24 @@ test('layers sit where the overlay puts them', () => {
   assert.equal(anchorFor(1700, 950, size, screen).anchor, 'bottom_right');
   assert.deepEqual(anchorFor(1700, 950, size, screen).offset, [20, 30]);
   assert.equal(anchorFor(860, 30, size, screen).anchor, 'top');
+});
+
+test('a new point puts the middle in the middle and keeps the gap at an edge', () => {
+  // From the top left with 16, 16 to each of the nine points.
+  const want = {
+    top_left: [16, 16], top: [0, 16], top_right: [16, 16],
+    left: [16, 0], center: [0, 0], right: [16, 0],
+    bottom_left: [16, 16], bottom: [0, 16], bottom_right: [16, 16],
+  };
+  for (const [to, offset] of Object.entries(want)) assert.deepEqual(offsetFor('top_left', to, [16, 16]), offset, to);
+  // After the centre a corner gets the usual gap, not the very corner.
+  assert.deepEqual(offsetFor('center', 'bottom_right', [0, 0]), [EDGE_GAP, EDGE_GAP]);
+  // Through the middle row from left to right: the gap stays as it was set.
+  assert.deepEqual(offsetFor('left', 'center', [30, 0]), [0, 0]);
+  assert.deepEqual(offsetFor('left', 'right', [30, 0]), [30, 0]);
+  assert.deepEqual(offsetFor('top_right', 'top', [24, 40]), [0, 40]);
+  assert.deepEqual(offsetFor('top', 'top_left', [0, 40]), [EDGE_GAP, 40]);
+  assert.deepEqual(offsetFor('nowhere', 'top', undefined), [0, 0]);
 });
 
 test('layers in words, new ids and program lists', () => {

@@ -109,7 +109,7 @@ export function sleepLookRows(d) {
       look = next;
       desc.textContent = say(look);
       desc.hidden = look.look === 'keep';
-      const what = next.look === 'effect' ? effectOf(next)?.label || next.effect : next.look === 'dim' ? tr('setDim', { level: next.level }) : next.look === 'off' ? tr('setOff') : tr('setKeep');
+      const what = next.look === 'effect' ? optionText(effectOf(next)?.label) || next.effect : next.look === 'dim' ? tr('setDim', { level: next.level }) : next.look === 'off' ? tr('setOff') : tr('setKeep');
       toast(tr('set', { name: d.name, what }), { kind: 'ok', timeout: 2000 });
     } catch (e) {
       reportError(e, tr('setFailed', { name: d.name }));

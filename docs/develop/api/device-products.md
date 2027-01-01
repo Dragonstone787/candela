@@ -78,8 +78,8 @@ The docs of `candela_core::products` give the sources and say what is a guess.
     fans: a loop they play on their own, or live uploads, at most min(5, 6.6 ÷ clusters) a second.
   - Fan channel `fans` (`min_duty: 11`, `can_stop: false`, `can_hand_back: false`, `has_rpm: true`, `fans` = the
     cluster's fans). `hardware` and release stop the sending, which also ends the radio's own full-speed fallback. So
-    the channel runs at 100 % when Candela stops, unless it was given another exit speed. The reading is the first fan's
-    rpm.
+    the channel runs at 100 % when Candela stops, unless it was given another exit speed. The reading is the slowest fitted
+    fan's rpm, so that one that stands still shows (on a water block slots 0 to 2; slot 3 is the pump).
   - Discovery only reads the controller's device list. Candela never binds new devices, unbinds any, changes the
     controller's radio channel, saves to the fans' flash (`0x15`) or sends the motherboard light sync (`0x27`).
   - Option `put_back` ("Put it back", on/off, default on): a cluster that reports a wrong channel or receiver slot is

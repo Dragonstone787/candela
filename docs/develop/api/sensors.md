@@ -41,7 +41,7 @@ the time since the last reset. The `update rates` source has each lighting devic
 
 The `devices` source holds what devices measure themselves, refreshed by fan control. While Candela has the Galahad II
 open, its coolant temperature is there (`<device id>/coolant`, hardware "Galahad II LCD"). A wireless device's battery
-is `<device id>/battery` (%, as the device last told it). `battery.lowest` is the lowest battery of those in use and not
+is `<device id>/battery` (%, as the device last told it, gone while it sleeps or is off, or while it charges at a level it can't tell; behind one receiver the emptiest). `battery.lowest` is the lowest battery of those in use and not
 charging, or 100 while there is none.
 
 The `system` source's average processor clock (`system/cpu/clock`) is cpufreq's on Linux. On Windows it is the base
@@ -181,13 +181,18 @@ The drives feed these signals:
 The `Network` source (Windows and Linux, setting `sensors.network`, on by default) has what each network adapter
 receives and sends: `net/<adapter>/down` and `up` (Mbit/s, a million bits), every second, from the system's own
 counters. `net.down` and `net.up` are all adapters added up. `<adapter>` is the interface's name on Linux
-(`net/ens18/down`) and the adapter's name with a hash of its number on Windows.
+(`net/ens18/down`) and the adapter's name with a hash of its number on Windows. LibreHardwareMonitor's and HWiNFO's
+network adapters come in Mbit/s too, so the numbers on one page can be compared; their drives stay in MB/s.
 
 Only real adapters count, because the traffic of a VPN, a bridge or a virtual machine goes through one of them or stays
 in the PC. An adapter that never received or sent anything isn't listed. MAC addresses, IP addresses and network names
 are in no id, name or log. A USB adapter that Linux names by its MAC address gets a hash.
 
 `POST /api/sensors/reset` resets every `min`, `max` and `avg` to the current value.
+
+`POST /api/sensors/look-again` starts the sources afresh, as a change of their settings does. A WireView port that
+answered nothing three times is left alone until it is plugged in again; its source says so in `sources` (`error`), and
+this tries it again. From this PC only (403 otherwise).
 
 ## Parts
 
@@ -330,7 +335,10 @@ card of another model is at that address, but a name saved without a model never
 
 Names and the order apply to Monitor, Home, Performance (`GET /api/gpu`) and the parts' names in `GET /api/signals`.
 `gpu.temp` and the other friendly GPU signals stay on the card the drivers list first, whatever the order, so fan curves
-and alerts that use them don't move to another card.
+and alerts that use them don't move to another card. The card they came from is kept while the service runs: while it is
+gone, for example while its driver restarts, they have no value instead of another card's or the processor's own GPU's,
+so the fans' lost-sensor speed and the alerts step in. A card that ranks higher and comes later, such as a driver that
+loads late, takes over.
 
 In demo mode (`--demo`) the pretend ROG Astral GeForce RTX 5090 OC (PCI 01:00.0) is read three ways: made-up NVML
 readings (`nvml/pci-1-0-0/…`), a pretend Power Detector+ (`asus_power/pci-1-0-0/…`) and a pretend WireView

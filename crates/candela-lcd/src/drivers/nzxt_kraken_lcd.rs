@@ -84,6 +84,7 @@
 //! leaves the screen as it is.
 
 use super::SupportedLcd;
+use super::rgb565::rgb565_at;
 use crate::clock::{Clock, SystemClock};
 use crate::device::{
     FrameFormat, LcdCapabilities, LcdDevice, LcdInfo, LcdMode, LcdShape, LiveCaps,
@@ -343,17 +344,17 @@ fn parse_firmware(reply: &[u8]) -> Option<[u8; 3]> {
 }
 
 /// One frame's data on `path`, rows from the top, each from the left (4.3), dimmed
-/// to `brightness` %. Type 06 drops the low bits, as the golden packets do.
+/// to `brightness` %. Type 06 takes 16 bits a pixel, dithered by place.
 fn encode(frame: &Frame, path: Path, brightness: u8) -> Vec<u8> {
     let b = u16::from(brightness.min(100));
     let dim = |v: u8| ((u16::from(v) * b + 50) / 100) as u8;
     let pixels = frame.rgba().chunks_exact(4);
     match path {
         Path::Rgb565 => {
+            let w = frame.width().max(1) as usize;
             let mut out = Vec::with_capacity(pixels.len() * 2);
-            for p in pixels {
-                let (r, g, b) = (dim(p[0]), dim(p[1]), dim(p[2]));
-                let v = (u16::from(r >> 3) << 11) | (u16::from(g >> 2) << 5) | u16::from(b >> 3);
+            for (i, p) in pixels.enumerate() {
+                let v = rgb565_at([dim(p[0]), dim(p[1]), dim(p[2])], i % w, i / w);
                 out.extend(v.to_be_bytes());
             }
             out

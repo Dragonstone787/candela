@@ -1,5 +1,5 @@
 // @ts-check
-// The Lighting page: one canvas with two modes (docs/design/ui-plan.md, 8.3).
+// The Lighting page: one canvas with two modes (docs/develop/website.md, "The pages").
 // The stage fills the page under the header, edge to edge, its toolbar on top;
 // a panel is docked on its left (the layers, or the devices), the inspector
 // over its right edge while something is selected. Effects (lighting-effects.js)
@@ -170,6 +170,12 @@ export function lightingCanvas(root, signal, rest = []) {
   const active = () => modes[mode];
   ready = true;
 
+  /** How long the view takes to make room for the inspector, and how long it keeps the room after it closes. */
+  const GLIDE_MS = 150;
+  const KEEP_INSET_MS = 1000;
+  let keepInset = 0;
+  signal.addEventListener('abort', () => clearTimeout(keepInset), { once: true });
+
   /** Shows what the mode on has to show: its panels, its tools, the inspector while something is selected. */
   function layout() {
     for (const el of page.querySelectorAll('.lt-for')) /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.for !== mode;
@@ -180,11 +186,24 @@ export function lightingCanvas(root, signal, rest = []) {
     frame.classList.toggle('has-library', active().hasLibrary());
     // Fit leaves out what the inspector covers (measured while it shows). Arrange leaves it out also while nothing is
     // picked: what is picked then doesn't go under the inspector, and the view doesn't move when it opens.
+    // In Effects the view glides beside the inspector, and keeps its room for a moment after it closes, so that
+    // picking another layer doesn't move it.
     const docked = getComputedStyle(right).position === 'absolute';
     const inset = !docked ? 0 : mode === 'arrange' ? parseFloat(getComputedStyle(frame).getPropertyValue('--lt-right')) || 0 : shows ? right.offsetWidth : 0;
+    clearTimeout(keepInset);
+    if (mode === 'effects' && inset === 0 && stage.inset.right > 0 && docked) {
+      keepInset = setTimeout(() => { if (mode === 'effects' && !active().hasRight()) inset0(); }, KEEP_INSET_MS);
+      return;
+    }
     if (inset === stage.inset.right) return;
     stage.inset.right = inset;
-    if (mode === 'arrange' && stage.autoFit) stage.fit();
+    if (stage.autoFit) stage.fit(true, mode === 'effects' ? GLIDE_MS : 0);
+  }
+
+  /** The inspector stays closed: the view takes its room back. */
+  function inset0() {
+    stage.inset.right = 0;
+    if (stage.autoFit) stage.fit(true, GLIDE_MS);
   }
 
   /** @param {Mode} m */

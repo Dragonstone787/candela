@@ -17,7 +17,8 @@ clicking one half of each.
 ## Add a theme from VS Code
 
 Click **Add theme**, search Open VSX by name or open a `.json` or `.vsix` file, and click **Install**. Candela only
-takes the colours from a theme and doesn't run anything in it.
+takes the colours from a theme and doesn't run anything in it. The search only lists themes under an open licence, and
+says how many it left out. If an extension has several themes, tick the ones you want.
 
 ## Change colours
 

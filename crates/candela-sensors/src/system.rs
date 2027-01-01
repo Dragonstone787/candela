@@ -6,7 +6,9 @@
 //! boost. The average clock there comes from Windows' performance counters instead
 //! ([`Performance`]): the base clock times `% Processor Performance`, which is above 100
 //! while the processor boosts; sysinfo's when they can't be read. The clocks of the
-//! single CPUs stay sysinfo's.
+//! single CPUs come from the same counters, one per logical CPU, and are left out
+//! when those can't be read: sysinfo's would show the base clock beside a boosting
+//! average.
 
 use crate::util::{clean_cpu_name, reading};
 use candela_core::{SensorKind, SensorReading, SensorSource};
@@ -116,8 +118,13 @@ impl SensorSource for SystemSource {
             .filter(|&f| f > 0)
             .collect();
         let average = (!clocks.is_empty()).then(|| clocks.iter().sum::<u64>() as f64 / clocks.len() as f64);
+        #[cfg(not(windows))]
+        let core_clocks: Option<Vec<f64>> = Some(cpus.iter().map(|c| c.frequency() as f64).collect());
         #[cfg(windows)]
-        let average = self.performance.as_mut().and_then(Performance::clock).or(average);
+        let (average, core_clocks) = {
+            let (avg, cores) = self.performance.as_mut().map(|p| p.clocks(cpus.len())).unwrap_or_default();
+            (avg.or(average), cores)
+        };
         if let Some(avg) = average {
             out.push(reading(
                 "system/cpu/clock",
@@ -138,14 +145,14 @@ impl SensorSource for SystemSource {
                 "%",
             ));
         }
-        for (c, ids) in cpus.iter().zip(&self.cores) {
-            if c.frequency() > 0 {
+        for (&clock, ids) in core_clocks.iter().flatten().zip(&self.cores) {
+            if clock > 0.0 {
                 out.push(reading(
                     ids.clock_id.clone(),
                     cpu,
                     K::Clock,
                     ids.label.clone(),
-                    c.frequency() as f64,
+                    clock,
                     "MHz",
                 ));
             }
@@ -213,6 +220,25 @@ fn effective_clock(base: f64, percent: f64) -> Option<f64> {
     (ok(base) && ok(percent) && percent <= 500.0).then(|| base * percent / 100.0)
 }
 
+/// Each logical CPU's clock from the counters' instances (`"0,3"`: group 0, CPU 3;
+/// `_Total` ones left out), in Windows' order: the base clocks and the percentages
+/// by instance name. `None` unless every one of `cpus` has a value.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn core_clocks(base: &[(String, f64)], percent: &[(String, f64)], cpus: usize) -> Option<Vec<f64>> {
+    let number = |name: &str| {
+        let (group, cpu) = name.split_once(',')?;
+        Some((group.trim().parse::<u32>().ok()?, cpu.trim().parse::<u32>().ok()?))
+    };
+    let mut cores: Vec<((u32, u32), f64)> = Vec::with_capacity(cpus);
+    for (name, b) in base {
+        let Some(n) = number(name) else { continue };
+        let p = percent.iter().find(|(m, _)| m == name)?.1;
+        cores.push((n, effective_clock(*b, p)?));
+    }
+    cores.sort_by_key(|c| c.0);
+    (cpus > 0 && cores.len() == cpus).then(|| cores.into_iter().map(|c| c.1).collect())
+}
+
 /// Windows' performance counters for the processor's clock (see the module docs).
 #[cfg(windows)]
 struct Performance {
@@ -221,6 +247,11 @@ struct Performance {
     base: windows_sys::Win32::System::Performance::PDH_HCOUNTER,
     /// `% Processor Performance`.
     percent: windows_sys::Win32::System::Performance::PDH_HCOUNTER,
+    /// The same two of every logical CPU (`(*)`), where Windows has them.
+    cores: Option<(
+        windows_sys::Win32::System::Performance::PDH_HCOUNTER,
+        windows_sys::Win32::System::Performance::PDH_HCOUNTER,
+    )>,
 }
 
 // SAFETY: a PDH query and its counters may be used from any thread; this one is used by
@@ -241,7 +272,7 @@ impl Performance {
             tracing::info!("system: Windows' performance counters can't be opened; the processor clock is sysinfo's");
             return None;
         }
-        let mut me = Performance { query, base: std::ptr::null_mut(), percent: std::ptr::null_mut() };
+        let mut me = Performance { query, base: std::ptr::null_mut(), percent: std::ptr::null_mut(), cores: None };
         for (path, counter) in [
             (r"\Processor Information(_Total)\Processor Frequency", &mut me.base),
             (r"\Processor Information(_Total)\% Processor Performance", &mut me.percent),
@@ -254,20 +285,84 @@ impl Performance {
                 return None;
             }
         }
+        let (mut base, mut percent) = (std::ptr::null_mut(), std::ptr::null_mut());
+        let each = [
+            (r"\Processor Information(*)\Processor Frequency", &mut base),
+            (r"\Processor Information(*)\% Processor Performance", &mut percent),
+        ]
+        .into_iter()
+        .all(|(path, counter)| {
+            let path = wide(path);
+            // SAFETY: our open query; a terminated path that outlives the call.
+            unsafe { PdhAddEnglishCounterW(me.query, path.as_ptr(), 0, counter) == 0 }
+        });
+        if each {
+            me.cores = Some((base, percent));
+        } else {
+            tracing::info!("system: Windows has no performance counters per processor; the single CPUs' clocks are left out");
+        }
         // SAFETY: our open query.
         unsafe { PdhCollectQueryData(me.query) };
         Some(me)
     }
 
-    /// The average clock since the last sample, in MHz.
-    fn clock(&mut self) -> Option<f64> {
+    /// The average clock since the last sample, and each of the `cpus` logical
+    /// CPUs' (none unless all of them can be read), in MHz.
+    fn clocks(&mut self, cpus: usize) -> (Option<f64>, Option<Vec<f64>>) {
         use windows_sys::Win32::System::Performance::PdhCollectQueryData;
         // SAFETY: our open query.
         if unsafe { PdhCollectQueryData(self.query) } != 0 {
-            return None;
+            return (None, None);
         }
-        effective_clock(value(self.base)?, value(self.percent)?)
+        let average = value(self.base).zip(value(self.percent)).and_then(|(b, p)| effective_clock(b, p));
+        let cores = self
+            .cores
+            .and_then(|(base, percent)| core_clocks(&values(base)?, &values(percent)?, cpus));
+        (average, cores)
     }
+}
+
+/// The values of a counter's every instance by the instance's name, not capped at
+/// 100; `None` when they can't be read.
+#[cfg(windows)]
+fn values(counter: windows_sys::Win32::System::Performance::PDH_HCOUNTER) -> Option<Vec<(String, f64)>> {
+    use windows_sys::Win32::System::Performance::{
+        PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_MORE_DATA,
+        PdhGetFormattedCounterArrayW,
+    };
+    const NOCAP100: u32 = 0x0000_8000;
+    let (mut size, mut count) = (0u32, 0u32);
+    // SAFETY: a counter of our open query; no buffer, so only the size is written.
+    let status =
+        unsafe { PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | NOCAP100, &mut size, &mut count, std::ptr::null_mut()) };
+    if status != PDH_MORE_DATA || size == 0 {
+        return None;
+    }
+    // Room for `size` bytes, aligned for the items.
+    let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+    // SAFETY: as above, with a buffer of at least `size` bytes.
+    let status = unsafe {
+        PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | NOCAP100, &mut size, &mut count, buf.as_mut_ptr().cast())
+    };
+    if status != 0 {
+        return None;
+    }
+    // SAFETY: PDH wrote `count` items at the buffer's start, their names after them in it.
+    let items = unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>(), count as usize) };
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        if it.szName.is_null() || !(it.FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || it.FmtValue.CStatus == PDH_CSTATUS_NEW_DATA) {
+            continue;
+        }
+        // SAFETY: a terminated name in the buffer, which outlives this.
+        let name = unsafe {
+            let len = (0..).take_while(|&i| *it.szName.add(i) != 0).count();
+            String::from_utf16_lossy(std::slice::from_raw_parts(it.szName, len))
+        };
+        // SAFETY: asked for as a double.
+        out.push((name, unsafe { it.FmtValue.Anonymous.doubleValue }));
+    }
+    Some(out)
 }
 
 /// A counter's value as a number, not capped at 100.
@@ -308,6 +403,19 @@ mod tests {
         assert_eq!(effective_clock(4300.0, 0.0), None);
         assert_eq!(effective_clock(f64::NAN, 125.0), None);
         assert_eq!(effective_clock(4300.0, 2.0e6), None, "a glitch");
+    }
+
+    /// Each logical CPU's clock in Windows' order, by its instance; none when one
+    /// of them is missing, so no base clock stands beside a boosting average.
+    #[test]
+    fn single_cpus_clocks_from_the_counters() {
+        let named = |v: &[(&str, f64)]| v.iter().map(|(n, x)| (n.to_string(), *x)).collect::<Vec<_>>();
+        let base = named(&[("0,1", 4300.0), ("0,_Total", 4300.0), ("0,0", 4300.0), ("1,0", 4300.0), ("_Total", 4300.0)]);
+        let percent = named(&[("0,0", 125.0), ("0,1", 100.0), ("1,0", 50.0), ("_Total", 92.0), ("0,_Total", 112.0)]);
+        assert_eq!(core_clocks(&base, &percent, 3), Some(vec![5375.0, 4300.0, 2150.0]));
+        assert_eq!(core_clocks(&base, &percent, 4), None, "a CPU without a value");
+        assert_eq!(core_clocks(&base, &percent[1..], 3), None);
+        assert_eq!(core_clocks(&[], &[], 0), None);
     }
 
     #[test]

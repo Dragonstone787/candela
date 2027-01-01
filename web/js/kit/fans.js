@@ -122,7 +122,7 @@ customElements.define('cd-fans', CdFans);
 
 /**
  * <cd-channel-row>: one fan or pump channel as a row of a board (Cooling's
- * channels, docs/design/ui-plan.md 8.4), with the same columns as the rows
+ * channels, docs/develop/website.md, "The pages"), with the same columns as the rows
  * above and under it: the icon of its kind and its name (`heading`) with a few
  * words under it (`description`); its speed now (`rpm`); the duty it is driven
  * at as a bar and a number (`duty`, a number; null shows a dash); its speed
@@ -231,7 +231,8 @@ export class CdChannelRow extends CdElement {
       </button>
       <span class="kit-ch-rpm" title=${rpm === null ? t('noRpm') : nothing}>${rpm === null
         ? html`<span class="kit-ch-none">${tileText('noValue')}</span>`
-        : /* i18n-ignore: a unit */ html`<b>${fmtNumber(rpm, { digits: 0 })}</b><span class="kit-ch-unit">rpm</span>`}</span>
+        : /* i18n-ignore: a unit */ html`<b>${fmtNumber(rpm, { digits: 0 })}</b><span class="kit-ch-unit">rpm</span>`}${duty === null ? nothing
+        : html`<span class="kit-ch-rpm-duty"><span aria-hidden="true">·</span><span class="vh">${t('duty')} </span>${fmtNumber(duty, { digits: 0 })} %</span>`}</span>
       <span class="kit-ch-duty">${duty === null ? html`<span class="kit-ch-none">${tileText('noValue')}</span>`
         : html`<span class="kit-ch-bar" aria-hidden="true"><i .style=${`--v: ${Math.min(1, Math.max(0, duty / 100))}`}></i></span><span class="kit-ch-pct"><span class="vh">${t('duty')} </span>${fmtNumber(duty, { digits: 0 })} %</span>`}</span>
       <cd-sparkline class="kit-ch-spark" .data=${this.history} .span=${this.span} .min=${0} .max=${this.scale}

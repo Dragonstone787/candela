@@ -85,12 +85,17 @@ power control needs some seconds with a new load. The 12 s after them are measur
                  "parts": [ { "id": "render", "name": "Rendering", "value": 175.0, "unit": "fps", "power_w": 301.2 }, … ],
                  "fps": 175.0, "low_1": null, "seconds": 48.0, "power_w": 292.4, "score_per_w": 34.34,
                  "clock_mhz": 1893.0, "volt_mv": 906.0, "temp_c": 68.0, "hotspot_c": 79.0, "vram_c": 84.0,
-                 "pin_a": null, "limited": false, "energy_wh": 3.9 }, … ] }
+                 "pin_a": null, "limited": false, "energy_wh": 3.9 }, … ],
+  "results_unread": null }
 ```
 
 - `cards[].can` and `why`: whether Candela's own benchmark can run on the card, and why not.
 - `seconds`: how long Candela's own benchmark takes.
 - `results`: the newest first, 200 at most (`gpu-bench/results.json` next to the configuration file).
+- `results_unread`: `null`, or `{ "kind", "detail" }` when the saved results aren't shown. `set_aside`: the file was
+  damaged, is kept as `results.json.bad`, and a new one begins. `newer`: a newer version of Candela wrote it; it is left
+  as it is and no result is kept until that version is back. `unreadable`: it can't be read or set aside. `detail` is
+  the error in English.
 - The values of a result are averages over the measured `seconds`. Only the temperatures and `pin_a` (the current on the
   busiest pin of the power plug, where a sensor reads it) are the highest. What a card doesn't report is `null`.
 - `values.kind`: `stock`, `tuning` (an automatic tuning's result, `name` is its goal), `preset`, `manual`, or `other`

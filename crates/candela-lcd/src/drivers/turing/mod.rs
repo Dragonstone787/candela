@@ -18,7 +18,8 @@ pub mod port;
 pub mod protocol;
 
 use self::port::{PortInfo, SerialIo};
-use self::protocol::{rev_a, rev_b, rev_c, rgb565};
+use self::protocol::{rev_a, rev_b, rev_c};
+use super::rgb565::rgb565_at;
 use super::{DetectOptions, DetectedLcd, SupportedLcd, allowed};
 use crate::device::{FrameFormat, LcdCapabilities, LcdDevice, LcdInfo, LcdMode, LcdShape, LiveCaps};
 use crate::frame::Frame;
@@ -252,7 +253,7 @@ impl TuringScreen {
         for y in y0..=y1 {
             for x in x0..=x1 {
                 let o = (y * nw + x) * 3;
-                let c = rgb565(now[o], now[o + 1], now[o + 2]);
+                let c = rgb565_at([now[o], now[o + 1], now[o + 2]], x, y);
                 data.extend_from_slice(&if big_endian { c.to_be_bytes() } else { c.to_le_bytes() });
             }
         }

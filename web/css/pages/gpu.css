@@ -21,7 +21,9 @@
 .gpu-chooser-btn:hover, .gpu-chooser-btn[aria-expanded="true"] { background: var(--hover); }
 .gpu-chooser-btn:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
 .gpu-chooser-icon { flex: none; inline-size: 18px; block-size: 18px; color: var(--text-2); }
-.gpu-chooser-name { flex: none; font-weight: 600; white-space: nowrap; }
+/* The name and its place shrink with an ellipsis on a narrow window, the place first,
+   so the caret stays inside the button. */
+.gpu-chooser-name { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 /* Where the card sits, with two or more cards: quieter than its name. */
 .gpu-chooser-place, .gpu-name-place { color: var(--text-3); font-weight: 400; font-variant-numeric: tabular-nums; }
 .gpu-chooser-state { min-inline-size: 0; overflow: hidden; color: var(--text-2); font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
@@ -130,7 +132,7 @@
 .gpu-heat-bar > s { position: absolute; inset-block: -2px; inset-inline-start: calc(var(--top) * 100%); inline-size: 1px; background: var(--text-2); }
 @media (forced-colors: active) {
   .gpu-heat-dot, .gpu-heat-bar { border: 1px solid; }
-  .gpu-heat-bar > i { background: currentColor; }
+  .gpu-heat-bar > i { background: CanvasText; forced-color-adjust: none; }
 }
 
 /* The current on each pin of the power plug. */

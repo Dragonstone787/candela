@@ -94,3 +94,5 @@ cd-game-sessions .gs-list { border: 0; border-radius: 0; background: none; }
   /* The word goes under its number. */
   .gs-table .gs-diff > em { display: block; }
 }
+/* Said by a screen reader only: "1 °C more" for "+1". */
+.gs-diff .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

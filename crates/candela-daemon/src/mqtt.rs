@@ -24,6 +24,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -90,6 +91,20 @@ pub struct MqttConfig {
     /// A sensor is sent at most once in this many seconds (and only when it
     /// changed).
     pub interval_s: u32,
+    /// Each sensor's name and unit as last known: one whose source is away is
+    /// announced with them, so its history in Home Assistant goes on.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub known: BTreeMap<String, KnownSensor>,
+}
+
+/// A sensor's name and unit as it last had a value.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KnownSensor {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
+    pub unit: String,
 }
 
 impl Default for MqttConfig {
@@ -108,6 +123,7 @@ impl Default for MqttConfig {
             control: Control::default(),
             sensors: DEFAULT_SENSORS.iter().map(|s| s.to_string()).collect(),
             interval_s: DEFAULT_INTERVAL_S,
+            known: BTreeMap::new(),
         }
     }
 }

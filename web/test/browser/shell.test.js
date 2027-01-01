@@ -1,4 +1,4 @@
-// The shell (js/shell/, docs/design/ui-plan.md, 3) in a browser, the whole
+// The shell (js/shell/, docs/develop/website-frame.md, "The frame") in a browser, the whole
 // website against a pretend service and live connection: the side nav, the rail
 // and its Now popover, the phone's bars and More sheet, the Now block and its
 // quick lighting, Settings at the foot of the nav, the page
@@ -194,20 +194,32 @@ describe('the shell', { skip }, () => {
       }
       await shows(page, 'devices');
       const opener = page.locator('cd-nav [popovertarget="shell-now"]');
-      await until(page, () => /Default, Lighting 80\s?%/.test(document.querySelector('cd-nav [popovertarget="shell-now"]')?.getAttribute('aria-label') ?? ''));
+      await until(page, () => /Default, Lighting 80 %/.test(document.querySelector('cd-nav [popovertarget="shell-now"]')?.getAttribute('aria-label') ?? ''));
       if (!slim) {
-        assert.match(await page.locator('cd-nav .shell-now-sum').innerText(), /Default\s+Lighting 80\s?%/);
+        assert.match(await page.locator('cd-nav .shell-now-sum').innerText(), /Default\s+Lighting 80 %/);
         const lights = page.getByRole('button', { name: 'Lights', exact: true });
         assert.equal(await lights.getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.locator('cd-nav .shell-now-power use').getAttribute('href'), '#i-lighting');
         await lights.click();
         await until(page, () => document.querySelector('cd-nav .shell-now-power')?.getAttribute('aria-pressed') === 'false');
         assert.match(await page.locator('cd-nav .shell-now-sum-sub').innerText(), /^Lights off$/);
+        // A lamp, crossed out while the lights are off: not a sun and a moon, which look like light and dark.
+        assert.equal(await page.locator('cd-nav .shell-now-power use').getAttribute('href'), '#i-lighting-off');
         await lights.click();
         await until(page, () => /Lighting 40\s?%/.test(document.querySelector('cd-nav .shell-now-sum')?.textContent ?? ''));
         await page.waitForTimeout(250);
         assert.deepEqual(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`),
           ['POST /api/quick {"action":"lighting_off"}', 'POST /api/quick {"action":"lighting_on"}']);
+        // Search turns them off with the same crossed-out lamp.
+        await page.keyboard.press('Control+k');
+        await page.getByRole('combobox', { name: 'Search' }).pressSequentially('lights off');
+        const option = page.getByRole('option', { name: /Turn the lights off/ });
+        await option.waitFor();
+        assert.equal(await option.locator('use').first().getAttribute('href'), '#i-lighting-off');
+        await page.keyboard.press('Escape');
+        await until(page, () => !document.querySelector('dialog[open]'));
       }
+      if (slim) assert.equal(await opener.locator('use').first().getAttribute('href'), '#i-lighting');
       await opener.focus();
       await page.keyboard.press('Enter');
       await until(page, () => document.querySelector('[popovertarget="shell-now"]')?.getAttribute('aria-expanded') === 'true');
@@ -357,7 +369,7 @@ describe('the shell', { skip }, () => {
   });
 
   test('the rail: icons with short labels; Now opens from its button, takes the focus, and Escape gives it back', async () => {
-    const { page, problems, context } = await site('#/devices', { width: 900 });
+    const { page, problems, context } = await site('#/devices', { width: 900, height: 1000 });
     await shows(page, 'devices');
     assert.equal(await page.getAttribute('cd-app', 'data-layout'), 'rail');
     const items = await page.locator('cd-nav a[data-part="nav-item"]').evaluateAll((l) => l.map((a) => {
@@ -390,6 +402,58 @@ describe('the shell', { skip }, () => {
     assert.equal(await open(), false);
     assert.deepEqual(real(problems), []);
     await context.close();
+  });
+
+  test('the rail in a short window: icons alone, every page in view with its name in the tooltip; shorter still, the edge fades while more lies below', async () => {
+    const { page, problems, context } = await site('#/devices', { width: 900, height: 700 });
+    await shows(page, 'devices');
+    assert.equal(await page.getAttribute('cd-app', 'data-layout'), 'rail');
+    const items = await page.locator('cd-nav a[data-part="nav-item"]').evaluateAll((l) => l.map((a) => {
+      const r = a.getBoundingClientRect();
+      return { page: a.getAttribute('data-page'), bottom: r.bottom, label: Math.round(/** @type {Element} */ (a.querySelector('.shell-nav-label')).getBoundingClientRect().width) };
+    }));
+    assert.equal(items.at(-1)?.page, 'settings');
+    for (const i of items) assert.ok(i.bottom <= 700 && i.label === 1, `${i.page}: ends at ${i.bottom}, label ${i.label} px wide`);
+    assert.equal(await page.locator('cd-nav .shell-nav').evaluate((n) => n.scrollHeight <= n.clientHeight), true, 'nothing to scroll');
+    await page.getByRole('link', { name: 'Settings', exact: true }).waitFor();
+    await page.locator('cd-nav a[data-page="games"]').hover();
+    await until(page, () => !!document.querySelector('cd-nav .shell-tip')?.matches(':popover-open'));
+    assert.equal((await page.locator('cd-nav .shell-tip').innerText()).replace(/\s+/g, ' ').trim(), 'Games G G');
+    // Shorter still it scrolls: the lower edge fades until the end.
+    await page.setViewportSize({ width: 900, height: 520 });
+    await until(page, () => !!document.querySelector('cd-nav .shell-nav[data-more]'));
+    await page.locator('cd-nav .shell-nav').evaluate((n) => n.scrollTo(0, n.scrollHeight));
+    await until(page, () => !document.querySelector('cd-nav .shell-nav[data-more]'));
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a phone: the keyboard’s focus, going back up a long page, never hides under the top bar or the tab bar', async () => {
+    for (const [hash, pageName] of [['#/settings/general', 'settings'], ['#/settings/this-pc', 'settings']]) {
+      const { page, problems, context } = await site(hash, { width: 390, height: 600 });
+      await shows(page, pageName);
+      await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 300, undefined, { timeout: 8000 });
+      await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+      await page.locator('#main').focus();
+      await page.keyboard.press('End');
+      const hidden = [];
+      let checked = 0;
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('Shift+Tab');
+        const r = await page.evaluate(() => {
+          const el = document.activeElement;
+          if (!el || !el.closest('#main')) return null;
+          const box = el.getBoundingClientRect();
+          return { top: box.top, bottom: box.bottom, name: el.getAttribute('aria-label') || el.textContent?.trim().slice(0, 30) };
+        });
+        if (r) checked++;
+        if (r && r.bottom > r.top && (r.top < 53 - 1 || r.bottom > 600 - 64 + 1)) hidden.push(`${r.name}: ${Math.round(r.top)}–${Math.round(r.bottom)}`);
+      }
+      assert.ok(checked > 10, `${hash}: ${checked} stops in the page`);
+      assert.deepEqual(hidden, []);
+      assert.deepEqual(real(problems), []);
+      await context.close();
+    }
   });
 
   test('a phone: the top bar (back, title, search), the tab bar, and More with the other pages and the Now block', async () => {
@@ -521,8 +585,8 @@ describe('the shell', { skip }, () => {
     assert.deepEqual(asked(), [], 'no monitor is asked before anybody looks');
     await page.locator('cd-nav .shell-now-sum').click();
     const block = page.locator('cd-nav cd-monitors');
-    await block.locator('[data-monitor="one"] input[type="number"]').waitFor();
-    const levels = () => block.locator('[data-monitor]').evaluateAll((rows) => rows.map((r) => /** @type {HTMLInputElement | null} */ (r.querySelector('input[type="number"]'))?.value ?? r.querySelector('.shell-monitors-none')?.textContent));
+    await block.locator('[data-monitor="one"] input.num').waitFor();
+    const levels = () => block.locator('[data-monitor]').evaluateAll((rows) => rows.map((r) => /** @type {HTMLInputElement | null} */ (r.querySelector('input.num'))?.value ?? r.querySelector('.shell-monitors-none')?.textContent));
     assert.deepEqual(await levels(), ['55', '70', '40', 'No answer']);
     assert.equal(await block.locator('small').count(), 1, 'the one in HDR says so');
     await until(page, () => true);
@@ -539,12 +603,12 @@ describe('the shell', { skip }, () => {
     const all = block.getByRole('spinbutton', { name: 'All: brightness in percent' });
     await all.fill('30');
     await all.press('Enter');
-    await until(page, () => [...document.querySelectorAll('cd-nav [data-monitor] input[type="number"]')].every((i) => /** @type {HTMLInputElement} */ (i).value === '30'));
+    await until(page, () => [...document.querySelectorAll('cd-nav [data-monitor] input.num')].every((i) => /** @type {HTMLInputElement} */ (i).value === '30'));
     assert.equal(asked().at(-1), 'PUT {"level":30}');
 
     // A hotkey or a profile changed them.
     live.send({ type: 'monitors', monitors: list.map((m) => ({ ...m, level: m.level === null ? null : 80 })) });
-    await until(page, () => /** @type {HTMLInputElement | null} */ (document.querySelector('cd-nav [data-monitor="two"] input[type="number"]'))?.value === '80');
+    await until(page, () => /** @type {HTMLInputElement | null} */ (document.querySelector('cd-nav [data-monitor="two"] input.num'))?.value === '80');
 
     // One that stops answering: said, and what it has shows again.
     fails = true;
@@ -797,6 +861,38 @@ describe('the shell', { skip }, () => {
     await shows(page, 'cooling');
     assert.equal(await page.evaluate(() => location.hash), '#/cooling');
     assert.deepEqual(await unnamedControls(page), []);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('search: the best result comes first, alone, and Enter opens it; the groups follow in the order of their best hit', async () => {
+    const { page, problems, context } = await site('#/home');
+    await shows(page, 'home');
+    const dialog = page.getByRole('dialog', { name: 'Search' });
+    /** The groups and the chosen result for `text`. @param {string} text */
+    const results = async (text) => {
+      await page.keyboard.press('Control+k');
+      await dialog.waitFor();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type(text);
+      await page.waitForTimeout(400);
+      return page.evaluate(() => ({
+        groups: [...document.querySelectorAll('.shell-palette-group')].map((g) => g.textContent),
+        best: [...document.querySelectorAll('.shell-palette-list [role="group"]')][0]?.querySelectorAll('[role="option"]').length,
+        chosen: [...document.querySelectorAll('[role="option"][aria-selected="true"] :is(.shell-palette-title, .shell-palette-sub)')].map((x) => x.textContent).join(' · '),
+      }));
+    };
+    // "update" is also a word of the on-screen display's page ("updates"): Settings' Updates still comes first.
+    for (const [text, want] of [['update', 'Updates · Settings'], ['backup', 'Backups · Settings › General'], ['dark', 'Appearance · Settings'],
+      ['cpu', 'CPU and memory load · Settings › This PC']]) {
+      const r = await results(text);
+      assert.deepEqual([r.groups[0], r.best, r.chosen], ['Best result', 1, want], `${text}: ${JSON.stringify(r)}`);
+      await page.keyboard.press('Escape');
+    }
+    // Enter opens the best result.
+    await results('update');
+    await page.keyboard.press('Enter');
+    await until(page, () => location.hash.startsWith('#/settings/updates'));
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -1322,14 +1418,35 @@ describe('the shell', { skip }, () => {
     const dialog = page.getByRole('dialog', { name: 'Shortcuts in this window' });
     /** The list's groups, in order. */
     const groups = () => dialog.locator('cd-section').evaluateAll((all) => all.map((s) => s.getAttribute('heading')));
+    // A German keyboard, as the browser tells: the keys meant by their place say what stands on them.
+    await page.evaluate(() => Object.defineProperty(navigator, 'keyboard', {
+      configurable: true,
+      value: { getLayoutMap: async () => new Map([['BracketLeft', 'ü'], ['BracketRight', '+'], ['KeyA', 'a']]) },
+    }));
     await page.keyboard.press('?');
     await dialog.waitFor();
-    assert.deepEqual((await groups()).slice(0, 3), ['On every page', 'Open a page', 'On a point of a curve']);
+    assert.deepEqual((await groups()).slice(0, 4), ['On every page', 'Open a page', 'In search', 'On a point of a curve']);
     // Each key as it stands on the keyboard, two pressed one after the other included.
     const lines = await dialog.locator('.shell-shortcut').evaluateAll((all) => all.map((row) => `${[...row.querySelectorAll('cd-keys')]
       .map((k) => [...k.querySelectorAll('kbd')].map((x) => x.textContent).join('+')).join(' ')}: ${row.querySelector('dd')?.textContent}`));
     assert.ok(lines.includes('Ctrl+K Ctrl+F: Search'), lines.join(' | '));
     assert.ok(lines.includes('+ −: Zoom in and out'), lines.join(' | '));
+    assert.ok(lines.includes('Ü: The device before') && lines.includes('+: The device after'), lines.join(' | '));
+    assert.ok(lines.includes('Ü +: Turn it by 15°, with Shift by 1°'), lines.join(' | '));
+    // Every key a handler of the window listens for has its line; the rescue key comes first.
+    assert.equal(lines.find((l) => !/^G /.test(l)), 'Ctrl+Alt+Shift+R: Back to Candela’s own look, if a theme can’t be read');
+    for (const line of ['Shift+F10 Menu: The menu of what has the focus', 'Esc: Close a dialog, a menu or search', 'Enter: Open the chosen result',
+      'Ctrl+Enter: Open it in a new window', 'Ctrl+C: Copy a reading’s value', 'Ctrl+Shift+Z Ctrl+Y: Redo', '+: Add a point', 'Del −: Remove the point', 'G: Show it in a graph']) {
+      assert.ok(lines.includes(line), `${line}: ${lines.join(' | ')}`);
+    }
+    // A field finds them.
+    const find = dialog.getByRole('searchbox', { name: 'Find a shortcut' });
+    await find.fill('graph');
+    await until(page, () => [...document.querySelectorAll('.shell-shortcuts .shell-shortcut')].filter((r) => !(/** @type {HTMLElement} */ (r)).closest('[hidden]')).length === 1);
+    await find.fill('xyzzy');
+    await dialog.getByText('No shortcut matches').waitFor();
+    await find.fill('');
+    await dialog.getByRole('button', { name: 'Close', exact: true }).last().focus();
     // Every key has its cap: no page without a letter of its own is listed.
     assert.deepEqual(lines.filter((l) => /^(G )?:/.test(l)), []);
     assert.ok(lines.includes('G K: Keybinds'), lines.join(' | '));
@@ -1358,6 +1475,28 @@ describe('the shell', { skip }, () => {
     await context.close();
   });
 
+  test('signed in on this PC: the page sends its key with what it asks; one signed in before keys gets one by itself and goes on', async () => {
+    const KEY = `${'0'.repeat(24)}.${'a'.repeat(64)}`;
+    const full = pretend()['/api/status'];
+    /** @type {string[]} */
+    const keys = [];
+    let traded = false;
+    const p = await h.page({ api: pretend({
+      '/api/status': (/** @type {any} */ r) => { keys.push(r.request.headers()['x-candela-key'] ?? ''); return traded ? full : { version: '0.1.19', instance: 'x', uptime_s: 5, signed_in: false }; },
+      '/api/devices': (/** @type {any} */ r) => (r.request.headers()['x-candela-key'] === KEY ? [] : reply(401, { error: 'not signed in', local: true })),
+      'POST /api/local/key': () => { traded = true; return { key: KEY }; },
+    }) });
+    await liveService(p.page);
+    await p.page.goto(`${h.url}/#/devices`);
+    await p.page.waitForFunction(() => localStorage.getItem('candela.pageKey'), undefined, { timeout: 8000 });
+    await shows(p.page, 'devices');
+    assert.equal(keys[0], '', 'none before it had one');
+    assert.equal(keys.at(-1), KEY);
+    assert.equal(await p.page.locator('.signin-page').count(), 0);
+    assert.deepEqual(real(p.problems).filter((x) => !/status of 401/.test(x)), []);
+    await p.context.close();
+  });
+
   test('not signed in on this PC: one page saying how to sign in over the website; it goes on by itself once the browser is signed in', async () => {
     let signedIn = false;
     const full = pretend()['/api/status'];
@@ -1377,5 +1516,62 @@ describe('the shell', { skip }, () => {
     await shows(page, 'devices');
     assert.deepEqual(real(problems).filter((p) => !/status of 401/.test(p)), []);
     await context.close();
+  });
+
+  test('Back and Forward: the page comes back scrolled where it was, the focus on the same control; a new address starts at the top', async () => {
+    for (const [width, height] of [[1280, 450], [390, 600]]) {
+      const { page, problems, context } = await site('#/settings/appearance', { width, height });
+      await shows(page, 'settings');
+      await page.waitForFunction(() => document.documentElement.scrollHeight > innerHeight + 450, undefined, { timeout: 8000 });
+      // While one scrolls the place is written a few times a second at most.
+      await page.evaluate(() => {
+        const was = history.replaceState.bind(history);
+        /** @type {any} */ (window).writes = 0;
+        history.replaceState = (...a) => { /** @type {any} */ (window).writes++; return was(...a); };
+      });
+      const took = await page.evaluate(async () => {
+        const t0 = performance.now();
+        let gaps = 0;
+        let last = t0;
+        for (let y = 0; y <= 400; y += 5) {
+          scrollTo(0, y);
+          await new Promise((ok) => requestAnimationFrame(ok));
+          const now = performance.now();
+          gaps = Math.max(gaps, now - last);
+          last = now;
+        }
+        return { ms: performance.now() - t0, gaps };
+      });
+      const writes = await page.evaluate(() => /** @type {any} */ (window).writes);
+      assert.ok(writes <= Math.ceil(took.ms / 250) + 1, `${writes} writes in ${Math.round(took.ms)} ms`);
+      assert.ok(took.gaps < 400, `a frame took ${Math.round(took.gaps)} ms while scrolling`);
+      // A control below the fold has the focus.
+      const name = await page.evaluate(() => {
+        const all = [...document.querySelectorAll('#main a[href], #main button, #main input')].map((el) => /** @type {HTMLElement} */ (el));
+        const el = all.find((x) => { const r = x.getBoundingClientRect(); return r.top > 100 && r.bottom < innerHeight - 20 && r.width > 0; });
+        el?.focus({ preventScroll: true });
+        return el ? el.outerHTML.slice(0, 120) : '';
+      });
+      assert.ok(name, 'a control in view');
+      await page.waitForTimeout(400);
+      assert.equal(await page.evaluate(() => location.hash), '#/settings/appearance', 'the address stays');
+      const y = await page.evaluate(() => scrollY);
+      await page.evaluate(() => { location.hash = '#/devices'; });
+      await shows(page, 'devices');
+      assert.equal(await page.evaluate(() => scrollY), 0, 'a new address starts at the top');
+      await page.goBack();
+      await shows(page, 'settings');
+      await page.waitForFunction((at) => Math.abs(scrollY - at) < 2, y, { timeout: 3000 });
+      assert.equal(await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)), name, 'the same control has the focus');
+      // A reload keeps the place too.
+      await page.reload();
+      await shows(page, 'settings');
+      await page.waitForFunction((at) => Math.abs(scrollY - at) < 2, y, { timeout: 3000 });
+      await page.goForward();
+      await shows(page, 'devices');
+      assert.equal(await page.evaluate(() => scrollY), 0);
+      assert.deepEqual(real(problems), []);
+      await context.close();
+    }
   });
 });

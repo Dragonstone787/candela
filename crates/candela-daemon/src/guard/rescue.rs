@@ -286,10 +286,10 @@ pub fn channels_timed(job: &Job, cfg: &Config, ov: &Overrides, open: Arc<dyn Ope
     // but a file that went bad meanwhile is left alone).
     let handled: Vec<(String, String)> = rescued.iter().cloned().chain(left_to_themselves).chain(gone).collect();
     if !handled.is_empty() {
-        match file.load() {
+        match file.read() {
             Ok(mut now) => {
-                now.retain(|e| !handled.contains(&e.key()));
-                if let Err(e) = file.store(&now) {
+                now.entries.retain(|e| !handled.contains(&e.key()));
+                if let Err(e) = file.store_with(&now.entries, &now.unknown) {
                     tracing::warn!("emergency service: {e}");
                 }
             }
@@ -495,6 +495,34 @@ fn open_makers(config: &Path, ids: &[(u16, u16)]) -> Vec<Box<dyn Device>> {
     claims.iter().filter(|c| ids.contains(&c.ids)).filter_map(open).collect()
 }
 
+/// Two of Candela's own HID devices with one id (one serial number) as the service
+/// tells them apart (`devices::twin`): one at the port recorded for the entry with the
+/// plain id keeps that id, one whose port id is among `wanted` is that twin, and of
+/// those named nowhere the first keeps the id. By their ports, so the system's order
+/// doesn't matter.
+pub fn twins(found: Vec<(Box<dyn Device>, String)>, wanted: &[Entry]) -> Vec<Box<dyn Device>> {
+    use crate::devices::twin;
+    let seen: Vec<(String, String, Option<String>)> = found
+        .iter()
+        .map(|(d, path)| (d.info().id.clone(), d.info().location.clone(), Some(path.clone())))
+        .collect();
+    let recorded_at = |old: &str, port: &str| {
+        wanted.iter().any(|e| match &e.place {
+            Place::Hid { path, .. } => e.device == old && twin::id(old, path) == port,
+            _ => false,
+        })
+    };
+    let ids = twin::assign(&seen, |_, _| false, |port| wanted.iter().any(|e| e.device == port), recorded_at);
+    found
+        .into_iter()
+        .zip(ids)
+        .map(|((device, _), id)| match id {
+            Some(id) => twin::wrap(device, id),
+            None => device,
+        })
+        .collect()
+}
+
 impl Open for RealOpen {
     fn open(&self, wanted: &[Entry], cfg: &Config, ov: &Overrides) -> Vec<Box<dyn Device>> {
         let ids: Vec<&str> = wanted.iter().map(|e| e.device.as_str()).collect();
@@ -546,7 +574,8 @@ impl Open for RealOpen {
                             rules,
                             skip_paths: Vec::new(),
                         };
-                        found.extend(candela_drivers::detect(&api, &opts).into_iter().filter_map(|d| d.result.ok()));
+                        let opened = candela_drivers::detect(&api, &opts).into_iter().filter_map(|d| Some((d.result.ok()?, d.path)));
+                        found.extend(twins(opened.collect(), wanted));
                     }
                     if wanted.iter().any(|e| matches!(e.place, Place::Aio { .. })) {
                         let opts = candela_lcd::DetectOptions {

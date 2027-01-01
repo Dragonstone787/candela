@@ -1,5 +1,5 @@
 // @ts-check
-// The banners about the whole app (docs/design/ui-plan.md, 3.2): under the page
+// The banners about the whole app (docs/develop/website-frame.md, "The frame"): under the page
 // header, on every page, in a fixed order; the safety banner (a part too hot, a
 // fan stopped) in <body>, over everything, dialogs included (kit/banner.js).
 // notices.js, alert-notice.js and updates.js say what they show:

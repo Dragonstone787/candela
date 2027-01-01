@@ -33,7 +33,7 @@ export class Source {
   /** The last answer; undefined until there is one. */
   #value = signal(/** @type {T | undefined} */ (undefined));
   /** Why the last ask failed; null once it works. */
-  #error = signal(/** @type {{ message: string, missing: boolean, status: number } | null} */ (null));
+  #error = signal(/** @type {{ message: string, missing: boolean, status: number, demo?: boolean } | null} */ (null));
 
   /** @param {() => Promise<T>} load @param {SourceOptions<T>} [o] */
   constructor(load, o = {}) {
@@ -43,6 +43,8 @@ export class Source {
     this.live = /** @type {{ source: Source<T>, live: true }} */ ({ source: this, live: true });
     /** "missing" from a service too old for it, else the error's words, '' without one. */
     this.failed = computed(() => (!this.#error.value ? '' : this.#error.value.missing ? 'missing' : this.#error.value.message));
+    /** The failure is the demo's own refusal (`demo` in the answer): said calmly, in its own words. */
+    this.refused = computed(() => !!this.#error.value?.demo);
   }
 
   get value() { return this.#value.value; }
@@ -74,7 +76,7 @@ export class Source {
     } catch (e) {
       if (turn !== this.#turn) return;
       const err = /** @type {any} */ (e);
-      this.#error.value = { message: String(err?.message ?? err), missing: !!err?.missing, status: Number(err?.status) || 0 };
+      this.#error.value = { message: String(err?.message ?? err), missing: !!err?.missing, status: Number(err?.status) || 0, demo: err?.data?.demo === true };
       const { retry: again = 0 } = this.#o;
       const retry = typeof again === 'function' ? again(this.#failures++) : again;
       if (retry && !err?.missing && err?.status !== 403 && this.#users) this.#later(retry);

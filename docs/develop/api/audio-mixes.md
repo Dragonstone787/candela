@@ -20,7 +20,8 @@ fader, which sets how loud you hear it. Each is `{"level": 0..1, "muted": bool}`
 
 The monitor level is the program's own volume in Windows' Volume mixer (its audio session's), and the program keeps
 playing to your output as before. When the user changes that volume in the Volume mixer, it becomes the channel's
-monitor level. Process loopback records after that volume, so Candela multiplies the capture by stream / monitor, at
+monitor level and is saved: once it has stood still for 3 s, and always before a mute, another change of the mixes and
+the service's stop, whether the page is open or not. Process loopback records after that volume, so Candela multiplies the capture by stream / monitor, at
 most 1000 times, to keep the stream level independent of it.
 
 "Stream only" means the monitor is muted or at 0. Candela then sets the program's volume to −60 dB (0.001), which is
@@ -141,10 +142,11 @@ use:
   says. `cables_offered` is false where none are looked for (not Windows), and `cables_error` is set when Windows
   couldn't list them.
 - `cable_status`, while the mix goes into a cable:
-  `{"state": "running" | "waiting" | "failed", "why", "rate", "voice": "running" | "none" | "waiting" | "failed", "voice_why", "lead_ms", "underruns"}`.
+  `{"state": "running" | "waiting" | "failed" | "resting", "why", "rate", "voice": "running" | "none" | "waiting" | "failed", "voice_why", "lead_ms", "underruns"}`.
 - `stream_mix.state`, with `text` saying it in words:
   - `added`: an app records the microphone and gets the mix.
-  - `idle`: the mix is added whenever an app records the microphone, but none does now.
+  - `idle`: the mix is added whenever an app records the microphone, but none does now. Into a cable: it goes in
+    whenever a program records the cable's other end, and none does now.
   - `no_microphone`: no microphone is chosen.
   - `no_plugin`: Candela's audio plugin isn't on the microphone. Add it in the microphone's settings on the Audio page.
   - `plugin_not_loaded`: the plugin hasn't started yet on the microphone.
@@ -162,6 +164,9 @@ use:
   - `failed`: Windows refused to capture it (`why`).
   - `unsupported`: this Windows can't capture one program.
   - `not_recordable`: the program plays but its capture stays silent, as with a call's audio or protected content.
+  - `resting`: for 30 seconds nobody heard the stream mix (no program recorded the microphone or the cable's other
+    end, and the Mixer's meters weren't open), so the captures and the cable's playback are closed. They open again as
+    soon as a program records, within about half a second. Where Windows can't tell who records, they stay open.
 - A channel's `capture` is `float32` or `pcm16`, and `session_level` is the program's volume in Windows now. `ppm` is
   the clock-drift correction and `fill_ms` the buffer's fill.
 - `app_capture`: false where one program's sound can't be captured (before Windows 10 2004), with `app_capture_why`.

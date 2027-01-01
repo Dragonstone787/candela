@@ -22,7 +22,7 @@ cd-file-drop { display: grid; gap: var(--sp-6); min-width: 0; }
 /* While files are dragged: where they go, ready, or wrong. */
 cd-file-drop[drag="window"] .kit-drop { border-color: var(--accent-line); background: var(--accent-soft); }
 cd-file-drop[drag="over"] .kit-drop { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
-cd-file-drop[drag="over"] .kit-drop > .i { color: var(--accent); }
+cd-file-drop[drag="over"] .kit-drop > .i { color: var(--accent-text); }
 cd-file-drop[drag="wrong"] .kit-drop { border-style: solid; border-color: var(--bad-line); background: var(--bad-soft); }
 cd-file-drop[drag="wrong"] .kit-drop > .i, cd-file-drop[drag="wrong"] .kit-drop-title { color: var(--bad); }
 

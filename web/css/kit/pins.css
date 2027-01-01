@@ -40,5 +40,5 @@ cd-pins {
 
 @media (forced-colors: active) {
   .kit-pin-bar { border: 1px solid; }
-  .kit-pin-bar > i { background: currentColor; }
+  .kit-pin-bar > i, .kit-pin[data-tone] .kit-pin-bar > i { background: CanvasText; forced-color-adjust: none; }
 }

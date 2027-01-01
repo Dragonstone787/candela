@@ -132,18 +132,19 @@
 //!   SL-INF, 10 % for TL LCD and CL fans, the cooler's and the V150's, 14 % for
 //!   SL V3 fans; the description's 11 % for TL FLEX, 14 % for SL FLEX and 10 %
 //!   for SL-INF FLEX and CL FLEX fans, and 10 % for the P28 V2, whose own is 8;
-//!   never 0, nor the 1 % L-Connect sends FLEX fans for "stop"), at once when it changes and every second
-//!   (lian-li-linux's keepalive). CL and CL FLEX fans' PWM goes through lian-li-linux's filter
+//!   never 0, nor the 1 % L-Connect sends FLEX fans for "stop"), once it is more than
+//!   2 % from the last one sent, and again while the fans report another (each speed
+//!   frame can be seen in the lighting: see `radio.rs`). CL and CL FLEX fans' PWM goes through lian-li-linux's filter
 //!   (153 and 154 go out as 152, 155 as 156); a cooler's speed frame keeps its
 //!   pump's slot at lian-li-linux's 128. A duty the service stops setting (its
-//!   fan control is gone) is not refreshed forever: after 10 s the fans get full
+//!   fan control is gone) doesn't stay forever: after 10 s the fans get full
 //!   speed until the service sets one again (`radio::STALE_AFTER`). Handing it
 //!   back (`Hardware`) or releasing it stops the sending: Candela sends no
 //!   "follow the motherboard" command (SL V3 fans have one, which Candela leaves
 //!   out), so the fans then run as they do without software. A release fails until
 //!   the last duty has gone out: fans that aren't heard would keep an older one,
 //!   and the service would take them for left as the user wants. The speed shown is
-//!   the first fan's (on the receiver's side), as L-Connect shows a cluster's.
+//!   the slowest fitted fan's, so that one that stands still shows.
 //!   Other fan types get no fan channel and never a speed command: their lowest
 //!   safe duty is not known.
 //! - **Pump**, a HydroShift II's: one pump channel, a share of the pump's top
@@ -174,6 +175,8 @@ mod usb;
 
 /// The transmitter's and the receiver's USB ids (vendor, product).
 pub use protocol::{RX_IDS, TX_IDS};
+// Shared with the driver of the same fans on their own USB cable.
+pub(crate) use radio::MB_LIGHT;
 
 /// Both dongles of the controller.
 pub const IDS: [(u16, u16); 4] = [TX_IDS[0], TX_IDS[1], RX_IDS[0], RX_IDS[1]];
@@ -897,8 +900,6 @@ struct WirelessDevice {
     info: DeviceInfo,
     plan: Plan,
     fps: f32,
-    /// Its lighting follows the motherboard's ARGB header (set in L-Connect).
-    mb_light: bool,
     /// The last frame handed to the radio (wire order).
     last: Option<Vec<u8>>,
     /// What [`Device::playback`] said last, for when the radio is busy.
@@ -955,7 +956,6 @@ impl WirelessDevice {
             info,
             plan,
             fps,
-            mb_light: rec.mb_light,
             last: None,
             playback: Mutex::new(None),
             warning: Mutex::new(None),
@@ -988,7 +988,7 @@ impl WirelessDevice {
                 "Fan speed (the Fans channel): nothing is sent until you choose a mode in Fan control; \
                  then {floor} % at least ({whose}, never 0). Handing it back to the motherboard only stops \
                  Candela's speed commands: Candela sends these fans no motherboard mode. The speed shown \
-                 is the first fan's."
+                 is the slowest fan's."
             ));
         }
         match self.plan.kind {
@@ -1010,6 +1010,13 @@ impl WirelessDevice {
 }
 
 impl Device for WirelessDevice {
+    fn facts(&self) -> candela_core::Facts {
+        // A water block reads its coolant; fans have none. All of them talk through
+        // their own receiver.
+        let coolant = matches!(self.plan.kind, Kind::WaterBlock(_));
+        candela_core::Facts { coolant, link: Some(candela_core::Link::Receiver) }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -1074,12 +1081,6 @@ impl Device for WirelessDevice {
         }
         if matches!(self.plan.kind, Kind::Fans(f) if f.described()) {
             caps = caps.with_note("Not yet tested on these fans.");
-        }
-        if self.mb_light {
-            caps = caps.with_note(
-                "Its lighting follows the motherboard's ARGB header (L-Connect's sync setting): turn \
-                 that off in L-Connect for Candela's colours to show.",
-            );
         }
         caps
     }
@@ -1231,6 +1232,7 @@ impl Device for WirelessDevice {
                 .with_min_duty(f32::from(floor))
                 .without_hand_back()
                 .rescued_by_one_set()
+                .kept_steady()
         });
         let pump = self.plan.control.pump.map(|wb| {
             FanChannel::pump(PUMP_CHANNEL, "Pump", wb.pump_floor()).without_hand_back().rescued_by_one_set()
@@ -1424,7 +1426,7 @@ mod tests {
         r[13] = rx;
         r[19] = fans_raw;
         r[24..28].copy_from_slice(&[kind; 4]);
-        r[28..30].copy_from_slice(&[0x44, 0xB0]);
+        r[28..36].copy_from_slice(&[0x04, 0xB0, 0x04, 0xB0, 0x04, 0xB0, 0x04, 0xB0]);
         r[41] = protocol::RECORD_MARKER;
         r
     }
@@ -1669,7 +1671,8 @@ mod tests {
                 [FanChannel::fan(FAN_CHANNEL, "Fans", fans)
                     .with_min_duty(f32::from(SL_INF_MIN_DUTY))
                     .without_hand_back()
-                    .rescued_by_one_set()]
+                    .rescued_by_one_set()
+                    .kept_steady()]
             );
         }
     }
@@ -1855,7 +1858,8 @@ mod tests {
             [FanChannel::fan(FAN_CHANNEL, "Fans", 2)
                 .with_min_duty(f32::from(SL_INF_MIN_DUTY))
                 .without_hand_back()
-                .rescued_by_one_set()]
+                .rescued_by_one_set()
+                .kept_steady()]
         );
         // Code 37, which the user's doesn't fit: Candela's own.
         assert_eq!(
@@ -2064,7 +2068,7 @@ mod tests {
         assert_eq!(
             d.fan_channels(),
             [
-                FanChannel::fan(FAN_CHANNEL, "Fans", 3).with_min_duty(10.0).without_hand_back().rescued_by_one_set(),
+                FanChannel::fan(FAN_CHANNEL, "Fans", 3).with_min_duty(10.0).without_hand_back().rescued_by_one_set().kept_steady(),
                 FanChannel::pump(PUMP_CHANNEL, "Pump", 50.0).without_hand_back().rescued_by_one_set(),
             ]
         );
@@ -2074,7 +2078,7 @@ mod tests {
         // Nothing for the pump or fans until the service sets them.
         assert_eq!(
             d.fan_readings(),
-            [FanReading::new(FAN_CHANNEL, Some(1200), None), FanReading::new(PUMP_CHANNEL, Some(2400), None)]
+            [FanReading::new(FAN_CHANNEL, Some(1190), None), FanReading::new(PUMP_CHANNEL, Some(2400), None)]
         );
         assert!(sent(&fake, RF_AIO_PARAMS, mac).is_empty());
         // 75 % of 3200 rpm: 2400 rpm, the timer 800, in lian-li-linux's frame.
@@ -2087,7 +2091,7 @@ mod tests {
         assert_eq!(sent(&fake, RF_PWM, mac)[0][17..21], [127, 127, 127, 128]);
         assert_eq!(
             d.fan_readings(),
-            [FanReading::new(FAN_CHANNEL, Some(1200), Some(50.0)), FanReading::new(PUMP_CHANNEL, Some(2400), Some(75.0))]
+            [FanReading::new(FAN_CHANNEL, Some(1190), Some(50.0)), FanReading::new(PUMP_CHANNEL, Some(2400), Some(75.0))]
         );
         // Never below 1600 rpm: the LCD-S's timer 1590.
         d.set_fan(PUMP_CHANNEL, FanSet::Duty(10.0)).unwrap();
@@ -2162,7 +2166,7 @@ mod tests {
         let v150 = &mut devices[2];
         assert_eq!(
             v150.fan_channels(),
-            [FanChannel::fan(FAN_CHANNEL, "Fans", 3).with_min_duty(10.0).without_hand_back().rescued_by_one_set()]
+            [FanChannel::fan(FAN_CHANNEL, "Fans", 3).with_min_duty(10.0).without_hand_back().rescued_by_one_set().kept_steady()]
         );
         assert!(matches!(v150.set_fan(PUMP_CHANNEL, FanSet::Duty(50.0)), Err(DeviceError::Unsupported(_))));
         v150.set_fan(FAN_CHANNEL, FanSet::Duty(50.0)).unwrap();

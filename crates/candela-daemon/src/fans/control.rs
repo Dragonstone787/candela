@@ -20,6 +20,9 @@
 //!   the channel over, or the rounds stopped for longer than [`GAP_AFTER`], as in a
 //!   sleep) waits [`LOST_AFTER`] for its first one and asks for nothing meanwhile; while all
 //!   of a channel's curves wait, nothing is sent (the too-hot override still is).
+//! - **A channel on which each new speed can be seen** ([`FanChannel::steady`]) keeps its
+//!   speed while its curves only hover, as a processor's temperature makes them all the
+//!   time ([`Steady`]).
 //! - **Stall**: a channel with a tachometer that reads 0 rpm for [`STALL_AFTER`]
 //!   (a pump: [`PUMP_STALL_AFTER`]) while driven at a duty that should turn it is
 //!   `stalled`; a stalled pump is driven at full speed.
@@ -165,6 +168,8 @@ pub struct Controller {
     /// a skipped speed, a fan stopped or started, a test run.)
     duty: Option<f64>,
     last_step: Option<Instant>,
+    /// The speed it keeps while it follows curves, on a channel that is kept steady.
+    steady: Option<Steady>,
     /// What asks for a speed, from tick to tick: each curve the channel follows, or
     /// its fixed speed.
     tracks: Vec<Track>,
@@ -352,6 +357,64 @@ impl Track {
         } else {
             current + step.copysign(gap)
         }
+    }
+}
+
+/// The speed a channel keeps on which each new one can be seen
+/// ([`FanChannel::steady`]). It follows the average of what its curves ask for, and only
+/// once that is [`Steady::BAND`] away; but cooling comes first:
+/// - [`Steady::JUMP`] more than it runs at goes out at once (the load really rose);
+/// - more than the band for [`Steady::SHORT`] in a row goes out then, whatever the average;
+/// - only less waits, for [`Steady::REST`] since the last new speed.
+///
+/// Worked out with a made-up processor at rest and in a game, jumping by 3 to 14 °C every
+/// few seconds, on the balanced curve: a new speed every 2 to 13 minutes instead of every
+/// 13 s, for 2 to 5 % more speed on average.
+#[derive(Clone, Copy, Debug)]
+struct Steady {
+    duty: f64,
+    average: f64,
+    /// When it last looked, and when it last took a new speed.
+    at: Instant,
+    since: Instant,
+    /// Since when its curves ask for more than the band above it.
+    short: Option<Instant>,
+}
+
+impl Steady {
+    /// Percent points.
+    const BAND: f64 = 5.0;
+    const JUMP: f64 = 15.0;
+    /// What the average goes back over, s.
+    const AVERAGE: f64 = 30.0;
+    const SHORT: Duration = Duration::from_secs(10);
+    const REST: Duration = Duration::from_secs(60);
+
+    fn new(now: Instant, duty: f64) -> Self {
+        Self { duty, average: duty, at: now, since: now, short: None }
+    }
+
+    /// What the channel runs at, with its curves asking for `asked` now.
+    fn next(&mut self, now: Instant, asked: f64) -> f64 {
+        let dt = now.saturating_duration_since(self.at).as_secs_f64();
+        self.at = now;
+        self.average += (asked - self.average) * (1.0 - (-dt / Self::AVERAGE).exp());
+        self.short = (asked > self.duty + Self::BAND).then(|| self.short.unwrap_or(now));
+        let short = self.short.is_some_and(|t| now.saturating_duration_since(t) >= Self::SHORT);
+        let slower = self.average < self.duty - Self::BAND
+            && asked <= self.average + Self::BAND
+            && now.saturating_duration_since(self.since) >= Self::REST;
+        if short || asked >= self.duty + Self::JUMP {
+            self.average = self.average.max(asked);
+            self.take(now, asked);
+        } else if slower || self.average > self.duty + Self::BAND {
+            self.take(now, self.average);
+        }
+        self.duty
+    }
+
+    fn take(&mut self, now: Instant, duty: f64) {
+        (self.duty, self.since, self.short) = (duty, now, None);
     }
 }
 
@@ -677,8 +740,14 @@ impl Controller {
         };
         let temp = lead.and_then(|l| l.temp);
         let duty = self.tracks.iter().filter_map(|t| t.duty).fold(0.0, f64::max);
+        let duty = if ch.steady && cfg.uses_sensor() && flat_out.is_none() && !now_lines.iter().any(|l| l.lost) {
+            self.steady.get_or_insert_with(|| Steady::new(now, duty)).next(now, duty)
+        } else {
+            self.steady = None;
+            duty
+        };
         // (What the channel is counts now: it may have been made a pump since the run.)
-        let role = Role::of(ch, cfg.label.as_deref());
+        let role = Role::of(ch, super::measured::says_pump(cfg.label.as_deref(), cfg.connected));
         let edge = measured.and_then(|m| m.edge(role));
         // One that must always turn stood below that in its test run.
         let turned = measured.and_then(|m| m.turns_from(role)).unwrap_or(0.0);
@@ -964,7 +1033,7 @@ mod tests {
     fn a_header_named_a_pump_goes_flat_out_only_once_it_has_turned() {
         let t0 = Instant::now();
         let header = FanChannel::fan("fan2", "Fan 2", 1);
-        let ch = crate::fans::measured::counted(&header, Some("Pump"));
+        let ch = crate::fans::measured::counted(&header, true);
         assert_eq!((ch.kind, ch.floor), (FanKind::Pump, Some(50.0)));
         let cfg = FanConfig { mode: FanMode::Fixed, duty: Some(60.0), ..Default::default() }.effective(&ch);
         let named = Under { named_pump: true, ..Default::default() };
@@ -1550,6 +1619,89 @@ mod tests {
             false,
         );
         assert_eq!(duty(&back), 60.0);
+    }
+
+    /// A channel kept steady on [`curve_cfg`]'s curve (2 %/°C), a tick a second: what it
+    /// runs at with the temperature `temp` gives for each second.
+    fn kept_steady(seconds: u32, temp: impl Fn(u32) -> f64) -> Vec<f64> {
+        let mut c = Controller::default();
+        let (cfg, ch) = (curve_cfg(0.0, 0.0), fan().kept_steady());
+        let t0 = Instant::now();
+        (0..seconds).map(|s| duty(&c.step_own(t0 + secs(f64::from(s)), &cfg, &ch, Some(temp(s)), false))).collect()
+    }
+
+    /// The seconds at which the speed changed.
+    fn changes(duties: &[f64]) -> Vec<usize> {
+        (1..duties.len()).filter(|i| duties[*i] != duties[i - 1]).collect()
+    }
+
+    #[test]
+    fn a_steady_channel_keeps_its_speed_while_its_curve_hovers() {
+        // 6 °C up for a second in every five: 12 % each time, but the average stays near.
+        let jumps = |s: u32| if s % 5 == 4 { 46.0 } else { 40.0 };
+        let d = kept_steady(600, jumps);
+        assert!(d.iter().all(|d| *d == 40.0), "{:?}", changes(&d));
+        // Another channel gets a new speed twice in every five seconds.
+        let (mut c, cfg, t0) = (Controller::default(), curve_cfg(0.0, 0.0), Instant::now());
+        let other: Vec<f64> = (0..600)
+            .map(|s| duty(&c.step_own(t0 + secs(f64::from(s)), &cfg, &fan(), Some(jumps(s)), false)))
+            .collect();
+        assert!(changes(&other).len() > 230, "{}", changes(&other).len());
+    }
+
+    #[test]
+    fn a_steady_channel_follows_more_heat_at_once_or_within_ten_seconds() {
+        // A load: 30 % more goes out in the same second, and that is all.
+        let d = kept_steady(600, |s| if s < 100 { 40.0 } else { 55.0 });
+        assert_eq!((changes(&d), d[100]), (vec![100], 70.0));
+        // 12 % more, for good: once it has been asked for for ten seconds at most.
+        let d = kept_steady(600, |s| if s < 100 { 40.0 } else { 46.0 });
+        let first = changes(&d)[0];
+        assert!((100..=110).contains(&first) && d[110] >= 52.0 - Steady::BAND && *d.last().unwrap() >= 47.0, "{first} {d:?}");
+        // However the temperature goes, it is never more than the band short for longer.
+        let (mut short, mut longest) = (0, 0);
+        let temp = |s: u32| 50.0 + 9.0 * f64::from(s * 7919 % 101) / 100.0 + 6.0 * (f64::from(s) / 40.0).sin();
+        for (s, d) in kept_steady(3000, temp).into_iter().enumerate() {
+            let asked = 20.0 + (temp(s as u32) - 30.0) * 2.0;
+            assert!(asked - d < Steady::JUMP + 1e-6, "{s}: {d} for {asked}");
+            short = if asked - d > Steady::BAND + 1e-6 { short + 1 } else { 0 };
+            longest = longest.max(short);
+        }
+        assert!(longest <= 10, "{longest}");
+    }
+
+    #[test]
+    fn a_steady_channel_slows_down_in_a_few_steps_a_minute_apart() {
+        let d = kept_steady(900, |s| if s < 30 { 60.0 } else { 40.0 });
+        let steps = changes(&d);
+        assert!(steps[0] >= 60 && steps.len() <= 4 && steps.windows(2).all(|w| w[1] - w[0] >= 60), "{steps:?}");
+        assert!((40.0..=45.0).contains(d.last().unwrap()), "{:?}", d.last());
+    }
+
+    #[test]
+    fn a_steady_channel_takes_a_fixed_speed_an_alarm_and_a_test_run_at_once() {
+        let mut c = Controller::default();
+        let (curve, ch) = (curve_cfg(0.0, 0.0), fan().kept_steady());
+        let fixed = Effective { mode: FanMode::Fixed, duty: 30.0, ..curve.clone() };
+        let t0 = Instant::now();
+        let at = |s: f64| t0 + secs(s);
+        assert_eq!(duty(&c.step_own(at(0.0), &curve, &ch, Some(50.0), false)), 60.0);
+        assert_eq!(duty(&c.step_own(at(1.0), &fixed, &ch, Some(50.0), false)), 30.0);
+        // What the curve asked for before that is forgotten.
+        assert_eq!(duty(&c.step_own(at(2.0), &curve, &ch, Some(40.0), false)), 40.0);
+        assert_eq!(duty(&c.step_own(at(3.0), &curve, &ch, Some(40.0), true)), 100.0);
+        assert_eq!(duty(&c.step_own(at(4.0), &curve, &ch, Some(40.0), false)), 40.0);
+        // A test run turns it down whatever the curve asks for.
+        let line = [Line::own(&curve, ch.kind)];
+        let run = Under { test: Some(20.0), ..Default::default() };
+        let s = c.step(at(5.0), &curve, &line, &ch, &[Some(50.0)], run);
+        assert!(matches!(s.sets.as_slice(), [FanSet::Duty(d)] if *d == 20.0), "{:?}", s.sets);
+        // The sensor is lost: its fallback speed, though that is only a little more.
+        let near = Effective { fallback_duty: 43.0, ..curve.clone() };
+        let mut c = Controller::default();
+        assert_eq!(duty(&c.step_own(at(0.0), &near, &ch, Some(40.0), false)), 40.0);
+        let s = c.step_own(at(4.0), &near, &ch, None, false);
+        assert_eq!((duty(&s), s.state), (43.0, FanState::Fallback));
     }
 
     #[test]

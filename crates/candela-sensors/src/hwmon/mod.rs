@@ -130,6 +130,8 @@ struct Chip {
     power: Option<PathBuf>,
     /// A drive's chip has a pace of its own.
     drive: Option<drive::DriveChip>,
+    /// A motherboard's Super I/O chip, whose inputs without a probe read 127 °C.
+    board: bool,
 }
 
 impl Chip {
@@ -163,7 +165,7 @@ impl Chip {
                         *open_budget = open_budget.saturating_sub(1);
                     }
                     let value = raw as f64 * ch.scale.factor;
-                    if plausible(ch.scale.kind, value) {
+                    if plausible(ch.scale.kind, value) && !(self.board && unplugged(ch.scale.kind, value)) {
                         out.push(SensorReading {
                             id: ch.id.clone(),
                             hardware: self.hardware.clone(),
@@ -203,6 +205,12 @@ fn plausible(kind: SensorKind, value: f64) -> bool {
         SensorKind::Fan => value >= 0.0,
         _ => value.is_finite(),
     }
+}
+
+/// A board chip's input without a probe: exactly 127 or 127.5 °C, which Candela's
+/// Windows reader drops too.
+fn unplugged(kind: SensorKind, value: f64) -> bool {
+    kind == SensorKind::Temperature && (value == 127.0 || value == 127.5)
 }
 
 /// Channel types read from hwmon, with their sysfs units converted to Candela's.
@@ -467,6 +475,7 @@ impl HwmonSource {
                     key: info.key.clone(),
                     hardware: hw,
                     channels: channels_of(info, &prefix),
+                    board: names::superio_name(&info.name).is_some(),
                     drive: drive::DriveChip::of(&info.name, &info.attr_dir, info.device.as_deref(), &prefix, uptime(), Instant::now()),
                     power: matches!(info.name.as_str(), "amdgpu" | "radeon" | "nouveau" | "i915" | "xe")
                         .then(|| info.device.as_ref().map(|d| d.join("power/runtime_status")))
@@ -558,6 +567,8 @@ mod tests {
                     ("pwm2", "128"),
                     ("temp7_input", "-128000"),
                     ("temp7_label", "AUXTIN3"),
+                    ("temp5_input", "127000"),
+                    ("temp6_input", "127500"),
                     ("temp1_input", "38000"),
                     ("temp1_label", "SYSTIN"),
                     ("in1_input", "1000"),
@@ -714,6 +725,9 @@ mod tests {
         // Disabled channel, unconnected sensor and limit files are skipped.
         assert!(!r.iter().any(|x| x.id == "hwmon/nct6799-isa-0290/in1"));
         assert!(!r.iter().any(|x| x.id == "hwmon/nct6799-isa-0290/temp7"));
+        // 127 °C on a board chip is an input without a probe, as on Windows.
+        assert!(!r.iter().any(|x| x.id == "hwmon/nct6799-isa-0290/temp5"));
+        assert!(!r.iter().any(|x| x.id == "hwmon/nct6799-isa-0290/temp6"));
         assert!(
             !r.iter()
                 .any(|x| x.id.contains("_min") || x.id.contains("_max"))

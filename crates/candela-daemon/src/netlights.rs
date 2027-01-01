@@ -98,10 +98,13 @@ struct Address {
 }
 
 impl Address {
+    /// As pasted from a browser (`http://192.168.1.50:8080/`): the host, and the port
+    /// in it when none is given apart.
     fn checked(self) -> Result<Self, ApiError> {
-        candela_net::check_host(&self.host).map_err(ApiError::bad)?;
+        let (host, port) = candela_net::parse_address(self.kind, &self.host).map_err(ApiError::bad)?;
         Ok(Self {
-            host: self.host.trim().to_string(),
+            host,
+            port: self.port.or(port),
             ..self
         })
     }
@@ -214,7 +217,11 @@ async fn search(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<SearchB
         return Err(ApiError::bad("seconds must be a number"));
     }
     let wait = Duration::from_secs_f32(secs.clamp(1.0, 10.0));
-    let result = blocking(move || candela_net::discover(wait)).await?;
+    let (result, from) = blocking(move || {
+        let from = searched_from(&crate::tailscale::adapters());
+        (candela_net::discover_from(wait, &from), from)
+    })
+    .await?;
     let saved = lock(&s.config).network_lights.clone();
     let found: Vec<Value> = result
         .found
@@ -229,7 +236,55 @@ async fn search(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<SearchB
             v
         })
         .collect();
-    Ok(Json(json!({ "found": found, "notes": result.notes })))
+    let from: Vec<String> = from.iter().map(ToString::to_string).collect();
+    Ok(Json(json!({ "found": found, "notes": result.notes, "searched_from": from })))
+}
+
+/// Keeps what a light's driver found changed: its new address (a new lease after a
+/// power cut), or a Hue area with other channels, so the next start goes by it, and
+/// opens it again with that. Saved on a thread of its own: the driver's thread
+/// doesn't wait for the settings.
+pub fn keep_changes(state: &Arc<AppState>) {
+    let state = Arc::downgrade(state);
+    candela_net::when_changed(move |light| {
+        let (state, light) = (state.clone(), light.clone());
+        let _ = std::thread::Builder::new().name("netlight-changed".into()).spawn(move || {
+            let Some(s) = state.upgrade() else { return };
+            if changed(&mut lock(&s.config).network_lights, light.clone()) {
+                tracing::info!("{:?} changed; saved", light.id);
+                s.save_config();
+                let _ = s.rescan();
+            }
+        });
+    });
+}
+
+/// Puts `light` in the place of the saved one with its id, keeping that one's token
+/// and Hue setup if it has none; false when it isn't saved or is the same already.
+fn changed(lights: &mut [NetLight], mut light: NetLight) -> bool {
+    match lights.iter_mut().find(|l| l.id == light.id) {
+        Some(old) => {
+            if light.token.is_none() {
+                light.token.clone_from(&old.token);
+            }
+            if light.hue.is_none() {
+                light.hue.clone_from(&old.hue);
+            }
+            let new = *old != light;
+            *old = light;
+            new
+        }
+        None => false,
+    }
+}
+
+/// The addresses a search goes out from: this PC's own private IPv4 ones, on the
+/// adapters that are up. Empty when the system doesn't say: then from the one it picks.
+fn searched_from(adapters: &[crate::tailscale::Adapter]) -> Vec<std::net::Ipv4Addr> {
+    candela_net::searchable(adapters.iter().filter(|a| a.up).flat_map(|a| &a.addresses).filter_map(|ip| match ip {
+        std::net::IpAddr::V4(ip) => Some(*ip),
+        std::net::IpAddr::V6(_) => None,
+    }))
 }
 
 /// `DELETE /api/netlights/{id}`: forgets the light (its token too) and lets go of
@@ -352,6 +407,52 @@ async fn hue_choose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_light_found_at_a_new_address_keeps_it() {
+        let light = |id: &str, host: &str| NetLight {
+            id: id.into(),
+            kind: NetKind::Wled,
+            host: host.into(),
+            port: None,
+            name: "Desk".into(),
+            model: String::new(),
+            firmware: None,
+            token: Some("kept".into()),
+            layout: Default::default(),
+            hue: None,
+        };
+        let mut lights = vec![light("wled:a", "192.0.2.10"), light("wled:b", "192.0.2.11")];
+        let moved = NetLight { token: None, ..light("wled:b", "192.0.2.20") };
+        assert!(changed(&mut lights, moved.clone()));
+        assert_eq!(lights[1].host, "192.0.2.20");
+        assert_eq!(lights[1].token.as_deref(), Some("kept"));
+        assert_eq!(lights[0].host, "192.0.2.10");
+        assert!(!changed(&mut lights, moved), "there already");
+        assert!(!changed(&mut lights, light("wled:c", "192.0.2.30")), "not saved");
+    }
+
+    /// Pretended adapters: a VPN's, a virtual machine's, loopback and one that is down.
+    #[test]
+    fn a_search_goes_out_from_each_private_address_of_an_adapter_that_is_up() {
+        use crate::tailscale::Adapter;
+        let card = |name: &str, up: bool, ips: &[&str]| Adapter {
+            name: name.into(),
+            up,
+            addresses: ips.iter().map(|ip| ip.parse().unwrap()).collect(),
+            ..Default::default()
+        };
+        let adapters = [
+            card("lo", true, &["127.0.0.1", "::1"]),
+            card("Ethernet", true, &["192.168.1.20", "fe80::1"]),
+            card("Tailscale", true, &["100.101.102.103"]),
+            card("vEthernet (WSL)", true, &["172.22.16.1"]),
+            card("Wi-Fi", false, &["10.0.0.7"]),
+        ];
+        let from: Vec<String> = searched_from(&adapters).iter().map(ToString::to_string).collect();
+        assert_eq!(from, ["192.168.1.20", "172.22.16.1"]);
+        assert!(searched_from(&[]).is_empty());
+    }
 
     #[test]
     fn views_never_show_tokens() {

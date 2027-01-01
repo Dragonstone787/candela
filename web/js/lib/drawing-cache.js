@@ -49,6 +49,9 @@ export function createDrawingCache(src) {
     // Unknown yet (the device list hasn't arrived): don't remember anything.
     if (!dev && !lcd) return Promise.resolve(null);
     let promise;
+    // A request that failed for another reason than "missing" (the service restarting):
+    // its plain drawing is shown, and forgotten so the next look asks again.
+    let failed = false;
     const known = src.feature.get();
     if (lcd) promise = Promise.resolve(src.screen(lcd));
     else if (known === false) promise = Promise.resolve(src.generic(dev));
@@ -60,6 +63,7 @@ export function createDrawingCache(src) {
         return d || src.generic(dev);
       }, (e) => {
         if (e?.missing) src.feature.set(false);
+        else failed = true;
         return src.generic(dev);
       });
       if (known === null && !probe) {
@@ -68,7 +72,10 @@ export function createDrawingCache(src) {
       }
     }
     const entry = { sig, promise, data: null };
-    promise.then((d) => { entry.data = d; });
+    promise.then((d) => {
+      if (!failed) entry.data = d;
+      else if (cache.get(id) === entry) cache.delete(id);
+    });
     cache.set(id, entry);
     return promise;
   }

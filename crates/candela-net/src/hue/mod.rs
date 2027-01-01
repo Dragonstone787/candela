@@ -882,6 +882,9 @@ pub struct Hue {
     app: Option<String>,
     started: bool,
     refind: Refind,
+    /// What changed since the settings had it before (another number of channels in
+    /// the area), said once by the device opened afterwards.
+    changed: Option<String>,
 }
 
 impl Hue {
@@ -939,6 +942,7 @@ impl Hue {
             app: None,
             started: false,
             setup,
+            changed: crate::changed::take_note(&light.id),
             light: light.clone(),
         })
     }
@@ -1017,6 +1021,42 @@ impl Hue {
     }
 }
 
+impl Hue {
+    /// The chosen area got other channels in the Hue app: it is read again as Read
+    /// it again does, and the settings, told, open it anew with them. Read it again
+    /// by hand when that can't be (the area is gone, nobody listens).
+    fn area_changed(&self, area: &HueArea) -> DeviceError {
+        let name = &self.info.name;
+        let by_hand = || {
+            DeviceError::Protocol(format!(
+                "{name:?}: the entertainment area {:?} changed in the Hue app: read it again",
+                area.name
+            ))
+        };
+        let Ok(fresh) = reread_with(&self.light, Arc::clone(&self.roots)) else {
+            return by_hand();
+        };
+        let Some(now) = fresh.hue.as_ref().and_then(|h| h.area.as_ref()).filter(|a| a.id == area.id) else {
+            return by_hand();
+        };
+        let note = format!(
+            "The area has {} channels now, {} before.",
+            now.channels.len(),
+            area.channels.len()
+        );
+        crate::changed::leave_note(&fresh.id, note);
+        if !crate::changed::tell(&fresh) {
+            drop(crate::changed::take_note(&fresh.id));
+            return by_hand();
+        }
+        tracing::info!("{name:?}: the area {:?} changed; read again", area.name);
+        DeviceError::Io(format!(
+            "{name:?}: the entertainment area {:?} changed in the Hue app; Candela takes it over",
+            area.name
+        ))
+    }
+}
+
 impl Device for Hue {
     fn info(&self) -> &DeviceInfo {
         &self.info
@@ -1037,6 +1077,9 @@ impl Device for Hue {
             caps = caps.with_note(
                 "Lights outside the entertainment area change one at a time, at most ten a second together (the bridge's limit).",
             );
+        }
+        if let Some(note) = &self.changed {
+            caps = caps.with_note(note.clone());
         }
         caps.with_note(
             "Experimental: Philips Hue support hasn't been tried with a real bridge yet.",
@@ -1072,10 +1115,7 @@ impl Device for Hue {
             if area.channels.iter().any(|c| !ids.contains(&c.id))
                 || ids.len() != area.channels.len()
             {
-                return Err(DeviceError::Protocol(format!(
-                    "{name:?}: the entertainment area {:?} changed in the Hue app: read the bridge again",
-                    area.name
-                )));
+                return Err(self.area_changed(&area));
             }
             if now.active {
                 if now.streamer.as_deref() != Some(app.as_str()) {
@@ -1331,8 +1371,12 @@ mod tests {
 
     /// The area as `clip`'s tests have it (a gradient strip in three segments and
     /// a lamp), streamed to by `streamer` when it is set.
-    fn area_json(streamer: Option<&str>) -> Value {
+    /// `shrunk`: a light was taken out of the area in the Hue app (its last channel).
+    fn area_json_of(streamer: Option<&str>, shrunk: bool) -> Value {
         let mut a = clip::tests::area_json();
+        if shrunk {
+            a["channels"].as_array_mut().unwrap().pop();
+        }
         if let Some(s) = streamer {
             a["status"] = "active".into();
             a["active_streamer"] = json!({"rid": s, "rtype": "auth_v1"});
@@ -1346,6 +1390,8 @@ mod tests {
         /// Who streams to the area.
         streamer: Arc<Mutex<Option<String>>>,
         up: Arc<AtomicBool>,
+        /// The area lost a channel in the Hue app.
+        shrunk: Arc<AtomicBool>,
         roots: Arc<RootCertStore>,
     }
 
@@ -1371,7 +1417,8 @@ mod tests {
     ) -> FakeBridge {
         let streamer: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let up = Arc::new(AtomicBool::new(true));
-        let (s2, up2) = (Arc::clone(&streamer), Arc::clone(&up));
+        let shrunk = Arc::new(AtomicBool::new(false));
+        let (s2, up2, shrunk2) = (Arc::clone(&streamer), Arc::clone(&up), Arc::clone(&shrunk));
         let (id, name) = (id.to_string(), name.to_string());
         let http = HttpFake::start_tls(
             tls_config(cert),
@@ -1389,10 +1436,12 @@ mod tests {
                     _ if !keyed => (403, json!({"errors": [{"description": "unauthorized user"}]}).to_string()),
                     ("GET", "/auth/v1") => (200, String::new()),
                     ("GET", "/clip/v2/resource/entertainment_configuration") => {
-                        (200, json!({"errors": [], "data": [area_json(s2.lock().unwrap().as_deref())]}).to_string())
+                        let a = area_json_of(s2.lock().unwrap().as_deref(), shrunk2.load(Ordering::SeqCst));
+                        (200, json!({"errors": [], "data": [a]}).to_string())
                     }
                     ("GET", p) if p == format!("/clip/v2/resource/entertainment_configuration/{AREA}") => {
-                        (200, json!({"errors": [], "data": [area_json(s2.lock().unwrap().as_deref())]}).to_string())
+                        let a = area_json_of(s2.lock().unwrap().as_deref(), shrunk2.load(Ordering::SeqCst));
+                        (200, json!({"errors": [], "data": [a]}).to_string())
                     }
                     ("PUT", p) if p == format!("/clip/v2/resource/entertainment_configuration/{AREA}") => {
                         let start = req.body.contains("start");
@@ -1413,6 +1462,7 @@ mod tests {
             dtls: DtlsFake::start(psk),
             streamer,
             up,
+            shrunk,
             roots,
         }
     }
@@ -1799,6 +1849,36 @@ mod tests {
         assert_eq!(back[2].1["dimming"]["brightness"], 100.0);
         // Nothing else was ever written.
         assert!(log.iter().all(|r| r.method == "GET" || r.method == "PUT"));
+    }
+
+    #[test]
+    fn an_area_that_changed_in_the_hue_app_is_taken_over_with_a_note() {
+        static TOLD: Mutex<Vec<NetLight>> = Mutex::new(Vec::new());
+        let fake = signed_bridge(true);
+        let light = chosen(&fake);
+        fake.shrunk.store(true, Ordering::SeqCst);
+        // Nobody listens yet (only this test listens): read it again by hand.
+        let mut dev = device(&fake, &light);
+        let err = dev.start().unwrap_err().to_string();
+        assert!(err.contains("read it again"), "{err}");
+        let told = |id: &str| TOLD.lock().unwrap().iter().filter(|l| l.id == id).cloned().collect::<Vec<_>>();
+        crate::changed::when_changed(|l| TOLD.lock().unwrap().push(l.clone()));
+        let err = dev.start().unwrap_err().to_string();
+        assert!(err.contains("takes it over"), "{err}");
+        let fresh = told(&light.id);
+        assert_eq!(fresh.len(), 1);
+        let area = fresh[0].hue.as_ref().unwrap().area.as_ref().unwrap();
+        assert_eq!(area.id, AREA);
+        assert_eq!(area.channels.len(), 3);
+        assert_eq!(fresh[0].hue.as_ref().unwrap().client_key, light.hue.as_ref().unwrap().client_key);
+        // Opened from what the settings keep now: it says so once, and starts.
+        let mut again = device(&fake, &fresh[0]);
+        let notes = again.capabilities().notes;
+        assert!(notes.iter().any(|n| n == "The area has 3 channels now, 4 before."), "{notes:?}");
+        assert!(!device(&fake, &fresh[0]).capabilities().notes.iter().any(|n| n.contains("channels now")));
+        again.start().unwrap();
+        again.stop().unwrap();
+        dev.stop().unwrap();
     }
 
     #[test]

@@ -33,6 +33,14 @@
     "charts.purple":"#a98bf0ff",
     "charts.yellow":"#e2b04aff",
     "charts.red":"#f07a76ff",
+    "candela.chart.series1":"#5b9bffff",
+    "candela.chart.series2":"#e8935aff",
+    "candela.chart.series3":"#4cc38aff",
+    "candela.chart.series4":"#e07bb5ff",
+    "candela.chart.series5":"#4fc1d6ff",
+    "candela.chart.series6":"#a98bf0ff",
+    "candela.chart.series7":"#e2b04aff",
+    "candela.chart.series8":"#46b1e3ff",
     "candela.drawing.plate":"#1b1c20ff",
     "candela.drawing.body":"#232428ff",
     "candela.drawing.detail":"#3a3c42ff",
@@ -43,7 +51,7 @@
     "candela.stage.background":"#0d0e10ff",
     "candela.tile.temperature":"#e8935aff",
     "candela.tile.fan":"#4fc1d6ff",
-    "candela.tile.power":"#e2b04aff",
+    "candela.tile.power":"#b5d04fff",
     "candela.tile.clock":"#a98bf0ff",
     "candela.tile.game":"#e07bb5ff"
    }
@@ -91,7 +99,8 @@
     "candela.stage.background":"#e9eaecff",
     "candela.tile.temperature":"#b6541cff",
     "candela.tile.fan":"#0f7d91ff",
-    "candela.tile.power":"#8a5a00ff",
+    "candela.tile.power":"#5f7800ff",
+    "candela.chart.series8":"#007ca8ff",
     "candela.tile.clock":"#7048c8ff",
     "candela.tile.game":"#b03a7cff"
    }
@@ -139,7 +148,7 @@
     "candela.stage.grid":"#2c2f35ff",
     "candela.tile.temperature":"#ffa66bff",
     "candela.tile.fan":"#67d5eaff",
-    "candela.tile.power":"#f2c14eff",
+    "candela.tile.power":"#c8e266ff",
     "candela.tile.clock":"#c3a9ffff",
     "candela.tile.game":"#f59acbff",
     "candela.surface1":"#0b0c0eff",

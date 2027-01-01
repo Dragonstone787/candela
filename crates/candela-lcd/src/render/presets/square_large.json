@@ -1,11 +1,11 @@
 {
   "name": "Large readout",
   "background": { "type": "linear_gradient", "angle": 180,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/42" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" } ],
   "elements": [
-    { "type": "rect", "rect": [0.0, 0.497, 1.0, 0.006], "fill": "text/8" },
-    { "type": "text", "text": "CPU", "pos": [0.06, 0.085], "size": 0.085, "align": "left",
+    { "type": "rect", "group": "CPU", "rect": [0.0, 0.497, 1.0, 0.006], "fill": "text/8" },
+    { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.06, 0.085], "size": 0.085, "align": "left",
       "color": "label" },
     { "type": "text", "group": "CPU", "text": "{cpu.load}%", "pos": [0.94, 0.085], "size": 0.085,
       "align": "right", "color": "label" },
@@ -15,7 +15,7 @@
                   { "pos": 1, "color": "critical" } ] },
     { "type": "bar", "group": "CPU", "value": "cpu.load", "rect": [0.06, 0.425, 0.88, 0.035], "gradient": true,
       "colors": [ { "pos": 0, "color": "accent" }, { "pos": 1, "color": "secondary" } ] },
-    { "type": "text", "text": "GPU", "pos": [0.06, 0.585], "size": 0.085, "align": "left",
+    { "type": "text", "group": "GPU", "text": "GPU", "pos": [0.06, 0.585], "size": 0.085, "align": "left",
       "color": "label" },
     { "type": "text", "group": "GPU", "text": "{gpu.load}%", "pos": [0.94, 0.585], "size": 0.085,
       "align": "right", "color": "label" },

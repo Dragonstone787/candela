@@ -268,6 +268,20 @@ texts! {
         "Los programas que no estaban abiertos cuando Candela se detuvo pueden conservar el volumen que les dieron sus mezclas de audio. Ajústalo en el Mezclador de volumen de Windows (Configuración › Sistema › Sonido) cuando estén abiertos.",
         "Programas que não estavam abertos quando o Candela parou ainda podem ter o volume que as mixagens de áudio dele deram a eles. Ajuste-o no Mixer de volume do Windows (Configurações › Sistema › Som) quando estiverem abertos.",
     ];
+    STARTUPS_STAY = [
+        "Some programs that Candela kept from starting with Windows couldn't be turned back on. Turn them on in Task Manager › Startup apps, or in Services.",
+        "Einige Programme, die Candela am Start mit Windows gehindert hat, ließen sich nicht wieder einschalten. Schalte sie im Task-Manager unter „Autostart von Apps“ oder unter „Dienste“ ein.",
+        "Certains programmes que Candela empêchait de démarrer avec Windows n’ont pas pu être réactivés. Activez-les dans le Gestionnaire des tâches › Applications de démarrage, ou dans Services.",
+        "Algunos programas que Candela impedía iniciar con Windows no se pudieron volver a activar. Actívalos en el Administrador de tareas › Aplicaciones de arranque, o en Servicios.",
+        "Alguns programas que o Candela impedia de iniciar com o Windows não puderam ser reativados. Ative-os no Gerenciador de Tarefas › Aplicativos de inicialização, ou em Serviços.",
+    ];
+    STARTUPS_STAY_OF = [
+        "These stay off at the start of Windows: {entries}. Turn them on in Task Manager › Startup apps, or in Services.",
+        "Diese starten weiterhin nicht mit Windows: {entries}. Schalte sie im Task-Manager unter „Autostart von Apps“ oder unter „Dienste“ ein.",
+        "Ceux-ci ne démarrent toujours pas avec Windows\u{a0}: {entries}. Activez-les dans le Gestionnaire des tâches › Applications de démarrage, ou dans Services.",
+        "Estos siguen sin iniciarse con Windows: {entries}. Actívalos en el Administrador de tareas › Aplicaciones de arranque, o en Servicios.",
+        "Estes continuam sem iniciar com o Windows: {entries}. Ative-os no Gerenciador de Tarefas › Aplicativos de inicialização, ou em Serviços.",
+    ];
     VOLUMES_STAY_OF = [
         "These programs keep the volume Candela's audio mixes gave them, as they weren't running to put it back: {programs}. Set it in Windows' Volume mixer (Settings › System › Sound) when they run.",
         "Diese Programme behalten die Lautstärke, die Candelas Audio-Mixe ihnen gegeben haben, da sie nicht liefen und sie so nicht zurückgesetzt werden konnte: {programs}. Stelle sie im Lautstärkemixer von Windows ein (Einstellungen › System › Sound), wenn sie laufen.",

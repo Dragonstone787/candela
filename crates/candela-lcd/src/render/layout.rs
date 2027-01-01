@@ -108,6 +108,9 @@ pub enum Role {
     Label,
     /// Behind everything.
     Background,
+    /// Where the background's gradients end: darker on a dark theme, a little
+    /// deeper on a light one.
+    BackgroundEnd,
     /// A reading that is fine (colour by value).
     Good,
     /// A reading getting high.
@@ -117,12 +120,13 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Role; 8] = [
+    pub const ALL: [Role; 9] = [
         Role::Accent,
         Role::Secondary,
         Role::Text,
         Role::Label,
         Role::Background,
+        Role::BackgroundEnd,
         Role::Good,
         Role::Warn,
         Role::Critical,
@@ -135,6 +139,7 @@ impl Role {
             Role::Text => "text",
             Role::Label => "label",
             Role::Background => "background",
+            Role::BackgroundEnd => "background_end",
             Role::Good => "good",
             Role::Warn => "warn",
             Role::Critical => "critical",
@@ -214,7 +219,7 @@ impl<'de> Deserialize<'de> for Color {
             (Some(role), None) => Ok(Color::Theme(role)),
             (Some(role), Some(Some(p))) => Ok(Color::Faded(role, p)),
             _ => Err(D::Error::custom(format!(
-                "invalid colour {s:?}, expected \"#rrggbb\", \"#rrggbbaa\" or a theme colour (accent, secondary, text, label, background, good, warn, critical; \"accent/20\" at 20 % opacity)"
+                "invalid colour {s:?}, expected \"#rrggbb\", \"#rrggbbaa\" or a theme colour (accent, secondary, text, label, background, background_end, good, warn, critical; \"accent/20\" at 20 % opacity)"
             ))),
         }
     }
@@ -249,6 +254,10 @@ pub struct Theme {
     pub label: Rgba8,
     #[serde(default = "d_background")]
     pub background: Rgba8,
+    /// Unset: the background at 47 % over black, where the gradients of the
+    /// built-in layouts always ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_end: Option<Rgba8>,
     /// Colours for readings by value (see [`Threshold`]): fine, getting high, too high.
     #[serde(default = "d_good")]
     pub good: Rgba8,
@@ -287,6 +296,12 @@ fn d_critical() -> Rgba8 {
     Rgba8::rgb(0xff, 0x3b, 0x6b)
 }
 
+/// The background at 47 % over black.
+fn background_end_of(c: Rgba8) -> Rgba8 {
+    let f = |v: u8| (f32::from(v) * 0.47).round() as u8;
+    Rgba8 { r: f(c.r), g: f(c.g), b: f(c.b), a: c.a }
+}
+
 /// The colours of a layout without a theme: the ones Candela always drew.
 impl Default for Theme {
     fn default() -> Self {
@@ -297,6 +312,7 @@ impl Default for Theme {
             text: d_text_color(),
             label: d_label(),
             background: d_background(),
+            background_end: Some(background_end_of(d_background())),
             good: d_good(),
             warn: d_warn(),
             critical: d_critical(),
@@ -314,6 +330,7 @@ impl Theme {
             Role::Text => self.text,
             Role::Label => self.label,
             Role::Background => self.background,
+            Role::BackgroundEnd => self.background_end.unwrap_or_else(|| background_end_of(self.background)),
             Role::Good => self.good,
             Role::Warn => self.warn,
             Role::Critical => self.critical,
@@ -361,6 +378,10 @@ pub struct Group {
 
 fn is_false(b: &bool) -> bool {
     !*b
+}
+
+fn is_default<T: Default + PartialEq>(v: &T) -> bool {
+    *v == T::default()
 }
 
 impl Group {
@@ -576,6 +597,38 @@ impl Default for Background {
     }
 }
 
+/// Where a picture of a fixed shape sits in its rectangle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    Top,
+    #[default]
+    Middle,
+    Bottom,
+}
+
+impl ImageElement {
+    /// The box the picture fills, in pixels, given `rect` in pixels.
+    pub fn shaped(&self, (x, y, w, h): (f32, f32, f32, f32)) -> (f32, f32, f32, f32) {
+        let Some(a) = self.aspect.filter(|a| a.is_finite() && *a > 0.0) else {
+            return (x, y, w, h);
+        };
+        if h <= 0.0 || w / h > a {
+            let bw = h * a;
+            (x + (w - bw) / 2.0, y, bw, h)
+        } else {
+            let bh = w / a;
+            let free = h - bh;
+            let dy = match self.place {
+                Place::Top => 0.0,
+                Place::Middle => free / 2.0,
+                Place::Bottom => free,
+            };
+            (x, y + dy, w, bh)
+        }
+    }
+}
+
 /// Where a value's label goes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -749,6 +802,10 @@ pub struct Sparkline {
     pub min: Option<f32>,
     #[serde(default)]
     pub max: Option<f32>,
+    /// The least an automatic range spans, so that noise stays small; unset: 5 for
+    /// a temperature, 10 for a percentage, a tenth of the value otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_span: Option<f32>,
     #[serde(default = "d_samples")]
     pub samples: u32,
     #[serde(default = "d_interval")]
@@ -886,6 +943,14 @@ pub struct ImageElement {
     pub fit: Fit,
     #[serde(default = "d_one")]
     pub opacity: f32,
+    /// Width over height: the picture fills the largest box of this shape inside
+    /// `rect` (an album cover stays square on any screen); unset: all of `rect`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aspect: Option<f32>,
+    /// Where that box sits in `rect` when there is room above and below it; across,
+    /// it is always in the middle.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub place: Place,
     /// The [`Group`] it belongs to, by name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,
@@ -1580,7 +1645,10 @@ impl Layout {
                     }
                 }
                 Element::Image(im) => {
-                    if !rect_ok(&im.rect) || !(0.0..=1.0).contains(&im.opacity) {
+                    if !rect_ok(&im.rect)
+                        || !(0.0..=1.0).contains(&im.opacity)
+                        || im.aspect.is_some_and(|a| !(a.is_finite() && (0.05..=20.0).contains(&a)))
+                    {
                         return bad("image has invalid numbers");
                     }
                 }

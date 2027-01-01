@@ -122,6 +122,11 @@ impl<I: HidIo> Cooler<I> {
 }
 
 impl<I: HidIo> Source for Cooler<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // Every one of them reads its coolant's temperature.
+        candela_core::Facts { coolant: true, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }

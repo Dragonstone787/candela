@@ -447,7 +447,7 @@ fn the_bootloader_is_never_opened_and_no_message_reaches_it() {
     for entry in SUPPORTED {
         let why = models::admit(&found, entry).unwrap_err();
         assert!(why.contains("never opens 1e71:3011"), "{why}");
-        assert!(why.contains("bootloader"), "{why}");
+        assert!(why.contains("update mode"), "{why}");
     }
     // A model made up for it, of every model's kind: every message is refused on
     // either system's sizes, and opening it writes nothing.
@@ -813,9 +813,11 @@ fn golden_7_a_sensor_fault_gives_no_temperature_and_no_fresh_data() {
             .iter()
             .any(|n| n.contains("liquid sensor") && n.contains("SATA power"))
     );
+    assert_eq!(d.warning().as_deref(), Some("The cooler reports a fault of its liquid sensor."));
     // A good report clears it.
     io.push_reply(b_status((30, 2), (1500, 60), (0, 0)));
     assert_eq!(d.sensor_readings().len(), 1);
+    assert_eq!(d.warning(), None);
     assert!(
         !d.capabilities()
             .notes

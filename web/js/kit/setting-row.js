@@ -1,5 +1,5 @@
 // @ts-check
-// <cd-setting-row>: one setting of a settings card (docs/design/ui-plan.md 5.3,
+// <cd-setting-row>: one setting of a settings card (docs/develop/website-kit.md, "Layout",
 // "Settings form"): what it is on the left, its control on the right.
 //
 //   <cd-setting-row id="setting-fps" heading="Frame rate"

@@ -20,7 +20,8 @@ use crate::products::asus::board::{AuraBoard, X870E_EXTREME_SPEC};
 use crate::products::asus::harpe2::{HarpeIi, Mouse};
 use crate::products::corsair::dominator_titanium::DominatorTitanium;
 use crate::products::corsair::memory::{KitStick, MemoryKit, Stick};
-use crate::products::corsair::ls100::{Channel, Ls100, Ls100Setup, Mode, Monitor};
+use crate::products::corsair::ls100::{Channel, Ls100, Ls100Setup, Mode, Monitor, Strip};
+use crate::screen::Edge;
 use crate::products::keychron::{Layout, Q6He8k};
 use crate::products::catalog::SL_INF_WIRELESS_120;
 use crate::products::lianli::galahad_ii::GalahadIi;
@@ -74,7 +75,8 @@ impl ProductModel for WirelessCluster {
         vec![
             FanChannel::fan("fans", "Fans", self.fans.clamp(1, 4))
                 .with_min_duty(11.0)
-                .without_hand_back(),
+                .without_hand_back()
+                .kept_steady(),
         ]
     }
 }
@@ -466,7 +468,8 @@ impl VirtualDevice {
 
     /// The demo: the user's hardware. A UNI HUB SL-INF with seven SL-INF fans on
     /// three ports, a Galahad II LCD with three stock fans, an LS100 around a 34″
-    /// ultrawide (iCUE's ultrawide preset), two Dominator Titanium sticks (one
+    /// ultrawide (a 450 and a 350 mm strip on each long edge: iCUE's ultrawide preset
+    /// puts 900 mm on an edge that is 797 mm long), two Dominator Titanium sticks (one
     /// device, as the RAM driver makes them), a ROG
     /// Astral RTX 5090 (its LED count is a placeholder: the real card reports it),
     /// a ROG Crosshair X870E Extreme, a Keychron Q6 HE 8K, a ROG Harpe II Extreme
@@ -478,8 +481,21 @@ impl VirtualDevice {
             diagonal_in: 34.0,
             aspect: [43, 18],
         };
+        let strip = |length_mm, edge| Strip { length_mm, edge: Some(edge), monitor: 0 };
+        let around = Channel {
+            mode: Mode::Strips,
+            strips: vec![
+                strip(250, Edge::Left),
+                strip(450, Edge::Top),
+                strip(350, Edge::Top),
+                strip(250, Edge::Right),
+                strip(450, Edge::Bottom),
+                strip(350, Edge::Bottom),
+            ],
+            ..Channel::new(Mode::Strips, ultrawide)
+        };
         let ls100 = Ls100Setup {
-            channels: vec![Channel::new(Mode::Ultrawide, ultrawide), Channel::new(Mode::None, ultrawide)],
+            channels: vec![around, Channel::new(Mode::None, ultrawide)],
             ..Default::default()
         };
         // The sleep choices are the real drivers' (the hub has nine more effects).
@@ -902,7 +918,7 @@ mod tests {
             ]
         );
         let leds: Vec<usize> = set.iter().map(|d| d.total_leds()).collect();
-        assert_eq!(leds, [140, 36, 138, 22, 24, 0, 108, 1, 132]);
+        assert_eq!(leds, [140, 36, 126, 22, 24, 0, 108, 1, 132]);
         for d in &set {
             let drawing = d.drawing().expect("every demo device has a drawing");
             assert!(drawing.exact, "{}", d.info().id);
@@ -924,8 +940,9 @@ mod tests {
         assert_eq!(board.screen.unwrap().lcd.as_deref(), Some("virtual_lcd:motherboard"));
         let ls100 = set[2].setup().unwrap();
         assert_eq!(ls100.kind, "monitor_backlight");
-        assert_eq!(ls100.value["channels"][0]["mode"], "ultrawide");
-        assert_eq!(ls100.warnings.len(), 2, "900 mm of strip on a 797 mm edge, top and bottom");
+        assert_eq!(ls100.value["channels"][0]["mode"], "strips");
+        assert_eq!(ls100.value["channels"][0]["strips"].as_array().map(Vec::len), Some(6));
+        assert_eq!(ls100.warnings, Vec::<String>::new(), "the demo starts without a mistake");
     }
 
     #[test]

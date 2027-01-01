@@ -360,9 +360,11 @@ class CdKeyboardStored extends CdElement {
         ...('cell' in at && !key.round ? [{ label: t('swap'), icon: 'mirror', run: () => { this.swapping = at.cell; } }] : []),
         ...(was ? [{ label: t('putBack', { what: words(was.first, at) }), icon: 'undo', run: () => this.#change([{ at, was: numberAt(view, at), to: was.first }]) }] : []),
       ]);
+      // An icon only where a hotkey is: a changed key alone has none.
+      const hotkey = spots.find((s) => s.hotkey)?.hotkey;
       marks[key.id] = {
         text: spots.map((s) => s.text).join('\n'),
-        icon: actionIcon(spots.find((s) => s.hotkey)?.hotkey?.do.action ?? ''),
+        icon: hotkey ? actionIcon(hotkey.do.action) : '',
         tone: spots.some((s) => s.was) ? 'changed' : key.faint ? 'faint' : 'plain',
         items: onThisPc() && !this.swapping ? items : undefined,
       };

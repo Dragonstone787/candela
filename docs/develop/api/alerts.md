@@ -22,6 +22,7 @@ keeps which were added in `alerts_offered`. They only notify:
 | Drive health warning | `disk.fault` above 0.5 | Copy what matters to another drive |
 | Volume nearly full | `disk.used` above 90 % for 1 min | Off until you turn it on |
 | Low battery | `battery.lowest` below 15 % for 1 min | Ends when the device charges or is turned off |
+| A device warns of danger | `danger` | Added the first time a device's warning has the weight `danger` or `pump_fault` |
 
 Their `text` names the pin, the drive, the volume or the device.
 
@@ -38,7 +39,7 @@ said in the language until the user gives them another.
                 "notify": true, "sound": "strong-alert", "sound_volume": 80,
                 "profile": "Quiet", "power": "shutdown", "countdown_s": 60.0,
                 "state": "on", "since_s": 42, "text": "AIO coolant temperature at 46.1 °C, above 45 °C for 10 s",
-                "error": null, "value": 46.1, "signal_name": "AIO coolant temperature", "unit": "°C" } ],
+                "error": null, "value": 46.1, "value_text": null, "signal_name": "AIO coolant temperature", "unit": "°C" } ],
   "live": { "language": "en",
             "active": [ { "id": "a3", "edits": 0, "name": "Coolant too warm", "when": "above", "text": "…",
                           "since_s": 42, "notify": true, "sound": "strong-alert", "profile": "Quiet", "power": "shutdown" } ],
@@ -56,9 +57,12 @@ A rule has a `name` (1 to 64 characters, unique), `enabled`, and `when`:
 
 - `above` or `below`: `signal` is above (below) `limit` for `for_s` seconds. The alert ends once the value is back by
   `hysteresis`, at `limit − hysteresis` or less (`limit + hysteresis` or more).
+  A rule sent without `limit` (or with `null`) is refused with 400 "above and below need a limit".
 - `lost`: `signal` has no value for `for_s` seconds. After the service starts, sensors first get `lost_grace_s` (60 s)
   to appear. A sensor of a device or screen handed back (see [Hand back](device-connection.md#hand-back)) isn't lost
-  meanwhile.
+  meanwhile. Nor is one that an automatic rule stops by keeping Candela off PawnIO in a game (the processor's
+  temperatures, the motherboard chip's readings, an NVIDIA card's hot spot and memory), while it does and for 60 s
+  after.
 - `stalled`: a fan or pump stopped for `for_s` seconds. This is fan control's own check: 0 rpm while it should turn.
   `channels` (`[{"device", "channel"}]`) limits the rule to those. Empty is every fan and pump that reports its speed.
 - `slower`: a fan or pump that a test run measured (see [The fan test run](fan-test.md#the-fan-test-run) under Fan
@@ -73,6 +77,8 @@ A rule has a `name` (1 to 64 characters, unique), `enabled`, and `when`:
   - `text` names the fans by device, with the reason.
   - `channels` limits the rule to those. Empty is every fan and pump whose speed Candela sets. Devices paused, turned
     off or handed back, and fans left to their maker's program, don't count.
+  - A controller with a saved speed that isn't found or doesn't open counts too, after 60 s (`missing` in
+    `GET /api/fans`).
   - A controller that comes back after a moment (Candela opens it again within 30 s at first) shouldn't alert, so give
     it 45 s or so.
 - `critical`: the processor, the graphics card or the coolant reached its critical temperature, the levels of the fan
@@ -80,6 +86,10 @@ A rule has a `name` (1 to 64 characters, unique), `enabled`, and `when`:
   safety off; the fans' own rule is unchanged. A part whose sensor goes away while too hot keeps it on. The processor
   alone never shuts the PC down or sends it to sleep, since it protects itself: it notifies, and a power action counts
   down only while the graphics card or the coolant is too hot, from the moment one is.
+- `danger`: a device's warning (`warning` in [Devices](devices.md)) has the weight `danger` or `pump_fault`
+  (`warning_weight`) for `for_s` seconds: an MSI power supply with a pin or connector over its limit, an MSI cooler that
+  doesn't take the speeds or whose liquid is hot, a Corsair cooler that reports a pump fault. `text` is the device's
+  name with its driver's sentence, in English. A pump fault also counts as a stopped pump for `stalled`.
 
 Only fresh signals count as values (3 s), and temperatures go through the fan curves' plausibility check (see
 [Calculated sensors](sensors.md#calculated-sensors)). A missing value neither starts nor ends an alert: one that is on
@@ -150,7 +160,9 @@ Each rule has these:
 - `text`: what started it. For a stopped fan or pump, a critical temperature, the power pins and the WireView, a drive's
   health and fans without control it also says what to do now; where that would pass the 255 characters of a Windows
   notification, what to do comes first. The log keeps the text without it.
-- `value`, `signal_name` and `unit`: the signal of rules that watch one.
+- `value`, `signal_name` and `unit`: the signal of rules that watch one. `value_text` says it as a person would, in the
+  screen's language, for the signals of the offered alerts ("Fast SSD, 47 °C of 70 °C", "All drives fine", "All 6 pins
+  carry current", "Mouse, 58 %"), else `null`.
 
 `live` has these:
 
@@ -170,6 +182,8 @@ Two fields of an alert say whether there is news:
 `log` is newest first. `what` is `started`, `ended`, `countdown`, `stopped` (the countdown stopped because the alert
 ended, or only the processor is still too hot), `cancelled`, `waiting` (the shutdown waits for a screen's memory),
 `shutdown`, `suspend`, `failed` or `still_on` (the PC still runs 2 minutes after the order to shut down).
+After a start the service adds what the history kept of the last 30 days (`started`, `ended`, `waiting`, `shutdown`,
+`suspend`, `still_on`), once the history is open, older than what came since.
 
 `POST /api/alerts` with a rule (without `id`) adds it and answers `{"ok": true, "alert": {...}}` with its new `id`.
 `PUT /api/alerts/{id}` replaces one and `DELETE /api/alerts/{id}` removes it (404 for an unknown id). There can be at

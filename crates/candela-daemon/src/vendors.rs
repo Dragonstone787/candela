@@ -27,6 +27,10 @@ struct VendorApp {
     installed: &'static [&'static str],
 }
 
+/// SteelSeries GG (and the SteelSeries Engine before it), which only matters with a
+/// module for the devices it drives installed (see [`for_modules`]).
+pub const STEELSERIES_APP: &str = "SteelSeries GG";
+
 /// ASUS's program, which may hold the motherboard's LCD panel (`lcd/panel.rs`).
 pub const ARMOURY_APP: &str = "Armoury Crate / Aura";
 
@@ -144,8 +148,9 @@ const MSI_DEVICES: &str =
 /// module, the Vial app with the VIA and Vial keyboards' module or Keychron's, the X56's and the
 /// Sound BlasterX G6's programs with their modules, the memory makers' apps with the
 /// memory-stick module, the board makers' apps with it or with their boards',
-/// graphics cards' or laptops' lighting module, and the monitor makers' apps with their
-/// monitors' module.
+/// graphics cards' or laptops' lighting module, the monitor makers' apps with their
+/// monitors' module, and SteelSeries GG with a module for SteelSeries devices or MSI
+/// laptops' per-key keyboards.
 const ONLY_WITH: &[(&str, &[&str])] = &[
     ("ARCTIC Fan Controller", &[candela_drivers::arctic_fan_controller::DRIVER]),
     (WIREVIEW_APP, &[crate::modules::WIREVIEW]),
@@ -179,6 +184,14 @@ const ONLY_WITH: &[(&str, &[&str])] = &[
     ("PowerColor Keystone", &[candela_smbus::powercolor_gpu::DRIVER]),
     ("Sapphire TriXX", &[candela_smbus::sapphire_gpu::DRIVER]),
     ("ASRock Polychrome", &[DRAM, candela_drivers::asrock_polychrome_usb::DRIVER, candela_smbus::asrock_gpu::DRIVER]),
+    (
+        STEELSERIES_APP,
+        &[
+            candela_drivers::steelseries::DRIVER,
+            candela_lcd::drivers::steelseries_base_screen::DRIVER,
+            candela_drivers::msi_laptop_keyboard::DRIVER,
+        ],
+    ),
     ("MSI Gaming OSD", &[candela_drivers::msi_monitor::DRIVER]),
     ("LG UltraGear Control Center", &[candela_drivers::lg_monitor::DRIVER]),
 ];
@@ -855,20 +868,28 @@ const VENDOR_APPS: &[VendorApp] = &[
     // services and "Installed apps" entries aren't known yet: question 25 of
     // docs/protocols/gigabyte-rgb-fusion2.md.
     // SteelSeries GG drives SteelSeries lighting and writes the Arctis headsets'
-    // settings at its start and at every reconnect, as HeadsetControl, Linux
-    // Arctis Manager, Arctis Sound Manager and nova-chatmix-linux write them too
-    // (section 12 of docs/protocols/steelseries-headsets.md); none of their
-    // process names is known yet (section 12 of docs/protocols/steelseries.md).
-    // The SteelSeries driver says so in its notes instead.
+    // settings at its start and at every reconnect (section 12 of
+    // docs/protocols/steelseries-headsets.md). Its processes are named in
+    // SteelSeries' own help ("SteelSeriesGG.exe", "SteelSeriesGGClient.exe"), and
+    // the older SteelSeries Engine runs as "SteelSeriesEngine.exe"; the
+    // Engine also lights the per-key keyboards of MSI laptops (`msi_laptop_keyboard`).
+    // It counts only with a module that drives these ([`ONLY_WITH`]). HeadsetControl,
+    // Linux Arctis Manager, Arctis Sound Manager and nova-chatmix-linux write the
+    // headsets' settings too; their process names aren't known yet (section 12 of
+    // docs/protocols/steelseries.md).
+    VendorApp {
+        name: STEELSERIES_APP,
+        devices: "SteelSeries lighting and headsets, and MSI laptops' per-key keyboards",
+        makers: &["steelseries"],
+        drivers: &[candela_drivers::msi_laptop_keyboard::DRIVER],
+        prefixes: &["steelseriesgg", "steelseriesengine"],
+        installed: &["steelseries gg", "steelseries engine"],
+    },
     // Clevo's Control Center (and resellers' versions of it) drives the keyboards
     // and light bars of `ite_laptop`, but its processes' and "Installed apps"
     // entries' names aren't known from section 12 of
     // docs/protocols/ite-laptop-keyboards.md; nor are those of Tuxedo's programs.
     // The driver's notes name them instead.
-    // SteelSeries Engine (now SteelSeries GG) lights the per-key keyboards of MSI
-    // laptops (`msi_laptop_keyboard`) too, but the names of its processes and
-    // "Installed apps" entries aren't known from msi-perkeyrgb, which that driver
-    // is ported from.
     // The Vial app takes the first report it reads from a VIA or Vial keyboard as its
     // answer, Candela's replies too, and its later writes store what it read (section 12
     // of docs/protocols/via.md). Its build names it "Vial" and its Windows installer puts
@@ -1560,6 +1581,21 @@ mod tests {
         // G.Skill's, by its folder, whose row said only "Installed" before.
         assert!(list.iter().all(|w| w.running_known), "no row needs the \"Installed\" badge");
         assert!(!by("G.Skill Trident Z Lighting Control").running);
+    }
+
+    #[test]
+    fn steelseries_gg_is_found_and_matters_with_a_steelseries_module() {
+        for process in ["steelseriesgg", "steelseriesggclient", "steelseriesengine"] {
+            let found = conflicts(&[process.to_string()]);
+            assert_eq!(found.iter().map(|c| c.app).collect::<Vec<_>>(), [STEELSERIES_APP], "{process}");
+        }
+        let with = |m: &[&str]| crate::config::Config { modules: Some(m.iter().map(|m| m.to_string()).collect()), ..Default::default() };
+        assert!(!for_modules(STEELSERIES_APP, &with(&[])), "no note without a cause");
+        assert!(!for_modules(STEELSERIES_APP, &with(&[candela_drivers::via::DRIVER])));
+        for m in [candela_drivers::steelseries::DRIVER, candela_drivers::msi_laptop_keyboard::DRIVER] {
+            assert!(for_modules(STEELSERIES_APP, &with(&[m])), "{m}");
+        }
+        assert!(for_device("SteelSeries", candela_drivers::steelseries::DRIVER, |_| true).contains(&STEELSERIES_APP));
     }
 
     #[test]

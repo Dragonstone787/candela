@@ -217,11 +217,10 @@ impl<I: HidIo> Nzxt<I> {
                     .into(),
             );
         } else {
-            found.notes.push(
-                "It looked for fans and accessories when Candela started it: plug in another, \
-                 and turn the device off and on again under Devices to see it."
-                    .into(),
-            );
+            found.notes.push(format!(
+                "It looked for fans and accessories when Candela started it. {}",
+                crate::hid_util::FANS_CHANGED
+            ));
         }
     }
 }

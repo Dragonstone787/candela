@@ -3,7 +3,7 @@
 
 import { clamp, isObj } from './util.js';
 import { listText } from './format.js';
-import { language, messages, said } from './i18n.js';
+import { formatDate, formatTime, messages, said } from './i18n.js';
 
 // How a device in trouble stands, and the service's own sentences on it (`said.`:
 // word for word its texts, devices/worker.rs and candela-core's DeviceError). In the
@@ -37,14 +37,38 @@ const t = messages('shell.device', {
   'said.reopened': 'reconnecting: opened afresh',
   'said.corsair': 'timed out waiting for the device. The controller takes no commands. If iCUE or another program that drives Corsair devices runs, close it (Settings › This PC lists them). If none does, the controller may have hung: unplug its USB cable (or switch the PC off at the wall) and plug it in again',
   'said.icue': 'timed out waiting for the device. iCUE runs ({apps}) and sends this controller commands too, which can keep it from answering Candela: close iCUE and its services (Settings › This PC can stop them), then turn the device off and on in Candela. If it still takes no commands, unplug its USB cable (or switch the PC off at the wall) and plug it in again',
+  'said.hubResetting': "It stopped answering at {at}; Candela resets its USB connection.",
+  'said.hubReset': "It stopped answering at {at}; its USB connection was reset, and Candela opens it again.",
+  'said.hubAsk': "{why} It stopped at {at}: Reset starts its USB connection again.",
+  'said.hubFailed': "{why} It stopped at {at}, and Candela couldn't reset its USB connection: {whyNot}.",
+  'said.hubLeft': "{why} It stopped at {at}. Candela reset it {n} times in the last hour and leaves it now.",
+  'said.hubAgain': "stopped answering at {at}, {why}, works again",
+  'said.portReset': "USB port reset",
+  'said.deviceRestarted': "USB device restarted",
+  'said.savingOn': "{why} Its USB power saving is on, which can cause this: turn it off on this page.",
+  'said.savingLater': "{why} Its USB power settings changed after it last started: they apply once it is plugged in again or the PC restarts.",
+  'said.nodeHung': "The {what} stopped answering. Unplug its USB cable or switch the PC fully off (it's powered over SATA) to reset it. Close iCUE if it runs.",
+  'said.lt100Hung': "The {what} stopped answering. Unplug its USB cable and its power to reset it. Close iCUE if it runs.",
   'said.disconnected': 'device disconnected',
   'said.timeout': 'timed out waiting for the device',
   'said.notRunning': 'the device is not running',
+  'said.notRunningWhy': 'the device is not running: {why}',
+  'said.notFound': "the device isn't found",
+  'said.handedBack': 'the device is handed back',
+  'said.disabled': 'the device is disabled',
+  'said.lightingHandedBack': "its lighting is handed back: the card's own control runs it",
+  'said.notLeft': "it couldn't be left at its exit setting and may still run at the last speed Candela set",
+  'said.leftTo': '{app} runs, so the fan is left to it',
+  'said.gpuGone': "the graphics card isn't there any more",
+  'said.lostCurve': 'it follows the curve {name}, which no longer exists',
+  'said.lostCurves': 'it follows the curves {names}, which no longer exist',
+  'said.noValueFrom': 'no value from {names}: it follows its other sensors meanwhile',
   'said.io': 'I/O error: {why}',
   'said.protocol': 'protocol error: {why}',
   'said.unsupported': 'not supported: {why}',
   'battery.at': 'Battery {percent} %',
   'battery.charging': 'Battery {percent} %, charging',
+  'battery.chargingUnknown': 'Battery charging',
   'handed.back': 'Handed back',
   'handed.backAt': 'Handed back at {time}',
   'handed.capture': 'Handed back for a capture',
@@ -69,12 +93,15 @@ export function vidPidOf(id) {
 
 /**
  * A device's battery as text ("Battery 76 %, charging"), from its `battery` field
- * (`{percent, charging}`); null for devices without one, or before it is read.
+ * (`{percent, charging}`, `percent` null while it charges at a level that can't be told);
+ * null for devices without one, or before it is read.
  * @param {Record<string, any> | null | undefined} d
  */
 export function batteryText(d) {
   const b = d?.battery;
   if (isObj(b) && typeof b.percent === 'number') return t(b.charging ? 'battery.charging' : 'battery.at', { percent: Math.round(b.percent) });
+  // Charging at a level the device can't tell now.
+  if (isObj(b) && b.percent === null && b.charging === true) return t('battery.chargingUnknown');
   return null;
 }
 
@@ -225,9 +252,8 @@ export function handBackOf(x) {
 export function sinceText(iso, now = new Date()) {
   const d = new Date(iso);
   if (!iso || Number.isNaN(d.getTime())) return '';
-  const lang = language() === 'en' ? 'en-GB' : language();
-  const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(lang, { day: 'numeric', month: 'short' })}, ${time}`;
+  const time = formatTime(d);
+  return d.toDateString() === now.toDateString() ? time : `${formatDate(d, { day: 'numeric', month: 'short' })}, ${time}`;
 }
 
 /**

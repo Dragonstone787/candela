@@ -85,10 +85,11 @@ async fn programs_outputs_chatmix_and_game_profiles() {
     let v = app.get("/api/audio/apps").await;
     assert_eq!((v["backend"].clone(), v["supported"].clone(), v["error"].clone()), (json!("demo"), json!(true), Value::Null), "{v}");
     assert_eq!(v["outputs"].as_array().unwrap().len(), 4, "with the pretended VB-CABLE");
-    assert_eq!(v["outputs"][0], json!({ "id": "demo-out-speakers", "name": "Speakers (High Definition Audio)", "default": true, "linked": null }));
+    assert_eq!(v["outputs"][0], json!({ "id": "demo-out-speakers", "name": "Speakers (High Definition Audio)", "default": true, "bluetooth": false, "linked": null }));
     let spotify = program(&v, "spotify.exe");
     assert_eq!((spotify["running"].clone(), spotify["output"].clone(), spotify["tag"].clone()), (json!(true), Value::Null, Value::Null));
     assert_eq!(spotify["plays_on"], json!(["demo-out-speakers"]));
+    assert_eq!(spotify["output_set"], Value::Null, "no output chosen");
     assert_eq!(spotify["chatmix"]["state"], "off");
     assert_eq!(spotify["icon"], Value::Null, "the demo's programs have no icon of their own");
 
@@ -131,6 +132,7 @@ async fn programs_outputs_chatmix_and_game_profiles() {
     assert_eq!(r["program"]["output_name"], "Headset Earphone (USB Headset)");
     assert_eq!(r["program"]["output_connected"], true);
     assert_eq!(r["program"]["plays_on"], json!(["demo-out-headset"]));
+    assert_eq!(r["program"]["output_set"], true, "Windows has it set");
     assert_eq!(r["program"]["tag"], "music");
     let kept = lock(&app.state.config).audio_apps.programs["spotify.exe"].clone();
     assert_eq!(kept.output.as_deref(), Some("demo-out-headset"));

@@ -26,6 +26,10 @@ has no power of its own.
 **Stopped** means that the device failed several times in a row. Fix the cause, then click **Try again**. Until then,
 its fans do what you set under **When Candela stops**.
 
+If a device runs but looks wrong, after sleep or when a USB hub had a hiccup, use **Reconnect** in its menu. Candela
+closes it and opens it afresh. For a fan controller it asks first, as its fans follow the device's own control for that
+moment.
+
 ## The lights flicker or show the wrong colours
 
 Most of the time two programs are fighting over the device, so close the other one. If the colours are shifted, the
@@ -37,7 +41,8 @@ Some devices have a setting that helps:
   remember this, and then only Armoury Crate undoes it.
 - Lian Li UNI HUB SL-INF: raise **Packet pause**.
 - Corsair LS100: lower **Update rate** or raise **Command pause**.
-- If only dim colours flicker, try another **Output curve** or turn on **Smooth dim colours**.
+- If only dim colours flicker, try another **Output curve** or turn on **Smooth dim colours**. A device that takes
+  only still colours has no such switch: it never flickers that way.
 
 ## Animations aren't smooth
 

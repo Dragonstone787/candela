@@ -32,6 +32,7 @@
 pub mod ddp;
 pub mod e131;
 pub mod elgato;
+mod changed;
 #[cfg(test)]
 mod fake;
 pub mod govee;
@@ -42,17 +43,22 @@ mod light;
 pub mod mdns;
 pub mod nanoleaf;
 mod refind;
+mod senders;
 pub mod twinkly;
 mod watch;
 pub mod wiz;
 pub mod wled;
 pub mod yeelight;
 
-pub use light::{Layout, NetKind, NetLight, Panel, check_host};
+pub use light::{Layout, NetKind, NetLight, Panel, check_host, parse_address};
 
 use candela_core::device::Device;
 use serde::Serialize;
+use std::net::Ipv4Addr;
 use std::time::Duration;
+
+pub use changed::when_changed;
+pub use senders::searchable;
 
 /// The most lights a search keeps: whatever answers, it can't fill the memory.
 pub(crate) const MAX_FOUND: usize = 64;
@@ -175,8 +181,21 @@ pub struct Search {
 /// bridges and Elgato, and Govee's, LIFX's, Twinkly's, Yeelight's and WiZ's own searches.
 /// Only when the user asks for it.
 pub fn discover(wait: Duration) -> Search {
+    discover_from(wait, &[])
+}
+
+/// [`discover`], with every search sent from each of `from` (this PC's own
+/// addresses, see [`searchable`]) and the answers joined. Empty: from the one
+/// address the system picks.
+pub fn discover_from(wait: Duration, from: &[Ipv4Addr]) -> Search {
     let wait = wait.clamp(Duration::from_secs(1), Duration::from_secs(10));
-    let govee = |wait| match govee::discover(wait) {
+    let from = searchable(from.iter().copied());
+    let own = |f: fn(Duration, &[Ipv4Addr]) -> Search| -> Own {
+        let from = from.clone();
+        Box::new(move |wait| f(wait, &from))
+    };
+    let at = from.clone();
+    let govee = move |wait| match govee::discover(wait, &at) {
         Ok(lights) => Search {
             found: lights.into_iter().map(govee::found).collect(),
             notes: Vec::new(),
@@ -188,13 +207,14 @@ pub fn discover(wait: Duration) -> Search {
     };
     search(
         mdns::Target::default(),
+        &from,
         wait,
         vec![
             Box::new(govee),
-            Box::new(lifx::discover),
-            Box::new(twinkly::discover),
-            Box::new(yeelight::discover),
-            Box::new(wiz::discover),
+            own(lifx::discover),
+            own(twinkly::discover),
+            own(yeelight::discover),
+            own(wiz::discover),
         ],
     )
 }
@@ -214,13 +234,14 @@ const SERVICES: [(NetKind, &str); 4] = [
 
 fn search(
     target: mdns::Target,
+    from: &[Ipv4Addr],
     wait: Duration,
     own: Vec<Own>,
 ) -> Search {
     std::thread::scope(|s| {
         let browsing: Vec<_> = SERVICES
             .iter()
-            .map(|(kind, service)| (*kind, s.spawn(move || mdns::browse(service, wait, target))))
+            .map(|(kind, service)| (*kind, s.spawn(move || mdns::browse(service, wait, target, from))))
             .collect();
         let own: Vec<_> = own
             .into_iter()
@@ -330,7 +351,7 @@ mod tests {
                 notes: Vec::new(),
             }
         };
-        let s = search(target, Duration::from_millis(600), vec![Box::new(govee)]);
+        let s = search(target, &[], Duration::from_millis(600), vec![Box::new(govee)]);
         assert_eq!(s.found.len(), 2, "{s:?}");
         assert_eq!(s.found[0].kind, NetKind::Wled);
         assert_eq!(s.found[0].id.as_deref(), Some("wled:aabbccddeeff"));
@@ -342,6 +363,7 @@ mod tests {
                 to,
                 listen_group: false,
             },
+            &[],
             Duration::from_millis(200),
             vec![Box::new(|_| Search {
                 found: Vec::new(),
@@ -383,7 +405,7 @@ mod tests {
             to,
             listen_group: false,
         };
-        let s = search(target, Duration::from_millis(600), Vec::new());
+        let s = search(target, &[], Duration::from_millis(600), Vec::new());
         assert_eq!(
             s.found,
             vec![Found {

@@ -104,7 +104,7 @@ const AX1200I_NOTE: &str = "Nine of its ten 12 V channels are read; their number
 /// The device search's notes for the ones left alone.
 const NOT_SUPPORTED: &str = "not supported: no public source describes it";
 const NEEDS_DRIVER: &str =
-    "needs Corsair's driver (iCUE installs it) or WinUSB; the System page says how";
+    "needs Corsair's driver (iCUE installs it) or WinUSB; see Settings › This PC";
 const NO_PORT: &str = "Linux's serial driver for it (cp210x) made no port for it";
 const ELSEWHERE: &str = "Candela reads the AXi power supplies on Linux and Windows only";
 /// The serial way: the port under the device changed while Candela looked at it.
@@ -237,7 +237,7 @@ fn way_in(system: System, seen: &Seen) -> Way {
             Some(d) if d.eq_ignore_ascii_case(library::SERVICE) => Way::Library,
             Some(d) if d.eq_ignore_ascii_case("winusb") => Way::RawUsb,
             None => Way::LeftAlone(NEEDS_DRIVER.into()),
-            Some(d) => Way::LeftAlone(format!("its driver ({d}) is neither Corsair's nor WinUSB; the System page says what to do")),
+            Some(d) => Way::LeftAlone(format!("its driver ({d}) is neither Corsair's nor WinUSB; see Settings › This PC")),
         },
         System::Other => Way::LeftAlone(ELSEWHERE.into()),
     }
@@ -1137,7 +1137,7 @@ fn detect_among(
                 Loaded::Ready(runner) => Some(runner),
                 other => {
                     let why = other.why().unwrap_or_default();
-                    out.notes.push(format!("{VENDOR} {name}: {why}; the System page says what to do"));
+                    out.notes.push(format!("{VENDOR} {name}: {why}; see Settings › This PC"));
                     continue;
                 }
             },

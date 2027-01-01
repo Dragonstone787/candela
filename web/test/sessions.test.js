@@ -54,6 +54,8 @@ test('names: a program without .exe, a recording without a name, today and yeste
   assert.doesNotMatch(dayOf(new Date(2026, 11, 22, 12).getTime(), now), /2026/);
   assert.match(dayOf(new Date(2025, 11, 22, 12).getTime(), now), /2025/);
   assert.match(whenOf(new Date(2026, 11, 23, 20, 14).getTime(), now), /^Yesterday, .*14/);
+  assert.equal(dayOf(new Date(2026, 11, 23, 12).getTime(), now, { within: true }), 'yesterday', 'in the middle of a sentence');
+  assert.match(whenOf(new Date(2026, 11, 24, 0, 5).getTime(), now, { within: true }), /^today, /);
 });
 
 test('power is the sum of what is known, and says of what', () => {
@@ -77,6 +79,7 @@ describe('figures', () => {
     // 70.6 → 71 and 68.4 → 68: 3, though 2.2 lie between them.
     const f = byKey(session(), session({ readings: { 'gpu.temp': { avg: 63.8, max: 68.4 } } })).gpu;
     assert.deepEqual([f.text, f.was, f.diff, f.verdict, f.word], ['71 °C', '68 °C', '+3', 'worse', 'worse']);
+    assert.equal(f.spoken, '3 °C more', 'a screen reader says what the sign means');
   });
 
   test('better or worse only where one is, and past what chance does', () => {
@@ -105,7 +108,7 @@ describe('figures', () => {
   });
 
   test('the headline: how it ran, how hot, what it drew', () => {
-    assert.deepEqual(headlineOf(session()).map((f) => `${f.label}: ${f.text}`), ['Frame rate: 118 fps', '1 % low: 84 fps', 'GPU temperature: 71 °C', 'CPU temperature: 72 °C', 'CPU + GPU power: 329 W']);
+    assert.deepEqual(headlineOf(session()).map((f) => `${f.label}: ${f.text}`), ['Frame rate: 118 fps', '1 % low: 84 fps', 'GPU at most: 71 °C', 'CPU at most: 72 °C', 'CPU + GPU power: 329 W']);
   });
 });
 

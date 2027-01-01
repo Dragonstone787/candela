@@ -725,40 +725,40 @@
    "value":44
   },
   {
-   "avg":25,
+   "avg":28.18,
    "hardware":"Demo Ethernet 2.5G",
    "id":"net/demo_ethernet-3c1f77e0/down",
    "kind":"throughput",
    "label":"Download",
-   "max":25,
-   "min":25,
+   "max":28.18,
+   "min":28.18,
    "part":{"group":"net/demo_ethernet-3c1f77e0","key":"net:demo_ethernet-3c1f77e0","kind":"network","name":"Demo Ethernet 2.5G","source":"System"},
    "unit":"Mbit/s",
-   "value":25
+   "value":28.18
   },
   {
-   "avg":4,
+   "avg":4.5,
    "hardware":"Demo Ethernet 2.5G",
    "id":"net/demo_ethernet-3c1f77e0/up",
    "kind":"throughput",
    "label":"Upload",
-   "max":4,
-   "min":4,
+   "max":4.5,
+   "min":4.5,
    "part":{"group":"net/demo_ethernet-3c1f77e0","key":"net:demo_ethernet-3c1f77e0","kind":"network","name":"Demo Ethernet 2.5G","source":"System"},
    "unit":"Mbit/s",
-   "value":4
+   "value":4.5
   },
   {
-   "avg":54,
+   "avg":55,
    "hardware":"Demo NVMe SSD 2TB",
    "id":"drive/demo_nvme_ssd_2tb-5f0c21aa/temp",
    "kind":"temperature",
    "label":"Temperature",
-   "max":54,
-   "min":54,
+   "max":55,
+   "min":55,
    "part":{"group":"drive/demo_nvme_ssd_2tb-5f0c21aa","key":"drive:demo_nvme_ssd_2tb-5f0c21aa","kind":"storage","name":"Demo NVMe SSD 2TB","source":"System"},
    "unit":"°C",
-   "value":54
+   "value":55
   },
   {
    "avg":82,
@@ -797,28 +797,28 @@
    "value":100
   },
   {
-   "avg":158.3,
+   "avg":264.1,
    "hardware":"Demo NVMe SSD 2TB",
    "id":"drive/demo_nvme_ssd_2tb-5f0c21aa/read",
    "kind":"throughput",
    "label":"Read",
-   "max":158.3,
-   "min":158.3,
+   "max":264.1,
+   "min":264.1,
    "part":{"group":"drive/demo_nvme_ssd_2tb-5f0c21aa","key":"drive:demo_nvme_ssd_2tb-5f0c21aa","kind":"storage","name":"Demo NVMe SSD 2TB","source":"System"},
    "unit":"MB/s",
-   "value":158.3
+   "value":264.1
   },
   {
-   "avg":13.1,
+   "avg":21.9,
    "hardware":"Demo NVMe SSD 2TB",
    "id":"drive/demo_nvme_ssd_2tb-5f0c21aa/write",
    "kind":"throughput",
    "label":"Write",
-   "max":13.1,
-   "min":13.1,
+   "max":21.9,
+   "min":21.9,
    "part":{"group":"drive/demo_nvme_ssd_2tb-5f0c21aa","key":"drive:demo_nvme_ssd_2tb-5f0c21aa","kind":"storage","name":"Demo NVMe SSD 2TB","source":"System"},
    "unit":"MB/s",
-   "value":13.1
+   "value":21.9
   },
   {
    "avg":0,
@@ -833,16 +833,16 @@
    "value":0
   },
   {
-   "avg":34,
+   "avg":35,
    "hardware":"Demo SATA SSD 1TB",
    "id":"drive/demo_sata_ssd_1tb-9b7d0e13/temp",
    "kind":"temperature",
    "label":"Temperature",
-   "max":34,
-   "min":34,
+   "max":35,
+   "min":35,
    "part":{"group":"drive/demo_sata_ssd_1tb-9b7d0e13","key":"drive:demo_sata_ssd_1tb-9b7d0e13","kind":"storage","name":"Demo SATA SSD 1TB","source":"System"},
    "unit":"°C",
-   "value":34
+   "value":35
   },
   {
    "avg":70,
@@ -857,28 +857,28 @@
    "value":70
   },
   {
-   "avg":6.6,
+   "avg":10.9,
    "hardware":"Demo SATA SSD 1TB",
    "id":"drive/demo_sata_ssd_1tb-9b7d0e13/read",
    "kind":"throughput",
    "label":"Read",
-   "max":6.6,
-   "min":6.6,
+   "max":10.9,
+   "min":10.9,
    "part":{"group":"drive/demo_sata_ssd_1tb-9b7d0e13","key":"drive:demo_sata_ssd_1tb-9b7d0e13","kind":"storage","name":"Demo SATA SSD 1TB","source":"System"},
    "unit":"MB/s",
-   "value":6.6
+   "value":10.9
   },
   {
-   "avg":1.3,
+   "avg":2.2,
    "hardware":"Demo SATA SSD 1TB",
    "id":"drive/demo_sata_ssd_1tb-9b7d0e13/write",
    "kind":"throughput",
    "label":"Write",
-   "max":1.3,
-   "min":1.3,
+   "max":2.2,
+   "min":2.2,
    "part":{"group":"drive/demo_sata_ssd_1tb-9b7d0e13","key":"drive:demo_sata_ssd_1tb-9b7d0e13","kind":"storage","name":"Demo SATA SSD 1TB","source":"System"},
    "unit":"MB/s",
-   "value":1.3
+   "value":2.2
   },
   {
    "avg":0,
@@ -893,28 +893,28 @@
    "value":0
   },
   {
-   "avg":0.24,
+   "avg":0.27,
    "hardware":"Demo Wi-Fi 7",
    "id":"net/demo_wi_fi-a80b42d6/down",
    "kind":"throughput",
    "label":"Download",
-   "max":0.24,
-   "min":0.24,
+   "max":0.27,
+   "min":0.27,
    "part":{"group":"net/demo_wi_fi-a80b42d6","key":"net:demo_wi_fi-a80b42d6","kind":"network","name":"Demo Wi-Fi 7","source":"System"},
    "unit":"Mbit/s",
-   "value":0.24
+   "value":0.27
   },
   {
-   "avg":0.05,
+   "avg":0.06,
    "hardware":"Demo Wi-Fi 7",
    "id":"net/demo_wi_fi-a80b42d6/up",
    "kind":"throughput",
    "label":"Upload",
-   "max":0.05,
-   "min":0.05,
+   "max":0.06,
+   "min":0.06,
    "part":{"group":"net/demo_wi_fi-a80b42d6","key":"net:demo_wi_fi-a80b42d6","kind":"network","name":"Demo Wi-Fi 7","source":"System"},
    "unit":"Mbit/s",
-   "value":0.05
+   "value":0.06
   },
   {
    "avg":37,
@@ -965,28 +965,28 @@
    "value":0
   },
   {
-   "avg":1.71,
+   "avg":14.34,
    "hardware":"Ethernet",
    "id":"lhm/nic/ethernet/throughput/8",
    "kind":"throughput",
    "label":"Download Speed",
-   "max":1.71,
-   "min":1.71,
+   "max":14.34,
+   "min":14.34,
    "part":{"group":"lhm/nic/ethernet","key":"src:lhm/nic/ethernet","kind":"network","name":"Ethernet","source":"LibreHardwareMonitor"},
-   "unit":"MB/s",
-   "value":1.71
+   "unit":"Mbit/s",
+   "value":14.34
   },
   {
-   "avg":0.36,
+   "avg":3.02,
    "hardware":"Ethernet",
    "id":"lhm/nic/ethernet/throughput/7",
    "kind":"throughput",
    "label":"Upload Speed",
-   "max":0.36,
-   "min":0.36,
+   "max":3.02,
+   "min":3.02,
    "part":{"group":"lhm/nic/ethernet","key":"src:lhm/nic/ethernet","kind":"network","name":"Ethernet","source":"LibreHardwareMonitor"},
-   "unit":"MB/s",
-   "value":0.36
+   "unit":"Mbit/s",
+   "value":3.02
   },
   {
    "avg":49,
@@ -1001,28 +1001,28 @@
    "value":49
   },
   {
-   "avg":67,
+   "avg":68,
    "hardware":"NVIDIA GeForce RTX 5090",
    "id":"nvml/pci-1-0-0/hotspot",
    "kind":"temperature",
    "label":"GPU hot spot",
-   "max":67,
-   "min":67,
+   "max":68,
+   "min":68,
    "part":{"group":"nvml/pci-1-0-0","key":"gpu:pci-1-0-0","kind":"graphics_card","name":"ROG Astral RTX 5090 OC · PCIEX16_1","source":"NVML"},
    "unit":"°C",
-   "value":67
+   "value":68
   },
   {
-   "avg":62,
+   "avg":63,
    "hardware":"NVIDIA GeForce RTX 5090",
    "id":"nvml/pci-1-0-0/vram_temp",
    "kind":"temperature",
    "label":"GPU memory",
-   "max":62,
-   "min":62,
+   "max":63,
+   "min":63,
    "part":{"group":"nvml/pci-1-0-0","key":"gpu:pci-1-0-0","kind":"graphics_card","name":"ROG Astral RTX 5090 OC · PCIEX16_1","source":"NVML"},
    "unit":"°C",
-   "value":62
+   "value":63
   },
   {
    "avg":1510,
@@ -1061,16 +1061,16 @@
    "value":190.2
   },
   {
-   "avg":600,
+   "avg":575,
    "hardware":"NVIDIA GeForce RTX 5090",
    "id":"nvml/pci-1-0-0/power_limit",
    "kind":"power",
    "label":"Power limit",
-   "max":600,
-   "min":600,
+   "max":575,
+   "min":575,
    "part":{"group":"nvml/pci-1-0-0","key":"gpu:pci-1-0-0","kind":"graphics_card","name":"ROG Astral RTX 5090 OC · PCIEX16_1","source":"NVML"},
    "unit":"W",
-   "value":600
+   "value":575
   },
   {
    "avg":2175,

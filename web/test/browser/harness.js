@@ -673,3 +673,24 @@ export async function packProblems(page) {
     return found;
   });
 }
+
+/**
+ * The names that two or more buttons of the page have (what a screen reader says
+ * of each), with how many: "Remove" five times can't tell which one goes.
+ * Hidden ones don't count.
+ * @param {import('playwright-core').Page} page
+ * @returns {Promise<Record<string, number>>}
+ */
+export async function sameNamedButtons(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+  await cdp.detach();
+  /** @type {Record<string, number>} */
+  const count = {};
+  for (const n of nodes) {
+    const name = String(n.name?.value ?? '').trim();
+    if (n.ignored || n.role?.value !== 'button' || !name) continue;
+    count[name] = (count[name] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(count).filter(([, k]) => k > 1));
+}

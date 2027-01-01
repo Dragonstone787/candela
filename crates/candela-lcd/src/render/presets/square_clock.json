@@ -1,7 +1,7 @@
 {
   "name": "Clock",
   "background": { "type": "linear_gradient", "angle": 165,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/47" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Clock" } ],
   "elements": [
     { "type": "text", "group": "Clock", "text": "{time.ampm}", "pos": [0.5, 0.075], "size": 0.05, "color": "label" },
@@ -11,11 +11,11 @@
     { "type": "text", "group": "Clock", "text": "{date}", "pos": [0.5, 0.525], "size": 0.065, "color": "label" },
     { "type": "rect", "group": "CPU", "rect": [0.04, 0.64, 0.445, 0.32], "fill": "text/4", "corner": 0.035 },
     { "type": "rect", "group": "GPU", "rect": [0.515, 0.64, 0.445, 0.32], "fill": "text/4", "corner": 0.035 },
-    { "type": "text", "text": "CPU", "pos": [0.2625, 0.7], "size": 0.052, "color": "accent" },
+    { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.2625, 0.7], "size": 0.052, "color": "accent" },
     { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.2625, 0.8], "size": 0.13, "unit": "°" },
     { "type": "bar", "group": "CPU", "value": "cpu.load", "rect": [0.09, 0.9, 0.345, 0.014], "gradient": true,
       "colors": [ { "pos": 0, "color": "accent" }, { "pos": 1, "color": "secondary" } ] },
-    { "type": "text", "text": "GPU", "pos": [0.7375, 0.7], "size": 0.052, "color": "good" },
+    { "type": "text", "group": "GPU", "text": "GPU", "pos": [0.7375, 0.7], "size": 0.052, "color": "good" },
     { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.7375, 0.8], "size": 0.13, "unit": "°" },
     { "type": "bar", "group": "GPU", "value": "gpu.load", "rect": [0.565, 0.9, 0.345, 0.014], "gradient": true,
       "colors": [ { "pos": 0, "color": "good" }, { "pos": 1, "color": "warn" } ] }

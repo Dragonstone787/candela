@@ -95,8 +95,8 @@ export class DemoService {
     const fans = is('/api/fans');
     this.store = new Store(storage, stampOf(api), {
       profiles: Object.fromEntries(is('/api/profiles').profiles.map((/** @type {string} */ name) => {
-        const { fans: f, gpu } = is(`/api/profiles/${encodeURIComponent(name)}/settings`);
-        return [name, { scene: is(`/api/profiles/${encodeURIComponent(name)}`), fans: f, gpu }];
+        const { fans: f, gpu, displays = {}, devices = {} } = is(`/api/profiles/${encodeURIComponent(name)}/settings`);
+        return [name, { scene: is(`/api/profiles/${encodeURIComponent(name)}`), fans: f, gpu, displays, devices }];
       })),
       selected: is('/api/profiles').selected, quick: null, library: is('/api/lighting/library'), brightness: 1, before: 1, settings: {},
       appearance: is('/api/appearance'), dashboards: is('/api/dashboards').dashboards,
@@ -105,10 +105,11 @@ export class DemoService {
       screens: Object.fromEntries(is('/api/lcds').map((/** @type {any} */ l) => [l.id, l.settings])),
       volume: { level: 0.4, muted: false }, sound: { effects: {}, programs: {} }, osd: is('/api/osd').settings,
       hotkeys: { list: is('/api/hotkeys').hotkeys.map((/** @type {any} */ h) => ({ id: h.id, key: h.key, do: h.do, on: h.on })), note: true },
-      alerts: is('/api/alerts').alerts.map(({ state: _, title, error, text, since_s, signal_name, unit, value, ...rule }) => rule),
+      alerts: is('/api/alerts').alerts.map(({ state: _, title, error, text, since_s, signal_name, unit, value, value_text, ...rule }) => rule),
       gpu: { values: {}, presets: {}, at_start: false, after_sleep: false },
       monitors: { 'demo-display-1': 70, 'demo-display-2': 40 },
       animations: { own: [], areas: [] },
+      themes: [],
     });
     if (language !== null && this.store.state.appearance.language !== language) {
       this.store.state.appearance.language = language;
@@ -176,16 +177,21 @@ export class DemoService {
         const hit = m === method && pattern.exec(path);
         if (!hit) continue;
         const out = await run.call(this, { id: hit.slice(1).map(decodeURIComponent), q: new URLSearchParams(query), body: clone(body) ?? {} });
-        return out?.type ? { status: 200, ...out } : { status: 200, body: out };
+        // A file of another type has its text in `body`; an answer with a `type` field of its own (a theme) is JSON.
+        return typeof out?.type === 'string' && typeof out.body === 'string' ? { status: 200, ...out } : { status: 200, body: out };
       }
       if (method !== 'GET') throw this.refuse();
       const known = this.recorded[path];
       if (known?.status) return { status: known.status, body: known.is };
       if (known) return { status: 200, body: await this.file(path) };
       this.unknown.push(address);
-      return { status: 404, body: { error: this.notHere() } };
+      return { status: 404, body: { error: this.notHere(), demo: true } };
     } catch (e) {
-      if (e instanceof Refused) return { status: e.status, body: { error: e.message }, refused: method !== 'GET' && e.message === this.notHere() };
+      // `demo`: the demo's own refusal, which a page says calmly, not as a fault.
+      if (e instanceof Refused) {
+        const own = e.message === this.notHere();
+        return { status: e.status, body: { error: e.message, ...(own ? { demo: true } : {}) }, refused: method !== 'GET' && own };
+      }
       throw e;
     }
   }
@@ -414,7 +420,7 @@ export class DemoService {
   /** The accent colour as the LEDs show it: the theme's, at full brightness and strongly coloured. */
   ledAccent() {
     const a = this.state.appearance, dark = a.mode === 'dark' || (a.mode !== 'light' && globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
-    const id = dark ? a.dark : a.light, theme = this.themes?.find((/** @type {any} */ t) => t.id === id);
+    const id = dark ? a.dark : a.light, theme = this.allThemes().find((/** @type {any} */ t) => t.id === id);
     if (a.accent === 'graphite') return '#ffffff';
     const hex = (a.accent === 'lighting' ? this.mainColour() : null) ?? a.parts?.[id]?.['candela.accent'] ?? theme?.colors['button.background'] ?? '#5b9bff';
     const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), max = Math.max(...v), min = Math.min(...v);
@@ -441,6 +447,47 @@ export class DemoService {
     Object.assign(a, fields);
     this.changed({ type: 'appearance', appearance: this.appearance() });
     return this.appearance();
+  }
+
+  /** Candela's own and the bundled themes, then the visitor's. @returns {any[]} */
+  allThemes() { return [...(this.themes ?? []), ...(this.state.themes ?? []).map(({ css_text: _, ...t }) => t)]; }
+
+  /**
+   * `PUT /api/themes/{id}`: a theme of the visitor's, kept in this browser as the
+   * service keeps it in a file.
+   * @param {string} id @param {any} body
+   */
+  saveTheme(id, body) {
+    if (!/^[a-z0-9-]{1,48}$/.test(id)) throw this.refuse(400, 'a theme’s id has lowercase letters, digits and -, at most 48');
+    if ((this.themes ?? []).some((/** @type {any} */ t) => t.id === id)) throw this.refuse(403, 'Candela’s own and the bundled themes can’t be changed');
+    const name = String(body?.name ?? '').trim();
+    if (!name || name.length > 48) throw this.refuse(400, 'name: 1 to 48 characters');
+    if (!body.colors || typeof body.colors !== 'object' || !Object.keys(body.colors).length) throw this.refuse(400, 'colors: 1 to 1000');
+    const mine = (this.state.themes ??= []), theme = {
+      id, origin: 'user', name, type: ['light', 'hc', 'hcLight'].includes(body.type) ? body.type : 'dark',
+      ...(body.family ? { family: String(body.family) } : {}), ...(body.pair ? { pair: String(body.pair) } : {}),
+      ...(Array.isArray(body.palette) ? { palette: body.palette } : {}), css: !!body.candela?.css, colors: { ...body.colors }, ...(body.candela?.css ? { css_text: String(body.candela.css) } : {}),
+    };
+    const at = mine.findIndex((/** @type {any} */ t) => t.id === id);
+    if (at < 0 && mine.length >= 32) throw this.refuse(409, 'Candela keeps at most 32 themes of yours: delete one first');
+    if (at < 0) mine.push(theme); else mine[at] = theme;
+    this.changed({ type: 'themes' });
+    const { css_text: _, ...listed } = theme;
+    return listed;
+  }
+
+  /** `DELETE /api/themes/{id}`. @param {string} id */
+  deleteTheme(id) {
+    if ((this.themes ?? []).some((/** @type {any} */ t) => t.id === id)) throw this.refuse(403, 'Candela’s own and the bundled themes can’t be deleted');
+    const mine = this.state.themes ?? [];
+    if (!mine.some((/** @type {any} */ t) => t.id === id)) throw this.refuse(404, 'there is no such theme');
+    this.state.themes = mine.filter((/** @type {any} */ t) => t.id !== id);
+    const a = this.state.appearance;
+    if (a.light === id) a.light = 'candela-light';
+    if (a.dark === id) a.dark = 'candela-dark';
+    if (a.parts) delete a.parts[id];
+    this.changed({ type: 'themes' });
+    return { deleted: id };
   }
 
   /** `GET /api/settings`. */

@@ -50,8 +50,8 @@ your own scripts. Candela never reads game memory or injects anything into a gam
 These are the other endpoints. An adapter id in a path must be 1 to 64 lowercase letters, digits and `_` (400
 otherwise). The id is checked before any file is touched.
 
-- `GET /api/adapters/templates` returns `{"templates": [ ...definitions ]}`, one example per adapter type, for a "new
-  adapter" menu.
+- `GET /api/adapters/templates` returns `{"templates": [ ...definitions ]}`, the games' adapters that come with Candela
+  (see [Templates](#templates)), for a "new adapter" menu.
 - `GET /api/adapters/{id}` returns `{"id", "file", "definition": {...}, "error"}` for a user adapter, and 404 for
   unknown and built-in ones. `error` is the load error, or `null`. A file that isn't valid JSON comes back with
   `"definition": null` and its contents in `text`, so that it can be fixed. Other computers see `"(hidden)"` in place of

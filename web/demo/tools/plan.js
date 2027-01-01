@@ -8,14 +8,19 @@
 // - `query`: asked as `keep`, with a query (the route needs one).
 // - `live`: worked out in the browser as it runs (../service.js and the modules it
 //   uses): nothing to record.
+// - `made`: made up (made-up.js), from the answers recorded where it needs them.
 // - `none`: not in the demo, and why; the pages do without.
 
-/** @typedef {{ keep: true } | { query: string } | { each: (get: (path: string) => any) => string[] } | { live: true } | { none: string }} Take */
+import { REPORT, versions } from './made-up.js';
+
+/** @typedef {{ keep: true } | { query: string } | { each: (get: (path: string) => any) => string[] } | { live: true } | { made: (get: (path: string) => any) => unknown } | { none: string }} Take */
 
 const keep = /** @type {const} */ ({ keep: true });
 const live = /** @type {const} */ ({ live: true });
 /** @param {string} why @returns {Take} */
 const none = (why) => ({ none: why });
+/** @param {(get: (path: string) => any) => unknown} answer @returns {Take} */
+const made = (answer) => ({ made: answer });
 /** @param {(get: (path: string) => any) => string[]} list @returns {Take} */
 const each = (list) => ({ each: list });
 
@@ -34,7 +39,7 @@ export const OWN_FILES = ['animations.json'];
 export const PLAN = {
   '/api/adapters': keep,
   '/api/adapters/templates': keep,
-  '/api/adapters/{id}': each((get) => get('/api/adapters').adapters.map((/** @type {any} */ a) => a.id)),
+  '/api/adapters/{id}': each((get) => get('/api/adapters').adapters.filter((/** @type {any} */ a) => a.kind !== 'maker').map((/** @type {any} */ a) => a.id)),
   '/api/agents': none('the module is off'),
   '/api/alerts': keep,
   '/api/appearance': keep,
@@ -149,6 +154,7 @@ export const PLAN = {
   '/api/osd': keep,
   '/api/osd/groups/{id}/picture': none('the display is drawn by the service'),
   '/api/osd/layers/{id}/picture': live,
+  '/api/packs/common_names': none('the demo’s sensors are made up: a look goes out without them'),
   '/api/pairing': keep,
   '/api/parts': keep,
   '/api/processes': keep,
@@ -162,7 +168,7 @@ export const PLAN = {
   '/api/quick': live,
   '/api/quick/actions': keep,
   '/api/quick/sensors': keep,
-  '/api/report': none('there is no service to report on'),
+  '/api/report': made(() => REPORT),
   '/api/scene': keep,
   '/api/scene/clock': keep,
   '/api/screens': keep,
@@ -191,6 +197,6 @@ export const PLAN = {
   '/api/triggers': keep,
   '/api/update': keep,
   '/api/update/notes': none('the demo asks no other server'),
-  '/api/update/versions': none('the demo asks no other server'),
+  '/api/update/versions': made((get) => versions(get('/api/status').version)),
   '/api/wavelink': keep,
 };

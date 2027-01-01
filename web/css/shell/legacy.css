@@ -1,5 +1,5 @@
 /* The pages not yet on the kit (style.css), in the frame like every other page
-   (docs/design/ui-plan.md, 5.3 and 5.5): as wide as the page area, from its
+   (docs/develop/website-kit.md, "Layout"): as wide as the page area, from its
    left edge, with the frame's gutters. Their own widths go (1280 px, 1440 px,
    1680 px, centred); a template's own limit (the settings form's column) is
    the kit's. This sheet is in the shell layer, so it wins over

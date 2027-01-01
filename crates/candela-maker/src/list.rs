@@ -73,6 +73,9 @@ pub enum Listing {
     Verified,
     /// Nobody checked its maker.
     Unknown,
+    /// Verified until its entry ended on this day (`until`): what is installed after it
+    /// counts as unknown, what was installed until then stays verified.
+    Ended(String),
     /// It may not run, for this reason.
     Refused(String),
 }
@@ -147,13 +150,58 @@ impl MakersList {
         if let Some((vid, pid)) = m.usb_ids().into_iter().find(|&id| !e.usb.iter().any(|r| r.holds(id))) {
             return Listing::Refused(format!("it names the USB id {vid:04x}:{pid:04x}, which isn't {}'s", e.name));
         }
-        if day(today) > day(&e.until) { Listing::Unknown } else { Listing::Verified }
+        if day(today) > day(&e.until) { Listing::Ended(e.until.clone()) } else { Listing::Verified }
+    }
+
+    /// The entries that end within `days` days of `today`, or have ended, each with the
+    /// days left (below 0 once it has ended), the soonest first.
+    pub fn ending(&self, today: &str, days: i64) -> Vec<(&Entry, i64)> {
+        let Some(now) = day(today).map(day_number) else { return Vec::new() };
+        let mut out: Vec<(&Entry, i64)> = self
+            .makers
+            .iter()
+            .filter_map(|e| Some((e, day_number(day(&e.until)?) - now)))
+            .filter(|(_, left)| *left <= days)
+            .collect();
+        out.sort_by_key(|(_, left)| *left);
+        out
     }
 
     /// The entry whose repository is `repository`.
     pub fn by_repository(&self, repository: &str) -> Option<&Entry> {
         self.makers.iter().find(|e| e.repository.eq_ignore_ascii_case(repository))
     }
+}
+
+/// The day `2027-12-31` (UTC) of a time in seconds since 1970.
+pub fn day_of(seconds: u64) -> String {
+    // Howard Hinnant's days-to-civil.
+    let z = (seconds / 86_400) as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Whether a package installed at `installed` (seconds since 1970) was installed by the
+/// end of the day `until`.
+pub fn installed_by(installed: u64, until: &str) -> bool {
+    matches!((day(&day_of(installed)), day(until)), (Some(a), Some(b)) if a <= b)
+}
+
+/// Days since 1970 of a day.
+fn day_number((y, m, d): (u16, u8, u8)) -> i64 {
+    let (y, m, d) = (i64::from(y) - i64::from(m <= 2), i64::from(m), i64::from(d));
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 /// A day `2027-12-31` as numbers to compare.
@@ -189,6 +237,21 @@ mod tests {
     }
 
     #[test]
+    fn days_are_counted_by_the_calendar() {
+        assert_eq!(day_of(0), "1970-01-01");
+        assert_eq!(day_of(1_830_297_599), "2027-12-31");
+        assert_eq!(day_of(1_709_164_800), "2024-02-29");
+        assert!(installed_by(1_830_297_599, "2027-12-31"));
+        assert!(!installed_by(1_830_297_600, "2027-12-31"), "the next day");
+        assert!(!installed_by(0, "someday"));
+        let l = list(&SecretKey::new().unwrap());
+        let left = |today: &str| l.ending(today, 60).into_iter().map(|(_, n)| n).collect::<Vec<_>>();
+        assert_eq!(left("2027-11-01"), [60]);
+        assert!(left("2027-10-31").is_empty(), "61 days left");
+        assert_eq!(left("2028-01-02"), [-2], "ended");
+    }
+
+    #[test]
     fn the_list_counts_only_with_its_own_key() {
         let (own, other, maker) = (SecretKey::new().unwrap(), SecretKey::new().unwrap(), SecretKey::new().unwrap());
         let l = list(&maker);
@@ -204,7 +267,7 @@ mod tests {
         let (key, other) = (SecretKey::new().unwrap(), SecretKey::new().unwrap());
         let (mut l, m) = (list(&key), manifest());
         assert_eq!(l.about(&m, &key.public(), TODAY), Listing::Verified);
-        assert_eq!(l.about(&m, &key.public(), "2028-01-01"), Listing::Unknown, "the entry ran out");
+        assert_eq!(l.about(&m, &key.public(), "2028-01-01"), Listing::Ended("2027-12-31".into()), "the entry ran out");
         let refused = |l: &MakersList, m: &Manifest, k: &SecretKey| match l.about(m, &k.public(), TODAY) {
             Listing::Refused(why) => why,
             x => panic!("{x:?}"),

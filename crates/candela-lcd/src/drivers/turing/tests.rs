@@ -61,7 +61,7 @@ fn screen(rec: &Recorder, p: &PortInfo) -> TuringScreen {
 fn frame(w: u32, h: u32, dot: Option<(u32, u32, [u8; 3])>) -> Frame {
     let mut rgba = vec![0u8; (w * h * 4) as usize];
     for px in rgba.chunks_mut(4) {
-        px.copy_from_slice(&[10, 20, 30, 255]);
+        px.copy_from_slice(&[8, 20, 32, 255]);
     }
     if let Some((x, y, c)) = dot {
         let o = ((y * w + x) * 4) as usize;
@@ -109,7 +109,7 @@ fn revision_a_sends_the_box_around_what_changed() {
     assert_eq!(w.len(), 1);
     assert_eq!(w[0][..6], rev_a::bitmap(0, 0, 320, 480), "the first picture is sent whole");
     assert_eq!(w[0].len(), 6 + 320 * 480 * 2);
-    assert_eq!(w[0][6..8], rgb565(10, 20, 30).to_le_bytes());
+    assert_eq!(w[0][6..8], rgb565_at([8, 20, 32], 0, 0).to_le_bytes());
 
     s.show_frame(&frame(320, 480, None)).unwrap();
     assert!(rec.take().is_empty(), "an unchanged picture sends nothing");
@@ -135,7 +135,7 @@ fn revision_b_asks_its_model_and_sends_big_endian_pixels() {
     s.show_frame(&frame(320, 480, Some((0, 0, [255, 0, 0])))).unwrap();
     let w = rec.take();
     assert_eq!(w[0][..10], rev_b::bitmap(0, 0, 320, 480));
-    assert_eq!(w[0][10..14], [0xf8, 0x00, 0x08, 0xa3], "red, then the background (RGB565 big-endian)");
+    assert_eq!(w[0][10..14], [0xf8, 0x00, 0x08, 0xa4], "red, then the background (RGB565 big-endian)");
     s.set_mode(&LcdMode::Off).unwrap();
     assert_eq!(rec.take(), [rev_b::command(rev_b::SET_BRIGHTNESS, &[0]).to_vec()]);
     s.set_mode(&LcdMode::Live).unwrap();
@@ -232,7 +232,7 @@ fn turned_pictures_reach_the_panel_the_right_way_round() {
     let panel = s.to_panel(&f);
     let at = |x: usize, y: usize| panel[(y * 320 + x) * 3..(y * 320 + x) * 3 + 3].to_vec();
     assert_eq!(at(319, 0), [255, 0, 0]);
-    assert_eq!(at(0, 0), [10, 20, 30]);
+    assert_eq!(at(0, 0), [8, 20, 32]);
     s.set_option("turn", &serde_json::json!("180")).unwrap();
     let f = frame(320, 480, Some((0, 0, [255, 0, 0])));
     let panel = s.to_panel(&f);

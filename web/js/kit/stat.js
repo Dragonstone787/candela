@@ -4,6 +4,7 @@
 import { html, nothing } from '../base/lit.js';
 import { CdReading, tileHead, tileText } from './tile.js';
 import './sparkline.js';
+import { unitText } from '../lib/format.js';
 
 /**
  * A reading's name, its value big with the unit beside it, a line under it, and
@@ -47,7 +48,7 @@ export class CdStat extends CdReading {
       <p class="kit-stat-value" data-part="stat-value">${this.loading
         ? html`<span class="kit-skeleton kit-stat-num"><span class="vh">${tileText('loading')}</span></span>`
         : html`${this.stale ? html`<span class="vh">${tileText('stale')}: </span>` : nothing}<span class="kit-stat-num">${this.shown}</span>${this.unit
-          ? html`<span class="kit-stat-unit" data-part="stat-unit">${this.unit}</span>` : nothing}`}</p>
+          ? html`<span class="kit-stat-unit" data-part="stat-unit">${unitText(this.unit)}</span>` : nothing}`}</p>
       ${sub ? html`<p class="kit-stat-sub">${sub}</p>` : nothing}
       ${this.trend ? html`<cd-sparkline class="kit-stat-spark" area .data=${this.trend} .span=${this.span} kind=${this.kind || nothing}
         tone=${tone || nothing}></cd-sparkline>` : nothing}`;

@@ -1,5 +1,5 @@
 // @ts-check
-// Matching for search (docs/design/ui-plan.md, 3.3), without the DOM: the words
+// Matching for search (docs/develop/website-frame.md, "Search"), without the DOM: the words
 // typed match in any order, each as the start of a word, accents and case
 // ignored. A match in the title counts most, then the keywords, then the line
 // under it.

@@ -9,12 +9,13 @@ texts! {
         "Instalación de Candela",
         "Instalação do Candela",
     ];
+    // The README's sentence, as far as it fits in the line under the heading.
     SUBTITLE = [
-        "RGB lighting, hardware monitor and game effects",
-        "RGB-Beleuchtung, Hardware-Überwachung und Spieleffekte",
-        "Éclairage RGB, surveillance du matériel et effets de jeu",
-        "Iluminación RGB, monitor de hardware y efectos de juego",
-        "Iluminação RGB, monitor de hardware e efeitos de jogo",
+        "Controls the lights, fans and screens in your PC",
+        "Steuert Beleuchtung, Lüfter und Bildschirme in deinem PC",
+        "Pilote l’éclairage, les ventilateurs et les écrans de votre PC",
+        "Controla las luces, los ventiladores y las pantallas de tu PC",
+        "Controla as luzes, as ventoinhas e as telas do seu PC",
     ];
 
     // The options.
@@ -306,6 +307,14 @@ texts! {
         "Windows démarre toujours le Candela de {dir}. Pour démarrer celui-ci à la place, décochez puis cochez «\u{a0}Démarrer avec Windows\u{a0}» dans le menu de l’icône de Candela, dans la zone de notification.",
         "Windows sigue iniciando el Candela de {dir}. Para iniciar este en su lugar, desmarca y vuelve a marcar «Iniciar con Windows» en el menú del icono de Candela en la bandeja.",
         "O Windows continua iniciando o Candela de {dir}. Para iniciar este no lugar dele, desmarque e marque de novo “Iniciar com o Windows” no menu do ícone do Candela na bandeja.",
+    ];
+    /// After a failed copy, when the Candela that ran was started again.
+    OLD_RUNS_AGAIN = [
+        "The version you had runs again.",
+        "Die bisherige Version läuft wieder.",
+        "La version précédente fonctionne de nouveau.",
+        "La versión que tenías vuelve a funcionar.",
+        "A versão que você tinha voltou a funcionar.",
     ];
     NOT_OPENED = [
         "Setup runs with administrator rights, so it didn't start Candela (it would run with them too). Open Candela from the Start menu.",

@@ -48,6 +48,9 @@ After you have gone back to an older version, the settings it doesn't know are m
 Candela checks every download against its checksum and Candela's signature. **Not signed** means that the build you're
 running can't check a signature.
 
+On a weak connection a download that breaks off goes on where it stopped at the next try. Candela tries it again by
+itself after an hour, then after 6 and 24 hours, and then once a day.
+
 If Candela is installed for all users but runs without administrator rights, it can't replace its own files. Click
 **Install with administrator rights** and confirm.
 

@@ -1,8 +1,8 @@
 // @ts-check
-// The Profiles page's logic (no DOM; pages/profiles.js, docs/design/ui-plan.md
-// 8.9): the page's addresses, the order of the tiles, what a tile's places say,
-// which automatic rule is in effect and why the running profile runs, the rules
-// as the page shows and saves them, and new names.
+// The Profiles page's logic (no DOM; pages/profiles.js, docs/develop/website.md, "The pages"): the
+// page's addresses, the order of the tiles, what a tile's places say, which automatic rule is in
+// effect and why the running profile runs, the rules as the page shows and saves them, and new
+// names.
 //
 // The contracts: `GET /api/profiles` (`active`, `selected`, `auto`, `auto_index`,
 // `summary`) as the shell keeps it in `store.profile` and `store.profileSummary`,

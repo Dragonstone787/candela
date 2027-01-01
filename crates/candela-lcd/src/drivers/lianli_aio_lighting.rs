@@ -49,8 +49,9 @@
 //! changes (a command identical to the last one on the connection is skipped), never
 //! per frame. "Candela colours" sends the pump head's and the fans' colour only when it
 //! visibly changes, at most `max_rate` updates a second (one at most: that is
-//! FanControl.LianLi's rate, the only one any source gives, third check). The device notes say so in plain words, with the chosen rate: the pump head
-//! and the fans show one colour each and step through fast effects. The protocol has no save,
+//! FanControl.LianLi's rate, the only one any source gives, third check), and only
+//! lighting that stands still ([`OutputMode::Still`]): a moving effect is one colour
+//! that fits. The device notes say so in plain words, with the chosen rate. The protocol has no save,
 //! flash or EEPROM command, and Candela sends none; `stop` sends nothing at all, so
 //! the AIO keeps its last setting. Whether the AIO stores `83`/`85` in flash by
 //! itself is open; `docs/research/lianli.md` has the owner's test that would settle
@@ -163,8 +164,6 @@ fn rate_text(rate: f64) -> String {
     }
 }
 
-/// Frames from the engine (all LEDs), of which each zone's mean goes out throttled.
-const MAX_FPS: f32 = 30.0;
 /// After a failed send, the pacer waits this long before trying again.
 const RETRY_AFTER: Duration = Duration::from_millis(250);
 /// After this many failed sends in a row (2 s of them) the failure is lasting:
@@ -229,9 +228,8 @@ const MODE_HELP: &str = "What the pump head and fan lights show. \"AIO's own lig
     times a second. The AIO's own effects, \"Motherboard ARGB\" (the motherboard's ARGB \
     header drives the lights) and \"Off\" are sent once when chosen.";
 const RATE_HELP: &str = "Candela colours only: the most colour updates sent to the AIO per \
-    second (one command per zone that changed), once a second at most. This is why the pump \
-    head and the fans step through fast effects: each takes one colour, sent as a command the \
-    AIO may write to its flash memory, which wears out.";
+    second (one command per zone that changed), once a second at most: each takes one colour, \
+    sent as a command the AIO may write to its flash memory, which wears out.";
 const COLOR_HELP: &str = "Used by the AIO's own effects (Static colour uses colour 1; not \
     every effect uses all four). Sent once when changed, never per frame.";
 const SPEED_HELP: &str = "Speed of the AIO's own effects.";
@@ -927,7 +925,9 @@ impl Device for AioLighting {
             )
         };
         Capabilities {
-            output: OutputMode::Live { max_fps: MAX_FPS },
+            // Frames (all LEDs) only once the lighting stands still, of which each
+            // zone's mean goes out throttled.
+            output: OutputMode::Still { min_interval_ms: (1000.0 / rate.clamp(MIN_RATE, MAX_RATE)).round() as u32 },
             keepalive_ms: None,
             notes: vec![
                 "Experimental: not yet tested on real hardware.".into(),
@@ -938,10 +938,10 @@ impl Device for AioLighting {
                     "Pump head: it can only show one colour at a time (its LEDs can't be set one \
                      by one), and every colour is a command the AIO may write to its flash \
                      memory, which wears out; nobody knows whether it does. So with Candela \
-                     colours the pump head changes at most {} a second (Updates per second) and \
-                     only when its colour visibly changes: it steps through fast effects behind \
-                     your other devices. The AIO's own effects run smoothly on the AIO and are \
-                     sent once when chosen.",
+                     colours it gets still colours only, at most {} a second (Updates per \
+                     second) and only when its colour visibly changes: a moving effect shows as \
+                     one colour that stands still. The AIO's own effects run smoothly on the AIO \
+                     and are sent once when chosen.",
                     rate_text(rate)
                 ),
                 fans,
@@ -1610,8 +1610,8 @@ mod tests {
         assert_eq!((rate.default.as_f64(), rate.value.as_f64()), (Some(1.0), Some(1.0)));
         assert_eq!(opt(&d, "color_1").default, json!("#ff0000"));
         assert!(d.capabilities().notes.iter().any(|n| n.contains("flash")));
-        assert_eq!(d.capabilities().output, OutputMode::Live { max_fps: 30.0 });
-        // The notes say why the pump head steps and what the fans get.
+        assert_eq!(d.capabilities().output, OutputMode::Still { min_interval_ms: 1000 }, "no moving effects: it may store every colour");
+        // The notes say why the pump head stands still and what the fans get.
         let note = |d: &AioLighting, start: &str| d.capabilities().notes.into_iter().find(|n| n.starts_with(start)).unwrap();
         assert!(note(&d, "Pump head:").contains("at most once a second"), "{}", note(&d, "Pump head:"));
         assert!(note(&d, "Pump head:").contains("one colour at a time"));
@@ -1625,6 +1625,7 @@ mod tests {
         assert_eq!(opt(&d, "max_rate").value, json!(1.0), "clamped");
         d.set_option("max_rate", &json!(0.5)).unwrap();
         assert!(note(&d, "Pump head:").contains("at most 0.5 times a second"));
+        assert_eq!(d.capabilities().output, OutputMode::Still { min_interval_ms: 2000 });
         d.set_option("color_3", &json!("#ABCDEF")).unwrap();
         assert_eq!(opt(&d, "color_3").value, json!("#abcdef"));
         // Laid out like the product: two light bars on the pump head, fan rings above.

@@ -289,6 +289,7 @@ impl Engine {
                 mask: None,
                 shown: None,
                 hold_clock: false,
+                aspect: 1.0,
             };
             draw_scene(&mut rt, &ctx, &lights, &mut scratch, canvas);
         };
@@ -306,7 +307,7 @@ impl Engine {
                     draw(&mut canvas, step * k as f64, if k == 0 { lead } else { step as f32 });
                     let slot = (first + k) % count;
                     for (out, &device) in frames.iter_mut().zip(devices) {
-                        self.encode_device(&canvas, slot as u64, device, &mut out[slot]);
+                        self.encode_device(&canvas, slot as u64, device, &mut out[slot], None);
                     }
                 }
                 return Ok(frames.into_iter().map(|frames| DeviceCycle { frames, period, exact: true, offset, lap: None, unfaded: Vec::new(), shortest: Vec::new() }).collect());
@@ -332,7 +333,7 @@ impl Engine {
             if k >= warm {
                 kept.push(ranges.iter().flat_map(|r| canvas[r.clone()].iter().copied()).collect());
                 for (i, &device) in devices.iter().enumerate() {
-                    self.encode_device(&canvas, k as u64, device, &mut shown[i]);
+                    self.encode_device(&canvas, k as u64, device, &mut shown[i], None);
                     if !seen[i].is_empty() {
                         changes[i] += f64::from(biggest_change(&seen[i], &shown[i]));
                     }
@@ -364,7 +365,7 @@ impl Engine {
                     at += r.len();
                 }
                 for (out, &device) in out.iter_mut().zip(devices) {
-                    self.encode_device(canvas, slot as u64, device, &mut out[slot]);
+                    self.encode_device(canvas, slot as u64, device, &mut out[slot], None);
                 }
             }
             out
@@ -442,7 +443,15 @@ impl Engine {
         }
         let mut periods = Vec::new();
         let mut warmup: Option<f64> = None;
-        for layer in self.layers_on(device).into_iter().map(|on| on.layer).filter(|l| draws(l)) {
+        // Only what shows: a layer covered by an opaque one above doesn't move the
+        // light, unless that one lets some LEDs through (see [`see_through`]).
+        let shown = self.shown_on(device);
+        let layers = if shown.iter().any(|l| see_through(&l.spec.effect)) {
+            self.layers_on(device).into_iter().map(|on| on.layer).collect()
+        } else {
+            shown
+        };
+        for layer in layers.into_iter().filter(|l| draws(l)) {
             match layer_shape(layer)? {
                 Some(Shape::Exact(p)) => periods.push(p),
                 Some(Shape::Seamless { warmup: w, .. }) => warmup = Some(warmup.unwrap_or(0.0).max(w)),
@@ -458,6 +467,13 @@ impl Engine {
         }
         Ok(lap.map_or(Shape::Seamless { warmup: 0.0, lap: None }, Shape::Exact))
     }
+}
+
+/// An effect that leaves some LEDs to the layers under it however opaque its
+/// layer is: a gauge in an order that leaves LEDs out, or screen ambience without
+/// a picture.
+fn see_through(effect: &EffectSpec) -> bool {
+    matches!(effect, EffectSpec::Gauge { direction: crate::effects::GaugeDirection::Custom, .. } | EffectSpec::ScreenAmbience(_))
 }
 
 /// The layer is on and not invisible for good.
@@ -613,6 +629,18 @@ mod tests {
         e
     }
 
+    /// [`engine`] with the layers above the first at half opacity, so the ones
+    /// under them show through.
+    fn blended(layers: Vec<EffectSpec>) -> Engine {
+        let mut e = engine(layers);
+        let mut scene = e.scene().clone();
+        for l in scene.layers.iter_mut().skip(1) {
+            l.opacity = Param::Const(0.5);
+        }
+        e.set_scene(scene).unwrap();
+        e
+    }
+
     fn wave(speed: f32) -> EffectSpec {
         EffectSpec::rainbow_wave(Param::Const(speed))
     }
@@ -659,7 +687,7 @@ mod tests {
     fn unchanged_lighting_gives_the_same_cycle_whenever_it_is_worked_out() {
         let signals = SignalBus::default();
         let breathe = EffectSpec::Breathing { colors: vec![Rgb::new(0, 0, 255)], period: Param::Const(2.0), min: 0.0 };
-        let mut e = engine(vec![wave(0.25), breathe]);
+        let mut e = blended(vec![wave(0.25), breathe]);
         for _ in 0..37 {
             e.render(0.0, 0.05, &signals);
         }
@@ -695,7 +723,9 @@ mod tests {
         glow.opacity = Param::Const(0.6);
         let mut scene = SceneSpec { layers: vec![LayerSpec::new("wave", wave(0.25)), red_on_b, glow], ..Default::default() };
         // The sticks share a wave across them; fan cluster "a" breathes over the rest.
-        let shared = DeviceScene::own(vec![LayerSpec::new("sticks", wave(0.5))], true);
+        let mut sticks_wave = LayerSpec::new("sticks", wave(0.5));
+        sticks_wave.opacity = Param::Const(0.5);
+        let shared = DeviceScene::own(vec![sticks_wave], true);
         scene.groups.insert("memory".into(), shared);
         let mut own = LayerSpec::new("own", breathe(1.0));
         own.opacity = Param::Const(0.5);
@@ -738,14 +768,14 @@ mod tests {
     fn layers_come_round_together_or_not_at_all() {
         let breathe = |period: f32| EffectSpec::Breathing { colors: vec![Rgb::new(0, 0, 255)], period: Param::Const(period), min: 0.0 };
         // A 4 s wave under a 3 s breath (opacity blends them): 12 s.
-        let e = engine(vec![wave(0.25), breathe(3.0)]);
+        let e = blended(vec![wave(0.25), breathe(3.0)]);
         let c = e.device_cycle(0, 20.0, 20.0, &SignalBus::default()).unwrap();
         assert!((c.period - 12.0).abs() < 1e-9 && c.frames.len() == 240 && c.exact, "{}", c.period);
         // A solid colour under the wave adds nothing.
         let e = engine(vec![EffectSpec::Solid { color: Rgb::new(9, 9, 9) }, wave(0.5)]);
         assert!((e.device_cycle(0, 10.0, 20.0, &SignalBus::default()).unwrap().period - 2.0).abs() < 1e-9);
         // 4 s and 3.7 s meet only after 148 s: a seamless loop instead.
-        let e = engine(vec![wave(0.25), breathe(3.7)]);
+        let e = blended(vec![wave(0.25), breathe(3.7)]);
         assert!(!e.device_cycle(0, 20.0, 20.0, &SignalBus::default()).unwrap().exact);
     }
 
@@ -819,7 +849,7 @@ mod tests {
         assert!(c.frames[0].iter().any(|c| c.r.max(c.g).max(c.b) > 40));
         // Layers that only meet after too long loop seamlessly too.
         let breathe = EffectSpec::Breathing { colors: vec![Rgb::new(0, 0, 255)], period: Param::Const(3.7), min: 0.0 };
-        let c = engine(vec![wave(0.25), breathe]).device_cycle(0, 20.0, 20.0, &SignalBus::default()).unwrap();
+        let c = blended(vec![wave(0.25), breathe]).device_cycle(0, 20.0, 20.0, &SignalBus::default()).unwrap();
         assert!(!c.exact && c.lap.is_none() && c.period >= 10.0 - 1e-9);
     }
 
@@ -994,6 +1024,20 @@ mod tests {
         assert!(!e.stands_still(0) && e.stands_still(1));
         e.render(3.5, 0.05, &signals);
         assert!(e.stands_still(0));
+    }
+
+    #[test]
+    fn black_over_a_rainbow_stands_still_and_is_black() {
+        let signals = SignalBus::default();
+        let mut e = engine(vec![wave(0.25), EffectSpec::Solid { color: Rgb::new(0, 0, 0) }]);
+        let mut still = fans("a");
+        still.output = OutputMode::Still { min_interval_ms: 2000 };
+        e.set_devices(vec![still, fans("b")]);
+        assert!(e.stands_still(0), "the rainbow under the black doesn't show");
+        e.render(0.5, 0.05, &signals);
+        let mut out = Vec::new();
+        e.device_frame(0, &mut out);
+        assert!(!out.is_empty() && out.iter().all(|c| *c == Rgb::new(0, 0, 0)), "{:?}", out.first());
     }
 
     #[test]

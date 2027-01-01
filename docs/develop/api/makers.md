@@ -13,7 +13,7 @@ closed box) and `crates/candela-daemon/src/makers.rs` (adding, versions).
   "makers": [
     { "id": "example", "name": "Example Lighting", "version": "1.0.0", "about": "Hubs.",
       "website": "https://example.com", "support": "https://example.com/support",
-      "sha256": "9f2c…", "key": "5353 67B5 2AEA 8E78", "verified": false, "logo": null,
+      "sha256": "9f2c…", "key": "5353 67B5 2AEA 8E78", "verified": false, "verified_until": null, "logo": null,
       "texts": { "de": { "Hubs.": "Hubs.", "colours": "Farben" } },
       "products": [
         { "id": "hub_pro", "name": "Hub Pro", "kind": "controller", "usb": ["1209:0001"],
@@ -36,6 +36,8 @@ closed box) and `crates/candela-daemon/src/makers.rs` (adding, versions).
 ```
 
 - `verified`: the key is on Candela's list of manufacturers, for all USB ids of the package.
+- `verified_until`: the last day of the package's entry, once it has passed, while the package stays verified because
+  it was installed by then (`2027-12-31`); else `null`. A version installed after that day isn't verified.
 - `key`: the number of the key, for comparing by eye.
 - `logo`: the address of the package's logo, only while the package is verified.
 - `texts`: the package's own translations of what it says here, by language and English text.
@@ -133,12 +135,14 @@ devices, by the device's id. A device whose manufacturer has no list isn't in it
       "newest": "1.4.0", "newer": true, "withdrawn": null, "choice": null,
       "versions": [
         { "version": "1.4.0", "date": "2026-12-20", "kind": "recommended", "notes": "The pump starts more quietly.",
-          "page": "https://example.com/support", "from": "1.2.0", "withdrawn": null, "cannot": null, "installed": false } ]
+          "page": "https://example.com/support", "from": "1.2.0", "withdrawn": null, "cannot": null, "installed": false,
+          "older": false } ]
     }
   },
   "job": { "maker": "example", "product": "hub_pro", "name": "Hub Pro", "to": "1.4.0", "at": 1766830000,
            "state": "running", "percent": 40, "restarting": false, "error": null },
-  "interrupted": []
+  "interrupted": [],
+  "on_battery": null
 }
 ```
 
@@ -148,18 +152,26 @@ devices, by the device's id. A device whose manufacturer has no list isn't in it
 - `withdrawn`: why the installed version was withdrawn.
 - `minutes`: how long an update takes at most, or `null` if Candela can't install one.
 - `choice`: what the user decided about `newest`: `{"kind": "skip"}`, `{"kind": "later", "until": 1766830000}` or `null`.
+- `versions[].older`: `true` for a version older than the installed one (installing it goes back), `false` for the
+  installed one and newer ones, `null` when the device doesn't tell its version.
 - `versions[].cannot`: why Candela can't install that version, or `null` if it can. `elsewhere`: the list only says that
   it exists, and `page` has more. `experimental`: nobody vouches for the package, and experimental drivers are off.
   `not_for_it`: another hardware revision, a version that can't go over the installed one, or a withdrawn one.
 - `job`: the update that runs, or the last one since the start. `state` is `running`, `done`, or `failed` with `error`.
 - `interrupted`: updates that a power cut or a fault ended, with `maker`, `product`, `name`, `at` and `to`, the version to
   go on with (`null` if there is none any more).
+- `on_battery`: `{"percent": 45}` while the PC runs on its battery (`percent` is `null` when the system doesn't say),
+  for the question before an update; `null` on mains, without a battery, or when the system doesn't tell.
 
 These are for this PC only and answer like `GET /api/firmware`:
 
 - `POST /api/firmware/install` with `{"maker": "example", "product": "hub_pro", "version": "1.4.0"}` starts an update, or
-  goes on with one that was cut off. It answers 400 with the reason if it can't.
+  goes on with one that was cut off. It answers 400 with the reason if it can't, among them a PC on its battery
+  below 30 % ("Plug the laptop in first").
 - `POST /api/firmware/choice` with the same fields and `"choice"` (`later`, `skip` or `offer`), as for packages.
+- `POST /api/firmware/forget` with `{"maker": "example", "product": "hub_pro"}`: the device of an update in
+  `interrupted` isn't there any more (sent back or lost). Its note and the file kept to finish it go. It answers 400
+  while that update runs or when there is none of that product.
 
 While an update runs, the device stays closed. Candela's own update, a shutdown, the end of the service, Setup and the
 uninstaller wait for it or refuse. Firmware is never installed by itself. `firmware` in [`GET /api/status`](status.md)

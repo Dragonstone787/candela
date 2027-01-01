@@ -36,7 +36,8 @@ running. Close it. Some devices also have to be powered off and on once after th
 The row at the bottom of the sidebar shows the running profile and the brightness. Click it to switch profiles, dim
 everything, put on a quick light or change the [brightness of your
 monitors](hotkeys.md#change-the-brightness-of-your-monitors). The sun next to it turns all lights off and back on at the
-brightness they had, also when a hotkey or the tray icon turned them off.
+brightness they had, also when a hotkey or the tray icon turned them off. A device that an automatic profile left to
+another program, or that you handed back to its own lighting, stays lit: the row then says "Off, except" and names it.
 
 A quick light only covers your own lighting, which comes back when you click the bookmark in that row, when the profile
 changes or when Candela restarts.

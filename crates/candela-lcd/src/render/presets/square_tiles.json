@@ -1,7 +1,7 @@
 {
   "name": "Four tiles",
   "background": { "type": "linear_gradient", "angle": 160,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/58" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Memory" } ],
   "elements": [
     { "type": "rect", "group": "CPU", "rect": [0.04, 0.04, 0.44, 0.44], "fill": "text/4", "corner": 0.04 },

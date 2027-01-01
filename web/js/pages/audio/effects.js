@@ -77,6 +77,9 @@ const t = messages('audio.effects', {
   presetOn: 'Preset {name} set, effects on',
   custom: 'Your own values.',
   saved: 'Saved presets',
+  // The saved presets' heading in the list of presets, under the built-in ones.
+  yours: 'Yours',
+  customOption: 'Your own values',
   savedText: 'Equalisers and settings imported from other programs (Import from other programs, over the list of devices). Use sets what the preset holds, and turns the effects on; everything else stays as it is.',
   use: 'Use',
   remove: 'Remove',
@@ -135,7 +138,7 @@ const t = messages('audio.effects', {
   pluginAgain: 'Your effects are kept, but Candela’s plugin isn’t on this device any more: Windows lists it under a new id (another USB port, a new driver, paired again). Use it on this device again.',
   noise: 'Noise removal',
   noiseSet: 'Noise removal: {name}',
-  noiseText: 'Takes out steady noise: fans, hum, the room. Low is light on the CPU; Medium and High take out more, with more CPU. Runs where the microphone records at 48 kHz, as Windows does by default.',
+  noiseText: 'Takes out steady noise: fans, hum, the room. Low leaves a little of the room, High may make a voice sound processed. All three cost the same. Runs where the microphone records at 48 kHz, as Windows does by default. Lighter on the CPU: Light (RNNoise) in Advanced.',
   noiseNoPlugin: 'Runs once Candela’s plugin is on this microphone.',
   noiseNotHere: 'Runs where Candela’s effects run.',
   health: 'Noise removal: {text}',
@@ -716,7 +719,31 @@ export class AudioEffects {
   }
 
   /** The preset, one of the kind's. @param {any} fx @param {DeviceKind} kind @param {FxDevice} dev @param {boolean} off */
-  #preset(fx, kind, dev, off) {
+  #preset(fx, kind, dev, off, withSaved = false) {
+    const saved = withSaved ? savedOf(fx, kind, dev.id) : [];
+    if (saved.length) {
+      const options = [
+        ...(dev.preset ? [] : [{ value: '', label: t('customOption') }]),
+        ...presetsOf(fx, kind).map((p) => ({ value: p.id, label: p.name })),
+        ...saved.map((p) => ({ value: `saved:${p.name}`, label: p.name, group: t('yours') })),
+      ];
+      return settingRow({
+        id: 'afx-preset', heading: t('preset'), help: t('presetText'), stack: true,
+        content: html`<cd-select small label=${t('preset')} hide-label data-role="afx-preset" ?disabled=${off}
+          .options=${options} .value=${live(dev.preset ?? '')}
+          @change=${(/** @type {Event} */ e) => {
+            const v = String(/** @type {any} */ (e.currentTarget).value);
+            const p = v.startsWith('saved:') ? saved.find((x) => `saved:${x.name}` === v) : null;
+            if (p) {
+              this.change(kind, dev.id, 'afx-saved', { settings: p.settings, ...(p.enabled === null ? turnOn(dev) : { enabled: p.enabled }) },
+                t('savedUsed', { name: p.name }));
+            } else if (v) {
+              const on = turnOn(dev, v);
+              this.change(kind, dev.id, 'afx-preset', { preset: v, ...on }, t(on.enabled ? 'presetOn' : 'presetSet', { name: presetName(fx, kind, v) }));
+            }
+          }}></cd-select>`,
+      });
+    }
     return settingRow({
       id: 'afx-preset', heading: t('preset'), help: t('presetText'), description: dev.preset ? '' : html`<span class="settings-muted">${t('custom')}</span>`,
       stack: true,
@@ -733,11 +760,11 @@ export class AudioEffects {
 
   /**
    * A device's effects on its page: what the module brings, without it; else,
-   * in Simple, the plugin in one line, the effects' switch, the preset, the
-   * volume and (a microphone's) noise removal; in Advanced the status line, the
+   * in Simple, the plugin in one line, the effects' switch, the preset (the
+   * saved presets in its list, under Yours), the volume and (a microphone's) noise removal; in Advanced the status line, the
    * plugin with all its buttons, the switch, the preset, the saved presets, the
-   * chain and the editor of the stage chosen (`stage`, its key; the first one
-   * while none is). Both views change the same settings: switching between
+   * chain and the editor of the stage chosen (`stage`, its key; while none is,
+   * an output's equaliser, a microphone's first one). Both views change the same settings: switching between
    * them changes nothing.
    * @param {DeviceKind} kind @param {string} id @param {string} name  Its name, while the effects don't list it.
    * @param {string} stage @param {(key: string) => void} pick  Chooses a stage.
@@ -764,14 +791,15 @@ export class AudioEffects {
         ${gone}
         <div class="afx-rows">
           ${this.#enabled(kind, dev, off)}
-          ${this.#preset(fx, kind, dev, off)}
+          ${this.#preset(fx, kind, dev, off, true)}
           ${this.#volume(fx, kind, dev, off)}
           ${kind === 'input' ? this.#noise(fx, dev, off) : nothing}
         </div>
       </div>`;
     }
     const stages = stagesOf(kind, dev.settings, fx);
-    const chosen = stages.find((st) => st.key === stage) ?? stages[0];
+    // An output opens on its equaliser, though the gain before it runs first.
+    const chosen = stages.find((st) => st.key === stage) ?? (kind === 'output' ? stages.find((st) => st.key === 'eq') : null) ?? stages[0];
     return html`<div class="afx-window" data-kind=${kind} data-mode="advanced">
       ${status}
       ${this.#inCharge(fx, kind, dev)}

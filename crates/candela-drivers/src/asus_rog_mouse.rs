@@ -1386,7 +1386,12 @@ impl<I: HidIo> Device for RogMouse<I> {
         self.kept_key()
     }
 
+    /// None while the mouse sleeps or is off, so an old level isn't shown or warned
+    /// about as today's; it comes back with the mouse.
     fn battery(&self) -> Option<Battery> {
+        if matches!(self.presence, Presence::Asleep { .. }) {
+            return None;
+        }
         self.settings
             .battery
             .map(|(percent, charging)| Battery { percent, charging })
@@ -1819,6 +1824,17 @@ mod tests {
             assert_eq!(m.battery(), Some(Battery { percent: 70, charging: false }), "{link:?}");
             assert_eq!(mouse.asked([0x12, 0x07]), 60, "{link:?}");
         }
+    }
+
+    #[test]
+    fn a_mouse_that_sleeps_or_is_off_has_no_level() {
+        let mouse = Answering::new(Link::Receiver, (12, false));
+        let mut m = RogMouse::new(mouse.clone(), meta(PID_SPEEDNOVA_RECEIVER, "ROG SPEEDNOVA")).unwrap();
+        m.start().unwrap();
+        m.write_frame(&[Rgb::new(1, 0, 0)]).unwrap();
+        assert_eq!(m.battery(), Some(Battery { percent: 12, charging: false }), "level read");
+        m.sleeping("no acknowledgement");
+        assert_eq!(m.battery(), None, "device gone, no level");
     }
 
     #[test]

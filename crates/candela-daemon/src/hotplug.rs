@@ -42,7 +42,7 @@ use crate::supervise::sleep_unless_shutdown;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 /// How often the presence check looks (and, without device-change notifications,
 /// reads the device lists).
@@ -175,7 +175,8 @@ impl Seen {
         }
         // Blocking for up to about a second while it looks.
         let ram = hid && devices.ram_retry_due(now) && devices.retry_ram(cfg, now);
-        let due = devices.reconnect_due(now, &self.ids, self.wireless) || ram;
+        let openrgb = devices.openrgb_due(&ov.openrgb(cfg), now);
+        let due = devices.reconnect_due(now, &self.ids, self.wireless) || ram || openrgb;
         // Devices that couldn't be opened before: like new ones.
         if let Some(there) = self.supported.as_ref() {
             new.extend(devices.unopened_due(now, there, self.wireless, runs));
@@ -206,34 +207,77 @@ pub fn spawn(state: Arc<AppState>, seen: Seen) {
     }
 }
 
-/// Tells from two readings of both clocks whether the system slept in between.
+/// Tells from two readings of two clocks whether the system slept in between: the
+/// time awake and the time since the start including sleep. On Linux these are
+/// `CLOCK_MONOTONIC` and `CLOCK_BOOTTIME`, whose difference grows only while the
+/// system sleeps, so a wall clock set right (a time server after an empty board
+/// battery) isn't taken for a wake.
 #[derive(Clone, Copy, Debug)]
 pub struct SleepWatch {
-    mono: Instant,
-    wall: SystemTime,
+    awake: Duration,
+    total: Duration,
 }
 
 impl SleepWatch {
-    pub fn new(mono: Instant, wall: SystemTime) -> Self {
-        Self { mono, wall }
+    #[cfg(test)]
+    pub fn new(awake: Duration, total: Duration) -> Self {
+        Self { awake, total }
     }
 
-    /// Takes the clocks' readings now; true when the wall clock moved [`SLEPT`]
-    /// further than the process's own clock since the last reading. A wall clock
-    /// set back (or forward by less) counts as no sleep.
+    /// The clocks now.
     #[cfg_attr(windows, allow(dead_code))]
-    pub fn slept(&mut self, mono: Instant, wall: SystemTime) -> bool {
-        let passed = mono.saturating_duration_since(self.mono);
-        let walled = wall.duration_since(self.wall).unwrap_or_default();
-        *self = Self { mono, wall };
-        walled > passed + SLEPT
+    pub fn now() -> Self {
+        let (awake, total) = clocks();
+        Self { awake, total }
     }
+
+    /// Takes the clocks' readings; true when the time with sleep moved [`SLEPT`]
+    /// further than the time awake since the last reading.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn slept(&mut self, awake: Duration, total: Duration) -> bool {
+        let passed = awake.saturating_sub(self.awake);
+        let with_sleep = total.saturating_sub(self.total);
+        *self = Self { awake, total };
+        with_sleep > passed + SLEPT
+    }
+
+    /// [`SleepWatch::slept`] with the clocks now.
+    #[cfg_attr(windows, allow(dead_code))]
+    pub fn slept_now(&mut self) -> bool {
+        let (awake, total) = clocks();
+        self.slept(awake, total)
+    }
+}
+
+/// The time awake and the time with sleep, since the system started.
+#[cfg(target_os = "linux")]
+fn clocks() -> (Duration, Duration) {
+    let read = |clock: libc::clockid_t| {
+        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: a valid clock id and a pointer to a timespec of our own.
+        if unsafe { libc::clock_gettime(clock, &mut t) } != 0 {
+            return Duration::ZERO;
+        }
+        Duration::new(u64::try_from(t.tv_sec).unwrap_or(0), u32::try_from(t.tv_nsec).unwrap_or(0))
+    };
+    (read(libc::CLOCK_MONOTONIC), read(libc::CLOCK_BOOTTIME))
+}
+
+/// Elsewhere the process's own clock and the wall clock since the first reading:
+/// a wall clock set back counts as no sleep.
+#[cfg(not(target_os = "linux"))]
+#[cfg_attr(windows, allow(dead_code))]
+fn clocks() -> (Duration, Duration) {
+    use std::time::SystemTime;
+    static START: std::sync::OnceLock<(Instant, SystemTime)> = std::sync::OnceLock::new();
+    let (mono, wall) = *START.get_or_init(|| (Instant::now(), SystemTime::now()));
+    (mono.elapsed(), SystemTime::now().duration_since(wall).unwrap_or_default())
 }
 
 /// `last`: what the device lists said at the last reading.
 fn run(state: &Arc<AppState>, mut last: Seen) {
     #[cfg_attr(windows, allow(unused_mut, unused_variables))]
-    let mut clocks = SleepWatch::new(Instant::now(), SystemTime::now());
+    let mut clocks = SleepWatch::now();
     let mut guard = crate::supervise::Guard::new("the presence check");
     while sleep_unless_shutdown(state, EVERY) {
         if let Err(pause) = guard.run(|| look(state, &mut last, &mut clocks))
@@ -249,7 +293,7 @@ fn run(state: &Arc<AppState>, mut last: Seen) {
 #[cfg_attr(windows, allow(unused_variables))]
 fn look(state: &Arc<AppState>, last: &mut Seen, clocks: &mut SleepWatch) {
     #[cfg(not(windows))]
-    if clocks.slept(Instant::now(), SystemTime::now()) {
+    if clocks.slept_now() {
         crate::session_events::resumed(state);
     }
     // Going to sleep: the devices were just let go of for it, and all of them are started
@@ -518,7 +562,7 @@ mod tests {
         let mut seen = before_the_first_search(&state);
         assert!(seen.supported.as_ref().is_some_and(|s| s.contains("hid-mouse")));
         let readings = || usb.readings.load(Ordering::SeqCst);
-        let mut clocks = SleepWatch::new(Instant::now(), SystemTime::now());
+        let mut clocks = SleepWatch::now();
         crate::session_events::suspending(&state);
         look(&state, &mut seen, &mut clocks);
         assert_eq!(readings(), 1, "only the one before the first search");
@@ -530,18 +574,27 @@ mod tests {
     }
 
     #[test]
-    fn a_wall_clock_jump_beyond_the_time_that_passed_is_a_sleep() {
-        let (m0, w0) = (Instant::now(), SystemTime::now());
-        let mut watch = SleepWatch::new(m0, w0);
+    fn time_with_sleep_beyond_the_time_awake_is_a_sleep() {
         let secs = Duration::from_secs;
+        let (a0, t0) = (secs(100), secs(100));
+        let mut watch = SleepWatch::new(a0, t0);
         // Both clocks moved alike: awake.
-        assert!(!watch.slept(m0 + secs(3), w0 + secs(3)));
-        // The process stood still for a while the wall clock went on: asleep.
-        assert!(watch.slept(m0 + secs(6), w0 + secs(3 + 3 + 600)));
-        // A small adjustment (NTP) or a clock set back: not a sleep.
-        let (m1, w1) = (m0 + secs(6), w0 + secs(606));
-        assert!(!watch.slept(m1 + secs(3), w1 + secs(8)));
-        assert!(!watch.slept(m1 + secs(6), w1 - secs(3600)));
+        assert!(!watch.slept(a0 + secs(3), t0 + secs(3)));
+        // The time awake stood still for a while the time with sleep went on: asleep.
+        assert!(watch.slept(a0 + secs(6), t0 + secs(3 + 3 + 600)));
+        // A little apart: not a sleep.
+        assert!(!watch.slept(a0 + secs(9), t0 + secs(606 + 8)));
+    }
+
+    /// A wall clock set forward (a time server after an empty board battery) moves
+    /// neither clock the watch reads: no wake, so the devices aren't started anew.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_watch_doesnt_read_the_wall_clock() {
+        let mut watch = SleepWatch::now();
+        let (awake, total) = clocks();
+        assert!(total >= awake, "the time with sleep is never behind");
+        assert!(!watch.slept_now());
     }
 
     #[test]

@@ -21,7 +21,7 @@ pub mod time;
 
 pub use layout::{
     Background, Bar, CircleShape, ClockHands, Color, Corners, Element, Group, ImageElement, LabelPos,
-    Layout, LitColours, Particles, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
+    Layout, LitColours, Particles, Place, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
     Threshold, ValueText, When, color_at, threshold_color,
 };
 pub use lighting::Lighting;
@@ -222,6 +222,17 @@ pub fn template_bindings(t: &str) -> Vec<String> {
 /// Whether a text's template shows words from outside (`{media.title}`) that `values` has now.
 fn template_has_words(t: &str, values: &dyn Values) -> bool {
     template_bindings(t).iter().any(|b| values.text(b).is_some())
+}
+
+/// Whether a text's digits take equal widths, so its numbers don't jump as they
+/// change: when it shows a reading or the time. A date, a song's title and other
+/// words keep the font's own digits.
+fn template_is_tabular(t: &str, values: &dyn Values) -> bool {
+    parse_template(t).iter().any(|p| match p {
+        Part::Field { name, .. } if time::is_time_name(name) => !name.starts_with("date"),
+        Part::Field { name, .. } => values.text(name).is_none(),
+        Part::Text(_) => false,
+    })
 }
 
 /// Whether any field of a template has something to show (a template without
@@ -477,27 +488,113 @@ struct History {
     last: Option<Duration>,
     /// Samples taken in all (the graph changes with each).
     taken: u64,
+    /// The range the graph shows: it widens at once to show every sample and
+    /// narrows a little with each new one, so it never jumps in.
+    range: Option<(f32, f32)>,
+}
+
+/// After this long without a look (or three of the graph's intervals, if that is
+/// longer) a graph shows a gap.
+const GAP_AFTER: Duration = Duration::from_secs(3);
+
+/// How much of the way to a narrower range the graph goes with each sample.
+const NARROWING: f32 = 0.1;
+
+/// The least span of a graph's automatic range: its own, else 5 for a temperature,
+/// 10 for a percentage and a tenth of the value otherwise.
+fn least_span(s: &Sparkline, latest: f32) -> f32 {
+    if let Some(span) = s.min_span.filter(|m| m.is_finite()) {
+        return span.max(0.0);
+    }
+    let name = s.value.as_str();
+    if name.ends_with("temp") || name.ends_with("hotspot") {
+        5.0
+    } else if name.ends_with("load") || name.ends_with(".fan") {
+        10.0
+    } else {
+        latest.abs() / 10.0
+    }
+}
+
+/// The range that shows `samples`: the graph's fixed ends, the lowest and highest
+/// sample for the others, at least [`least_span`] apart.
+fn wanted_range(s: &Sparkline, samples: &VecDeque<f32>) -> Option<(f32, f32)> {
+    let (low, high) = samples
+        .iter()
+        .filter(|v| v.is_finite())
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+    if low > high {
+        return None;
+    }
+    let (mut lo, mut hi) = (s.min.unwrap_or(low), s.max.unwrap_or(high));
+    let latest = samples.iter().rev().copied().find(|v| v.is_finite()).unwrap_or(0.0);
+    let span = least_span(s, latest);
+    if hi - lo < span {
+        match (s.min, s.max) {
+            (None, None) => {
+                let mid = (low + high) / 2.0;
+                (lo, hi) = (mid - span / 2.0, mid + span / 2.0);
+            }
+            (Some(_), None) => hi = lo + span,
+            (None, Some(_)) => lo = hi - span,
+            (Some(_), Some(_)) => {}
+        }
+    }
+    if (hi - lo).abs() < 1e-6 {
+        lo -= 1.0;
+        hi += 1.0;
+    }
+    Some((lo, hi))
 }
 
 impl History {
-    /// Whether [`History::take`] takes `v` at time `t`: there is one, and the graph's
-    /// interval is over.
+    /// Whether [`History::take`] takes something at time `t`: the graph's interval
+    /// is over, and there is a value or a graph to leave a gap in.
     fn due(&self, s: &Sparkline, v: Option<f64>, t: Duration) -> bool {
         let interval = Duration::from_millis(s.interval_ms as u64);
-        v.is_some() && self.last.is_none_or(|last| t.saturating_sub(last) >= interval)
+        match self.last {
+            Some(last) => t.saturating_sub(last) >= interval,
+            None => v.is_some(),
+        }
     }
 
-    /// Takes the value at time `t` in, if the graph's interval is over.
+    /// Takes the value at time `t` in, if the graph's interval is over: a gap (NaN)
+    /// without one, and one for each interval of a long time without a look (the PC
+    /// asleep, see [`GAP_AFTER`]), so the time across the graph stays true. Shorter
+    /// ones, as on a screen drawn less often than the graph takes readings, are
+    /// filled along the straight line from the reading before.
     fn take(&mut self, s: &Sparkline, v: Option<f64>, t: Duration) {
-        let (true, Some(v)) = (self.due(s, v, t), v) else {
+        if !self.due(s, v, t) {
             return;
-        };
-        self.samples.push_back(v as f32);
+        }
+        let now = v.map_or(f32::NAN, |v| v as f32);
+        if let Some(last) = self.last {
+            let interval = Duration::from_millis(u64::from(s.interval_ms.max(1)));
+            let passed = t.saturating_sub(last);
+            let missed = (passed.as_millis() / interval.as_millis()).saturating_sub(1).min(u128::from(s.samples)) as u32;
+            let before = self.samples.back().copied().filter(|_| passed <= GAP_AFTER.max(interval * 3)).unwrap_or(f32::NAN);
+            for i in 1..=missed {
+                // A gap on either side stays a gap.
+                self.samples.push_back(before + (now - before) * i as f32 / (missed + 1) as f32);
+            }
+        }
+        self.samples.push_back(now);
         while self.samples.len() > s.samples as usize {
             self.samples.pop_front();
         }
         self.last = Some(t);
         self.taken += 1;
+        let Some((lo, hi)) = wanted_range(s, &self.samples) else {
+            self.range = None;
+            return;
+        };
+        self.range = Some(match self.range {
+            Some((was_lo, was_hi)) => (
+                if s.min.is_some() || lo < was_lo { lo } else { was_lo + (lo - was_lo) * NARROWING },
+                if s.max.is_some() || hi > was_hi { hi } else { was_hi + (hi - was_hi) * NARROWING },
+            ),
+            None => (lo, hi),
+        });
     }
 }
 
@@ -1041,7 +1138,7 @@ impl Renderer {
                 let v = read_value(values, &s.value).filter(|v| v.is_finite());
                 let h = self.history.get(&index);
                 let taken = h.map_or(0, |h| h.taken);
-                let due = h.is_none_or(|h| h.due(s, v, t)) && v.is_some();
+                let due = h.map_or(v.is_some(), |h| h.due(s, v, t));
                 Look::Graph(taken + u64::from(due))
             }
             Element::Clock(_) => Look::Time(values.local_time()),
@@ -1314,7 +1411,7 @@ impl Renderer {
                 Some(f) if !template_has_value(&tx.text, values) => self.draw_text(tx, f, false, false),
                 _ => {
                     let s = format_template(&tx.text, values);
-                    let tabular = tx.text.contains('{');
+                    let tabular = template_is_tabular(&tx.text, values);
                     self.draw_text(tx, &s, tabular, template_has_words(&tx.text, values));
                 }
             },
@@ -1349,7 +1446,7 @@ impl Renderer {
                 }
             }
             Element::Image(im) => {
-                let rect = self.rect(im.rect);
+                let rect = im.shaped(self.rect(im.rect));
                 self.draw_image(&im.image, rect, im.fit, im.opacity);
             }
         }
@@ -1562,10 +1659,13 @@ impl Renderer {
         if frac <= 0.001 {
             return;
         }
+        // The fill keeps the track's round end: at least a full cap long, so a small
+        // value does not poke a square sliver out of it.
         let (fx, fy, fw, fh) = if b.vertical {
-            (x, y + h * (1.0 - frac), w, h * frac)
+            let fh = (h * frac).max(2.0 * radius).min(h);
+            (x, y + h - fh, w, fh)
         } else {
-            (x, y, w * frac, h)
+            (x, y, (w * frac).max(2.0 * radius).min(w), h)
         };
         let Some(p) = rounded_rect(fx, fy, fw, fh, radius) else {
             return;
@@ -1626,6 +1726,14 @@ impl Renderer {
             Align::Center => x - total / 2.0,
             Align::Right => x - total,
         };
+        // Its ink meets the edge it is aligned to: the number's first digit, or the
+        // unit's (or number's) last letter.
+        let ink = match v.align {
+            Align::Left => -self.font.bearings(&number, size, true).0,
+            Align::Center => 0.0,
+            Align::Right if v.unit.is_empty() => self.font.bearings(&number, size, true).1,
+            Align::Right => self.font.bearings(&v.unit, unit_size, false).1,
+        };
         let label_size = size * 0.3;
         let label_cap = self.font.cap_height(label_size);
         let ly = match v.label_pos {
@@ -1669,12 +1777,12 @@ impl Renderer {
         for (dx, dy, color, lc) in passes {
             let paint = solid(color);
             self.font
-                .draw(pm, &number, left + dx, baseline + dy, size, Align::Left, true, &paint);
+                .draw(pm, &number, left + ink + dx, baseline + dy, size, Align::Left, true, &paint);
             if !v.unit.is_empty() {
                 self.font.draw(
                     pm,
                     &v.unit,
-                    left + num_w + gap + dx,
+                    left + ink + num_w + gap + dx,
                     unit_baseline + dy,
                     unit_size,
                     Align::Left,
@@ -1683,6 +1791,7 @@ impl Renderer {
                 );
             }
             if let Some(lc) = lc {
+                let lx = lx + ink_shift(&self.font, &v.label, label_size, false, v.align);
                 self.font
                     .draw(pm, &v.label, lx + dx, ly + dy, label_size, v.align, false, &solid(lc));
             }
@@ -1747,6 +1856,7 @@ impl Renderer {
         }
         for (i, line) in lines.iter().enumerate() {
             let baseline = yc + cap / 2.0 - (lines.len() - 1 - i) as f32 * size * TEXT_LINE_PITCH;
+            let x = x + ink_shift(&self.font, line, size, tabular, t.align);
             if let Some(sh) = &t.shadow {
                 let (dx, dy) = (self.unit(sh.offset[0]), self.unit(sh.offset[1]));
                 self.font
@@ -1764,14 +1874,9 @@ impl Renderer {
             return;
         }
         let pts: Vec<f32> = h.samples.iter().copied().collect();
-        let (mut lo, mut hi) = (
-            s.min.unwrap_or_else(|| pts.iter().copied().fold(f32::INFINITY, f32::min)),
-            s.max.unwrap_or_else(|| pts.iter().copied().fold(f32::NEG_INFINITY, f32::max)),
-        );
-        if (hi - lo).abs() < 1e-6 {
-            lo -= 1.0;
-            hi += 1.0;
-        }
+        let Some((lo, hi)) = h.range.or_else(|| wanted_range(s, &h.samples)) else {
+            return;
+        };
         let (x, y, w, hgt) = self.rect(s.rect);
         let step = w / (s.samples.max(2) - 1) as f32;
         let n = pts.len();
@@ -1782,23 +1887,35 @@ impl Renderer {
             let f = ((pts[i] - lo) / (hi - lo)).clamp(0.0, 1.0);
             (px, y + lw / 2.0 + inner * (1.0 - f))
         };
+        // Runs of readings between gaps: the pen lifts where there was none.
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for i in (0..n).filter(|&i| pts[i].is_finite()) {
+            match runs.last_mut() {
+                Some(run) if run.1 + 1 == i => run.1 = i,
+                _ => runs.push((i, i)),
+            }
+        }
         let mut line = PathBuilder::new();
-        let (x0, y0) = point(0);
-        line.move_to(x0, y0);
-        for i in 1..n {
-            let (px, py) = point(i);
-            line.line_to(px, py);
+        for &(a, b) in runs.iter().filter(|r| r.1 > r.0) {
+            let (x0, y0) = point(a);
+            line.move_to(x0, y0);
+            for i in a + 1..=b {
+                let (px, py) = point(i);
+                line.line_to(px, py);
+            }
         }
         let Some(line) = line.finish() else { return };
         if let Some(fill) = s.fill.map(Color::rgba) {
             let mut area = PathBuilder::new();
-            area.move_to(x0, y + hgt);
-            for i in 0..n {
-                let (px, py) = point(i);
-                area.line_to(px, py);
+            for &(a, b) in runs.iter().filter(|r| r.1 > r.0) {
+                area.move_to(point(a).0, y + hgt);
+                for i in a..=b {
+                    let (px, py) = point(i);
+                    area.line_to(px, py);
+                }
+                area.line_to(point(b).0, y + hgt);
+                area.close();
             }
-            area.line_to(point(n - 1).0, y + hgt);
-            area.close();
             if let Some(area) = area.finish() {
                 let shader = LinearGradient::new(
                     Point::from_xy(x, y),
@@ -1821,7 +1938,7 @@ impl Renderer {
             line_join: LineJoin::Round,
             ..Default::default()
         };
-        let latest = pts.last().map(|&v| f64::from(v));
+        let latest = pts.last().filter(|v| v.is_finite()).map(|&v| f64::from(v));
         let color = threshold_color(&s.thresholds, latest).unwrap_or(s.color).rgba();
         self.pixmap
             .stroke_path(&line, &solid(color), &stroke, Transform::identity(), None);
@@ -1830,6 +1947,17 @@ impl Renderer {
 
 /// How far apart the lines of a text broken in two are, of its size.
 const TEXT_LINE_PITCH: f32 = 1.0;
+
+/// How far `s` moves so its ink, not its cell, meets the edge it is aligned to
+/// (pixels): a letter's own margin would leave left-aligned text further in than
+/// the edge of what is above or below it.
+fn ink_shift(font: &text::Font, s: &str, size: f32, tabular: bool, align: Align) -> f32 {
+    match align {
+        Align::Left => -font.bearings(s, size, tabular).0,
+        Align::Center => 0.0,
+        Align::Right => font.bearings(s, size, tabular).1,
+    }
+}
 
 /// Words from outside too wide for `max` pixels at `size`: their size and lines.
 /// They shrink to fit, but not below half their size: then they break into two

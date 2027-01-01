@@ -8,7 +8,7 @@
 //! [`super::Overlay`]), so the loop handles them itself and the window procedure is
 //! the default one.
 
-use super::{Context, HIDDEN_TICK, MonitorInfo, Shared, Source, TICK, View, lock};
+use super::{Context, HIDDEN_TICK, MonitorInfo, Pauses, Shared, Source, TICK, View, lock};
 use crate::render;
 use crate::scene;
 use crate::place::{self, Bounds, MonitorChoice};
@@ -136,7 +136,8 @@ pub(super) fn run(shared: Arc<Shared>, mut source: Source) {
     };
     shared.hwnd.store(hwnd.0 as isize, Ordering::SeqCst);
     let mut w = Host::new(hwnd);
-    w.tick(&shared, &mut source);
+    let mut pauses = Pauses::new();
+    w.guarded_tick(&shared, &mut source, &mut pauses);
     let mut msg = MSG::default();
     while !shared.stop.load(Ordering::SeqCst) {
         // SAFETY: a local MSG; this thread's own queue.
@@ -146,10 +147,10 @@ pub(super) fn run(shared: Arc<Shared>, mut source: Source) {
             break;
         }
         match msg.message {
-            WM_TIMER if msg.wParam.0 == TIMER_ID => w.tick(&shared, &mut source),
+            WM_TIMER if msg.wParam.0 == TIMER_ID => w.guarded_tick(&shared, &mut source, &mut pauses),
             WM_WAKE => {
                 if !shared.stop.load(Ordering::SeqCst) {
-                    w.tick(&shared, &mut source);
+                    w.guarded_tick(&shared, &mut source, &mut pauses);
                 }
             }
             _ => {
@@ -200,6 +201,33 @@ impl Host {
             // SAFETY: (re)sets the timer of the window this thread owns.
             unsafe { SetTimer(Some(self.hwnd), TIMER_ID, period.as_millis() as u32, None) };
             self.period = Some(period);
+        }
+    }
+
+    /// [`Host::tick`], with a panic caught (it was logged by the hook): the layers'
+    /// windows are closed, so that they are built anew, and the next tick waits a
+    /// pause that grows with each panic in a row ([`Pauses`]).
+    fn guarded_tick(&mut self, shared: &Shared, source: &mut Source, pauses: &mut Pauses) {
+        let now = Instant::now();
+        if pauses.waits(now) {
+            return;
+        }
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.tick(shared, source))) {
+            Ok(()) => {
+                if pauses.ok() {
+                    tracing::info!("the on-screen display runs again");
+                }
+            }
+            Err(_) => {
+                let wait = pauses.failed(now);
+                tracing::error!("the on-screen display failed; trying again in {} s", wait.as_secs());
+                for (_, mut layer) in self.layers.drain() {
+                    layer.destroy();
+                }
+                shared.shown.store(false, Ordering::SeqCst);
+                lock(&shared.layers).clear();
+                self.set_period(wait);
+            }
         }
     }
 

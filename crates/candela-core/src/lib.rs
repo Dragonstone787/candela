@@ -55,11 +55,11 @@ pub use color::{BlendMode, Color, Rgb};
 pub use device::{
     Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceOption, DeviceResult, LightCycle,
     OPTION_GROUP_AUDIO, OPTION_GROUP_LAYOUT, OPTION_GROUP_LIGHTING, OPTION_GROUP_MOUSE, OPTION_GROUP_USE, OptionKind, OutputMode,
-    Playback, Setup, StillWear,
+    Playback, Setup, StillWear, Weight,
     ZoneInfo,
     ZoneLayout,
 };
-pub use device::{CountPort, Resend, count_white};
+pub use device::{CountPort, Facts, Link, Resend, count_white};
 pub use engine::{Calibration, Engine, EngineDevice, Highlight, HighlightRange};
 pub use fan::{FanChannel, FanKind, FanReading, FanSet, RescueBy};
 pub use game::{EventDesc, GameSource, GameStatus, GameUpdate, SignalDesc, SourceDiagnostics};

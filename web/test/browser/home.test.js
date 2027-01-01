@@ -1,4 +1,4 @@
-// Home's dashboard (docs/design/ui-plan.md, 4) in the whole website: with a
+// Home's dashboard (docs/develop/website.md, "Home") in the whole website: with a
 // pretend PC that has everything (processor and graphics card sensors, a
 // WireView, memory, fans and a pump Candela runs, two lighting devices, a game,
 // an alert) every section shows at 390, 1280, 1920 and 3840 px, with no page
@@ -6,7 +6,7 @@
 // the service, only Now shows (no empty grids, no made-up numbers).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skipReason, start } from './harness.js';
+import { skipReason, start, until } from './harness.js';
 import { liveService, pretend, real, shows } from './site-service.js';
 
 const skip = await skipReason();
@@ -30,7 +30,7 @@ const SENSORS = [
 const VALUES = /** @type {Record<string, number>} */ ({
   'cpu.temp': 63, 'sensor:hwmon/k10temp/temp1': 63, 'cpu.load': 38, 'cpu.clock': 5400, 'cpu.power': 120,
   'gpu.temp': 62, 'sensor:nvml/gpu0/temp': 62, 'gpu.hotspot': 74, 'gpu.load': 69, 'gpu.power': 412, 'gpu.power_load': 69,
-  'gpu.clock': 2805, 'gpu.fan': 42, 'mem.load': 33, coolant: 34.2,
+  'gpu.clock': 2805, 'gpu.fan': 42, 'mem.load': 33, coolant: 34.2, 'pc.power': 532, 'pc.power_measured': 0,
   'sensor:nvml/gpu0/clock_memory': 14001, 'sensor:nvml/gpu0/power_limit': 600,
   'sensor:nvml/gpu0/fan1_rpm': 1420, 'sensor:nvml/gpu0/fan2_rpm': 1410,
   'sensor:system/mem/used': 21.4, 'sensor:system/mem/available': 42.6,
@@ -84,7 +84,7 @@ function everything(more = {}) {
       sensors: [], presets: [],
       safety: { cpu_critical: 95, gpu_critical: 88, coolant_critical: 60 },
     },
-    '/api/gpu': { gpus: [{ id: 'gpu0', name: GPU }], presets: { gpu0: [{ name: 'Default', builtin: true }, { name: 'Quiet' }] }, profile_presets: {} },
+    '/api/gpu': { gpus: [{ id: 'gpu0', name: GPU, vendor: 'nvidia' }], presets: { gpu0: [{ name: 'Default', builtin: true }, { name: 'Quiet' }] }, profile_presets: {} },
     '/api/games': { games: [{ id: 'cyberpunk', name: 'Cyberpunk 2077', status: { running: true } }] },
     '/api/devices': [device('virtual:keyboard', 'keyboard', 108), device('virtual:hub', 'fan', 140)],
     '/api/layout': { canvas: [100, 100], devices: [{ id: 'virtual:keyboard', led_start: 0 }, { id: 'virtual:hub', led_start: 108 }] },
@@ -144,6 +144,7 @@ describe('Home', { skip }, () => {
       assert.equal(cards.now, 'alerts', 'the profile, the lights and the brightness are the sidebar’s');
       assert.equal(cards.system, 'gauge,stat,gauge,stat,meter,stat', 'CPU temperature and load, GPU temperature, coolant, memory, whole PC');
       assert.equal(cards.cooling, 'fans,curve', 'the pump and the graphics card’s fans are rows of Fans');
+      assert.equal(await page.locator('cd-home-page .home-card[data-type="curve"] .kit-tile-label').textContent(), 'Cooling profile', 'named as the sidebar and Cooling name it');
       // Tiles side by side are one width; device tiles one size; no tile far taller than its rows.
       const look = await page.evaluate(() => {
         const box = (/** @type {Element} */ e) => e.getBoundingClientRect();
@@ -151,8 +152,10 @@ describe('Home', { skip }, () => {
         const first = sys.filter((r) => Math.abs(r.top - sys[0].top) < 1).map((r) => Math.round(r.width));
         const devs = [...document.querySelectorAll('cd-home-page .home-card[data-type="device"]')].map((e) => `${Math.round(box(e).width)}×${Math.round(box(e).height)}`);
         const groups = [...document.querySelectorAll('cd-home-page .home-card[data-type="fans"] .kit-fan-group-name')].map((e) => e.textContent);
-        return { first, devs, groups, dash: [...document.querySelectorAll('cd-home-page .kit-fan-duty')].map((e) => e.textContent?.trim()) };
+        return { first, all: sys.map((r) => Math.round(r.width)), devs, groups, dash: [...document.querySelectorAll('cd-home-page .kit-fan-duty')].map((e) => e.textContent?.trim()) };
       });
+      // Six tiles of one size: none stretched to twice the others' width (at 1280 px three and three).
+      assert.ok(Math.max(...look.all) - Math.min(...look.all) <= 1, `${width} px: System’s tiles are one width: ${look.all}`);
       assert.ok(Math.max(...look.first) - Math.min(...look.first) <= 1, `System’s first row of tiles is one width: ${look.first}`);
       assert.equal(new Set(look.devs).size, 1, `device tiles are one size: ${look.devs}`);
       assert.ok(look.groups.length >= 2, `the fans are listed under their devices: ${look.groups}`);
@@ -170,6 +173,61 @@ describe('Home', { skip }, () => {
       await context.close();
     });
   }
+
+  test('a tile’s second line is never cut in half: Whole PC’s may take two lines, the CPU gauge’s says the highest without the sensor’s name', async () => {
+    for (const width of [1440, 360]) {
+      const { page, problems, context } = await h.page({ width, height: 1000, api: everything() });
+      await liveService(page);
+      await page.goto(`${h.url}/#/home`);
+      await shows(page, 'home');
+      await page.waitForFunction(() => !!document.querySelector('cd-home-page cd-gauge[label="CPU temperature"] .kit-gauge-sub')
+        && /rest/.test(document.querySelector('cd-home-page cd-stat[icon="s-power"] .kit-stat-sub')?.textContent ?? ''), undefined, { timeout: 8000 });
+      const r = await page.evaluate(() => {
+        const sub = /** @type {HTMLElement} */ (document.querySelector('cd-home-page cd-stat[icon="s-power"] .kit-stat-sub'));
+        return { whole: sub.scrollHeight <= sub.clientHeight + 1, gauge: document.querySelector('cd-home-page cd-gauge[label="CPU temperature"] .kit-gauge-sub')?.textContent?.trim() };
+      });
+      assert.ok(r.whole, `${width} px: Whole PC’s line whole`);
+      assert.match(String(r.gauge), /^max \d+ °C$/, `${width} px`);
+      assert.deepEqual(real(problems), []);
+      await context.close();
+    }
+  });
+
+  test('the core clock’s line gives the memory clock at its effective rate, as Performance does', async () => {
+    const { page, problems, context } = await h.page({ width: 1440, height: 1000, api: everything() });
+    await liveService(page);
+    await page.goto(`${h.url}/#/home`);
+    await shows(page, 'home');
+    await until(page, () => /effective/.test(document.querySelector('cd-home-page cd-stat[icon="s-clock"] .kit-stat-sub')?.textContent ?? ''), undefined, 8000);
+    assert.equal(await page.locator('cd-home-page cd-stat[icon="s-clock"] .kit-stat-sub').textContent(), 'memory 28,002 MHz effective');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('Whole PC has its line too, and its number stands as high as the other tiles’', async () => {
+    const { page, problems, context } = await h.page({ width: 1440, height: 1000, api: everything() });
+    await liveService(page);
+    await page.goto(`${h.url}/#/home`);
+    await shows(page, 'home');
+    // A minute of it at once, from the history.
+    await page.waitForFunction(() => (/** @type {any} */ (document.querySelector('cd-home-page cd-stat[icon="s-power"]'))?.trend?.count ?? 0) >= 50, undefined, { timeout: 5000 });
+    const tops = await page.evaluate(() => [...document.querySelectorAll('cd-home-page .home-sec[data-id="system"] cd-stat .kit-stat-value')]
+      .map((v) => Math.round(v.getBoundingClientRect().top)));
+    assert.ok(tops.length >= 3 && Math.max(...tops) - Math.min(...tops) <= 2, `the numbers at one height: ${tops}`);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('the Memory tile’s line begins with the minutes before, from the history', async () => {
+    const { page, problems, context } = await h.page({ width: 1280, height: 1000, api: everything() });
+    await liveService(page);
+    await page.goto(`${h.url}/#/home`);
+    await shows(page, 'home');
+    // A minute logged at once, not a point a second from now on.
+    await page.waitForFunction(() => (/** @type {any} */ (document.querySelector('cd-home-page .home-card[data-type="meter"] cd-stat'))?.trend?.count ?? 0) >= 50, undefined, { timeout: 5000 });
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
 
   test('a device’s light switch shows and switches the profile that runs, also after a switch elsewhere; off is a mark, its effects stay', async () => {
     const HUB = 'virtual:hub';
@@ -294,6 +352,27 @@ describe('Home', { skip }, () => {
     await page.locator('cd-home-page .home-alerts li').first().waitFor({ timeout: 8000 });
     const shown = await page.locator('cd-home-page .home-alerts li b').allInnerTexts();
     assert.deepEqual(shown, ['Keyboard is gone'], 'only what is still gone');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('an alert that is on is listed once, not again as what happened', async () => {
+    const now = Date.now();
+    const events = [
+      { kind: 'alert', t: now - 300e3, what: 'raised', text: 'Wireless fan 3 stopped', subject: 'a1' },
+      { kind: 'alert', t: now - 200e3, what: 'raised', text: 'Coolant over 45 °C', subject: 'a2' },
+    ];
+    const { page, problems, context } = await h.page({ width: 1280, height: 900, scheme: 'dark', api: pretend({
+      '/api/status': { this_pc: true, version: '0.1.19', platform: 'test', alerts: { active: [{ id: 'a1', name: 'Wireless fan 3 stopped', text: '0 rpm at 38 % duty' }] } },
+      '/api/quick': { lighting: false, brightness: 1, profile: 'Default', profiles: ['Default'], cooling: null, cooling_profiles: [], sensors: [] },
+      '/api/history/events': { events },
+    }) });
+    await liveService(page);
+    await page.goto(`${h.url}/#/home`);
+    await shows(page, 'home');
+    await page.waitForFunction(() => document.querySelectorAll('cd-home-page .home-alerts li').length >= 2, undefined, { timeout: 8000 });
+    const shown = await page.locator('cd-home-page .home-alerts li b').allInnerTexts();
+    assert.deepEqual(shown, ['Wireless fan 3 stopped', 'Coolant over 45 °C'], 'the one on above, the one that is over below');
     assert.deepEqual(real(problems), []);
     await context.close();
   });

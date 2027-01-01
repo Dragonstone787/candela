@@ -3,10 +3,10 @@
   "smoothing_ms": 120,
   "background": { "type": "radial_gradient", "center": [0.5, 0.36], "radius": 0.7,
     "stops": [ { "pos": 0, "color": "background" }, { "pos": 0.7, "color": "background" },
-               { "pos": 1, "color": "background/43" } ] },
+               { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "Media" }, { "name": "Clock" } ],
   "elements": [
-    { "type": "image", "group": "Media", "image": "media.art", "rect": [0, 0, 1, 1], "fit": "cover" },
+    { "type": "image", "group": "Media", "image": "media.art", "rect": [0, 0, 1, 1], "fit": "cover", "aspect": 1 },
     { "type": "rect", "group": "Media", "rect": [0, 0.38, 1, 0.62],
       "stops": [ { "pos": 0, "color": "#00000000" }, { "pos": 0.4, "color": "#000000a0" },
                  { "pos": 1, "color": "#000000e0" } ] },
@@ -19,6 +19,6 @@
       "max_width": 0.58, "color": "text" },
     { "type": "particles", "group": "Media", "center": [0.5, 0.5], "radius": 0.45, "spread": 0.03, "count": 80,
       "size": 0.009, "speed": 45, "value": "audio.level", "min": 0, "max": 1,
-      "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "critical" } ] }
+      "colors": [ { "pos": 0, "color": "secondary" }, { "pos": 1, "color": "accent" } ] }
   ]
 }

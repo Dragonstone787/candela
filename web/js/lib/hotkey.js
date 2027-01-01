@@ -123,12 +123,13 @@ const MODIFIER = /^(Control|Alt|Shift|Meta|OS|AltGraph)(Left|Right)?$/;
  * held, or written out (`key`).
  * @typedef {{ code: string, ctrl: boolean, alt: boolean, shift: boolean, win: boolean } | { key: string }} Pressed
  * What `POST /api/hotkeys/check` says of it.
- * @typedef {{ key: string | null, sign?: string | null, problem: 'types' | 'alone' | 'debugger' | 'windows' | 'unknown' | 'unpressable' | 'own' | null,
+ * @typedef {{ key: string | null, sign?: string | null, problem: 'types' | 'alone' | 'debugger' | 'windows' | 'break' | 'unknown' | 'unpressable' | 'own' | null,
  *   used_by?: { id: string, do: { action: string }, name: string, what: string | null } | null,
  *   types?: { text: string, language: string }[], common?: boolean, taken?: boolean, heard?: boolean | null, device?: string | null, shared?: boolean,
- *   games?: { id: string, name: string, actions: string[], more?: number }[] }} Checked
+ *   num_lock?: { key: string, name: string }, games?: { id: string, name: string, actions: string[], more?: number }[] }} Checked
  * `heard`: of a key that only the device itself tells of, whether one does now, and `device`
- * is what that one is called, for a numbered button. `shared`: a button of the mouse or of
+ * is what that one is called, for a numbered button. `num_lock`: a number pad's digit whose key with Num
+ * Lock off (`key`) is another hotkey's (`name`), so it works with Num Lock on only. `shared`: a button of the mouse or of
  * a stick, which the program in front gets too. `games`: what exactly
  * this key, with these modifiers, does in the games whose keys Candela read (three games
  * at most, left out when in none; six actions of each at most, `more` says how many besides).

@@ -21,6 +21,8 @@
 // (`#/monitor/alerts`); beside it the game sessions (`#/monitor/games`,
 // sensors-games.js). With two or more graphics cards, the Panels menu opens their
 // names and order in a side sheet (`#/monitor/cards`, sensors-cards.js). The count and the sources go to the foot.
+// `#/monitor/reading/<id>` (what search opens for a reading) opens the reading's
+// card, its group and its summary row, scrolls to its row and marks it.
 
 import { PAGES, api, reportError, storage, toast } from '../core.js';
 import { litPage } from '../base/page.js';
@@ -138,6 +140,7 @@ const t = messages('monitor', {
   notMoved: 'Couldn’t move {source}',
   // A source that waits for the user between two graphics cards.
   pick: 'Belongs to',
+  pickOf: 'Belongs to: {name}',
   pickHelp: 'Candela can’t tell which graphics card this source measures. Choose its card here; until then it stays on its own.',
   // A graphics card's name and order.
   renameTitle: 'Rename {name}',
@@ -165,6 +168,9 @@ const HEADLINE = ['temperature', 'load', 'power', 'fan', 'clock', 'data', 'other
 /** Calculated sensors' readings (`calc/<id>`): shown in the Calculated card. */
 const isCalc = (/** @type {Reading} */ r) => r.id.startsWith('calc/');
 
+/** How long a reading to reveal is looked for while the readings come, and how long its row stays marked, in ms. */
+const REVEAL_MS = 5000;
+const MARK_MS = 2400;
 /** @param {string[]} rest */
 const viewOf = (rest) => (['calculated', 'alerts', 'cards', 'games'].includes(rest[0]) ? rest[0] : 'readings');
 const collator = new Intl.Collator(undefined, { numeric: true });
@@ -259,7 +265,7 @@ class SensorsPage extends CdElement {
         @add=${(/** @type {CustomEvent} */ e) => this.#chart(e.detail.key, withReading(this.charts[e.detail.key], e.detail.name))}
         @remove=${(/** @type {CustomEvent} */ e) => this.#chart(e.detail.key, withoutReading(this.charts[e.detail.key], e.detail.name))}
         @panels=${(/** @type {CustomEvent} */ e) => { this.panels = e.detail; }}></cd-mon-overview>
-      <cd-sensor-readings .pins=${this.pins} ?calculated=${view === 'calculated'}
+      <cd-sensor-readings .pins=${this.pins} ?calculated=${view === 'calculated'} .reveal=${this.route[0] === 'reading' ? this.route[1] ?? '' : ''}
         @pin=${(/** @type {CustomEvent} */ e) => this.#pin(e.detail.key, e.detail.pinned)}></cd-sensor-readings>
       <cd-sheet heading=${t('titleAlerts')} size="full" modal ?open=${view === 'alerts'}
         .body=${view === 'alerts' ? html`<div class="mon-sheet-body"><cd-sensor-alerts></cd-sensor-alerts></div>` : nothing}
@@ -307,6 +313,8 @@ class SensorReadings extends CdElement {
     calculated: { type: Boolean },
     calcOpen: { state: true },
     calc: { state: true },
+    reveal: { attribute: false },
+    marked: { state: true },
   };
 
   constructor() {
@@ -344,11 +352,54 @@ class SensorReadings extends CdElement {
     this.sorted = { ids: '', order: [], part: new Map(), sets: new Map(), setOf: new Map(), big: new Set(), head: new Map(), multi: new Set(), cold: new Set() };
     /** @type {{ now(): void }} */
     this.poller = { now() {} };
+    /** A reading to bring into view (`#/monitor/reading/<id>`), and the one marked now. */
+    this.reveal = '';
+    this.marked = '';
+    /** Until when it looks for the reading to reveal. */
+    this.revealUntil = 0;
   }
 
   connectedCallback() {
     super.connectedCallback();
     this.poller = followSensors(this.life);
+  }
+
+  /**
+   * The reading to reveal, once the readings are there: its card, group and
+   * summary row open, as a click would open them, a filter that hides it gone;
+   * then its row comes into view, marked for a moment. After each update.
+   */
+  #revealing() {
+    const id = this.reveal;
+    if (!id || Date.now() > this.revealUntil) return;
+    const p = this.sorted.part.get(id);
+    if (!p) return;
+    if (this.marked !== id) {
+      const group = `kind:${p.key}/${sensors.value?.readings.find((r) => r.id === id)?.kind ?? ''}`;
+      const set = this.sorted.setOf.get(id);
+      const opened = new Set([...this.opened, `part:${p.key}`, ...(set ? [set] : []), ...(this.sorted.big.has(group) ? [group] : [])]);
+      if (opened.size !== this.opened.size) {
+        this.opened = opened;
+        storage.set('sensors.opened', [...opened]);
+      }
+      if (this.collapsed.has(group)) {
+        this.collapsed = new Set([...this.collapsed].filter((k) => k !== group));
+        storage.set('sensors.collapsed', [...this.collapsed]);
+      }
+      this.query = '';
+      this.kinds = new Set();
+      this.marked = id;
+      return;
+    }
+    this.revealUntil = 0;
+    const until = Date.now() + 2000;
+    const look = () => {
+      const row = /** @type {HTMLElement | null} */ (this.querySelector('tr.kit-vt-mark'));
+      if (!row) { if (Date.now() < until) requestAnimationFrame(look); return; }
+      row.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      window.setTimeout(() => { if (this.marked === id) this.marked = ''; }, MARK_MS);
+    };
+    look();
   }
 
   /** @param {string} key */
@@ -624,6 +675,7 @@ class SensorReadings extends CdElement {
       max: fmtValue(r.max, r.unit, r.kind),
       trend: this.trends.get(r.id) ?? null,
       pinned: this.pins.includes(r.id),
+      mark: r.id === this.marked,
     };
   }
 
@@ -811,7 +863,8 @@ class SensorReadings extends CdElement {
     // Waiting for the user between graphics cards: "Belongs to" in the head.
     const picks = c.info?.unplaced ? this.#belongs(c.info, undefined, true) : [];
     const menu = picks.length
-      ? html`<span class="mon-pick"><cd-menu label=${t('pick')} placement="bottom-end" .items=${picks}><cd-button small icon="link" label=${t('pick')}></cd-button></cd-menu><cd-help
+      ? html`<span class="mon-pick"><cd-menu label=${t('pickOf', { name: full })} placement="bottom-end" .items=${picks}><cd-button small icon="link" label=${t('pick')}
+          full-label=${t('pickOf', { name: full })}></cd-button></cd-menu><cd-help
           label=${t('pick')} .text=${t('pickHelp')}></cd-help></span>${more}`
       : more;
     // An open card of a part read by several sources takes the whole width: its names, sources and values side by side.
@@ -862,7 +915,8 @@ class SensorReadings extends CdElement {
       return { ...this.#row(r), title: c ? `${calcText(c, this.signals)}\n${t('signalTitle', { label: r.label, id: r.id })}` : t('signalTitle', { label: r.label, id: r.id }) };
     });
     const add = html`<cd-button small icon="plus" label=${t('newCalc')} ?disabled=${!here} @click=${() => edit(null)}></cd-button>`;
-    const tools = html`<cd-help label=${t('aboutCalculated')} .text=${CALC_HELP}></cd-help>${here ? add : nothing}`;
+    // While the list is open and empty, its own "New calculated sensor" is the one.
+    const tools = html`<cd-help label=${t('aboutCalculated')} .text=${CALC_HELP}></cd-help>${here && !(this.calcOpen && !rows.length) ? add : nothing}`;
     return html`<cd-card class="mon-calc" flush collapsible heading=${t('calculated')} .hint=${html`<span class="mon-hn">${t('readings', { n: readings.length })}</span>`}
       .collapsed=${live(!this.calcOpen)} .actions=${tools}
       @toggle=${(/** @type {Event} */ e) => {
@@ -889,6 +943,10 @@ class SensorReadings extends CdElement {
   }
 
   willUpdate(/** @type {Map<string, unknown>} */ changed) {
+    if (changed.has('reveal') && this.reveal) {
+      this.revealUntil = Date.now() + REVEAL_MS;
+      this.marked = '';
+    }
     const data = sensors.value;
     if (data) {
       this.#take(data);
@@ -906,6 +964,7 @@ class SensorReadings extends CdElement {
     if (changed.has('calculated') && this.calculated) {
       requestAnimationFrame(() => this.querySelector('.mon-calc')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     }
+    this.#revealing();
   }
 
   render() {

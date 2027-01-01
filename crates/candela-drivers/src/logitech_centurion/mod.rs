@@ -199,10 +199,10 @@ const MODELS: &[Model] = &[
 /// Ids of the family that are never opened (section 2), and why. No device rule may
 /// take them either ([`crate::rules::NEVER_OPEN`]).
 pub(crate) const NEVER: &[(u16, &str)] = &[
-    (0x0B19, "the G522's own cable, which no descriptor shows"),
-    (0x0B34, "an A20 X id nobody confirmed"),
+    (0x0B19, "the G522 on its own cable: how it answers there isn't known"),
+    (0x0B34, "probably an A20 X, which nobody has confirmed"),
     (0x0B39, "the G321, which nobody confirmed"),
-    (0x0AFB, "an id Logitech doesn't list"),
+    (0x0AFB, "a Logitech device nobody has named yet"),
     (0x0AFC, "the Yeti GX microphone (section 16)"),
     (0x0B1C, "the ASTRO A50 of the 5th generation, which speaks another protocol"),
 ];

@@ -1,5 +1,5 @@
 // @ts-check
-// Candela's theme engine (docs/design/ui-plan.md, section 6): a VS Code colour
+// Candela's theme engine (docs/develop/themes.md): a VS Code colour
 // theme in, Candela's colour roles out. Pure functions without the DOM, so the
 // page (js/theme/apply.js) and the Node tests (test/theme-engine.test.js) run the
 // same code.
@@ -37,7 +37,7 @@ import { ROLES, SHADOWS } from './roles.js';
  */
 /** @typedef {{ neutrals: Swatch[], chromatic: Swatch[], all: Swatch[] }} Palette */
 /** @typedef {{ role: string, key: string, from: number, to: number, snapped?: string }} Nudge */
-/** @typedef {{ fg: string, bg: string, ratio: number, target: number, was?: number }} Pair */
+/** @typedef {{ fg: string, bg: string, ratio: number, target: number, was?: number, moved?: string }} Pair */
 /**
  * @typedef {object} Resolved
  * @property {string} name
@@ -252,8 +252,8 @@ export function harvest(theme) {
 
 /* ───────────── 2. Roles ───────────── */
 
-// ROLES and SHADOWS (roles.js): every colour role in the order of the plan's
-// table (section 6.1), and the two shadows a theme sets with them.
+// ROLES and SHADOWS (roles.js): every colour role in a fixed order, and the
+// two shadows a theme sets with them.
 export { ROLES, SHADOWS };
 /** Roles that are layers over others, so their colours may be translucent. */
 export const LAYERS = new Set(['scrim', 'hover', 'press', 'accent-soft', 'accent-line', 'ok-soft', 'ok-line', 'warn-soft', 'warn-line', 'bad-soft', 'bad-line', 'grid', 'stage-hover', 'led-rim']);
@@ -296,6 +296,10 @@ const TILE_FAMILIES = {
   temperature: ['orange', 'red', 'yellow'], load: ['accent'], fan: ['cyan', 'blue', 'green'],
   power: ['yellow', 'orange'], clock: ['blue', 'purple', 'cyan'], game: ['purple', 'pink', 'red'],
 };
+/** The hue a kind of reading goes towards: when the theme has none for it that fits, and when its colour turns away from a state's (power: a yellow-green). */
+const TILE_HUE = { temperature: 50, load: 255, fan: 205, power: 122, clock: 290, game: 345 };
+/** Closer than this (OKLab) to OK, warning or bad, a card's colour reads as that state. */
+const LIKE_STATE = 0.04;
 /** How strong the tints are: Candela Light and Dark's own (css/tokens.css). */
 const TINT = {
   dark: { 'accent-soft': 0.14, 'accent-line': 0.5, 'ok-soft': 0.1, 'warn-soft': 0.1, 'bad-soft': 0.1, hover: 0.05, press: 0.09 },
@@ -350,6 +354,44 @@ function pick(colors, keys) {
  * @returns {Resolved}
  */
 export function resolve(theme, opts = {}) {
+  let r = resolveAt(theme, opts, 0);
+  // On a background of medium lightness there's no room to make OK, warning and
+  // bad readable and keep their hues: they end as nearly the same white or black.
+  // Then the background and the cards move away from the middle, as far as needed.
+  if (opts.nudges === false || statesApart(r) >= STATES_APART) return r;
+  const first = r;
+  for (let shift = SHIFT_STEP; shift <= SHIFT_MAX + 1e-9; shift += SHIFT_STEP) {
+    r = resolveAt(theme, opts, shift);
+    if (statesApart(r) >= STATES_APART) break;
+  }
+  const C = (/** @type {Resolved} */ x, /** @type {string} */ role) => /** @type {Rgba} */ (parse(x.roles[role]));
+  const was = contrast(C(first, 'text'), C(first, 'canvas'));
+  r.nudges.push({ role: 'canvas', key: first.from.canvas, from: was, to: contrast(C(r, 'text'), C(r, 'canvas')) });
+  const moved = 'moved so that the status colours differ';
+  const own = first.from.canvas;
+  r.from.canvas = own.endsWith(')') ? `${own.slice(0, -1)}, ${moved})` : `${own} (${moved})`;
+  r.pairs.push({ fg: 'text', bg: 'canvas', ratio: contrast(C(r, 'text'), C(r, 'canvas')), target: r.hc ? 7 : 4.5, was, moved: 'canvas' });
+  return r;
+}
+
+/** How far apart OK, warning and bad must be (OKLab), so that they don't look the same. */
+export const STATES_APART = 0.06;
+/** How far the background moves at a time (OKLCH lightness), and at most. */
+const SHIFT_STEP = 0.02;
+const SHIFT_MAX = 0.4;
+
+/** The smallest distance between OK, warning and bad. @param {Resolved} r */
+export function statesApart(r) {
+  const [ok, warn, bad] = ['ok', 'warn', 'bad'].map((s) => /** @type {Rgba} */ (parse(r.roles[s])));
+  return Math.min(dist(ok, warn), dist(ok, bad), dist(warn, bad));
+}
+
+/**
+ * resolve() with the canvas `shift` further from the middle of the lightness
+ * scale: darker for a dark theme, lighter for a light one.
+ * @param {Theme} theme @param {Parameters<typeof resolve>[1]} opts @param {number} shift @returns {Resolved}
+ */
+function resolveAt(theme, opts = {}, shift) {
   const colors = theme.colors || {};
   const type = String(theme.type || '').toLowerCase();
   const hc = type.startsWith('hc') || opts.contrast === 'high';
@@ -406,6 +448,7 @@ export function resolve(theme, opts = {}) {
   }
   const ownCanvas = own('canvas');
   if (ownCanvas) { canvas = ownCanvas; canvasFrom = ownKey('canvas'); dark = lch(canvas).l < 0.6; cards = null; }
+  if (shift) { canvas = withL(canvas, clamp(lch(canvas).l + (dark ? -shift : shift), 0, 1)); cards = null; }
   set('canvas', canvas, canvasFrom);
   const cL = lch(canvas).l;
   /** Further from the canvas's end of the scale: lighter in dark themes, darker in light ones. */
@@ -675,8 +718,32 @@ export function resolve(theme, opts = {}) {
   const lo = dark ? neutralIn(plate, 0.14, 0.27, 0.2) : neutralIn(plate, -0.32, -0.16, -0.24);
   out['led-off'] = lo ? { c: lo.color, from: `palette ${lo.hex}` } : { c: withL(plate, clamp(pL + (dark ? 0.2 : -0.24), 0, 1)), from: 'derived' };
   out['led-rim'] = tr(dark ? WHITE : BLACK, dark ? 0.16 : 0.3, 'derived');
-  // Dashboard cards: one palette hue per kind of reading, each kind its own hue.
+  // Dashboard cards: one palette hue per kind of reading, each kind its own hue,
+  // and none that looks like OK, warning or bad ("Whole PC 595 W" is no warning):
+  // such a colour turns its hue away from that state.
   const taken = [series[0].c];
+  const states = /** @type {const} */ (['ok', 'warn', 'bad']).map((r) => ({ r, c: /** @type {Rgba} */ (out[r].c) }));
+  const nearest = (/** @type {Rgba} */ c) => Math.min(...states.map((st) => dist(st.c, c)));
+  /**
+   * A colour that looks like a state turns its hue: the turn farthest from all
+   * three, a small one and one towards the kind's own hue preferred.
+   * @param {{ c: Rgba, from: string }} x @param {number} towards
+   */
+  const awayFromStates = (x, towards) => {
+    if (nearest(x.c) >= LIKE_STATE) return x;
+    const like = states.reduce((m, st) => (dist(st.c, x.c) < dist(m.c, x.c) ? st : m));
+    const p = lch(x.c);
+    const side = ((towards - lch(like.c).h + 540) % 360) - 180 >= 0 ? 1 : -1;
+    let best = x, bestScore = -Infinity;
+    for (const turn of [20, 30, 45, 60]) {
+      for (const way of [side, -side]) {
+        const c = readable(fromLch(p.l, Math.max(p.c, 0.1), (p.h + way * turn + 360) % 360), [s1], 3).color;
+        const score = Math.min(nearest(c), 0.1) + (way === side ? 0.02 : 0) - turn / 3000;
+        if (score > bestScore) { bestScore = score; best = { c, from: `${x.from}, turned from ${like.r}` }; }
+      }
+    }
+    return best;
+  };
   for (const [kind, fams] of Object.entries(TILE_FAMILIES)) {
     /** @type {{ c: Rgba, from: string } | null} */
     let got = null;
@@ -686,7 +753,12 @@ export function resolve(theme, opts = {}) {
         .sort((a, b) => b.count - a.count)[0];
       if (g) { got = { c: readable(g.color, [s1], 3).color, from: `palette ${g.hex} (${fam})` }; break; }
     }
-    if (!got) { const s = series.find((x) => !taken.some((t) => hueGap(lch(t).h, lch(x.c).h) < 30)) || series[1]; got = { c: s.c, from: `series (${s.from})` }; }
+    if (!got) {
+      const s = series.find((x) => !taken.some((t) => hueGap(lch(t).h, lch(x.c).h) < 30));
+      got = s ? { c: s.c, from: `series (${s.from})` }
+        : { c: readable(fromLch(dark ? 0.76 : 0.54, 0.13, TILE_HUE[/** @type {keyof typeof TILE_HUE} */ (kind)]), [s1], 3).color, from: 'derived (no fitting palette colour)' };
+    }
+    if (kind !== 'load') got = awayFromStates(got, TILE_HUE[/** @type {keyof typeof TILE_HUE} */ (kind)]);
     taken.push(got.c);
     out[`tile-${kind}`] = got;
   }

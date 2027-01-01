@@ -1,7 +1,7 @@
 // The fan-curve editor (SVG), shared by channels and shared curves.
 
 import { clamp, num, r2, uid } from '../lib/util.js';
-import { fieldNum, fmtNum } from '../lib/format.js';
+import { fieldNum, fmtNum, fmtPct } from '../lib/format.js';
 import { formatNumber, messages } from '../lib/i18n.js';
 import { curveFn } from '../lib/curve.js';
 import { CURVE_LIMITS } from '../lib/fans.js';
@@ -65,7 +65,7 @@ export function curveEditor({ points, smooth = true, range = [20, 100], limits =
 
   const floorPct = kind === 'pump' ? num(limits.floor, num(limits.min_duty, 0)) : Math.max(num(limits.min_duty, 0), num(limits.stops_below, 0));
   /** A duty in words: "45 %" or "950 rpm". */
-  const speedText = (d, digits = 0) => (speed ? `${speed.rpm(d)} rpm` : `${fmtNum(d, digits)} %`);
+  const speedText = (d, digits = 0) => (speed ? `${speed.rpm(d)} rpm` : fmtPct(d, digits));
   const bandText = () => (floorPct > 0 ? tr(kind === 'pump' ? 'pumpMinimum' : limits.can_stop ? 'stopsBelow' : 'minimum', { speed: speedText(floorPct, 1) }) : '');
 
   function snapshot() { hist.push(pts.map((p) => [...p])); if (hist.length > 60) hist.shift(); fut.length = 0; }
@@ -82,7 +82,7 @@ export function curveEditor({ points, smooth = true, range = [20, 100], limits =
     }
     for (let d = 0; d <= 100; d += 25) {
       gGrid.append(svg('line', { x1: M.l, x2: W - M.r, y1: r2(Y(d)), y2: r2(Y(d)) }));
-      gGrid.append(svg('text', { x: M.l - 8, y: r2(Y(d) + 4), 'text-anchor': 'end', class: 'c-axis' }, speed ? String(speed.rpm(d)) : `${d}%`));
+      gGrid.append(svg('text', { x: M.l - 8, y: r2(Y(d) + 4), 'text-anchor': 'end', class: 'c-axis' }, speed ? String(speed.rpm(d)) : fmtPct(d)));
     }
     gGrid.append(svg('text', { x: r2((M.l + W - M.r) / 2), y: H - 4, 'text-anchor': 'middle', class: 'c-axis c-title' }, fanAxisTitle()));
     fill(gBand);
@@ -125,7 +125,7 @@ export function curveEditor({ points, smooth = true, range = [20, 100], limits =
     const duty = typeof st.duty === 'number' ? st.duty : target;
     gLive.append(svg('line', { class: 'c-now', x1: r2(X(t)), x2: r2(X(t)), y1: M.t, y2: H - M.b }));
     gLive.append(svg('circle', { class: 'c-op', cx: r2(X(t)), cy: r2(Y(duty)), r: 6 }));
-    const text = `${Math.round(st.temp)} ${unit} → ${Math.round(duty)} %${typeof st.rpm === 'number' ? ` · ${formatNumber(Math.round(st.rpm))} rpm` : ''}`;
+    const text = `${Math.round(st.temp)} ${unit} → ${fmtPct(duty)}${typeof st.rpm === 'number' ? ` · ${formatNumber(Math.round(st.rpm))} rpm` : ''}`;
     const tw = text.length * 6.4 + 14, th = 20;
     // The first spot beside the operating point that covers no curve point and stays in the chart.
     const ox = X(t), oy = Y(duty);
@@ -143,7 +143,10 @@ export function curveEditor({ points, smooth = true, range = [20, 100], limits =
   const dIn = numberInput({ value: '', step: speed ? 10 : 1, min: 0, max: speed ? speed.rpm(100) : 100, label: tr('speedOf'), onChange: (v) => { setSel([null, speed ? speed.duty(v) : v]); updateFields(true); }, width: '72px' });
   const addBtn = iconBtn('plus', tr('add'), () => addPoint());
   const delBtn = iconBtn('trash', tr('remove'), () => removePoint(sel));
-  const fieldsRow = h('div', { class: 'curve-fields' }, h('span', { class: 'lab' }, tr('point')), tIn, h('span', { class: 'unit' }, unit), dIn, h('span', { class: 'unit' }, speed ? 'rpm' : '%'), addBtn, delBtn);
+  // In groups that stay whole where the line wraps (a phone): the buttons beside the speed.
+  const fieldsRow = h('div', { class: 'curve-fields' }, h('span', { class: 'lab' }, tr('point')),
+    h('span', { class: 'curve-field-group' }, tIn, h('span', { class: 'unit' }, unit)),
+    h('span', { class: 'curve-field-group' }, dIn, h('span', { class: 'unit' }, speed ? 'rpm' : '%'), addBtn, delBtn));
   if (!readOnly) el.append(fieldsRow);
   /** `typed`: also the speed just typed (a speed in rpm the fan can't turn at becomes one it can). */
   function updateFields(typed = false) {

@@ -7,6 +7,7 @@ import { flightAt } from '../demo/game.js';
 import { DRAWN, Lights } from '../demo/lights.js';
 import { DemoSocket, frameMessage, gridOf, pictureMessage, viewOf } from '../demo/live.js';
 import { COMMON } from '../demo/readings.js';
+import { RECORDED_AT, readingsAt } from '../demo/pc.js';
 import { press } from '../demo/hotkeys.js';
 import { drawLayout } from '../demo/screens.js';
 import { DemoService } from '../demo/service.js';
@@ -181,6 +182,27 @@ describe('what a visitor can change', () => {
     assert.ok(rings > 0 && rings < 4, `a gauge moves ${rings} px`);
   });
 
+  test('a screen’s picture is drawn as the service draws it: in its font, and a gauge’s colours along the whole gauge', () => {
+    const source = { now: { v: 50 }, eased: () => 50, past: () => 50, turned: () => 0 };
+    const colors = [{ pos: 0, color: '#ff0000' }, { pos: 1, color: '#0000ff' }];
+    const svg = drawLayout({ elements: [
+      { type: 'ring', value: 'v', center: [0.5, 0.5], radius: 0.4, gradient: true, colors },
+      { type: 'bar', value: 'v', rect: [0.1, 0.9, 0.8, 0.05], gradient: true, colors },
+      { type: 'text', text: 'CPU', pos: [0.5, 0.5], font: 'bold' },
+    ] }, { width: 200, height: 200, round: false }, source, new Date(0));
+    assert.match(svg, /<style>@font-face\{font-family:"Candela Screen";src:url\(data:font\/woff2;base64,/);
+    assert.match(svg, /font-family="&#34;Candela Screen&#34;, sans-serif"/);
+    // Half full: the ring's pieces run from red to blue over all of it, and the mask shows half of them.
+    const strokes = [...svg.matchAll(/<g mask="url\(#m\d+\)">(.*?)<\/g>/g)][0][1].match(/stroke="(#[0-9a-f]{6,8})"/g) ?? [];
+    assert.ok(strokes.length > 50);
+    assert.match(strokes[0], /#f[0-9a-f]000[0-9a-f]"/);
+    assert.match(String(strokes.at(-1)), /#0[0-9a-f]00f[0-9a-f]"/);
+    // The bar's gradient spans its track, not only the filled half.
+    assert.match(svg, /<linearGradient id="g\d+" gradientUnits="userSpaceOnUse" x1="20" y1="185" x2="180" y2="185">/);
+    // Bold is a thin line of the text's own colour around each letter.
+    assert.match(svg, /<text [^>]*stroke-width="[\d.]+" stroke-linejoin="round"[^>]*stroke="#/);
+  });
+
   test('a screen’s dashboard: its picture changes', async () => {
     const { s, send } = await open();
     const picture = async () => (await s.answer('GET', '/api/lcds/virtual_lcd%3Aaio/preview')).body.replace(/>\d+</g, '');
@@ -316,6 +338,26 @@ test('an alert goes off by the moving values, shows everywhere and ends', async 
   assert.equal((await get('/api/alerts')).alerts.some((/** @type {any} */ a) => a.id === alert.id), false);
 });
 
+test('an alert’s reading is said in the visitor’s language, with the values that move here', async () => {
+  const { s, get } = await open(), said = async () => Object.fromEntries((await get('/api/alerts')).alerts.map((/** @type {any} */ a) => [a.signal, a.value_text]));
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { languages: ['en'], language: 'en' } });
+    const en = await said(), amps = s.readings.signals(s.now())['gpu.pin_current_max'];
+    assert.match(en['gpu.pin_current_max'], /^pin \d, [\d.]+ A$/);
+    assert.equal(en['gpu.pin_current_max'].split(', ')[1], `${Number(amps.toFixed(1))} A`);
+    assert.deepEqual([en['gpu.pins_idle'], en['disk.fault']], ['All 6 pins carry current', 'All drives fine']);
+    assert.match(en['disk.temp_load'], /^Demo NVMe SSD 2TB, \d+ °C of 82 °C$/);
+    assert.match(en['battery.lowest'], /^ROG Harpe II Extreme Edition 20, \d+ %$/);
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { languages: ['de'], language: 'de' } });
+    const de = await said();
+    assert.deepEqual([de['gpu.pins_idle'], de['disk.fault']], ['Alle 6 Pins führen Strom', 'Alle Laufwerke in Ordnung']);
+    assert.match(de['disk.temp_load'], /^Demo NVMe SSD 2TB, \d+ °C von 82 °C$/);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'navigator', before);
+  }
+});
+
 describe('the graphics card', () => {
   const CARD = '/api/gpu/demo%3Agpu0', power = (/** @type {any} */ d) => d.signals['gpu.power'];
 
@@ -334,6 +376,20 @@ describe('the graphics card', () => {
     assert.equal((await limit()).current, usual);
     assert.ok(power(await get('/api/signals')) > 320);
     assert.equal((await s.answer('POST', `${CARD}/keep`)).status, 409, 'too late');
+  });
+
+  test('one power limit and one memory temperature: the sensors say what the card says', async () => {
+    const { clock, get, send } = await open(), LIMIT = 'sensor:nvml/pci-1-0-0/power_limit';
+    const card = async () => (await get('/api/gpu')).gpus[0];
+    for (let i = 0; i < 4; i++, clock.now += 47) {
+      const { power_limit, live } = await card(), hottest = Math.max(...live.vram_sensors.map((/** @type {any} */ x) => x.c));
+      assert.equal((await get('/api/signals')).signals[LIMIT], power_limit.current);
+      assert.equal((await get('/api/sensors')).readings.find((/** @type {any} */ r) => r.id === 'nvml/pci-1-0-0/power_limit').value, power_limit.current);
+      assert.equal(hottest, live.vram_temp_c, `the hottest of ${JSON.stringify(live.vram_sensors)}`);
+      assert.equal(live.vram_sensors.length, 8);
+    }
+    await send('PUT', CARD, { power_limit_w: 450, confirm_s: 15 });
+    assert.equal((await get('/api/signals')).signals[LIMIT], 450, 'a limit set on the card');
   });
 
   test('kept: still there the next time, and gone with a reset', async () => {
@@ -464,6 +520,36 @@ describe('sound', () => {
   });
 });
 
+test('a profile keeps the monitors and mice it sets, also when its lighting is saved, and after a reload', async () => {
+  const { send, get, store } = await open();
+  const displays = { 'demo-display-1': { hdr: true, brightness: 60 } }, devices = { 'virtual:mouse': { dpi_1: 1600 } };
+  const put = await send('PUT', '/api/profiles/Default/settings', { displays });
+  assert.deepEqual(put.displays, displays);
+  await send('PUT', '/api/profiles/Default/settings', { devices });
+  await send('PUT', '/api/profiles/Default', await get('/api/profiles/Default'));
+  const back = await get('/api/profiles/Default/settings');
+  assert.deepEqual([back.displays, back.devices], [displays, devices]);
+  const again = await open(store);
+  assert.deepEqual((await again.get('/api/profiles/Default/settings')).devices, devices);
+});
+
+test('a screen’s layout and a theme of one’s own are saved and read back', async () => {
+  const { s, send, get, store } = await open();
+  const layout = { elements: [{ type: 'text', text: 'Hello', x: 10, y: 10 }] };
+  await send('PATCH', '/api/lcds/virtual_lcd%3Aaio', { layout });
+  assert.deepEqual((await get('/api/lcds/virtual_lcd%3Aaio')).settings.layout, layout);
+  const theme = { name: 'Mine', type: 'light', colors: { 'editor.background': '#ffffff', foreground: '#111111' }, candela: { css: '.x { color: red; }' } };
+  const saved = await send('PUT', '/api/themes/mine', theme);
+  assert.deepEqual([saved.id, saved.origin, saved.css, saved.css_text], ['mine', 'user', true, undefined]);
+  const again = await open(store);
+  assert.ok((await again.get('/api/themes')).themes.some((/** @type {any} */ t) => t.id === 'mine'));
+  assert.equal((await again.get('/api/themes/mine')).name, 'Mine');
+  assert.equal((await again.s.answer('GET', '/api/themes/mine/css')).body, '.x { color: red; }');
+  assert.equal((await s.answer('PUT', '/api/themes/candela-dark', theme)).status, 403);
+  await send('DELETE', '/api/themes/mine');
+  assert.equal((await s.answer('GET', '/api/themes/mine')).status, 404);
+});
+
 test('the rest is refused in one sentence, and nothing is kept', async () => {
   const { s, store } = await open();
   for (const [method, path, body] of /** @type {[string, string, any?][]} */ ([
@@ -473,11 +559,15 @@ test('the rest is refused in one sentence, and nothing is kept', async () => {
     ['PUT', '/api/profiles/Default/settings', { gpu: { 'demo:gpu0': { preset: 'x' } } }], ['PATCH', '/api/settings', { hid: false }], ['PATCH', '/api/settings', { brightness: 0.1, bind: '0.0.0.0:7733' }],
     ['PATCH', '/api/audio/apps/spotify.exe', { tag: 'music' }], ['POST', '/api/micfx/measure', { microphone: 'demo-in-mic' }], ['POST', '/api/micfx/test-recording', { microphone: 'demo-in-mic' }],
   ])) {
-    assert.deepEqual(await s.answer(method, path, body), { status: 400, body: { error: NOT_HERE }, refused: true }, `${method} ${path}`);
+    assert.deepEqual(await s.answer(method, path, body), { status: 400, body: { error: NOT_HERE, demo: true }, refused: true }, `${method} ${path}`);
   }
   assert.equal(store.getItem(KEY), null);
-  assert.equal((await s.answer('GET', '/api/no/such')).status, 404);
+  // Marked as the demo's own, which a page says calmly.
+  assert.deepEqual(await s.answer('GET', '/api/no/such'), { status: 404, body: { error: NOT_HERE, demo: true } });
   assert.deepEqual(s.unknown, ['/api/no/such']);
+  // A made-up report and the version list are there to look at.
+  assert.equal((await s.answer('GET', '/api/report')).body.sections[0].id, 'versions');
+  assert.equal((await s.answer('GET', '/api/update/versions')).body.versions.length, 1);
 });
 
 describe('it moves', () => {
@@ -487,6 +577,13 @@ describe('it moves', () => {
       const r = readings.find((/** @type {any} */ x) => x.name === name);
       if (r?.from) assert.ok(r.from.includes(id), `${name} is ${r.from}, not ${id}`);
     }
+  });
+
+  test('LibreHardwareMonitor’s readings are in the units the service gives them in', async () => {
+    const { readings } = JSON.parse(await read('sensors.json')), made = readingsAt(RECORDED_AT);
+    const lhm = readings.filter((/** @type {any} */ r) => r.id.startsWith('lhm/') && r.value !== null);
+    assert.ok(lhm.some((/** @type {any} */ r) => r.unit === 'Mbit/s'));
+    for (const r of lhm) assert.ok(Math.abs(made[r.id] - r.value) <= 0.06 + Math.abs(r.value) * 0.01, `${r.id}: ${made[r.id]}, recorded ${r.value} ${r.unit}`);
   });
 
   test('the live value, the reading and the graph say the same', async () => {

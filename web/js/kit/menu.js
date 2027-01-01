@@ -28,7 +28,7 @@
 // closes; Tab closes and moves on from the button. Disabled items can be reached
 // (so screen readers find them) but not chosen.
 //
-// The context menu (docs/design/ui-plan.md, 3.6): a right click on a thing (a
+// The context menu (docs/develop/website-frame.md, "Context menus"): a right click on a thing (a
 // row, a tile, a card) shows that thing's actions at the pointer, the same ones
 // as its "⋯" menu. The thing declares them once, and both show them:
 //

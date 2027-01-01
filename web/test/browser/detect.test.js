@@ -11,10 +11,12 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { skipReason, start } from './harness.js';
 import { liveService, pretend, real, shows } from './site-service.js';
+import { dimmed } from '../../js/lib/guided-setup.js';
 
 const skip = await skipReason();
 const SHOTS = process.env.CANDELA_SHOTS || '';
 const enc = encodeURIComponent;
+const num = (/** @type {unknown} */ v) => Number(v) || 0;
 
 /** A zone of `n` LEDs in a row. @param {string} name @param {number} n @param {any} [more] */
 const zone = (name, n, more = {}) => ({ name, led_count: n, layout: { points: Array.from({ length: n }, (_, k) => [(k + 0.5) / n, 0.5]) }, ...more });
@@ -37,10 +39,11 @@ const LAYOUTS = [
   { id: 'corsair.strip', name: 'RGB LED strip', vendor: 'Corsair', kind: 'strip', leds: 10, size_mm: 450 },
 ];
 const LIMITS = { channels: ['Channel 1', 'Channel 2'], channel_leds: 204, max_entries: 16, max_count: 12, layouts: LAYOUTS };
-const WHITE = '#ffffff';
-// The first device's colour (lib/color.js EDGE_COLORS), the second's.
-const FIRST = '#e5484d';
-const SECOND = '#3e9bff';
+// White, the first device's colour (lib/color.js EDGE_COLORS) and the second's, as
+// they are lit with `n` LEDs lit: dimmed as the count light is.
+const WHITE = (/** @type {number} */ n) => dimmed('#ffffff', n);
+const FIRST = (/** @type {number} */ n) => dimmed('#e5484d', n);
+const SECOND = (/** @type {number} */ n) => dimmed('#3e9bff', n);
 
 const NODE = 'corsair:lnp';
 const PRO = 'corsair:cpro';
@@ -77,7 +80,7 @@ const GRID_REPORT = { channels: [], fans: [{ name: 'Fan 1', found: 'fan', count:
  * (`puts` lists what was sent), as are the board's zones (`zonePosts`); `lit`
  * lists every highlight and `detects` every detection asked for.
  */
-function service() {
+function service({ countable = false } = {}) {
   /** @type {Record<string, any>} */
   const setups = {
     [NODE]: { channels: [{ devices: [{ leds: 40 }] }, { devices: [] }] },
@@ -92,6 +95,8 @@ function service() {
   const detects = [];
   /** @type {{ zone: number, body: any }[]} */
   const zonePosts = [];
+  /** Every call of the count light of the Lighting Node's ports: `[port, leds]`, 0 to end it. @type {[number, number][]} */
+  const counts = [];
   const devices = () => [
     device(NODE, 'Lighting Node Pro', 'strip', { zones: [zone('Channel 1 · 1 · LED strip (40 LEDs)', 40)], setup: 'corsair_channels', detection: { reads: false, guided: true } }),
     device(PRO, 'Commander Pro', 'fan', { zones: [zone('Channel 1 · 1 · QL RGB fan', 34), zone('Channel 1 · 2 · QL RGB fan', 34)], setup: 'corsair_channels', detection: { reads: true, guided: true } }),
@@ -124,7 +129,17 @@ function service() {
       return { zones: boardZones };
     };
   });
-  return { api: pretend(more), setups, puts, lit, detects, zonePosts };
+  if (countable) {
+    more[`/api/devices/${enc(NODE)}/ports`] = { ports: [0, 1].map((port) => ({ port, name: `Channel ${port + 1}`, count: { can: true, max: 204, reason: null } })) };
+    for (const port of [0, 1]) {
+      more[`/api/devices/${enc(NODE)}/ports/${port}/count`] = (/** @type {{ method: string, body: any }} */ { method, body }) => {
+        const leds = method === 'DELETE' ? 0 : num(body?.leds);
+        counts.push([port, leds]);
+        return { port, leds, max: 204, ends_in_s: 120 };
+      };
+    }
+  }
+  return { api: pretend(more), setups, puts, lit, detects, zonePosts, counts };
 }
 
 /** Waits (here, not in the page) until `fn` is true. @param {() => boolean} fn @param {string} what */
@@ -185,7 +200,7 @@ describe('Detect connected devices', { skip }, () => {
     await dlg.locator('[data-kind="corsair.ql"]').click();
     await dlg.locator('[data-answer="too_many"]').waitFor({ timeout: 4000 });
     await soon(() => lastLit(lit, NODE)?.ranges?.length === 2, 'the QL fan’s LEDs are lit');
-    assert.deepEqual(lastLit(lit, NODE), { ranges: [{ start: 0, count: 33, color: FIRST }, { start: 33, count: 1, color: WHITE }], fill: '#000000', ms: 10000 });
+    assert.deepEqual(lastLit(lit, NODE), { ranges: [{ start: 0, count: 33, color: FIRST(34) }, { start: 33, count: 1, color: WHITE(34) }], fill: '#000000', ms: 10000 });
     await dlg.locator('[data-answer="too_many"]').click();
     await dlg.locator('[data-kind="corsair.ll"]').waitFor({ timeout: 4000 });
     assert.match(await dlg.innerText(), /Fewer LEDs than 34: one of these\?/);
@@ -194,7 +209,7 @@ describe('Detect connected devices', { skip }, () => {
     await dlg.locator('[data-kind="corsair.ll"]').first().click();
     await dlg.locator('[data-answer="matches"]').waitFor({ timeout: 4000 });
     await soon(() => lastLit(lit, NODE)?.ranges?.[0]?.count === 15, 'the LL fan’s LEDs are lit');
-    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 0, count: 15, color: FIRST }, { start: 15, count: 1, color: WHITE }]);
+    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 0, count: 15, color: FIRST(16) }, { start: 15, count: 1, color: WHITE(16) }]);
     await shot(page, 'node-check');
     await dlg.locator('[data-answer="matches"]').click();
 
@@ -203,22 +218,22 @@ describe('Detect connected devices', { skip }, () => {
     assert.match(await dlg.innerText(), /Another of the same\?/);
     await dlg.locator('.dt-kinds [data-kind="corsair.ll"]').first().click();
     await soon(() => lastLit(lit, NODE)?.ranges?.[0]?.start === 16, 'the second fan’s LEDs are lit');
-    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 16, count: 15, color: SECOND }, { start: 31, count: 1, color: WHITE }]);
+    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 16, count: 15, color: SECOND(16) }, { start: 31, count: 1, color: WHITE(16) }]);
     await dlg.locator('[data-answer="matches"]').click();
 
     // Nothing more: everything after the second fan is lit white, to be sure.
     await dlg.getByRole('button', { name: 'Nothing more on it' }).click();
     await dlg.locator('[data-answer="nothing"]').waitFor({ timeout: 4000 });
     await soon(() => lastLit(lit, NODE)?.ranges?.[0]?.start === 32, 'the rest of the channel is lit');
-    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 32, count: 172, color: WHITE }]);
+    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 32, count: 172, color: WHITE(172) }]);
     await dlg.locator('[data-answer="nothing"]').click();
     await dlg.getByRole('button', { name: 'Save' }).waitFor({ timeout: 4000 });
     assert.match(await dlg.locator('.dt-q').innerText(), /^Channel 1: 2 × LL RGB fan \(16 LEDs each\): 32 LEDs\.$/);
     // Each device in its colour, its first LED white.
     await soon(() => lastLit(lit, NODE)?.ranges?.length === 4, 'the devices found are lit');
     assert.deepEqual(lastLit(lit, NODE).ranges, [
-      { start: 0, count: 16, color: FIRST }, { start: 0, count: 1, color: WHITE },
-      { start: 16, count: 16, color: SECOND }, { start: 16, count: 1, color: WHITE },
+      { start: 0, count: 16, color: FIRST(32) }, { start: 0, count: 1, color: WHITE(32) },
+      { start: 16, count: 16, color: SECOND(32) }, { start: 16, count: 1, color: WHITE(32) },
     ]);
     await shot(page, 'node-done');
 
@@ -230,6 +245,63 @@ describe('Detect connected devices', { skip }, () => {
     await steps.waitFor({ timeout: 4000 });
     assert.equal(await steps.locator('.dt-row .dt-what').first().innerText(), '32 LEDs set up now');
     assert.ok(lit.every((l) => l.body.ms <= 10000 && l.body.ranges.every((/** @type {any} */ r) => r.start >= 0 && r.start + r.count <= 204)), 'every highlight within the channel');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a port the service counts: its first LEDs lit, nothing saved until Save, the light ended', async () => {
+    const { api, puts, lit, counts } = service({ countable: true });
+    const { page, problems, context } = await h.page({ width: 1280, height: 900, scheme: 'light', api });
+    await liveService(page);
+    const dlg = await openDetect(page, h.url, NODE);
+    const steps = dlg.locator('[data-part="step-by-step"]');
+    await steps.locator('.dt-row').first().locator('.dt-go').click();
+    await dlg.locator('[data-kind="corsair.ll"]').waitFor({ timeout: 4000 });
+    assert.deepEqual(puts, [], 'the channel isn’t made longer');
+
+    // An LL fan: its 16 LEDs, the first of the port.
+    await dlg.locator('[data-kind="corsair.ll"]').click();
+    await dlg.locator('[data-answer="matches"]').waitFor({ timeout: 4000 });
+    await soon(() => counts.at(-1)?.[1] === 16, 'the first 16 LEDs are lit');
+    assert.match(await dlg.locator('.dt-answers').innerText(), /It lights up to its last LED/);
+    await shot(page, 'count-check');
+    await dlg.locator('[data-answer="matches"]').click();
+    // A strip next: everything up to its end.
+    await dlg.locator('[data-kind="corsair.strip"]').first().click();
+    await soon(() => counts.at(-1)?.[1] === 26, 'the first 26 LEDs are lit');
+    await dlg.locator('[data-answer="matches"]').click();
+    // Nothing more: all of the port.
+    await dlg.getByRole('button', { name: 'Nothing more on it' }).click();
+    await soon(() => counts.at(-1)?.[1] === 204, 'every LED of the port is lit');
+    assert.match(await dlg.locator('.dt-q').innerText(), /Does anything light past the last device\?/);
+    await dlg.locator('[data-answer="nothing"]').click();
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await soon(() => puts.length === 1, 'saved once, at the end');
+    assert.deepEqual(puts[0].body, { channels: [{ devices: [{ component: 'corsair.ll', count: 1 }, { component: 'corsair.strip', count: 1 }] }, { devices: [] }] });
+    await soon(() => counts.at(-1)?.[1] === 0, 'the count light ends');
+    assert.deepEqual(lit.filter((l) => l.body.ranges?.length), [], 'no highlight');
+    assert.ok(counts.every(([port]) => port === 0));
+
+    // Counting: lit up to a point, the answer is whether all of it lights.
+    await steps.locator('.dt-row').nth(1).locator('.dt-go').click();
+    await dlg.getByRole('button', { name: 'Count the LEDs' }).click();
+    const STRIP = 45;
+    for (let asked = 0; asked < 10 && await dlg.locator('[data-answer="lit"]').count(); asked++) {
+      const upTo = Number(/up to LED (\d+)/.exec(await dlg.locator('.dlg-body').innerText())?.[1]);
+      await soon(() => counts.at(-1)?.[0] === 1 && counts.at(-1)?.[1] === upTo, `lit up to LED ${upTo}`);
+      await dlg.locator(`[data-answer="${upTo < STRIP ? 'lit' : 'dark'}"]`).click();
+      await page.waitForFunction((n) => {
+        const d = document.querySelector('dialog.detect-dlg');
+        return !d?.querySelector('[data-answer="lit"]') || !(d.querySelector('.dlg-body')?.textContent || '').includes(`up to LED ${n} `);
+      }, upTo, { timeout: 4000 });
+    }
+    await dlg.getByRole('button', { name: 'Save' }).waitFor({ timeout: 4000 });
+    assert.match(await dlg.locator('.dt-q').innerText(), /^Channel 2: 45 LEDs\.$/);
+    // Closed without saving: nothing to set back, the light ends.
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open]', { hasText: 'Discard your changes?' }).getByRole('button', { name: 'Discard' }).click();
+    await soon(() => counts.at(-1)?.[1] === 0, 'the count light ends');
+    assert.equal(puts.length, 1, 'nothing more saved');
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -251,7 +323,7 @@ describe('Detect connected devices', { skip }, () => {
     assert.deepEqual(puts.at(-1)?.body, { channels: [{ devices: [{ leds: 40 }] }, { devices: [{ leds: 204 }] }] });
     await dlg.locator('[data-kind="corsair.ll"]').click();
     await soon(() => lastLit(lit, NODE)?.ranges?.[0]?.start === 40, 'channel 2’s first LEDs are lit');
-    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 40, count: 15, color: FIRST }, { start: 55, count: 1, color: WHITE }]);
+    assert.deepEqual(lastLit(lit, NODE).ranges, [{ start: 40, count: 15, color: FIRST(16) }, { start: 55, count: 1, color: WHITE(16) }]);
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     await soon(() => puts.length === 2, 'Cancel sets it back');
     assert.deepEqual(puts[1].body, before);
@@ -335,7 +407,7 @@ describe('Detect connected devices', { skip }, () => {
       if (!(await q.count())) break;
       const from = Number(/from LED (\d+) of/.exec(await dlg.locator('.dlg-body').innerText())?.[1]) - 1;
       await soon(() => lastLit(lit, BOARD)?.ranges?.[0]?.start === 4 + from, `LEDs from ${from + 1} on are lit`);
-      assert.deepEqual(lastLit(lit, BOARD).ranges, [{ start: 4 + from, count: 120 - from, color: WHITE }]);
+      assert.deepEqual(lastLit(lit, BOARD).ranges, [{ start: 4 + from, count: 120 - from, color: WHITE(120 - from) }]);
       if (asked === 0) await shot(page, 'board-count');
       await dlg.locator(`[data-answer="${from < STRIP ? 'lit' : 'dark'}"]`).click();
       // The next question lights from elsewhere, or the count is done.

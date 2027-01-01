@@ -11,7 +11,7 @@
 //! Assistant says it is back (`<prefix>/status`), as its documentation suggests,
 //! so entities never outlive their settings as ghosts.
 
-use super::{Control, MqttConfig};
+use super::{Control, KnownSensor, MqttConfig};
 use crate::fans::cooling;
 use crate::quick::{self, Action, Shown};
 use serde_json::{Value, json};
@@ -82,9 +82,47 @@ impl World {
             profile: state.active_profile(),
             profiles,
             cooling: if cfg.control.cooling { cooling::current(state) } else { None },
-            sensors: cfg.sensors.iter().map(|n| quick::shown(state, n)).collect(),
+            sensors: Self::sensors(state, cfg),
         }
     }
+
+    /// The sensors to announce, with the name and unit they last had while their
+    /// source is away; those that never had a value wait. What is new is kept in the
+    /// settings.
+    fn sensors(state: &crate::state::AppState, cfg: &MqttConfig) -> Vec<Shown> {
+        let now: Vec<Shown> = cfg.sensors.iter().map(|n| quick::shown(state, n)).collect();
+        let mut known = crate::state::lock(&state.config).mqtt.known.clone();
+        let (shown, changed) = with_known(now, &mut known);
+        if changed {
+            crate::state::lock(&state.config).mqtt.known = known;
+            state.save_config();
+        }
+        shown
+    }
+}
+
+/// `now` with what `known` keeps: a sensor with a value is learnt (true when that
+/// changed something), one without takes its last name and unit, and one never seen
+/// with a value is left out until it has one.
+fn with_known(now: Vec<Shown>, known: &mut BTreeMap<String, KnownSensor>) -> (Vec<Shown>, bool) {
+    let mut changed = false;
+    let mut out = Vec::new();
+    for mut s in now {
+        if s.value.is_some() {
+            let k = KnownSensor { label: s.label.clone(), part: s.part.clone(), unit: s.unit.clone() };
+            if known.get(&s.name) != Some(&k) {
+                known.insert(s.name.clone(), k);
+                changed = true;
+            }
+        } else {
+            let Some(k) = known.get(&s.name) else { continue };
+            s.label.clone_from(&k.label);
+            s.part.clone_from(&k.part);
+            s.unit.clone_from(&k.unit);
+        }
+        out.push(s);
+    }
+    (out, changed)
 }
 
 /// One message: `(topic, payload)`.
@@ -132,7 +170,13 @@ fn sensor_name(s: &Shown) -> String {
         "net.up" => "Network upload",
         "cpu.power" => "CPU power",
         "gpu.power" => "GPU power",
-        _ => return s.label.clone(),
+        // Two drives are both "Composite Temperature": the part's name first.
+        _ => {
+            return match s.part.as_deref().filter(|p| !s.label.starts_with(p)) {
+                Some(part) => format!("{part} {}", s.label),
+                None => s.label.clone(),
+            };
+        }
     };
     name.into()
 }
@@ -474,6 +518,7 @@ mod tests {
             name: name.into(),
             signal: Some(name.into()),
             label: name.into(),
+            part: None,
             value,
             unit: unit.into(),
             text: String::new(),
@@ -488,6 +533,44 @@ mod tests {
             cooling: Some("balanced".into()),
             sensors: vec![shown("cpu.temp", Some(54.26), "°C"), shown("gpu.load", None, "%")],
         }
+    }
+
+    #[test]
+    fn two_drives_are_told_apart_by_their_part() {
+        let drive = |part: &str| Shown {
+            label: "Composite Temperature".into(),
+            part: Some(part.into()),
+            ..shown("sensor:nvme0/temp1", Some(41.0), "°C")
+        };
+        assert_eq!(sensor_name(&drive("Samsung 990 PRO")), "Samsung 990 PRO Composite Temperature");
+        assert_eq!(sensor_name(&drive("WD Black SN850X")), "WD Black SN850X Composite Temperature");
+        // Not twice, and the known signals keep their own names.
+        let named = Shown { label: "Samsung 990 PRO Composite".into(), ..drive("Samsung 990 PRO") };
+        assert_eq!(sensor_name(&named), "Samsung 990 PRO Composite");
+        assert_eq!(sensor_name(&Shown { part: Some("Ryzen".into()), ..shown("cpu.temp", Some(50.0), "°C") }), "CPU temperature");
+    }
+
+    #[test]
+    fn a_sensor_away_keeps_its_name_and_unit_and_a_new_one_waits_for_a_value() {
+        let drive = |value| Shown {
+            label: "Composite Temperature".into(),
+            part: Some("Samsung 990 PRO".into()),
+            ..shown("sensor:nvme0/temp1", value, "°C")
+        };
+        let mut known = BTreeMap::new();
+        // Never had a value: not announced yet.
+        let (out, changed) = with_known(vec![shown("sensor:new", None, "")], &mut known);
+        assert!(out.is_empty() && !changed);
+        // Learnt once, kept the same afterwards.
+        let (out, changed) = with_known(vec![drive(Some(41.0))], &mut known);
+        assert!(changed && out.len() == 1);
+        assert!(!with_known(vec![drive(Some(42.0))], &mut known).1);
+        // Its source is away: its last name and unit.
+        let away = Shown { label: "sensor:nvme0/temp1".into(), part: None, unit: String::new(), ..drive(None) };
+        let (out, changed) = with_known(vec![away], &mut known);
+        assert!(!changed);
+        assert_eq!((out[0].unit.as_str(), sensor_name(&out[0]).as_str()), ("°C", "Samsung 990 PRO Composite Temperature"));
+        assert_eq!(out[0].value, None);
     }
 
     #[test]

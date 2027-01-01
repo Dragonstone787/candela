@@ -1,5 +1,5 @@
 // @ts-check
-// The Devices page's list (docs/design/ui-plan.md 8.2): the devices in groups
+// The Devices page's list (docs/develop/website.md, "The pages"): the devices in groups
 // (needs attention, cooling, components…), each a row of the kit's list
 // (<cd-list>, <cd-item>, as Cooling's and Performance's): its drawing in its
 // live colours, its name on one line, one useful fact under it, a live value
@@ -19,6 +19,7 @@ import { deviceMode, fanChannelsOf, GROUP_NAME, lcdFor, loadLcds, patchDevice } 
 import { cachedDrawing, getDrawing, identifyDevice, liveLeds } from '../../drawings.js';
 import { onThisPc, refreshStatus } from '../../shell.js';
 import { messages } from '../../lib/i18n.js';
+import { keyLayout, keySign } from '../../lib/key-signs.js';
 import { handBackOf, handBackText, screenCanHandBack } from '../../lib/devices.js';
 import { lcdModeLabel, supportedScreensDialog } from '../screens.js';
 import { addNetLightDialog } from '../netlights.js';
@@ -31,12 +32,14 @@ import { actions } from '../../kit/menu.js';
 import '../../kit/segmented.js';
 import '../../kit/slider.js';
 import { groupFacts, groupMembersOf } from './group.js';
+import { mayReconnect, reconnect, reconnectLabel } from './reconnect.js';
 import { groupOf, GROUPS, isLit, matches, needsAttention, rowFact, rowValue, screenTrouble, stateOf, stillOnly } from './model.js';
 import { setEnabled, standaloneLcds } from './tabs.js';
 import './unopened.js';
 import { handBack, takeBack } from './handback.js';
 
 const tr = messages('devices.list', {
+  stepKeys: '{before} and {after} open the device before and after',
   devices: { one: '{n} device', other: '{n} devices' },
   attention: { one: '{n} needs attention', other: '{n} need attention' },
   found: 'Rescan found {devices} and {screens}.',
@@ -202,6 +205,8 @@ export class CdDeviceList extends CdElement {
     on('handback', () => this.requestUpdate(), this.life);
     // A screen that stopped, or runs again.
     on('lcds', () => this.requestUpdate(), this.life);
+    // The rows' tooltip names the keys as they stand on this keyboard.
+    keyLayout().then((m) => { if (m) this.requestUpdate(); });
   }
 
   /** An entry's drawing, once it has loaded (it asks for it once). @param {string} id */
@@ -381,7 +386,8 @@ export class CdDeviceList extends CdElement {
     const tone = w.state.tone || (w.off ? 'off' : '');
     const handed = this.#handed(it);
     const dot = html`<span class=${`dv-dot ${tone}`} title=${w.state.why || w.state.label}><span class="dv-sr">${w.state.label}</span></span>`;
-    return html`<cd-item class="dv-row" ${actions(this.#actions(it, w.name))} data-device=${it.key} thumb ?dim=${w.off} ?selected=${on} href=${this.#href(it)}
+    const keys = tr('stepKeys', { before: keySign('BracketLeft', '['), after: keySign('BracketRight', ']') });
+    return html`<cd-item class="dv-row" ${actions(this.#actions(it, w.name))} data-device=${it.key} title=${keys} thumb ?dim=${w.off} ?selected=${on} href=${this.#href(it)}
       heading=${w.name} description=${w.fact} value=${w.value} value-tone="faint"
       .graphic=${id ? this.#art(it, id, !!handed, w, 2) : null} .end=${dot}
       .after=${handed ? this.#takeBackButton(handed, this.compact) : null}></cd-item>`;
@@ -422,6 +428,7 @@ export class CdDeviceList extends CdElement {
             items.push({ label: tr('handBack'), icon: 'unlink', disabled: !here, run: () => { handBack(target, busy); } },
               { label: tr('turnOff'), icon: 'power', disabled: !here, run: () => { setEnabled(d, false); } });
           }
+          if (mayReconnect(d)) items.push({ label: reconnectLabel(), icon: 'refresh', disabled: !here, run: () => { reconnect(d); } });
           items.push({ separator: true }, { label: tr('rename'), icon: 'edit', run: () => this.#rename(d.id) });
         } else if (it.kind === 'screen') {
           const l = it.l;

@@ -81,6 +81,7 @@ impl Backend for Etw {
             installed: Some(true),
             restart_needed: false,
             rights: Some(rights),
+            command: None,
             interfaces: Vec::new(),
             problem: (!rights).then(|| NEEDS_ADMIN.to_string()),
             links: Vec::new(),

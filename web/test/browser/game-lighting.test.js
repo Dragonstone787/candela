@@ -227,6 +227,16 @@ describe('Game lighting', { skip }, () => {
     await admin.context.close();
   });
 
+  test('an account that isn’t an administrator gets the reason, not a button that can’t work', async () => {
+    const m = await dialog(troubled(), { admin: false, canElevate: false });
+    const part = m.page.locator('[data-part="admin"]');
+    await part.waitFor();
+    assert.match(await part.innerText(), /isn’t an administrator/);
+    assert.equal(await m.page.getByRole('button', { name: 'Run with administrator rights' }).count(), 0);
+    assert.deepEqual(real(m.problems), []);
+    await m.context.close();
+  });
+
   test('installing and removing name the source; the question says it runs inside games; the test pattern', async () => {
     const m = await dialog(nothing());
     for (const [id, name] of [['logitech', 'Logitech G'], ['lightfx', 'Alienware LightFX'], ['razer', 'Razer Chroma']]) {

@@ -376,7 +376,7 @@ async fn openvsx_search(peer: Option<Peer>, Query(q): Query<HashMap<String, Stri
     let query = q.get("q").cloned().unwrap_or_default();
     let _one = OneAtATime::take(&SEARCHING).ok_or_else(|| ApiError::busy("a search is still running"))?;
     let found = blocking(move || openvsx::search(&query)).await?.map_err(ApiError::upstream)?;
-    Ok(Json(json!({ "extensions": found })))
+    Ok(Json(json!({ "extensions": found.extensions, "closed": found.closed })))
 }
 
 #[derive(Deserialize)]

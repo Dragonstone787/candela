@@ -262,11 +262,11 @@ fn colours_go_out_only_after_candela_colours_is_chosen() {
     let (mut aio, mock) = aio();
     assert_eq!(
         aio.capabilities().output,
-        OutputMode::ZoneColors { max_fps: 1.0 }
+        OutputMode::Still { min_interval_ms: 1000 },
+        "no moving effects: it may store every colour"
     );
-    // The plain disclaimer that it can't show per-LED patterns or motion.
     assert!(
-        aio.capabilities().notes.iter().any(|n| n.contains("can't show per-LED patterns or motion")),
+        aio.capabilities().notes.iter().any(|n| n.starts_with("Still colours only")),
         "{:?}",
         aio.capabilities().notes
     );

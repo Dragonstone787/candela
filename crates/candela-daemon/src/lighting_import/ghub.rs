@@ -49,6 +49,9 @@ pub(crate) fn document(bytes: &[u8], wal: &[u8]) -> Result<Value, String> {
     Ok(v)
 }
 
+/// The glow behind a scanner's band, as a share of the way across (the reader's choice).
+const SCANNER_TAIL: f32 = 0.2;
+
 fn s<'a>(v: &'a Value, k: &str) -> &'a str {
     v[k].as_str().unwrap_or_default()
 }
@@ -156,7 +159,10 @@ fn effect(e: &Value, dev: &mut Dev) {
                 let p = params("kittParams");
                 let c = color(&p["color"])?.scaled(intensity(&p)?);
                 let bg = if p["bgColor"].is_object() { color(&p["bgColor"])? } else { Rgb::BLACK };
-                Piece::new(&label, Look::Sweep { color: c, background: bg, speed: 1.0 / period(&p, 5000.0)? }, place.clone()).approx("Candela’s sweep only resembles G HUB’s scanner")
+                // A scanner runs there and back with a glow behind it; how long G HUB's glow is
+                // isn't known.
+                let look = Look::Sweep { color: c, background: bg, speed: 1.0 / period(&p, 5000.0)?, tail: SCANNER_TAIL, bounce: true };
+                Piece::new(&label, look, place.clone()).approx("the length of G HUB’s scanner glow isn’t known")
             }
             _ => return Ok(None),
         }))

@@ -3,6 +3,7 @@
 
 import { messages } from './i18n.js';
 import { isObj } from './util.js';
+import { tradeForKey } from './page-key.js';
 
 const t = messages('shell.api', {
   cantReach: 'Can\'t reach the Candela service.',
@@ -83,6 +84,9 @@ let appAsked = 0;
  * has the token: after a new token, a fresh window profile); at most every 10 s.
  */
 function signIn() {
+  // Signed in before pages had keys (an update since): the session gets one, and
+  // the page starts again with it.
+  tradeForKey().then((got) => { if (got) globalThis.location?.reload(); });
   signInNeeded?.();
   const ipc = /** @type {any} */ (globalThis).ipc;
   if (typeof ipc?.postMessage !== 'function' || Date.now() - appAsked < 10000) return;

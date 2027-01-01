@@ -93,8 +93,14 @@ account can't send out a program that way.
 - The public key is `crates/candela-daemon/release-signing.pub`. If that file is empty when you build, Candela only
   checks the checksum and says so in Settings.
 - `sign-release.sh` gets the path of the secret key from `MINISIGN_SECRET_KEY_FILE`. The key is never in the repository
-  or at GitHub. If it gets lost, installed versions refuse all further updates, and everybody has to run the new
-  installer by hand.
+  or at GitHub.
+- `crates/candela-daemon/release-signing-spare.pub` belongs to a second pair of keys, and Candela accepts its signature
+  as well. Its secret key signs nothing and is kept offline, in another place than the first one. If the first key gets
+  lost or stolen, sign the next release with the second one, and put a new pair in place of the first in that release.
+  Without a second key, installed versions would refuse all further updates, and everybody would have to run the new
+  installer by hand. Versions up to 0.3.1-beta.1 only know the first one.
+- To make a new pair, give the script a folder: `scripts/make-signing-key.sh ~/candela-spare`. Then copy its
+  `release-signing.pub` over the public key it replaces.
 - The Release workflow would need the key as the secret `MINISIGN_SECRET_KEY`. We don't store it there, so the workflow
   stops at the signing step.
 - Candela can only check Ed25519 keys, which start with `RW`. rsign2 0.7 makes another kind if you don't use `-E`. The

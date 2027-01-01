@@ -262,9 +262,15 @@ pub fn install(sdk: LightingSdk) -> Result<Vec<String>, String> {
                 there.push((bits, path));
             }
             // Whole or not at all: a game never loads half a library.
-            state => match candela_games::files::write(&path, &bytes) {
-                Ok(()) => {
-                    notes.push(format!("{}: installed", path.display()));
+            state => match write_over_held(&path, &bytes) {
+                Ok(aside) => {
+                    notes.push(match aside {
+                        None => format!("{}: installed", path.display()),
+                        Some(_) => format!(
+                            "{}: installed; a running game keeps the one before until it ends",
+                            path.display()
+                        ),
+                    });
                     tracing::info!("{library} installed: {}", path.display());
                     there.push((bits, path));
                 }
@@ -358,9 +364,15 @@ pub fn remove(sdk: LightingSdk) -> Result<Vec<String>, String> {
                 notes.push(format!("{}: removed", path.display()));
                 tracing::info!("{} removed: {}", names(f.library).0, path.display());
             }
-            Err(e) => notes.push(match remove_at_restart(&path) {
-                Ok(()) => format!("{}: in use; removed when Windows restarts", path.display()),
-                Err(e2) => format!("{}: cannot remove it ({e}; {e2})", path.display()),
+            // A game holds it: renamed, so its name is free at once (games that start
+            // don't find it, and Install puts a new one there), and the renamed file is
+            // deleted when Windows restarts.
+            Err(e) => notes.push(match set_aside(&path) {
+                Ok(_) => format!("{}: removed; a running game keeps its copy until it ends", path.display()),
+                Err(_) => match remove_at_restart(&path) {
+                    Ok(()) => format!("{}: in use; removed when Windows restarts", path.display()),
+                    Err(e2) => format!("{}: cannot remove it ({e}; {e2})", path.display()),
+                },
             }),
         }
     }
@@ -385,8 +397,8 @@ pub fn refresh() {
         if let Ok(installed) = read_installed(&path)
             && classify(f.library, installed.as_deref(), Some(&bytes)) == FileState::Outdated
         {
-            match candela_games::files::write(&path, &bytes) {
-                Ok(()) => tracing::info!("{library} updated: {}", path.display()),
+            match write_over_held(&path, &bytes) {
+                Ok(_) => tracing::info!("{library} updated: {}", path.display()),
                 Err(e) => tracing::info!("{library} {} not updated yet: {e}", path.display()),
             }
         }
@@ -501,6 +513,45 @@ fn check_rights(sdk: LightingSdk) -> Result<(), String> {
     }
 }
 
+/// Writes `bytes` to `path`, whole or not at all. When a running game holds the
+/// file there, it is set aside first ([`set_aside`]): the path of the copy set
+/// aside, if one was.
+fn write_over_held(path: &Path, bytes: &[u8]) -> Result<Option<PathBuf>, String> {
+    match candela_games::files::write(path, bytes) {
+        Ok(()) => Ok(None),
+        Err(e) if path.exists() => {
+            let aside = set_aside(path).map_err(|_| e.to_string())?;
+            if let Err(e) = candela_games::files::write(path, bytes) {
+                // Not a game's hold then: the library goes back to its name.
+                let _ = std::fs::rename(&aside, path);
+                return Err(e.to_string());
+            }
+            Ok(Some(aside))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Renames the library at `path`, which Windows allows while a game has it loaded,
+/// to `<name>.candela-old` (or `-2`, `-3`… while an older one is still held) and
+/// has the renamed file deleted when Windows next starts. Its name is free at once.
+fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    for n in 1..=16 {
+        let aside = path.with_file_name(if n == 1 { format!("{name}.candela-old") } else { format!("{name}.candela-old-{n}") });
+        // One set aside before that no game holds any more goes now.
+        if aside.exists() && std::fs::remove_file(&aside).is_err() {
+            continue;
+        }
+        std::fs::rename(path, &aside)?;
+        if let Err(e) = remove_at_restart(&aside) {
+            tracing::info!("{} is left until it is deleted by hand: {e}", aside.display());
+        }
+        return Ok(aside);
+    }
+    Err(std::io::Error::other("too many copies set aside already"))
+}
+
 #[cfg(windows)]
 fn remove_at_restart(path: &Path) -> Result<(), String> {
     use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
@@ -519,6 +570,24 @@ fn remove_at_restart(_path: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::chroma::wire;
+
+    #[test]
+    fn a_held_library_is_set_aside_and_its_name_free_at_once() {
+        let dir = std::env::temp_dir().join(format!("candela-chroma-aside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("RzChromaSDK64.dll");
+        std::fs::write(&path, b"old").unwrap();
+        let aside = set_aside(&path).unwrap();
+        assert_eq!(aside, dir.join("RzChromaSDK64.dll.candela-old"));
+        assert!(!path.exists(), "the name is free: Install puts a new one there");
+        assert_eq!(std::fs::read(&aside).unwrap(), b"old");
+        // Again: the one set aside before goes when nothing holds it.
+        std::fs::write(&path, b"newer").unwrap();
+        assert_eq!(set_aside(&path).unwrap(), aside);
+        assert_eq!(std::fs::read(&aside).unwrap(), b"newer");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn library_files_are_told_apart() {

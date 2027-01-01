@@ -3,7 +3,9 @@
 // others (a fan that stopped, a lost controller) have nothing here to go off by. A countdown to a
 // shutdown runs and can be cancelled; its end is only written down.
 
+import { fmtNum } from '../js/lib/format.js';
 import { clamp, clone, num } from '../js/lib/util.js';
+import { words } from './words.js';
 
 /** @typedef {import('./service.js').DemoService} DemoService */
 /**
@@ -76,12 +78,29 @@ export function alerts(s, recorded) {
   return { ...recorded, live: live(s), log: s.alertLog, alerts: s.state.alerts.map((/** @type {any} */ r) => view(s, r, v, t)) };
 }
 
+/**
+ * What the signal of a rule says now, as a person would, in the visitor's language (`value_text`): the names and the
+ * drive's limit from the recorded English one, the numbers those that move here. Null for a signal the service has no
+ * words for. @param {DemoService} s @param {string} signal @param {number | undefined} value
+ */
+function valueText(s, signal, value) {
+  const was = s.recorded['/api/alerts'].is.alerts.find((/** @type {any} */ r) => r.signal === signal)?.value_text;
+  if (typeof was !== 'string' || value === undefined) return null;
+  const w = words().alerts, say = (/** @type {string} */ text, /** @type {Record<string, string>} */ parts) => text.replace(/\{(\w+)\}/g, (_, k) => parts[k] ?? '');
+  const name = was.slice(0, was.lastIndexOf(', ')), said = (/** @type {number} */ n, /** @type {string} */ unit) => `${fmtNum(n, 1)} ${unit}`;
+  if (signal === 'gpu.pin_current_max') return say(w.pin, { pin: /\d+/.exec(name)?.[0] ?? '', value: said(value, 'A') });
+  if (signal === 'gpu.pins_idle') return say(w.pins, { n: /\d+/.exec(was)?.[0] ?? '' });
+  if (signal === 'disk.fault') return w.drives;
+  if (signal === 'disk.temp_load') { const limit = Number(/([\d.]+) °C$/.exec(was)?.[1]); return say(w.ofLimit, { name, value: said(Math.round((value * limit) / 100), '°C'), limit: said(limit, '°C') }); }
+  return `${name}, ${said(value, '%')}`;
+}
+
 /** @param {DemoService} s @param {any} r @param {Record<string, number>} v @param {number} t */
 function view(s, r, v, t) {
   const d = s.alerted.get(r.id), sig = s.catalog.find((x) => x.name === r.signal), since = d?.on ?? d?.holds ?? null;
   return {
     ...r, title: r.name, error: null, text: d?.text ?? null, since_s: since === null ? null : Math.round(t - since), state: !r.enabled ? 'off' : d?.on != null ? 'on' : d?.holds != null ? 'waiting' : 'ok',
-    ...(r.signal ? { signal_name: sig?.description ?? r.signal, unit: sig?.unit ?? '', value: v[r.signal] ?? null } : {}),
+    ...(r.signal ? { signal_name: sig?.description ?? r.signal, unit: sig?.unit ?? '', value: v[r.signal] ?? null, value_text: valueText(s, r.signal, v[r.signal]) } : {}),
   };
 }
 

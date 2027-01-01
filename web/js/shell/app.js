@@ -1,5 +1,5 @@
 // @ts-check
-// The frame around the pages (docs/design/ui-plan.md, 3.2 and 5.1). index.html
+// The frame around the pages (docs/develop/website-frame.md, "The frame"). index.html
 // puts its parts in <cd-app>, around the page (<main>):
 //
 // - <cd-nav>: the side nav (1100 px and wider: the search button, Home, the
@@ -22,7 +22,7 @@
 import { CdElement, icon } from '../base/element.js';
 import { html, nothing, repeat } from '../base/lit.js';
 import { on, viewStart } from '../core.js';
-import { formatNumber } from '../lib/i18n.js';
+import { fmtPct } from '../lib/format.js';
 import { placeBox } from '../lib/place.js';
 import { alertsOn, layoutOf, navExtras, navNow, navSlim, newsText, setNavSlim, shown, widthClass } from './state.js';
 import { NAV, navHref, navLabel, navSections, navShows, sectionLabel } from './pages.js';
@@ -75,8 +75,8 @@ function nowActions() {
   return menus.actions({
     name: t('now.title'),
     items: () => [
-      { label: t('nav.open'), icon: 'sun', run: () => { /** @type {HTMLElement | null} */ (document.getElementById('shell-now'))?.showPopover(); } },
-      { label: on ? t('now.lightsOff') : t('now.lightsOn'), icon: on ? 'moon' : 'sun', disabled: !now.value.here, run: () => { toggleLights(); } },
+      { label: t('nav.open'), icon: 'lighting', run: () => { /** @type {HTMLElement | null} */ (document.getElementById('shell-now'))?.showPopover(); } },
+      { label: on ? t('now.lightsOff') : t('now.lightsOn'), icon: on ? 'lighting-off' : 'lighting', disabled: !now.value.here, run: () => { toggleLights(); } },
       { label: t('now.allProfiles'), icon: 'profiles', href: navHref('profiles') },
     ],
   });
@@ -84,6 +84,9 @@ function nowActions() {
 
 /** The brand's picture, from this build's files. */
 const BRAND = new URL('../../icon.svg', import.meta.url).href;
+
+/** The rail of a short window, which shows no names (css/shell.css): its tooltip does. */
+const SHORT_RAIL = '(min-width: 600px) and (max-width: 1099px) and (max-height: 999px)';
 
 /** Where the machines are linked and paired (Settings › Connections). */
 const MACHINES_HREF = '#/settings/connections/pairing';
@@ -179,10 +182,12 @@ const connText = (conn) => t(/** @type {any} */ (`conn.${['live', 'connecting', 
  * connection isn't live, that instead.
  */
 function nowSummary() {
-  const { active, quick, brightness, conn } = now.value;
+  const { active, quick, brightness, conn, litAnyway } = now.value;
   const on = brightness > 0.001;
-  const pct = formatNumber(brightness, { style: 'percent', maximumFractionDigits: 0 });
-  const lights = !on ? t('now.lightsAreOff') : quick ? t('now.quickAt', { look: quick.name, level: pct }) : t('now.lightingAt', { level: pct });
+  const pct = fmtPct(brightness * 100);
+  // Devices left to another program or to their own lighting stay lit: named.
+  const off = litAnyway.length ? t('now.offExcept', { names: litAnyway.join(', ') }) : t('now.lightsAreOff');
+  const lights = !on ? off : quick ? t('now.quickAt', { look: quick.name, level: pct }) : t('now.lightingAt', { level: pct });
   return { profile: active || t('now.noProfiles'), sub: conn === 'live' ? lights : connText(conn), on, conn };
 }
 
@@ -268,17 +273,17 @@ function nowOpener(form) {
   const named = `${t('now.title')}: ${profile}, ${sub}`;
   if (form === 'rail') {
     return html`<button type="button" class="shell-now-btn" data-part="now-row" popovertarget="shell-now" aria-haspopup="dialog" aria-expanded="false"
-      aria-label=${t('now.open')} title=${t('now.open')} ${nowActions()}>${icon('sun')}<span class="shell-nav-label">${t('now.title')}</span></button>`;
+      aria-label=${t('now.open')} title=${t('now.open')} ${nowActions()}>${icon(on ? 'lighting' : 'lighting-off')}<span class="shell-nav-label">${t('now.title')}</span></button>`;
   }
   if (form === 'slim') {
     return html`<button type="button" class="shell-now-btn" data-part="now-row" popovertarget="shell-now" aria-haspopup="dialog" aria-expanded="false"
-      aria-label=${named} data-tip=${profile} data-tip-said=${sub} ${nowActions()}>${icon(on ? 'sun' : 'moon')}<span class="shell-now-dot" data-state=${conn} aria-hidden="true"></span></button>`;
+      aria-label=${named} data-tip=${profile} data-tip-said=${sub} ${nowActions()}>${icon(on ? 'lighting' : 'lighting-off')}<span class="shell-now-dot" data-state=${conn} aria-hidden="true"></span></button>`;
   }
   return html`<div class="shell-now-row" data-part="now-row" ${nowActions()}>
     <button type="button" class="shell-now-sum" popovertarget="shell-now" aria-haspopup="dialog" aria-expanded="false" aria-label=${named}
       title=${t('now.open')}><span class="shell-now-dot" data-state=${conn} aria-hidden="true"></span><span class="shell-now-sum-text"><span class="shell-now-sum-name">${profile}</span><span class="shell-now-sum-sub">${sub}</span></span>${icon('chev', 'shell-now-sum-chev')}</button>
     <button type="button" class="shell-now-power" aria-pressed=${String(on)} ?disabled=${!here} aria-label=${t('now.lights')}
-      title=${here ? (on ? t('now.lightsOff') : t('now.lightsOn')) : t('now.onlyHere')} @click=${() => toggleLights()}>${icon(on ? 'sun' : 'moon')}</button>
+      title=${here ? (on ? t('now.lightsOff') : t('now.lightsOn')) : t('now.onlyHere')} @click=${() => toggleLights()}>${icon(on ? 'lighting' : 'lighting-off')}</button>
   </div>`;
 }
 
@@ -336,6 +341,17 @@ export class CdNav extends CdElement {
       }
     }, { capture: true, signal: this.life });
     window.addEventListener('scroll', () => this.#hideTip(), { capture: true, passive: true, signal: this.life });
+    // While the navigation must scroll, its lower edge fades as long as there is more below.
+    this.addEventListener('scroll', () => this.#markMore(), { capture: true, passive: true, signal: this.life });
+    window.addEventListener('resize', () => this.#markMore(), { passive: true, signal: this.life });
+  }
+
+  /** Marks the navigation while more of it lies below its edge. */
+  #markMore() {
+    const nav = this.querySelector('.shell-nav');
+    if (!(nav instanceof HTMLElement)) return;
+    const more = nav.scrollTop + nav.clientHeight < nav.scrollHeight - 2;
+    if (more !== nav.hasAttribute('data-more')) nav.toggleAttribute('data-more', more);
   }
 
   /** The navigation's right edge: what pops out of it stands beside it. */
@@ -394,9 +410,9 @@ export class CdNav extends CdElement {
     if (pop?.matches(':popover-open')) /** @type {HTMLElement} */ (pop).hidePopover();
   }
 
-  /** The element under `target` with a tooltip, while the slim rail shows. @param {EventTarget | null} target */
+  /** The element under `target` with a tooltip, while the slim rail shows, or the rail in a short window. @param {EventTarget | null} target */
   #tipTarget(target) {
-    if (!(target instanceof Element) || !this.querySelector('.shell-nav[data-slim]')) return null;
+    if (!(target instanceof Element) || !(this.querySelector('.shell-nav[data-slim]') || matchMedia(SHORT_RAIL).matches)) return null;
     return /** @type {HTMLElement | null} */ (target.closest('[data-tip]'));
   }
 
@@ -478,6 +494,7 @@ export class CdNav extends CdElement {
   }
 
   updated() {
+    this.#markMore();
     // A tooltip goes with its element, and with the slim rail.
     if (this.#tipFor && (!this.#tipFor.isConnected || !this.#tipTarget(this.#tipFor))) this.#hideTip();
   }

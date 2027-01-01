@@ -4,14 +4,16 @@ import { clamp, clone, debounce, enc, isObj, num, r2 } from '../lib/util.js';
 import { humanize } from '../lib/format.js';
 import { EDGE_COLORS } from '../lib/color.js';
 import {
-  api, btn, fill, h, icon, iconBtn, loadDevices, loadEffects, reportError, store, svg, toast,
+  api, apiMaybe, btn, fill, h, icon, iconBtn, loadDevices, loadEffects, reportError, store, svg, toast,
 } from '../core.js';
 import {
   confirmDialog, infoTip, note, numberInput, saveStateText, segmented, selectInput,
 } from '../ui.js';
 import { changeScene, putSetup } from '../data.js';
+import { ambienceLayers, fitAmbience } from '../lib/ambience-maps.js';
 import { highlight } from '../drawings.js';
 import { messages } from '../lib/i18n.js';
+import { setupWarning } from '../lib/device-words.js';
 
 const tr = messages('devices.backlight', {
   'mode.none': 'Off',
@@ -206,7 +208,7 @@ export function monitorSetup(d, setup, signal, onChanged, { side = false, mark =
     h('span', { class: 'budget-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${clamp(used / max, 0, 1) * 100}%` } })));
 
   function renderWarnings(list) {
-    fill(warnBox, ...(Array.isArray(list) ? list : []).map((w) => note(String(w), 'warn')));
+    fill(warnBox, ...(Array.isArray(list) ? list : []).map((w) => note(setupWarning(w), 'warn')));
   }
 
   function render() {
@@ -383,18 +385,11 @@ export function monitorSetup(d, setup, signal, onChanged, { side = false, mark =
     if (!entries.length) { toast(tr('noStrips')); return; }
     try {
       let n = 0;
-      const fix = (layers) => {
-        for (const l of layers || []) {
-          if (l?.effect?.type !== 'screen_ambience') continue;
-          const map = Array.isArray(l.effect.map) ? l.effect.map.filter((x) => x.device !== d.id) : [];
-          l.effect.map = [...map, ...entries];
-          n++;
-        }
-      };
+      // The monitors' screens, to match a layer's pinned screen and pin new ones.
+      const listed = monitors.length > 1 ? await apiMaybe('/api/screens').catch(() => null) : null;
+      const screens = Array.isArray(listed?.screens) ? listed.screens : [];
       const { saved } = await changeScene((scene) => {
-        n = 0;
-        fix(scene.layers);
-        fix(scene.devices?.[d.id]?.layers);
+        n = fitAmbience(scene, d.id, monitors, screens);
         return n ? scene : null;
       });
       if (saved) {
@@ -418,7 +413,7 @@ export function monitorSetup(d, setup, signal, onChanged, { side = false, mark =
         confirm: many ? tr('addLayers') : tr('addLayer'), danger: false,
       });
       if (!ok) return;
-      const layers = monitors.map((m, i) => ({ name: many ? m.name || `${amb.en || amb.name} ${i + 1}` : amb.en || amb.name, enabled: true, effect: { ...clone(amb.example), map: m.map, unmapped, ...(many ? { screen: i } : {}) }, blend: 'normal', opacity: 1, zones: null }));
+      const layers = ambienceLayers(monitors, amb, unmapped, screens);
       // Choosing an effect turns its lights on again: no off mark.
       const scene = has ? { ...own, layers: [...(own.layers || []), ...layers] } : { layers, over_linked: false };
       delete scene.off;

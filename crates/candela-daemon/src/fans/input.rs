@@ -2,8 +2,9 @@
 //! can't slow the fans down (or race them up) for a moment:
 //!
 //! - **Out of range**: a temperature at or below [`MIN_C`] or above [`MAX_C`] is
-//!   no reading (a sensor that reads 0 °C before it is ready, 127 or 255 when it is
-//!   unplugged). It is left out, like a sensor that is gone: with no other value
+//!   no reading (a sensor that reads 0 °C before it is ready, 255 when it is
+//!   unplugged; the readers of board chips drop the 127 °C of an input without a
+//!   probe themselves). It is left out, like a sensor that is gone: with no other value
 //!   the channel falls back after a few seconds.
 //! - **Sudden jumps**: a temperature more than [`JUMP_C`] away from the last value
 //!   used is only believed once the sensor has stayed away that far for

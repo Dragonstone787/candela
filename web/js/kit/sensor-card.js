@@ -8,6 +8,7 @@ import { html, nothing, repeat } from '../base/lit.js';
 import { watchView } from './clock.js';
 import { sensorText, sensorHue, sensorIcon, sensorNumber, sensorSpark, sensorState } from './sensor-row.js';
 import './card.js';
+import { unitText } from '../lib/format.js';
 
 /**
  * A card (a <cd-card> with the device's name as its `heading` and `hint` after
@@ -98,7 +99,7 @@ export class CdSensorCard extends CdElement {
             <th scope="row"><button type="button" class="kit-sensor-open" tabindex=${i === this.#stop ? '0' : '-1'} title=${r.title || nothing}
               aria-keyshortcuts="G" @click=${() => this.#emit('open', r.key)}>${icon(sensorIcon(r), 'kit-sensor-icon')}<span class="kit-sensor-label">${r.label}</span>${s.stopped
                 ? html`<span class="kit-sensor-badge">${sensorText('stopped')}</span>` : s.tone ? icon('warn', 'kit-sensor-flag') : nothing}</button></th>
-            <td class="num val">${r.text || sensorNumber(r, r.value)}${r.unit ? html`<span class="unit">${r.unit}</span>` : nothing}${s.words && !s.stopped
+            <td class="num val">${r.text || sensorNumber(r, r.value)}${r.unit ? html`<span class="unit">${unitText(r.unit)}</span>` : nothing}${s.words && !s.stopped
               ? html`<span class="vh">, ${s.words}</span>` : nothing}</td>
             <td class="num mm kit-vt-min">${sensorNumber(r, r.min)}</td>
             <td class="num mm">${sensorNumber(r, r.max)}</td>

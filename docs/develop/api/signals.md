@@ -9,12 +9,16 @@ alerts follow them.
 "description", "unit", "range": [a, b]}], "sensors": [{"name": "sensor:nvml/pci-1-0-0/temp",
 "hardware": "NVIDIA GeForce RTX 5090", "part": "ROG Astral GeForce RTX 5090 OC",
 "part_key": "gpu:pci-1-0-0", "label": "GPU core", "kind": "temperature",
-"unit": "°C", "min": 31.0, "max": 78.5}]}`.
+"unit": "°C", "min": 31.0, "max": 78.5}], "from": {"gpu.temp": ["sensor:nvml/pci-1-0-0/temp"]}}`.
 
 `sensors` says what each `sensor:<id>` signal is, in the hardware monitor's order, so pickers can name the signals and
 group them by their part of the PC (Hardware monitor, "Parts"). Devices' update rates are always in it, whatever the
 Monitor page shows. `min` and `max` are the lowest and highest value seen since the sensor appeared (or the last reset),
 for ranges such as a fan's highest speed.
+
+`from` says which sensors each friendly signal that has a value is read from now, as the service chooses them: the one
+it takes, the highest of a maximum, every one of an average or a sum. A picker shows a friendly signal and its sensor
+as one reading by it, without rules of its own.
 
 They aren't kept either: alerts, calculated sensors and the sensor history refuse them (400), the game log leaves
 the game out, and `GET /api/quick`, Home Assistant and a screen's hardware-monitor slots show no value for them.
@@ -27,7 +31,8 @@ everywhere: bindings use their `fallback`, LCD dashboards show no value, and thr
 - Sensor readings, LCD screens' readings and other values Candela measures: 10 s. They are written every second.
 - Game and adapter values: 30 s, or three poll intervals for a source polled more slowly. A running integration
   republishes everything at every poll, and removes its signals when it stops.
-- Pushed values: 30 s, or their `ttl`.
+- Pushed values: 30 s, or their `ttl`. A fan curve and a calculated sensor take them for that whole time, while a
+  hardware reading counts there for 3 s only.
 
 ### Setting signals
 
@@ -58,6 +63,8 @@ game and LCD signals with their typical ranges. It also has:
   `audio.band.15`, all 0..1, and `media.playing` (0 or 1), see [Sound and the song playing](sound.md)
 - on Windows, `game.fps` and `game.frame_time` (ms) while the frame rate is measured, and with Windows' graphics events
   the lows `game.fps_low_1` and `game.fps_low_01`, see [On-screen display](on-screen-display.md)
+- what the whole PC draws: `pc.power` (W), and `pc.power_measured`, 1 when power supplies report their output and 0
+  when it is the processor and every graphics card added up, as Monitor's Power panel counts it
 - with the Coding agents module, `agents.waiting`, `agents.working` and `agents.done` (0 or 1), see [Coding
   agents](modules.md#coding-agents)
 
@@ -67,6 +74,11 @@ A threshold fires an event when a signal crosses a value. When `gpu.temp` rises 
 `gpu_hot`, and the reactions of every profile can use that event. The rules are global, like the game integrations, and
 saved in the configuration as `thresholds`. They are checked as values come in, so they cost nothing while no rule
 exists or their signals are quiet.
+
+A rule on a sound value (`audio.*`, such as `audio.beat`) fires at most 3 times a second. When an enabled reaction of
+the profile plays on its event, the sound is listened to even without an audio layer. The Effects page offers two such
+rules ready made: "On the beat" (`audio.beat` above 0.5, `on_beat`) and "When the music starts" (`audio.level` above
+0.15, `music_starts`).
 
 `GET /api/thresholds`:
 

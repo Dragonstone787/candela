@@ -70,7 +70,7 @@ pub fn values(
         ("Publisher", text("Candela")),
         (
             "Comments",
-            text("RGB lighting, hardware monitor and game effects"),
+            text("Candela controls the lights, fans and screens in your PC, whichever brands they come from."),
         ),
         ("InstallLocation", text(dir)),
         (

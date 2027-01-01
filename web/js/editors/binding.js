@@ -13,7 +13,7 @@ import { valueName } from '../lib/reading-names.js';
 import { signalName } from '../lib/signals.js';
 import {
   bindingInput, bindingSummary, COMBINE_OPS, curveFromLinear, fallbackValue, holdInput,
-  inputForReading, mapBinding, setSmoothingSeconds, smoothingSeconds,
+  inputForReading, inputForTyped, mapBinding, setSmoothingSeconds, smoothingSeconds,
 } from '../lib/bindings.js';
 import { fill, h, icon } from '../core.js';
 import { fader, numberInput, segmented, selectInput } from '../ui.js';
@@ -179,7 +179,15 @@ export function bindingEditor(p, get, set, ctx) {
         renderMapping();
       },
     });
-    sig.addEventListener('change', () => { b.signal = sig.value.trim(); known = info(b.signal) || known; changed(); renderMapping(); });
+    // A name typed in full brings its range as a picked one does.
+    sig.addEventListener('change', () => {
+      const name = sig.value.trim(), it = info(name);
+      b.input = inputForTyped(b.input, b.signal, name, known, it);
+      b.signal = name;
+      known = it || known;
+      changed();
+      renderMapping();
+    });
 
     // Combined with a second signal: saved once both the way and the signal are chosen.
     const withInput = h('input', { type: 'text', value: draft.with, placeholder: tr('theSecondReading'), 'aria-label': tr('secondReading') });

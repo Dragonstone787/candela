@@ -1,7 +1,7 @@
 // @ts-check
-// <cd-contrast-report>: whether everyone can read a theme (docs/design/ui-plan.md,
-// 6.6): each pair of colours that matters, as a sample, its contrast and whether
-// it passes, or how far a colour was moved so that it does.
+// <cd-contrast-report>: whether everyone can read a theme (docs/develop/themes.md): each pair of
+// colours that matters, as a sample, its contrast and whether it passes, or how far a colour was
+// moved so that it does.
 
 import { CdElement } from '../base/element.js';
 import { html, nothing, repeat } from '../base/lit.js';

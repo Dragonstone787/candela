@@ -931,6 +931,7 @@ mod tests {
                 mask: None,
                 shown: None,
                 hold_clock: false,
+                aspect: 1.0,
             };
             self.effect.render(&ctx, &mut self.out);
             &self.out

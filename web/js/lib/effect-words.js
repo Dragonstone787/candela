@@ -46,6 +46,8 @@ const t = messages('shell.effect-words', {
   'rule.leaves': '{what} leaves {from} to {to}',
   'rule.over': '{what} over {value}',
   'rule.under': '{what} under {value}',
+  'rule.beat': 'On the beat',
+  'rule.music': 'When the music starts',
   'event.none': 'No event chosen',
   'event.any': 'Any event',
   'event.anyOf': 'Any {name} event',
@@ -198,7 +200,8 @@ export function colourName(hex) {
  */
 
 /**
- * A signal event's rule in words: "GPU temperature over 80 °C".
+ * A signal event's rule in words: "GPU temperature over 80 °C", or "On the beat"
+ * and "When the music starts" for the ready-made ones.
  * @param {SignalRule} r @param {EventContext} [ctx]
  */
 export function ruleWords(r, ctx = {}) {
@@ -206,6 +209,8 @@ export function ruleWords(r, ctx = {}) {
   const unit = r.signal ? ctx.unitOf?.(r.signal) || '' : '';
   const at = (/** @type {number} */ v) => `${Number.isInteger(v) ? v : fmtValue(v, unit)}${unit ? ` ${unit}` : ''}`;
   const above = typeof r.above === 'number', below = typeof r.below === 'number';
+  if (r.signal === 'audio.beat' && above && !below) return t('rule.beat');
+  if (r.signal === 'audio.level' && r.event === 'music_starts' && above && !below) return t('rule.music');
   if (above && below && r.above === r.below) return t('rule.crosses', { what, value: at(r.above) });
   if (above && below) return t('rule.leaves', { what, from: at(Math.min(r.above, r.below)), to: at(Math.max(r.above, r.below)) });
   if (above) return t('rule.over', { what, value: at(r.above) });

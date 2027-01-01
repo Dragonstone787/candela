@@ -34,7 +34,7 @@ would fight over the hardware. If you start a second one, it tells you so and st
 | `--config demo/config.json` | Uses its own settings and leaves your real ones alone |
 | `--open-local-api` | Lets every program and browser on this PC in without signing in. Only use it for tests |
 
-Git doesn't ignore the `demo/` folder, so delete it when you're done or put it somewhere else.
+Git ignores the `demo/` folder; delete it when you want to start over with empty settings.
 [Fake devices](fake-devices.md#the-demo) says what stays real in a demo.
 `cargo run -p candela-daemon -- --help` lists all options.
 

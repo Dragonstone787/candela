@@ -1,5 +1,5 @@
 // @ts-check
-// Home's Lighting cards (docs/design/ui-plan.md, 4.1): a device drawn as itself
+// Home's Lighting cards (docs/develop/website.md, "Home"): a device drawn as itself
 // with its live LEDs and the switch of its lights, and the running effect's
 // colours as a strip. Loaded after Home's first frame (the drawings and the
 // device art aren't part of the start).

@@ -1332,3 +1332,233 @@ fn the_lights_behind_are_stretched_smooth_and_opaque() {
         assert!(a[0].abs_diff(b[0]) <= 2 && a[2].abs_diff(b[2]) <= 2, "a step at {x}: {a:?} {b:?}");
     }
 }
+
+#[test]
+fn only_readings_and_the_time_space_their_digits_evenly() {
+    let v = sample(None);
+    for t in ["{time}", "{time.second}", "LOAD {gpu.load}%", "{cpu.temp}\u{b0}C {date}"] {
+        assert!(template_is_tabular(t, &v), "{t}");
+    }
+    // A date reads as one group of words ("Thu 31 Dec"), a title as its words.
+    for t in ["{date}", "{date.day} {date.month}", "{media.title}", "Track 11"] {
+        assert!(!template_is_tabular(t, &v), "{t}");
+    }
+}
+
+#[test]
+fn a_picture_with_a_shape_keeps_it_on_any_screen() {
+    let square = |place: &str| {
+        let json = format!(
+            r##"{{ "background": {{ "type": "solid", "color": "#000000" }},
+              "elements": [ {{ "type": "image", "image": "art", "rect": [0, 0, 1, 1], "fit": "cover", "aspect": 1{place} }} ] }}"##
+        );
+        let mut r = Renderer::new(100, 200, LcdShape::Rectangle, layout(&json)).unwrap();
+        r.insert_image("art", &Frame::solid(8, 8, [255, 0, 0]));
+        let f = r.render(&values(&[]));
+        let rows: Vec<u32> = (0..200).filter(|&y| f.pixel(50, y) == Some([255, 0, 0])).collect();
+        (rows[0], rows.len(), (0..100).all(|x| f.pixel(x, rows[0]) == Some([255, 0, 0])))
+    };
+    // The whole width, as tall as wide: in the middle, at the top or at the bottom.
+    assert_eq!(square(""), (50, 100, true));
+    assert_eq!(square(r#", "place": "top""#), (0, 100, true));
+    assert_eq!(square(r#", "place": "bottom""#), (100, 100, true));
+    // On a wide screen, a square in the middle across.
+    let im = ImageElement { aspect: Some(1.0), ..serde_json::from_str(r#"{ "image": "a", "rect": [0, 0, 1, 1] }"#).unwrap() };
+    assert_eq!(im.shaped((0.0, 0.0, 300.0, 100.0)), (100.0, 0.0, 100.0, 100.0));
+    assert!(layout(r#"{ "elements": [ { "type": "image", "image": "a", "rect": [0, 0, 1, 1], "aspect": 0 } ] }"#).validate().is_err());
+}
+
+#[test]
+fn a_steady_reading_draws_a_steady_line() {
+    let json = r##"{ "smoothing_ms": 0, "background": { "type": "solid", "color": "#000000" },
+      "elements": [ { "type": "sparkline", "value": "aio.coolant_temp", "rect": [0, 0, 1, 1], "samples": 20,
+        "interval_ms": 100, "color": "#ffffff", "line_width": 0.01 } ] }"##;
+    let mut r = Renderer::new(100, 100, LcdShape::Rectangle, layout(json)).unwrap();
+    let mut f = r.render(&values(&[]));
+    for i in 0..20u64 {
+        let v = if i % 2 == 0 { 30.0 } else { 30.1 };
+        f = r.render_at(&values(&[("aio.coolant_temp", v)]), Duration::from_millis(i * 100));
+    }
+    // A wobble of a tenth of a degree in a range of at least five: a few pixels, not
+    // a zigzag over the whole height.
+    let rows: Vec<u32> = (0..100).filter(|&y| (0..100).any(|x| f.pixel(x, y).is_some_and(|p| p[0] > 128))).collect();
+    assert!(rows.len() <= 6, "{rows:?}");
+}
+
+#[test]
+fn an_automatic_range_widens_at_once_and_narrows_slowly() {
+    let s: Sparkline = serde_json::from_str(r#"{ "value": "gpu.power", "rect": [0, 0, 1, 1], "samples": 5, "interval_ms": 10 }"#).unwrap();
+    let mut h = History::default();
+    let feed = |h: &mut History, v: f64, i: u64| h.take(&s, Some(v), Duration::from_millis(i * 10));
+    for i in 0..5 {
+        feed(&mut h, 100.0, i);
+    }
+    // A tenth of the value for a power: 95 to 105.
+    assert_eq!(h.range, Some((95.0, 105.0)));
+    feed(&mut h, 300.0, 5);
+    assert_eq!(h.range.unwrap().1, 300.0, "widens at once to show the peak");
+    for i in 6..11 {
+        feed(&mut h, 100.0, i);
+    }
+    // The peak has left the graph: the top comes down a tenth of the way a sample.
+    let top = h.range.unwrap().1;
+    assert!(top > 200.0 && top < 300.0, "{top}");
+    // Its own least span.
+    let own = Sparkline { min_span: Some(50.0), ..s.clone() };
+    let mut h = History::default();
+    h.take(&own, Some(100.0), Duration::ZERO);
+    assert_eq!(h.range, Some((75.0, 125.0)));
+}
+
+#[test]
+fn a_graph_leaves_gaps_where_there_was_no_reading() {
+    let s: Sparkline = serde_json::from_str(r#"{ "value": "v", "rect": [0, 0, 1, 1], "samples": 10, "interval_ms": 1000 }"#).unwrap();
+    let mut h = History::default();
+    let at = |ms: u64| Duration::from_millis(ms);
+    let shown = |h: &History| h.samples.iter().map(|v| if v.is_nan() { "-".into() } else { v.to_string() }).collect::<Vec<String>>();
+    h.take(&s, None, at(0));
+    assert!(h.samples.is_empty(), "nothing before the first reading");
+    h.take(&s, Some(1.0), at(0));
+    h.take(&s, None, at(1000));
+    h.take(&s, Some(2.0), at(2000));
+    // Asleep for five seconds: the four readings it missed are gaps too.
+    h.take(&s, Some(3.0), at(7000));
+    assert_eq!(shown(&h), ["1", "-", "2", "-", "-", "-", "-", "3"]);
+    // One picture came late: no gap, the reading between lies on the line.
+    h.take(&s, Some(5.0), at(9100));
+    assert_eq!(shown(&h)[7..], ["3", "4", "5"]);
+    // Drawn, the line is not joined across a gap.
+    let json = r##"{ "smoothing_ms": 0, "background": { "type": "solid", "color": "#000000" },
+      "elements": [ { "type": "sparkline", "value": "v", "rect": [0, 0, 1, 1], "samples": 10, "min": 0, "max": 10,
+        "interval_ms": 100, "color": "#ffffff", "line_width": 0.02 } ] }"##;
+    let mut r = Renderer::new(100, 100, LcdShape::Rectangle, layout(json)).unwrap();
+    let mut f = r.render(&values(&[]));
+    for (i, v) in [Some(5.0), Some(5.0), Some(5.0), None, None, None, Some(5.0), Some(5.0), Some(5.0), Some(5.0)].into_iter().enumerate() {
+        let vals = v.map_or_else(|| values(&[]), |v| values(&[("v", v)]));
+        f = r.render_at(&vals, at(i as u64 * 100));
+    }
+    let lit = |x: u32| (0..100).any(|y| f.pixel(x, y).is_some_and(|p| p[0] > 128));
+    assert!(lit(5) && lit(90), "the line before and after");
+    assert!(!lit(50), "the gap");
+}
+
+#[test]
+fn aligned_text_meets_its_edge_with_its_ink() {
+    // A big number under its small label, both from x = 40, and a right-aligned
+    // word ending at x = 360: their ink starts (or ends) there, not a letter's own
+    // margin further in.
+    let json = format!(
+        r##"{{ {BLACK}, "elements": [
+          {{ "type": "value", "value": "v", "pos": [0.1, 0.6], "size": 0.5, "align": "left", "label": "LOAD", "color": "#ffffff", "label_color": "#ffffff" }},
+          {{ "type": "text", "text": "Hello", "pos": [0.9, 0.15], "size": 0.1, "align": "right", "color": "#ffffff" }} ] }}"##
+    );
+    let mut r = Renderer::new(400, 200, LcdShape::Rectangle, layout(&json)).unwrap();
+    let f = r.render(&values(&[("v", 87.0)]));
+    let lit = |x: u32, y0: u32, y1: u32| (y0..y1).any(|y| f.pixel(x, y).unwrap()[0] > 100);
+    let first = |y0: u32, y1: u32| (0..400).find(|&x| lit(x, y0, y1)).unwrap();
+    let last = |y0: u32, y1: u32| (0..400).rev().find(|&x| lit(x, y0, y1)).unwrap();
+    // The label is above the number, the word at the top.
+    let (label, number) = (first(45, 75), first(85, 150));
+    assert!(label.abs_diff(40) <= 1 && number.abs_diff(40) <= 1, "label from {label}, number from {number}");
+    let word = last(5, 40);
+    assert!(word.abs_diff(359) <= 1, "word to {word}");
+}
+
+#[test]
+fn a_small_value_stays_inside_the_round_end_of_its_bar() {
+    // A track 200 × 20 px from (20, 40), round at its ends, at 1.4 percent.
+    let json = format!(
+        r##"{{ {BLACK}, "elements": [ {{ "type": "bar", "value": "v", "rect": [0.1, 0.4, 0.8, 0.2], "rounding": 1,
+          "track": "#00000000", "colors": [ {{ "pos": 0, "color": "#ffffff" }} ] }} ] }}"##
+    );
+    for vertical in [false, true] {
+        let json = if vertical { json.replace(r#""rect": [0.1, 0.4, 0.8, 0.2]"#, r#""rect": [0.4, 0.1, 0.2, 0.8], "vertical": true"#) } else { json.clone() };
+        let mut r = Renderer::new(240, 100, LcdShape::Rectangle, layout(&json)).unwrap();
+        let (sx, sy) = (240.0_f32, 100.0_f32);
+        let f = r.render(&values(&[("v", 1.4)]));
+        let (x0, y0, w, h) = if vertical { (0.4 * sx, 0.1 * sy, 0.2 * sx, 0.8 * sy) } else { (0.1 * sx, 0.4 * sy, 0.8 * sx, 0.2 * sy) };
+        let radius = w.min(h) / 2.0;
+        // Ink outside the track's rounded shape (a pixel's centre more than half a pixel out).
+        let outside = |px: f32, py: f32| {
+            let cx = px.clamp(x0 + radius, x0 + w - radius);
+            let cy = py.clamp(y0 + radius, y0 + h - radius);
+            ((px - cx).powi(2) + (py - cy).powi(2)).sqrt() > radius + 0.5
+        };
+        let mut lit = 0;
+        for y in 0..100 {
+            for x in 0..240 {
+                let p = f.pixel(x, y).unwrap();
+                if p[0] > 40 {
+                    lit += 1;
+                    assert!(!outside(x as f32 + 0.5, y as f32 + 0.5), "vertical {vertical}: ink at {x}, {y} outside the track");
+                }
+            }
+        }
+        // A full round end shows, not a sliver.
+        let cap = std::f32::consts::PI * radius * radius;
+        assert!(lit as f32 > cap * 0.8, "vertical {vertical}: {lit} px lit");
+    }
+}
+
+#[test]
+fn the_clock_hands_pass_under_the_readings_and_the_date() {
+    let p = defaults::presets().into_iter().find(|p| p.id == "round_clock").unwrap();
+    let l = p.layout.resolved();
+    let at = |hour: u8, minute: u8| {
+        let mut s = sample(None);
+        s.time = Some(LocalTime { hour, minute, ..SAMPLE_TIME });
+        preview(&l, (480, 480), defaults::shape(p.suits), &s, &[])
+    };
+    // At a quarter past nine the hands lie across both gauges, at half past six
+    // they point down, away from them and from the date.
+    let (across, away) = (at(9, 15), at(6, 30));
+    let boxes = [(0.3, 0.52, 0.085), (0.7, 0.52, 0.085), (0.5, 0.3, 0.03), (0.3, 0.64, 0.02), (0.7, 0.64, 0.02)];
+    for (cx, cy, r) in boxes {
+        let (cx, cy, r) = (cx * 480.0, cy * 480.0, r * 480.0);
+        let mut differ = 0;
+        for y in (cy - r) as u32..(cy + r) as u32 {
+            for x in (cx - r) as u32..(cx + r) as u32 {
+                if (x as f32 - cx).hypot(y as f32 - cy) <= r && across.pixel(x, y) != away.pixel(x, y) {
+                    differ += 1;
+                }
+            }
+        }
+        assert_eq!(differ, 0, "around {cx}, {cy}: the hands show");
+    }
+}
+
+#[test]
+fn a_graph_on_a_screen_drawn_less_often_than_its_interval_has_no_gaps() {
+    // Two pictures a second, ten readings a second wanted.
+    let json = r##"{ "smoothing_ms": 0, "background": { "type": "solid", "color": "#000000" },
+      "elements": [ { "type": "sparkline", "value": "v", "rect": [0, 0, 1, 1], "samples": 20, "min": 0, "max": 10,
+        "interval_ms": 100, "color": "#ffffff", "line_width": 0.02 } ] }"##;
+    let mut r = Renderer::new(100, 100, LcdShape::Rectangle, layout(json)).unwrap();
+    let mut f = r.render(&values(&[]));
+    for i in 0..6u64 {
+        f = r.render_at(&values(&[("v", 5.0)]), Duration::from_millis(i * 500));
+    }
+    for x in (5..95).step_by(5) {
+        assert!((0..100).any(|y| f.pixel(x, y).is_some_and(|p| p[0] > 128)), "no line at {x}");
+    }
+}
+
+#[test]
+fn a_number_stays_in_its_place_when_its_first_digit_changes() {
+    // Of 18 and 28, and of 81 and 82 at a right edge, the digit they share is at the same place.
+    for (align, x, pair, from, to) in [("left", 0.1, [18.0, 28.0], 110, 400), ("right", 0.9, [81.0, 82.0], 0, 290)] {
+        let json = format!(
+            r##"{{ {BLACK}, "elements": [ {{ "type": "value", "value": "v", "pos": [{x}, 0.5], "size": 0.5, "align": "{align}", "color": "#ffffff" }} ] }}"##
+        );
+        let shared: Vec<Vec<u8>> = pair
+            .iter()
+            .map(|&v| {
+                let mut r = Renderer::new(400, 200, LcdShape::Rectangle, layout(&json)).unwrap();
+                let f = r.render(&values(&[("v", v)]));
+                (0..200).flat_map(|y| (from..to).map(move |x| (x, y))).map(|(x, y)| f.pixel(x, y).unwrap()[0]).collect()
+            })
+            .collect();
+        assert!(shared[0].iter().any(|&p| p > 200), "{align}: the digit is there");
+        assert!(shared[0] == shared[1], "{align}: it moved");
+    }
+}

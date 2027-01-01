@@ -159,7 +159,9 @@ whenever its scene changes.
 
 `POST /api/chroma/library` with `{"action": "install"}` or `{"action": "remove"}` copies Candela's library into Windows'
 system folders (`System32` for 64-bit, `SysWOW64` for 32-bit games) or removes Candela's copies. A copy that a running
-game holds is removed at the next Windows start. The request needs administrator rights and only works from this PC.
+game holds is renamed to `<name>.candela-old`, so its name is free at once (for games that start, and for a new
+install or update), and the renamed file is deleted at the next Windows start. The request needs administrator rights
+and only works from this PC.
 Files that aren't Candela's are left alone.
 
 An optional `"source"` says which library: `razer` (the default), `logitech` or `lightfx`. Logitech's is also put into

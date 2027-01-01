@@ -815,6 +815,8 @@ pub fn crash(card_id: &str, card_name: &str) -> CrashRecord {
         game: Some("War Thunder".into()),
         test: None,
         text: "NVRM: Xid (PCI:0000:01:00): 79, pid=4242, name=aces, GPU has fallen off the bus.".into(),
+        repeats: 0,
+        last_ms: None,
     }
 }
 

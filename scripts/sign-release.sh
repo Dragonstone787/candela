@@ -37,6 +37,8 @@ tag="v$version"
 sums="$root/dist/release/SHA256SUMS"
 sig="$sums.minisig"
 pub="$root/crates/candela-daemon/release-signing.pub"
+# The spare key's public half: its signature counts as well (docs/develop/releasing.md).
+spare="$root/crates/candela-daemon/release-signing-spare.pub"
 has_pub=false
 if grep -q '[^[:space:]]' "$pub" 2>/dev/null; then
     has_pub=true
@@ -79,11 +81,15 @@ case $tool in
     rsign) rsign sign -W -s "$key" -x "$sig" -t "$comment" "$sums" ;;
 esac
 
-if $has_pub; then
+signed_by() { # public key file
     case $tool in
-        minisign) minisign -V -q -p "$pub" -m "$sums" -x "$sig" ;;
-        rsign) rsign verify -q -p "$pub" -x "$sig" "$sums" ;;
-    esac || {
+        minisign) minisign -V -q -p "$1" -m "$sums" -x "$sig" ;;
+        rsign) rsign verify -q -p "$1" -x "$sig" "$sums" ;;
+    esac
+}
+
+if $has_pub; then
+    signed_by "$pub" || { [ -s "$spare" ] && signed_by "$spare" && echo "Signed with the spare key: this release must bring a new pair of keys."; } || {
         echo "error: the signature doesn't match $pub: the secret key is not the release key's other half" >&2
         rm -f "$sig"
         exit 1

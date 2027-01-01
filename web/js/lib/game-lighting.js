@@ -1,6 +1,6 @@
 // @ts-check
 // What the Games page's "Game lighting" menu and dialog say about
-// `GET /api/chroma` (docs/develop/api/game-lighting.md, "Games that light the devices"): the sources
+// `GET /api/chroma` (docs/develop/api/game-lighting.md): the sources
 // (the makers' lighting SDKs Candela stands in for) in their order, the state of
 // each, and moving one in the order. Pure: test/game-lighting.test.js.
 

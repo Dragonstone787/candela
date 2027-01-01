@@ -43,7 +43,7 @@ const ABOUT = {
   clients: `Everything you control Candela with is a client, also its own window. What the window can do, a script can do too.`,
   bus: `Every value from games and sensors lands here under a name, such as <code>game.speed</code>. If nobody renews it, it is gone, so a crashed game can't leave a light on.`,
   engine: `Draws the layers on one canvas on which every device has its place, 60 times a second. When nothing moves, it waits.`,
-  fans: `Works out the speeds from the curves and watches the temperature limits. If it goes silent for ten seconds, the devices put their fans at full speed by themselves.`,
+  fans: `Works out the speeds from the curves and watches the temperature limits. If it goes silent for ten seconds, each device's thread sets its fans to full speed. If all of Candela stops, a second small process does it.`,
   api: `Answers the window, your phone and scripts. The web page itself is built into the program. Other devices have to be paired first.`,
   net: `WLED, Hue, Govee, Nanoleaf and others. OpenRGB servers are here too, and only used if you add one.`,
   ram: `They share their bus with other parts of the PC, so there are strict rules for what may be written. On Windows, the calls to NVIDIA's driver run in a process of their own.`,

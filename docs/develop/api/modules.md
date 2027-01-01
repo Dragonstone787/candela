@@ -42,7 +42,11 @@ is copied or downloaded. The fields and states below keep their names.
   ],
   "search": true,
   "decided": true,
-  "experimental_drivers": false
+  "experimental_drivers": false,
+  "left_out": [
+    { "vid": "1038", "pid": "150a", "module": "steelseries", "name": "QcK Prism Cloth",
+      "why": "nobody knows whether the mat saves every colour" }
+  ]
 }
 ```
 
@@ -82,6 +86,10 @@ is copied or downloaded. The fields and states below keep their names.
   - `count`: how many identical ones are connected.
 - `search`: `false` while native drivers are off (`hid`, or `--no-hid`). Nothing is looked for then.
 - `decided`: the setting `modules` is set.
+- `left_out`: the USB ids the drivers leave alone on purpose (`candela_drivers::rules::never_opened`), which no device
+  rule may take either. `name` is the model where the driver names one, else `null`; `why` is the driver's reason with
+  "as above" spelled out and the protocol descriptions' section numbers left out. It is English. The search in the web
+  interface shows such an id as one row, "Left out", with its reason and no device rule to make.
 
 ### The Virtual cable
 
@@ -184,8 +192,8 @@ shows the lines for both. The hooks run
 candela agent waiting|working|done|off [--name NAME]
 ```
 
-The command reads the `session_id` of the JSON object the agent writes to its standard input, and keeps or sends nothing
-else of it. Then it posts the state to this account's running service. It waits at most 0.3 s for its input and 0.8 s
+The command reads the `session_id` and the `agent_id` (a sub-agent's, in Claude Code) of the JSON object the agent writes
+to its standard input, and keeps or sends nothing else of it. Then it posts the state to this account's running service. It waits at most 0.3 s for its input and 0.8 s
 for the service.
 
 It prints nothing and always ends with exit code 0, also when Candela isn't running, the module is off or the arguments
@@ -197,19 +205,23 @@ shows no window and is done at once.
 | `working` | `UserPromptSubmit`, `PostToolBatch` | `UserPromptSubmit`, `PostToolUse` |
 | `waiting` | `PermissionRequest`, `PreToolUse` of `AskUserQuestion`, `Notification` of `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog` and `agent_needs_input` | `PermissionRequest` |
 | `done` | `Stop`, `StopFailure` | `Stop` |
-| `off` | `Interrupt`, `SessionEnd` | `Interrupt`, `SessionEnd` |
+| `off` | `Interrupt`, `SessionEnd`, `SubagentStop` (the sub-agent's state alone) | `Interrupt`, `SessionEnd` |
 
-Neither agent has an event for a permission that was given, so `waiting` lasts until the step ends.
+Neither agent has an event for a permission that was given, so `waiting` lasts until the step ends. The line for
+`SubagentStop` came on 2026-12-31: the module's page says to paste the lines again. Older lines keep working, and a
+sub-agent's state then lasts until the main agent's turn ends.
 
 `POST /api/agents` is what the command sends:
 
 ```json
-{ "state": "waiting", "name": "Claude", "session": "0d3c…" }
+{ "state": "waiting", "name": "Claude", "session": "0d3c…", "agent": "a91f…" }
 ```
 
 - `state`: `waiting`, `working`, `done`, or `off` (the session ended).
 - `name` (up to 40 characters, "Agent" without one) and `session` (up to 128) together are one session, and each session
-  has its own state.
+  has its own state. `agent` (up to 128, none for the main agent) is a sub-agent of the session, with a state of its own:
+  the session shows its most urgent one, as `GET /api/agents` lists it. A sub-agent's `off` ends its state; the main
+  agent's `done` or `off` ends those of all its sub-agents.
 - The answer is the state that shows now, `{"state": "waiting"}`. `waiting` comes before `working` and `working` before
   `done`. It is `null` without a session.
 - A session without news is forgotten 60 minutes after it said `waiting`, 30 after `working` and 5 after `done`. At most

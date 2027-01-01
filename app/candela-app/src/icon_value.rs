@@ -40,9 +40,31 @@ pub fn icon_pixels(coverage: &[u8], canvas: usize, size: usize, rgb: [u8; 3]) ->
     out
 }
 
+/// The scaling Windows calls 100 %, in dots per inch.
+pub const PLAIN_DPI: u32 = 96;
+
+/// The side of a tray icon in pixels: the small icon's side Windows gives for the
+/// taskbar's scaling `dpi`, or 16 at 100 % scaled when it gives none.
+pub fn tray_side(given: i32, dpi: u32) -> i32 {
+    let scaled = i32::try_from(dpi.max(PLAIN_DPI / 2) * 16 / PLAIN_DPI).unwrap_or(64);
+    (if given > 0 { given } else { scaled }).clamp(16, 64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_tray_icon_grows_with_the_taskbars_scaling() {
+        assert_eq!(tray_side(16, 96), 16);
+        assert_eq!(tray_side(20, 120), 20);
+        assert_eq!(tray_side(24, 144), 24);
+        // Windows gave nothing: 16 pixels scaled.
+        assert_eq!(tray_side(0, 120), 20);
+        assert_eq!(tray_side(0, 144), 24);
+        assert_eq!(tray_side(0, 0), 16);
+        assert_eq!(tray_side(900, 960), 64);
+    }
 
     #[test]
     fn the_ink_is_centred_and_coloured() {

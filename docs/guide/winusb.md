@@ -19,5 +19,5 @@ you need a tool such as Zadig. Be careful with it:
 To undo the change, right-click the device in Device Manager, choose **Uninstall device**, tick the box that deletes the
 driver, then unplug the device and plug it in again.
 
-If a device says **In use by another program**, WinUSB is there, but the maker's program holds the device. Quit that
-program and click **Rescan**.
+If a device says **Another program is using it**, WinUSB is there, but the maker's program holds the device. Quit that
+program: Candela tries again every 15 seconds, or at once with **Try again**.

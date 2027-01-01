@@ -13,18 +13,19 @@
 
 use crate::device::{
     Battery, Capabilities, CountPort, Device, DeviceError, DeviceInfo, DeviceOption, DeviceResult, Playback, Resend, Setup,
-    ZoneInfo, count_white,
+    Weight, ZoneInfo, count_white,
 };
 use crate::fan::{FanChannel, FanReading, FanSet};
 use crate::own_effects::{OwnEffect, OwnPlay};
 use crate::page::{Page, Shape, Touch};
-use crate::products::channels::{ChannelLimit, ChannelsSetup, Limits, SETUP_KIND, base_model};
+use crate::products::channels::{ChannelLimit, ChannelsSetup, Limits, SETUP_KIND, base_model, frame_ma, keep_within};
 use crate::products::component::{self, ComponentSet};
 use crate::products::{Drawing, Model};
 use crate::sensor::SensorReading;
 use crate::sleep::{SleepLighting, SleepShow};
 use crate::{LightCycle, Rgb};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Which of a device's zones are ports, beyond those that take an LED count.
@@ -39,6 +40,9 @@ pub struct Ports {
     /// `generic.argb_chain`) are ports: a cooler's stock fans take an LED count
     /// too, but aren't a plain port.
     pub only_product: Option<String>,
+    /// The current the maker rates each port that takes an LED count for, in mA,
+    /// where the maker names one.
+    pub rated_ma: Option<u32>,
 }
 
 impl Ports {
@@ -62,6 +66,12 @@ impl Ports {
         self
     }
 
+    /// Every port that takes an LED count rated for `ma` mA by its maker.
+    pub fn rated(mut self, ma: u32) -> Self {
+        self.rated_ma = Some(ma);
+        self
+    }
+
     /// The channels of a device with these zones, and the zone of each.
     pub fn limits(&self, zones: &[ZoneInfo]) -> (Limits, Vec<usize>) {
         let mut channels = Vec::new();
@@ -73,6 +83,7 @@ impl Ports {
                     min_leds: 0,
                     max_leds: z.led_count,
                     fixed: true,
+                    rated_ma: None,
                 }
             } else if let Some([min, max]) = z.resizable
                 && self.only_product.as_ref().is_none_or(|p| z.product.as_ref() == Some(p))
@@ -82,6 +93,7 @@ impl Ports {
                     min_leds: min,
                     max_leds: max,
                     fixed: false,
+                    rated_ma: self.rated_ma,
                 }
             } else {
                 continue;
@@ -150,6 +162,21 @@ impl WithParts {
         w
     }
 
+    /// The LEDs (from, to) of every port the user keeps within its rating, with the
+    /// rating in mA: empty (and nothing allocated) while none is.
+    fn kept(&self) -> Vec<(usize, usize, u32)> {
+        let mut out = Vec::new();
+        let zones = self.inner.zones();
+        for (ci, &z) in self.at.iter().enumerate() {
+            let (Some(rated), Some(true)) = (self.limits.channels[ci].rated_ma, self.setup.channels.get(ci).map(|c| c.keep_within)) else {
+                continue;
+            };
+            let from: usize = zones[..z].iter().map(|z| z.led_count).sum();
+            out.push((from, from + zones[z].led_count, rated));
+        }
+        out
+    }
+
     /// The LEDs each port has in the inner device now.
     fn inner_sizes(&self) -> Vec<usize> {
         let zones = self.inner.zones();
@@ -166,16 +193,20 @@ impl WithParts {
     }
 
     /// Applies `setup` (checked against the limits): resizes the ports whose total
-    /// changed through the driver, putting back what it had if one refuses.
+    /// changed through the driver, putting back what it had if one refuses. Ports
+    /// that shrink go first, so a controller with a limit on all ports together
+    /// takes a setup that fits once every port has its new size.
     fn apply(&mut self, setup: ChannelsSetup, set: &ComponentSet) -> DeviceResult<()> {
         let totals = setup.totals(&self.limits, set);
         let before = self.inner_sizes();
         let mut changed = Vec::new();
         let mut failed = None;
-        for (ci, (&want, &had)) in totals.iter().zip(&before).enumerate() {
-            if self.limits.channels[ci].fixed || want == had {
-                continue;
-            }
+        let mut order: Vec<usize> = (0..totals.len().min(before.len()))
+            .filter(|&ci| !self.limits.channels[ci].fixed && totals[ci] != before[ci])
+            .collect();
+        order.sort_by_key(|&ci| totals[ci] > before[ci]);
+        for ci in order {
+            let want = totals[ci];
             match self.inner.set_zone_size(self.at[ci], want) {
                 Ok(()) => changed.push(ci),
                 Err(e) => {
@@ -254,6 +285,19 @@ impl WithParts {
     }
 }
 
+/// `colors` with the LEDs of each of `kept` (from, to, rating in mA) dimmed where
+/// they would ask their port for more than its rating; borrowed when none would.
+fn within<'a>(kept: &[(usize, usize, u32)], colors: &'a [Rgb]) -> Cow<'a, [Rgb]> {
+    let mut out = Cow::Borrowed(colors);
+    for &(from, to, rated) in kept {
+        let to = to.min(colors.len());
+        if from < to && frame_ma(&colors[from..to]) > rated as f32 {
+            keep_within(&mut out.to_mut()[from..to], rated);
+        }
+    }
+    out
+}
+
 /// A driver's refusal without the kind of error in front.
 fn reason(e: DeviceError) -> String {
     match e {
@@ -301,14 +345,24 @@ impl Device for WithParts {
         if let Some(c) = &self.counting {
             return self.inner.write_frame(&c.frame);
         }
-        self.inner.write_frame(colors)
+        let kept = self.kept();
+        match within(&kept, colors) {
+            Cow::Borrowed(c) => self.inner.write_frame(c),
+            Cow::Owned(c) => self.inner.write_frame(&c),
+        }
     }
 
     fn write_frame_fresh(&mut self, colors: &[Rgb], fresher: &mut dyn FnMut() -> Option<Vec<Rgb>>) -> DeviceResult<()> {
         if let Some(c) = &self.counting {
             return self.inner.write_frame(&c.frame);
         }
-        self.inner.write_frame_fresh(colors, fresher)
+        let kept = self.kept();
+        if kept.is_empty() {
+            return self.inner.write_frame_fresh(colors, fresher);
+        }
+        let first = within(&kept, colors).into_owned();
+        let mut fresh = || fresher().map(|f| within(&kept, &f).into_owned());
+        self.inner.write_frame_fresh(&first, &mut fresh)
     }
 
     fn own_effects(&self) -> Vec<OwnEffect> {
@@ -478,6 +532,10 @@ impl Device for WithParts {
         self.inner.battery()
     }
 
+    fn facts(&self) -> crate::device::Facts {
+        self.inner.facts()
+    }
+
     fn packaged(&self) -> Option<crate::device::Packaged> {
         self.inner.packaged()
     }
@@ -519,6 +577,10 @@ impl Device for WithParts {
 
     fn warning(&self) -> Option<String> {
         self.inner.warning()
+    }
+
+    fn warning_weight(&self) -> Weight {
+        self.inner.warning_weight()
     }
 
     fn fans_left_to(&self) -> Option<String> {
@@ -595,6 +657,8 @@ mod tests {
         zones: Vec<ZoneInfo>,
         log: Arc<Mutex<Vec<String>>>,
         lends: Result<usize, String>,
+        /// The last frame it was sent.
+        last: Arc<Mutex<Vec<Rgb>>>,
     }
 
     impl Board {
@@ -618,6 +682,7 @@ mod tests {
                 ],
                 log,
                 lends: Ok(150),
+                last: Arc::default(),
             }
         }
     }
@@ -644,11 +709,15 @@ mod tests {
         fn lend_ports(&self) -> Result<usize, String> {
             self.lends.clone()
         }
+        fn facts(&self) -> crate::device::Facts {
+            crate::device::Facts { link: Some(crate::device::Link::Cable), coolant: false }
+        }
         fn start(&mut self) -> DeviceResult<()> {
             Ok(())
         }
         fn write_frame(&mut self, colors: &[Rgb]) -> DeviceResult<()> {
             assert_eq!(colors.len(), self.total_leds());
+            *self.last.lock().unwrap() = colors.to_vec();
             let lit = colors.iter().filter(|c| **c != Rgb::BLACK).count();
             let first = colors.iter().position(|c| *c != Rgb::BLACK);
             self.log.lock().unwrap().push(match first {
@@ -673,6 +742,12 @@ mod tests {
     fn wrapped() -> (WithParts, Arc<Mutex<Vec<String>>>) {
         let log = Arc::new(Mutex::new(Vec::new()));
         (WithParts::new(Box::new(Board::new(Arc::clone(&log))), Ports::resizable()), log)
+    }
+
+    #[test]
+    fn what_the_driver_states_of_its_device_is_passed_on() {
+        let (d, _) = wrapped();
+        assert_eq!(d.facts().link, Some(crate::device::Link::Cable));
     }
 
     #[test]
@@ -723,6 +798,17 @@ mod tests {
         assert_eq!(d.zones().iter().map(|z| z.led_count).collect::<Vec<_>>(), [4, 0, 60]);
         let e = d.set_setup(&json!({ "channels": [{ "devices": [{ "leds": 101 }] }] })).unwrap_err().to_string();
         assert!(e.contains("1 over the 100"), "{e}");
+    }
+
+    #[test]
+    fn parts_moved_between_ports_shrink_one_before_the_other_grows() {
+        let (mut d, log) = wrapped();
+        d.set_setup(&json!({ "channels": [{ "devices": [{ "leds": 50 }] }, { "devices": [{ "leds": 100 }] }] })).unwrap();
+        log.lock().unwrap().clear();
+        // 150 together before and after: header 2 gives up 50 first.
+        d.set_setup(&json!({ "channels": [{ "devices": [{ "leds": 100 }] }, { "devices": [{ "leds": 50 }] }] })).unwrap();
+        assert_eq!(*log.lock().unwrap(), ["resize 2 50", "resize 1 100"]);
+        assert_eq!(d.zones().iter().map(|z| z.led_count).collect::<Vec<_>>(), [4, 100, 50]);
     }
 
     #[test]
@@ -842,5 +928,42 @@ mod tests {
             let share = f32::from(count_white(n).r) / 255.0;
             assert!(share * n as f32 * 0.05 < 2.05, "{n}");
         }
+    }
+
+    #[test]
+    fn a_port_kept_within_its_rating_is_dimmed_only_when_a_frame_asks_for_more() {
+        let board = Board::new(Arc::default());
+        let last = Arc::clone(&board.last);
+        let mut d = WithParts::new(Box::new(board), Ports::resizable().rated(3000));
+        assert_eq!(d.setup().unwrap().limits["limits"][0]["rated_ma"], json!(3000));
+        // 4 onboard LEDs, then 100 on header 1 and 20 on header 2.
+        let on = |keep: bool| json!({ "channels": [{ "devices": [{ "leds": 100 }], "keep_within": keep }, { "devices": [{ "leds": 20 }], "keep_within": keep }] });
+        let white = vec![Rgb::WHITE; 124];
+        let header = |f: &[Rgb], from: usize, n: usize| frame_ma(&f[from..from + n]);
+
+        // Off (the default): 100 LEDs in white ask for 5 A, and get it.
+        d.set_setup(&on(false)).unwrap();
+        d.write_frame(&white).unwrap();
+        assert_eq!(*last.lock().unwrap(), white);
+
+        // On: header 1 is dimmed to its 3 A, header 2 (1 A) and the board's own LEDs stay as they are.
+        d.set_setup(&on(true)).unwrap();
+        assert_eq!(d.setup().unwrap().value["channels"][0]["keep_within"], json!(true));
+        d.write_frame(&white).unwrap();
+        let sent = last.lock().unwrap().clone();
+        assert!((2900.0..=3000.0).contains(&header(&sent, 4, 100)), "{}", header(&sent, 4, 100));
+        assert_eq!(&sent[..4], &white[..4]);
+        assert_eq!(&sent[104..], &white[104..]);
+        // A frame that asks for less is sent as it is.
+        let red = vec![Rgb::new(255, 0, 0); 124];
+        d.write_frame(&red).unwrap();
+        assert_eq!(*last.lock().unwrap(), red);
+    }
+
+    #[test]
+    fn keeping_within_needs_a_rating() {
+        let (mut d, _) = wrapped();
+        d.set_setup(&json!({ "channels": [{ "devices": [{ "leds": 100 }], "keep_within": true }] })).unwrap();
+        assert_eq!(d.setup().unwrap().value["channels"][0].get("keep_within"), None);
     }
 }

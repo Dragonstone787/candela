@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  answer, countAnswer, countFrom, countLeft, deviceColor, endAnswer, entriesLeds, fits, foundText, goOn, lights,
+  answer, countAnswer, countFrom, countLeft, deviceColor, dimmed, endAnswer, entriesLeds, firstLeds, fits, foundText, goOn, lights,
   nothingMore, room, setLeds, setupEntries, startCount, startGuide, suggestions, tryKind, undo,
 } from '../js/lib/guided-setup.js';
 
@@ -38,8 +38,8 @@ test('a channel is found device by device from the controller outwards, then che
   assert.equal(g.step, 'check');
   // Exactly its 16 LEDs: 15 in the first device's colour, the 16th white.
   assert.deepEqual(lights(g, base).ranges, [
-    { start: 40, count: 15, color: deviceColor(0) },
-    { start: 55, count: 1, color: '#ffffff' },
+    { start: 40, count: 15, color: dimmed(deviceColor(0), 16) },
+    { start: 55, count: 1, color: dimmed('#ffffff', 16) },
   ]);
   g = answer(g, 'matches');
   assert.equal(g.step, 'pick');
@@ -47,13 +47,13 @@ test('a channel is found device by device from the controller outwards, then che
   // Another of the same comes first.
   assert.deepEqual(suggestions(g, KINDS).likely, [LL]);
   // While picking, what was found shows in its colours.
-  assert.deepEqual(lights(g, base).ranges, [{ start: 40, count: 16, color: deviceColor(0) }]);
+  assert.deepEqual(lights(g, base).ranges, [{ start: 40, count: 16, color: dimmed(deviceColor(0), 16) }]);
 
   g = answer(tryKind(g, LL), 'matches');
   g = tryKind(g, STRIP);
   assert.deepEqual(lights(g, base).ranges, [
-    { start: 72, count: 9, color: deviceColor(2) },
-    { start: 81, count: 1, color: '#ffffff' },
+    { start: 72, count: 9, color: dimmed(deviceColor(2), 10) },
+    { start: 81, count: 1, color: dimmed('#ffffff', 10) },
   ], 'the third device, after two fans of 16');
   g = answer(g, 'matches');
   assert.deepEqual(g.found, [
@@ -64,7 +64,7 @@ test('a channel is found device by device from the controller outwards, then che
   // Nothing more: everything after the strip lights white.
   g = nothingMore(g);
   assert.equal(g.step, 'end');
-  assert.deepEqual(lights(g, base).ranges, [{ start: 82, count: 162, color: '#ffffff' }]);
+  assert.deepEqual(lights(g, base).ranges, [{ start: 82, count: 162, color: dimmed('#ffffff', 162) }]);
   // Something lit after all: back to naming it.
   const more = endAnswer(g, 'something');
   assert.equal(more.step, 'pick');
@@ -73,9 +73,9 @@ test('a channel is found device by device from the controller outwards, then che
   assert.equal(g.step, 'done');
   // Done: each device in its colour, its first LED white, as Check devices shows them.
   assert.deepEqual(lights(g, base).ranges, [
-    { start: 40, count: 16, color: deviceColor(0) }, { start: 40, count: 1, color: '#ffffff' },
-    { start: 56, count: 16, color: deviceColor(1) }, { start: 56, count: 1, color: '#ffffff' },
-    { start: 72, count: 10, color: deviceColor(2) }, { start: 72, count: 1, color: '#ffffff' },
+    { start: 40, count: 16, color: dimmed(deviceColor(0), 42) }, { start: 40, count: 1, color: dimmed('#ffffff', 42) },
+    { start: 56, count: 16, color: dimmed(deviceColor(1), 42) }, { start: 56, count: 1, color: dimmed('#ffffff', 42) },
+    { start: 72, count: 10, color: dimmed(deviceColor(2), 42) }, { start: 72, count: 1, color: dimmed('#ffffff', 42) },
   ]);
   assert.deepEqual(setupEntries(g.found), [{ component: LL.id, count: 2 }, { component: STRIP.id, count: 1 }]);
   assert.equal(foundText(g.found), '2 × LL RGB fan (16 LEDs each), then RGB LED strip (10 LEDs): 42 LEDs');
@@ -151,7 +151,7 @@ test('counting finds where the LEDs end in a few questions', () => {
       const from = countFrom(g);
       asked.push(from);
       // Lit from LED `from` on: white to the channel's end.
-      assert.deepEqual(lights(g, 100).ranges, [{ start: 100 + from, count: 204 - from, color: '#ffffff' }]);
+      assert.deepEqual(lights(g, 100).ranges, [{ start: 100 + from, count: 204 - from, color: dimmed('#ffffff', 204 - from) }]);
       g = countAnswer(g, from < real);
     }
     assert.ok(asked.length <= 8, `${real}: ${asked.length} questions`);
@@ -162,7 +162,7 @@ test('counting finds where the LEDs end in a few questions', () => {
   // After a fan found: the count starts after it.
   let g = startCount(answer(tryKind(startGuide(204), LL), 'matches'));
   assert.equal(countLeft(g), 8);
-  assert.deepEqual(lights(g, 0).ranges, [{ start: 16 + 94, count: 94, color: '#ffffff' }]);
+  assert.deepEqual(lights(g, 0).ranges, [{ start: 16 + 94, count: 94, color: dimmed('#ffffff', 94) }]);
   while (g.step === 'count') g = countAnswer(g, countFrom(g) < 30);
   assert.deepEqual(g.found.map((f) => f.leds), [16, 30]);
   assert.equal(g.at, 46);
@@ -195,4 +195,47 @@ test('the found devices become the setup’s entries, a long run split', () => {
   assert.equal(foundText([{ id: null, name: 'LEDs counted', leds: 1, count: 1 }]), '1 LED', 'a count is just that');
   assert.equal(foundText([{ ...LL, count: 1 }]), 'LL RGB fan (16 LEDs)', 'one device: no total');
   assert.equal(foundText([{ ...LL, count: 1 }, { id: null, name: 'Other device', leds: 30, count: 1 }]), 'LL RGB fan (16 LEDs), then 30 LEDs: 46 LEDs');
+});
+
+/** The current that lighting `ranges` asks for, at 50 mA an LED at full white (LEDs lit twice counted once, the last colour). @param {{ start: number, count: number, color: string }[]} ranges */
+function amps(ranges) {
+  /** @type {Map<number, string>} */
+  const led = new Map();
+  for (const r of ranges) for (let i = r.start; i < r.start + r.count; i++) led.set(i, r.color);
+  let a = 0;
+  for (const c of led.values()) {
+    const v = parseInt(c.slice(1), 16);
+    a += 0.05 * ((v >> 16) + ((v >> 8) & 255) + (v & 255)) / 765;
+  }
+  return a;
+}
+
+test('no step lights more than the count light: at most 2 A on a long chain', () => {
+  const STRIP144 = { id: null, name: 'LEDs', leds: 144 };
+  /** @type {any[]} */
+  const steps = [];
+  let g = startGuide(240);
+  steps.push(tryKind(g, STRIP144));
+  g = answer(tryKind(g, STRIP144), 'matches');
+  steps.push(g, nothingMore(g), startCount(g), endAnswer(nothingMore(g), 'nothing'));
+  steps.push(startCount(startGuide(240)), nothingMore(startGuide(240)));
+  for (const s of steps) {
+    const lit = lights(s, 0).ranges;
+    assert.ok(lit.length, `${s.step} lights something`);
+    assert.ok(amps(lit) <= 2, `${s.step}: ${amps(lit).toFixed(2)} A`);
+  }
+  // A short device is lit as brightly as the count light lights it.
+  assert.equal(dimmed('#ffffff', 16), '#666666');
+});
+
+test('a port the service counts lights its first LEDs: up to the end of what is asked about', () => {
+  let g = startGuide(204);
+  assert.equal(firstLeds(g), 0, 'nothing found: nothing lit');
+  assert.equal(firstLeds(tryKind(g, LL)), 16);
+  g = answer(tryKind(g, LL), 'matches');
+  assert.equal(firstLeds(g), 16, 'picking: what was found');
+  assert.equal(firstLeds(tryKind(g, STRIP)), 26, 'the second device: everything up to its end');
+  assert.equal(firstLeds(nothingMore(g)), 204, 'the end check: all of it');
+  const c = startCount(g);
+  assert.equal(firstLeds(c), 16 + countFrom(c));
 });

@@ -1,8 +1,10 @@
 // @ts-check
-// <cd-command-palette>: search and actions (docs/design/ui-plan.md, 3.3), loaded
+// <cd-command-palette>: search and actions (docs/develop/website-frame.md, "Search"), loaded
 // when search first opens (shell/search.js). A modal dialog with a field and the
-// results under it in groups: the field controls the list (a combo box), ↑ and
-// ↓ move, Enter opens, Ctrl+Enter opens beside (a new window), Esc closes,
+// results under it in groups, the best result alone on top and chosen, then the
+// groups where their best hit ranks: the field controls the list (a combo box), ↑ and
+// ↓ move, Enter opens, Ctrl+Enter opens beside (a new window), Ctrl+C copies a
+// reading's value (its row's Copy button too), Esc closes,
 // Ctrl+F closes it for the browser's find in the page (shell/search.js). With
 // nothing typed it shows the recent picks and the pages. On a phone it fills
 // the screen.
@@ -12,10 +14,10 @@
 
 import { CdElement, icon } from '../base/element.js';
 import { html, live, nothing, repeat } from '../base/lit.js';
-import { preloadPage, storage } from '../core.js';
+import { preloadPage, storage, toast } from '../core.js';
 import { uid } from '../lib/util.js';
 import { find, remember } from '../lib/search.js';
-import { collectItems, GROUPS, groupLabel, itemId } from './search.js';
+import { arrange, collectItems, groupLabel, itemId } from './search.js';
 import './providers.js';
 import { t } from './words.js';
 
@@ -45,6 +47,25 @@ function reveal(id) {
     setTimeout(() => el.classList.remove('shell-flash'), 1600);
   };
   look();
+}
+
+/** Copies `text`; whether it could. @param {string} text */
+async function copy(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // No clipboard here (not https): the old way, from a hidden field.
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+    document.body.append(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { /* not allowed */ }
+    ta.remove();
+    return ok;
+  }
 }
 
 /** The recent picks, newest first (what they showed, to show them before their provider answers). @returns {SearchItem[]} */
@@ -136,9 +157,7 @@ export class CdCommandPalette extends CdElement {
         { group: 'pages', label: groupLabel('pages'), items: pages },
       ].filter((g) => g.items.length);
     }
-    const hits = find(this.items, q, 200);
-    const order = [...GROUPS, ...new Set(hits.map((i) => i.group ?? '').filter((g) => !GROUPS.includes(g)))];
-    return order.map((group) => ({ group, label: groupLabel(group), items: hits.filter((i) => i.group === group).slice(0, PER_GROUP) })).filter((g) => g.items.length);
+    return arrange(find(this.items, q, 200), PER_GROUP).map((g) => ({ ...g, label: groupLabel(g.group) }));
   }
 
   willUpdate() {
@@ -191,8 +210,22 @@ export class CdCommandPalette extends CdElement {
     if (item.reveal) reveal(item.reveal);
   }
 
+  /** Copies a result's value (a reading's), and says so. @param {SearchItem} item */
+  async #copy(item) {
+    if (!item.copy) return;
+    const ok = await copy(item.copy);
+    toast(ok ? t('search.copied', { value: item.copy }) : t('search.notCopied'), { kind: ok ? 'ok' : 'error', timeout: 1800 });
+  }
+
   /** @param {KeyboardEvent} e @param {SearchItem[]} flat */
   #key(e, flat) {
+    // Ctrl+C with nothing selected in the field: the chosen result's value.
+    const field = /** @type {HTMLInputElement} */ (e.target);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c' && field.selectionStart === field.selectionEnd && flat[this.active]?.copy) {
+      e.preventDefault();
+      this.#copy(flat[this.active]);
+      return;
+    }
     const steps = /** @type {Record<string, number>} */ ({ ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 });
     if (e.key in steps) {
       e.preventDefault();
@@ -232,6 +265,8 @@ export class CdCommandPalette extends CdElement {
                 <span class="shell-palette-text"><span class="shell-palette-title">${item.title}</span>${item.sub
                   ? html`<span class="shell-palette-sub">${item.sub}</span>` : nothing}</span>
                 ${item.shortcut ? html`<kbd class="shell-palette-keys">${item.shortcut}</kbd>` : nothing}
+                ${item.copy ? html`<button type="button" class="icon-btn sm shell-palette-copy" tabindex="-1" aria-label=${t('search.copyValue')} title=${t('search.copyValue')}
+                  @click=${(/** @type {MouseEvent} */ e) => { e.stopPropagation(); this.#copy(item); }}>${icon('copy')}</button>` : nothing}
               </div>`;
             })}
           </div>`)}
@@ -244,6 +279,7 @@ export class CdCommandPalette extends CdElement {
           <span><kbd>${t('key.ctrl')}</kbd><kbd>${t('key.enter')}</kbd> ${t('search.keyBeside')}</span>
           <span><kbd>${t('key.esc')}</kbd> ${t('search.keyClose')}</span>
           <span><kbd>${t('key.ctrl')}</kbd><kbd>F</kbd> ${t('search.keyFind')}</span>
+          ${flat[this.active]?.copy ? html`<span><kbd>${t('key.ctrl')}</kbd><kbd>C</kbd> ${t('search.keyCopy')}</span>` : nothing}
         </div>
       </div>
     </dialog>`;

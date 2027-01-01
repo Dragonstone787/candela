@@ -572,6 +572,66 @@ fn a_rescue_sends_full_speed_or_the_hand_back_and_nothing_else() {
     cleanup(&job);
 }
 
+/// Two fan hubs with one serial number: the one whose port id is recorded is that twin,
+/// the other keeps the id, whichever the system lists first; each gets its own set.
+#[test]
+fn twins_are_rescued_by_their_ports_in_either_order() {
+    let (one, two) = ("/dev/no-such-hid-1", "/dev/no-such-hid-2");
+    let second = crate::devices::twin::id("hub", two);
+    for flip in [false, true] {
+        let job = job(&format!("twins-{flip}"));
+        let entries = [
+            entry("hub", "fan1", FanKind::Fan, Rescue::Full, hid()),
+            entry(&second, "fan1", FanKind::Fan, Rescue::Hardware, hid()),
+        ];
+        records(&job, &entries);
+        let (sent_one, sent_two) = (Sent::default(), Sent::default());
+        let hub = |path: &str, sent: &Sent| {
+            let mut hub = Fake::new("hub", vec![FanChannel::fan("fan1", "Port 1", 1)], sent);
+            hub.info.location = path.into();
+            (Box::new(hub) as Box<dyn Device>, path.to_string())
+        };
+        let mut found = vec![hub(one, &sent_one), hub(two, &sent_two)];
+        if flip {
+            found.reverse();
+        }
+        let open = Arc::new(Opener { devices: Mutex::new(rescue::twins(found, &entries)), ..Default::default() });
+        let mut done = run(&job, &open);
+        done.sort();
+        let mut want = vec![("hub".to_string(), "fan1".to_string()), (second.clone(), "fan1".to_string())];
+        want.sort();
+        assert_eq!(done, want, "flipped: {flip}");
+        assert_eq!(times(&sent_one, "hub fan1 Duty(100.0)"), 1, "flipped: {flip}: {sent_one:?}");
+        assert_eq!(times(&sent_one, "hub fan1 Hardware"), 0, "flipped: {flip}: {sent_one:?}");
+        assert_eq!(times(&sent_two, "hub fan1 Hardware"), 1, "flipped: {flip}: {sent_two:?}");
+        assert_eq!(times(&sent_two, "hub fan1 Duty(100.0)"), 0, "flipped: {flip}: {sent_two:?}");
+        cleanup(&job);
+    }
+}
+
+/// Only the hub with the plain id has fans recorded, and the system lists the other one
+/// first: the one at the recorded place gets the set, the other one nothing.
+#[test]
+fn the_twin_at_the_recorded_place_is_the_one_rescued() {
+    let (one, two) = ("/dev/no-such-hid-1", "/dev/no-such-hid-2");
+    let job = job("twins-recorded");
+    let at_two = Place::Hid { vid: 0x1234, pid: 0x5678, path: two.into(), experimental: false };
+    let entries = [entry("hub", "fan1", FanKind::Fan, Rescue::Full, at_two)];
+    records(&job, &entries);
+    let (sent_one, sent_two) = (Sent::default(), Sent::default());
+    let hub = |path: &str, sent: &Sent| {
+        let mut hub = Fake::new("hub", vec![FanChannel::fan("fan1", "Port 1", 1)], sent);
+        hub.info.location = path.into();
+        (Box::new(hub) as Box<dyn Device>, path.to_string())
+    };
+    let found = vec![hub(one, &sent_one), hub(two, &sent_two)];
+    let open = Arc::new(Opener { devices: Mutex::new(rescue::twins(found, &entries)), ..Default::default() });
+    assert_eq!(run(&job, &open), [("hub".to_string(), "fan1".to_string())]);
+    assert_eq!(times(&sent_two, "hub fan1 Duty(100.0)"), 1, "{sent_two:?}");
+    assert!(sent_one.lock().unwrap().is_empty(), "{sent_one:?}");
+    cleanup(&job);
+}
+
 /// A device that isn't there keeps its entries; so does a channel that keeps failing
 /// until its device's time is up, or that doesn't read back what it was set to. The
 /// others go.

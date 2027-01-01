@@ -61,17 +61,27 @@ pub fn names_a_pump(name: &str) -> bool {
     PUMPS.iter().any(|p| name.contains(p))
 }
 
+/// Whether the user says a pump is plugged into a channel: "Connected here", else its
+/// name (`label`).
+pub fn says_pump(label: Option<&str>, connected: Option<super::config::Connected>) -> bool {
+    match connected {
+        Some(c) => c == super::config::Connected::Pump,
+        None => label.is_some_and(names_a_pump),
+    }
+}
+
 /// The floor of a fan channel that the user named a pump ([`counted`]), percent: what
 /// the pump presets keep to.
 pub const NAMED_PUMP_FLOOR: f32 = 50.0;
 
-/// `ch` as fan control counts it, which the user named `label`: a fan channel named a
-/// pump ("Pump" on a motherboard header) is a pump, with the pump presets, a floor of
-/// [`NAMED_PUMP_FLOOR`] and full speed when it stands still (once it has turned since
-/// the start, see [`super::control::Under::named_pump`]). Its own name doesn't count
-/// here (a board calls a header "AIO_PUMP" whatever is plugged in), only the user's.
-pub fn counted(ch: &FanChannel, label: Option<&str>) -> FanChannel {
-    if ch.kind != FanKind::Fan || !label.is_some_and(names_a_pump) {
+/// `ch` as fan control counts it, `pump` when the user says a pump is plugged in
+/// ([`says_pump`]): a fan channel with a pump ("Pump" on a motherboard header) is a pump,
+/// with the pump presets, a floor of [`NAMED_PUMP_FLOOR`] and full speed when it stands
+/// still (once it has turned since the start, see [`super::control::Under::named_pump`]).
+/// Its own name doesn't count here (a board calls a header "AIO_PUMP" whatever is
+/// plugged in), only the user's word. A pump channel stays one.
+pub fn counted(ch: &FanChannel, pump: bool) -> FanChannel {
+    if ch.kind != FanKind::Fan || !pump {
         return ch.clone();
     }
     FanChannel {
@@ -81,15 +91,15 @@ pub fn counted(ch: &FanChannel, label: Option<&str>) -> FanChannel {
     }
 }
 
-/// Whether [`counted`] makes a pump of `ch`, named `label`.
-pub fn named_pump(ch: &FanChannel, label: Option<&str>) -> bool {
-    ch.kind == FanKind::Fan && label.is_some_and(names_a_pump)
+/// Whether [`counted`] makes a pump of `ch`.
+pub fn named_pump(ch: &FanChannel, pump: bool) -> bool {
+    ch.kind == FanKind::Fan && pump
 }
 
 impl Role {
-    /// Of `ch`, which the user named `label`.
-    pub fn of(ch: &FanChannel, label: Option<&str>) -> Self {
-        if ch.kind == FanKind::Pump || names_a_pump(&ch.name) || label.is_some_and(names_a_pump) {
+    /// Of `ch`, `pump` when the user says a pump is plugged in ([`says_pump`]).
+    pub fn of(ch: &FanChannel, pump: bool) -> Self {
+        if ch.kind == FanKind::Pump || names_a_pump(&ch.name) || pump {
             Role::Pump
         } else if !ch.can_stop && ch.lowest_duty() >= ALWAYS_TURNS {
             Role::Turns
@@ -273,17 +283,38 @@ pub fn remove(all: &mut All, device: &str, channel: &str) -> bool {
 pub(super) mod tests {
     #[test]
     fn a_fan_channel_the_user_named_a_pump_counts_as_one() {
+        let named = |name: Option<&str>| says_pump(name, None);
         let header = FanChannel::fan("fan2", "AIO_PUMP", 1).with_min_duty(20.0);
-        assert_eq!(counted(&header, None), header, "the board's name alone doesn't");
-        assert_eq!(counted(&header, Some("Loop")), header);
+        assert_eq!(counted(&header, named(None)), header, "the board's name alone doesn't");
+        assert_eq!(counted(&header, named(Some("Loop"))), header);
         for name in ["Pump", "D5 pump", "Pompe", "Bomba"] {
-            let ch = counted(&header, Some(name));
+            let ch = counted(&header, named(Some(name)));
             assert_eq!((ch.kind, ch.floor, ch.lowest_duty()), (FanKind::Pump, Some(50.0), 50.0), "{name}");
-            assert!(named_pump(&header, Some(name)));
+            assert!(named_pump(&header, named(Some(name))));
         }
         let real = FanChannel::pump("pump", "Pump", 60.0);
-        assert_eq!(counted(&real, Some("Pump")), real);
-        assert!(!named_pump(&real, Some("Pump")));
+        assert_eq!(counted(&real, named(Some("Pump"))), real);
+        assert!(!named_pump(&real, named(Some("Pump"))));
+    }
+
+    /// "Connected here" says it, whatever the name: a pump on a header called "AIO"
+    /// gets a pump's protection; "Fan" keeps a header named "Pump" a fan, but a pump
+    /// header stays a pump.
+    #[test]
+    fn connected_here_says_what_is_plugged_in() {
+        use super::super::config::Connected;
+        let header = FanChannel::fan("fan2", "Fan 2", 1);
+        assert!(says_pump(Some("AIO"), Some(Connected::Pump)));
+        assert!(says_pump(None, Some(Connected::Pump)));
+        assert!(!says_pump(Some("Pump"), Some(Connected::Fan)));
+        let ch = counted(&header, says_pump(Some("AIO"), Some(Connected::Pump)));
+        assert_eq!(ch, counted(&header, says_pump(Some("Pump"), None)), "exactly the protection a name gives");
+        assert_eq!((ch.kind, ch.lowest_duty()), (FanKind::Pump, 50.0));
+        assert_eq!(Role::of(&header, says_pump(Some("AIO"), Some(Connected::Pump))), Role::Pump);
+        assert_eq!(counted(&header, says_pump(Some("Pump"), Some(Connected::Fan))), header);
+        let real = FanChannel::pump("pump", "Pump", 60.0);
+        assert_eq!(counted(&real, says_pump(None, Some(Connected::Fan))), real);
+        assert_eq!(Role::of(&real, false), Role::Pump);
     }
 
     use super::*;
@@ -344,7 +375,7 @@ pub(super) mod tests {
     #[test]
     fn only_a_fan_that_may_stand_has_a_speed_it_stops_at() {
         let header = |low: f32| FanChannel::fan("fan2", "Fan 2", 1).with_min_duty(low);
-        let role = |ch: &FanChannel, label: Option<&str>| Role::of(ch, label);
+        let role = |ch: &FanChannel, label: Option<&str>| Role::of(ch, says_pump(label, None));
         assert_eq!(role(&FanChannel::pump("pump", "Drive", 50.0), None), Role::Pump);
         assert_eq!(role(&header(0.0), None), Role::MayStop);
         assert_eq!(role(&header(20.0).with_stop(true), Some("Front")), Role::MayStop);

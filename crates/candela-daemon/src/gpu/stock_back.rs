@@ -166,7 +166,10 @@ impl Event {
 /// the PC's own shutdowns and hardware errors.
 pub fn of_log(e: &LogEvent) -> Option<Event> {
     match e {
-        LogEvent::HardwareError { .. } | LogEvent::UnexpectedShutdown { .. } | LogEvent::PreviousShutdownUnexpected => {
+        LogEvent::HardwareError { .. }
+        | LogEvent::CorrectedHardwareError { .. }
+        | LogEvent::UnexpectedShutdown { .. }
+        | LogEvent::PreviousShutdownUnexpected => {
             None
         }
         // Xid 79: the card fell off the bus.

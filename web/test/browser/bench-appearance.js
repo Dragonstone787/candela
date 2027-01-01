@@ -1,5 +1,5 @@
 // Measures Settings → Appearance and the theme's start against other versions of
-// the website, as docs/design/ui-plan.md 10.7 asks and as bench:sensors does:
+// the website, as docs/develop/website.md, "Speed" asks and as bench:sensors does:
 // headless Chromium with the service's policy, the whole site as the app loads it
 // (js/main.js), and the same pretend service for every version
 // (appearance-service.js). Each figure is the median of three runs in alternating

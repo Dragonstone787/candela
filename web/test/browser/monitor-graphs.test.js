@@ -147,9 +147,10 @@ describe('the Monitor’s graphs over time', { skip }, () => {
   before(async () => { h = await start(); });
   after(() => h?.close());
 
-  /** The page with a span chosen. @param {{ span: number, charts?: Record<string, string[]>, width?: number, scheme?: 'light' | 'dark', touch?: boolean }} o */
-  async function monitor({ span, charts, width = 1300, scheme = 'light', touch = false }) {
+  /** The page with a span chosen. @param {{ span: number, charts?: Record<string, string[]>, width?: number, scheme?: 'light' | 'dark', touch?: boolean, channels?: object[] }} o */
+  async function monitor({ span, charts, width = 1300, scheme = 'light', touch = false, channels }) {
     const s = service();
+    if (channels) /** @type {any} */ (s.api)['/api/fans'] = { channels };
     const made = await h.page({ width, scheme, touch, api: s.api, stored: { 'sensors.pinSpan': span, ...(charts ? { 'sensors.charts': charts } : {}) } });
     made.page.setDefaultTimeout(4000);
     await made.page.goto(`${h.url}/#/monitor`);
@@ -323,7 +324,7 @@ describe('the Monitor’s graphs over time', { skip }, () => {
     const { page, problems, context } = await monitor({ span: DAY, charts: { cpu: ['gpu.power', 'aio.pump_rpm'] } });
     await until(page, (s) => document.querySelectorAll(`${s} .kit-legend-table tbody tr`).length === 3, CPU);
     await until(page, (s) => /\d/.test(document.querySelector(`${s} .kit-legend-table tbody tr:nth-child(2) td`)?.textContent ?? ''), CPU);
-    assert.deepEqual((await table(page))[2].slice(1), ['–', '–', '–', 'RPM']);
+    assert.deepEqual((await table(page))[2].slice(1), ['–', '–', '–', 'rpm']);
     await page.focus(PLOT);
     await page.keyboard.press('End');
     assert.match(await reads(page), / W$/);
@@ -340,6 +341,46 @@ describe('the Monitor’s graphs over time', { skip }, () => {
     await note.locator('button').click();
     await until(page, () => /Logged from now on/.test(document.body.textContent ?? ''));
     assert.deepEqual(calls.find((c) => c.method === 'PUT' && c.path === '/api/history/settings')?.body, { readings: ['wireview.power', CPU_POWER], excluded: ['x'] });
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('two pumps: the Cooling panel shows each, the one slow against its usual speed first', async () => {
+    const measured = { fits: true, points: [[20, 1000], [50, 2500], [100, 4000]], stops_below: null, starts_at: null };
+    const pump = (/** @type {string} */ channel, /** @type {number} */ rpm) => ({ device: 'hub', device_name: 'Hub', channel, name: channel, kind: 'pump', rpm, duty: 50, measured });
+    const { page, problems, context } = await monitor({ span: DAY, channels: [pump('Pump 1', 2450), pump('Port 3', 900)] });
+    await page.waitForSelector('.mon-panel[data-panel="cooling"]');
+    const labels = await page.locator('.mon-panel[data-panel="cooling"] .mon-fig-k').allTextContents();
+    assert.deepEqual(labels.filter((x) => x.startsWith('Pump')), ['Pump · Port 3', 'Pump 1']);
+    // A speed is "rpm" here as on every page.
+    assert.deepEqual(await page.locator('.mon-panel[data-panel="cooling"] .mon-fig-v .unit').allTextContents(), ['rpm', 'rpm']);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('Fans: a graphics card’s own fans are left out by the service’s mark, not by a word in a device’s name', async () => {
+    const fan = (/** @type {string} */ device, /** @type {string} */ name, /** @type {object | null} */ gpu) => ({ device, device_name: name, channel: 'fan1', name: 'Fan 1', kind: 'fan', rpm: 900, duty: 40, gpu });
+    const { page, problems, context } = await monitor({ span: DAY, channels: [
+      fan('hub', 'Graphics workstation hub', null), fan('board', 'RTX case fan controller', null), fan('card', 'Some card', { name: 'Some card', vendor: 'nvidia', fan: 1 }),
+    ] });
+    await page.waitForSelector('.mon-panel[data-panel="fans"]');
+    assert.match(String(await page.locator('.mon-panel[data-panel="fans"] .kit-card-head').textContent()), /2 fans/);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('from another computer the note stays, without “Log it”, which only the PC Candela runs on may do', async () => {
+    const { page, problems, context } = await monitor({ span: DAY });
+    await page.evaluate(async () => {
+      const { store } = await import(/** @type {any} */ ('/js/core.js'));
+      const { status } = await import(/** @type {any} */ ('/js/state.js'));
+      store.status = { ...store.status, this_pc: false };
+      status.value = { ...status.value, this_pc: false };
+    });
+    const note = page.locator('.mon-panel[data-panel="power"] .mon-pin-note');
+    await until(page, () => !document.querySelector('.mon-panel[data-panel="power"] .mon-pin-note cd-button'));
+    assert.match(String(await note.textContent()), /^\s*Since this page opened\s*$/);
+    assert.equal(await note.locator('cd-button').count(), 0);
     assert.deepEqual(problems, []);
     await context.close();
   });

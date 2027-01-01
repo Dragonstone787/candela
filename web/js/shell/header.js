@@ -1,5 +1,5 @@
 // @ts-check
-// The page header (docs/design/ui-plan.md, 3.2): breadcrumbs, the title, a line
+// The page header (docs/develop/website-frame.md, "The frame"): breadcrumbs, the title, a line
 // under it, actions at its end, then tabs. The shell shows one, at the same
 // place on every page, above the banners and the page itself; pages say what it
 // shows, and this is the one way they do:

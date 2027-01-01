@@ -23,6 +23,8 @@ pub struct Options {
 
 /// What an installation did.
 pub struct Done {
+    /// Candela ran from the folder before Setup stopped it.
+    pub ran: bool,
     pub heading: Text,
     pub dir: PathBuf,
     pub all_users: bool,
@@ -152,6 +154,7 @@ pub fn ways(new: &str, jobs: &[Job], found: &Found, user: Option<&Path>, all_use
         ways.options.push(options);
         let moved = found.user.as_ref().filter(|_| *job == Job::AllUsers { move_from_user: true });
         let done = Done {
+            ran: false,
             heading: setup::INSTALLED,
             dir: (if all { all_users } else { user }).unwrap_or(Path::new("")).to_path_buf(),
             all_users: all,
@@ -273,6 +276,7 @@ pub mod tests {
     #[test]
     fn the_end_says_where_it_is_and_what_is_next() {
         let mut done = Done {
+            ran: false,
             heading: setup::INSTALLED,
             dir: MINE.into(),
             all_users: false,

@@ -381,6 +381,15 @@ impl WaveDevice {
     /// a block that stalls is unavailable until the device comes back, three
     /// timeouts in a row or a transfer that never came back mean the device is
     /// gone (section 7.5).
+    /// A settings block that can't be read: said in the notes, its number in the log
+    /// (once).
+    fn mark_broken(&mut self, blk: u16, why: String) {
+        if self.broken.get(&blk) != Some(&why) {
+            tracing::info!("Elgato Wave: settings block {blk:04X}: {why}");
+        }
+        self.broken.insert(blk, why);
+    }
+
     fn fault(&mut self, blk: Option<u16>, fault: Fault) -> DeviceError {
         match fault {
             Fault::Timeout => {
@@ -401,7 +410,7 @@ impl WaveDevice {
             }
             Fault::Stall => {
                 if let Some(b) = blk {
-                    self.broken.insert(b, "the device refused to read it".into());
+                    self.mark_broken(b, "the device refused to read it".into());
                 }
                 DeviceError::Protocol(Fault::Stall.to_string())
             }
@@ -491,7 +500,7 @@ impl WaveDevice {
         self.timeouts = 0;
         if !self.whole(blk, reply.len()) {
             let why = format!("it came back with {} bytes instead of {}", reply.len(), setup.length);
-            self.broken.insert(blk, why.clone());
+            self.mark_broken(blk, why.clone());
             return Err(DeviceError::Protocol(why));
         }
         self.blocks.insert(blk, reply.clone());
@@ -532,7 +541,7 @@ impl WaveDevice {
             }
         }
         for &blk in self.settings_blocks() {
-            self.broken.insert(blk, "its settings answered at neither bank".into());
+            self.mark_broken(blk, "its settings answered at neither bank".into());
         }
         Err(DeviceError::Protocol("its settings answered at neither bank".into()))
     }
@@ -888,8 +897,9 @@ impl WaveDevice {
                  again when they are read again."
             ));
         }
-        for (blk, why) in &self.broken {
-            notes.push(format!("Some settings are unavailable (block {blk:04X}): {why}."));
+        if !self.broken.is_empty() {
+            let whys: Vec<&str> = self.broken.values().map(|why| why.as_str()).collect();
+            notes.push(format!("Some settings are unavailable: {}.", whys.join("; ")));
         }
         match self.model {
             Model::WaveXlr | Model::XlrDock => notes.push(

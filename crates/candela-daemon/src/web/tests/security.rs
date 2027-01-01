@@ -92,6 +92,7 @@ const THIS_PC_ONLY: &[(&str, &str, Option<&str>)] = &[
     ("POST", "/api/fans/curves", Some("{}")),
     ("PUT", "/api/fans/curves/nope", Some("{}")),
     ("DELETE", "/api/fans/curves/nope", None),
+    ("DELETE", "/api/fans/nope:device", None),
     ("POST", "/api/sensors/calculated", Some("{}")),
     ("PUT", "/api/sensors/calculated/nope", Some("{}")),
     ("DELETE", "/api/sensors/calculated/nope", None),
@@ -139,6 +140,7 @@ const THIS_PC_ONLY: &[(&str, &str, Option<&str>)] = &[
     ("GET", "/api/local", None),
     ("POST", "/api/local/ticket", None),
     ("POST", "/api/local/rotate", None),
+    ("POST", "/api/local/key", None),
     // Last: it changes the pairing code the requests above use.
     ("POST", "/api/pairing/rotate", None),
 ];
@@ -196,6 +198,7 @@ const THIS_PC_ONLY_TOO: &[(&str, &str, Option<&str>)] = &[
     ("DELETE", "/api/lcd/windows/nope", Some("{}")),
     ("POST", "/api/firmware/choice", Some(r#"{"maker":"nope","product":"hub","version":"1.0","choice":"skip"}"#)),
     ("POST", "/api/firmware/install", Some(r#"{"maker":"nope","product":"hub","version":"1.0"}"#)),
+    ("POST", "/api/firmware/forget", Some(r#"{"maker":"nope","product":"hub"}"#)),
     ("DELETE", "/api/makers/nope", Some("{}")),
     ("GET", "/api/makers/nope/versions", None),
     ("POST", "/api/makers", Some(r#"{"sha256":""}"#)),
@@ -261,6 +264,7 @@ const THIS_PC_ONLY_TOO: &[(&str, &str, Option<&str>)] = &[
     ("POST", "/api/netlights/nope/hue/choices", Some("{}")),
     ("POST", "/api/netlights/nope/read", Some("{}")),
     ("POST", "/api/osd/preview", Some("{}")),
+    ("POST", "/api/sensors/look-again", None),
     ("POST", "/api/sounds", Some("{}")),
     ("POST", "/api/sounds/play", Some(r#"{"sound": "io"}"#)),
     ("POST", "/api/sounds/stop", Some("{}")),
@@ -351,6 +355,8 @@ const PAIRED_COMPUTERS_MAY: &[(&str, &str)] = &[
     // `POST /api/profiles/import`: from a paired computer only the file's lighting
     // comes in; its fans, GPU presets and rules are left out (see `profile_files.rs`).
     ("POST", "/api/profiles/{name}"),
+    // A copy: from a paired computer its lighting only, as `POST /api/profiles/{name}` makes one.
+    ("POST", "/api/profiles/{name}/duplicate"),
     // Switches the lighting; the profile's fan and GPU settings are applied only from this PC.
     ("POST", "/api/profiles/{name}/activate"),
     // The lighting's quick actions; the ones for fans and graphics cards refuse other computers.
@@ -390,6 +396,8 @@ const PAIRED_COMPUTERS_MAY: &[(&str, &str)] = &[
     ("POST", "/api/components/check"),
     ("POST", "/api/lcd/layout/check"),
     ("POST", "/api/lcd/layout/picture"),
+    // Hides in a page's text what a problem report hides.
+    ("POST", "/api/report/mask"),
     // Pairing itself.
     ("POST", "/api/pair"),
 ];
@@ -860,6 +868,18 @@ fn session(token: &str) -> String {
     session_of(token, &session_id(today(), "445566778899aabbccddeeff"))
 }
 
+/// The page's key of `token` that goes with a session (see `local_auth.rs`).
+fn page_key(token: &str) -> String {
+    crate::local_token::page_key_of(token, "00112233445566778899aabb")
+}
+
+/// The key the page `/local` answered with keeps.
+fn key_in(body: &[u8]) -> String {
+    let page = String::from_utf8_lossy(body);
+    let at = page.find("\"candela.pageKey\",\"").unwrap() + "\"candela.pageKey\",\"".len();
+    page[at..].split('"').next().unwrap().to_string()
+}
+
 /// The WebSocket upgrade of the live connection.
 const UPGRADE: [(&str, &str); 4] = [
     ("connection", "upgrade"),
@@ -889,6 +909,8 @@ async fn programs_on_this_pc_need_the_local_token() {
     let (app, _) = signing_in("local-token");
     let bearer = format!("Bearer {TOKEN}");
     let jar = format!("theme=dark; candela_local_7733={}", session(TOKEN));
+    let key = page_key(TOKEN);
+    let keyed = [("cookie", jar.as_str()), ("x-candela-key", key.as_str())];
     // Nothing: refused, with the marker the website shows its page for; the live
     // connection too.
     for uri in ["/api/devices", "/api/settings", "/api/pairing", "/api/local"] {
@@ -920,16 +942,23 @@ async fn programs_on_this_pc_need_the_local_token() {
     let code = app.pairing_code();
     let paired = format!("Bearer {code}");
     assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("authorization", paired.as_str())], None).await));
-    // The token as Bearer, or a session of it in the cookie: in.
+    // The token as Bearer, or a session of it in the cookie with the page's key: in.
+    // The cookie alone, which a server on another port could have taken: out.
     let (status, _, body) = send(&app, LOOPBACK, "GET", "/api/devices", &[("authorization", bearer.as_str())], None).await;
     assert_eq!(status, OK, "{}", json_of(&body));
-    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &keyed, None).await.0, OK);
+    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str())], None).await));
+    let key_alone = [("x-candela-key", key.as_str())];
+    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &key_alone, None).await));
     let lower = format!("bearer  {TOKEN} ");
     assert_eq!(send(&app, LOOPBACK, "GET", "/api/settings", &[("authorization", lower.as_str())], None).await.0, OK);
     // The live connection with the cookie: past the check (an in-process request
     // can't be upgraded, so the WebSocket layer answers it).
+    let protocols = format!("candela, candela-key.{key}");
     let mut live = UPGRADE.to_vec();
     live.push(("cookie", jar.as_str()));
+    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/live", &live, None).await), "the cookie alone");
+    live.push(("sec-websocket-protocol", protocols.as_str()));
     let answer = send(&app, LOOPBACK, "GET", "/api/live", &live, None).await;
     assert!(!local_refusal(&answer) && answer.0 != FORBIDDEN, "{:?}", answer.0);
 
@@ -1048,19 +1077,26 @@ async fn a_sign_in_ends_after_a_month_unused_and_lasts_while_used() {
     use crate::local_token::{session_id, session_of, today, SESSION_IDLE};
     let (app, file) = signing_in("local-idle");
     let made = |ago: u32| format!("candela_local_7733={}", session_of(TOKEN, &session_id(today() - ago, "445566778899aabbccddeeff")));
-    let (status, headers, _) = send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", made(0).as_str())], None).await;
+    let key = page_key(TOKEN);
+    let with = |jar: String| {
+        let (app, key) = (&app, key.clone());
+        async move { send(app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await }
+    };
+    let (status, headers, _) = with(made(0)).await;
     assert_eq!(status, OK);
     assert!(!headers.contains_key(header::SET_COOKIE), "today's stays");
     // Used after some days: a new one of today.
-    let (status, headers, _) = send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", made(SESSION_IDLE - 1).as_str())], None).await;
+    let (status, headers, _) = with(made(SESSION_IDLE - 1)).await;
     assert_eq!(status, OK);
     let fresh = headers[header::SET_COOKIE].to_str().unwrap();
     let value = fresh.strip_prefix("candela_local_7733=").unwrap().split(';').next().unwrap();
     assert_eq!(app.state.local_token.session_age(value, today()), Some(0));
     // Unused for a month: signed out.
-    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", made(SESSION_IDLE).as_str())], None).await));
+    assert!(local_refusal(&with(made(SESSION_IDLE)).await));
     // A new token asked for with an older session: the one cookie set is of the new token.
-    let (status, headers, _) = send(&app, LOOPBACK, "POST", "/api/local/rotate", &[("cookie", made(3).as_str())], None).await;
+    let rotate = [("cookie", made(3)), ("x-candela-key", key.clone())];
+    let rotate: Vec<(&str, &str)> = rotate.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let (status, headers, _) = send(&app, LOOPBACK, "POST", "/api/local/rotate", &rotate, None).await;
     assert_eq!(status, OK);
     let set: Vec<_> = headers.get_all(header::SET_COOKIE).iter().collect();
     let value = set[0].to_str().unwrap().strip_prefix("candela_local_7733=").unwrap().split(';').next().unwrap();
@@ -1082,21 +1118,24 @@ async fn a_ticket_signs_a_browser_in_once() {
     assert_eq!(answer["link"], format!("/local?ticket={ticket}"));
     assert_eq!(answer["expires_s"], 10);
     assert!(!body.windows(TOKEN.len()).any(|w| w == TOKEN.as_bytes()), "the token stays out of it");
-    // The link sets the cookie, a session (not the token), and goes on to the website.
-    let (status, headers, _) = send(&app, LOOPBACK, "GET", &format!("/local?ticket={ticket}"), &[], None).await;
-    assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(headers[header::LOCATION], "/");
+    // The link sets the cookie, a session (not the token), and a page that keeps the
+    // page's key and goes on to the website.
+    let (status, headers, body) = send(&app, LOOPBACK, "GET", &format!("/local?ticket={ticket}"), &[], None).await;
+    assert_eq!(status, OK);
+    assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+    let key = key_in(&body);
+    assert!(app.state.local_token.accepts_page_key(&key) && !key.contains(TOKEN), "{key}");
     let cookie = headers[header::SET_COOKIE].to_str().unwrap().to_string();
     let value = cookie.strip_prefix("candela_local_7733=").unwrap().split(';').next().unwrap().to_string();
     assert!(cookie.ends_with("; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict"), "{cookie}");
     assert!(!cookie.contains(TOKEN) && value.contains('.'), "{cookie}");
     let jar = format!("candela_local_7733={value}");
-    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await.0, OK);
     // It is no token: as Bearer, refused.
     let as_bearer = format!("Bearer {value}");
     assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("authorization", as_bearer.as_str())], None).await));
     // A browser with a session may ask for a ticket too (to open another window).
-    assert_eq!(send(&app, LOOPBACK, "POST", "/api/local/ticket", &[("cookie", jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&app, LOOPBACK, "POST", "/api/local/ticket", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await.0, OK);
     // Once only: the second time goes on without the cookie.
     let (status, headers, _) = send(&app, LOOPBACK, "GET", &format!("/local?ticket={ticket}"), &[], None).await;
     assert_eq!(status, StatusCode::SEE_OTHER);
@@ -1115,10 +1154,12 @@ async fn a_new_local_token_signs_everything_out() {
     let (app, file) = signing_in("local-rotate");
     let bearer = format!("Bearer {TOKEN}");
     let jar = format!("candela_local_7733={}", session(TOKEN));
+    let key = page_key(TOKEN);
     let ticket = app.state.local_token.ticket().unwrap();
-    // The browser that asks gets the new cookie.
-    let (status, headers, body) = send(&app, LOOPBACK, "POST", "/api/local/rotate", &[("cookie", jar.as_str())], None).await;
+    // The browser that asks gets the new cookie, and its page a new key.
+    let (status, headers, body) = send(&app, LOOPBACK, "POST", "/api/local/rotate", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await;
     assert_eq!(status, OK, "{}", json_of(&body));
+    let new_key = json_of(&body)["key"].as_str().unwrap().to_string();
     let cookie = headers[header::SET_COOKIE].to_str().unwrap().to_string();
     let new = std::fs::read_to_string(&file).unwrap().trim().to_string();
     assert!(crate::local_token_file::valid(&new) && new != TOKEN, "{new}");
@@ -1126,15 +1167,16 @@ async fn a_new_local_token_signs_everything_out() {
     let new_jar = cookie.split(';').next().unwrap().to_string();
     // The old token and cookie, and the ticket made before: out.
     assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("authorization", bearer.as_str())], None).await));
-    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str())], None).await));
+    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await));
     let (_, headers, _) = send(&app, LOOPBACK, "GET", &format!("/local?ticket={ticket}"), &[], None).await;
     assert!(!headers.contains_key(header::SET_COOKIE));
     // The new one: in.
     let renewed = format!("Bearer {new}");
     assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("authorization", renewed.as_str())], None).await.0, OK);
-    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", new_jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", new_jar.as_str()), ("x-candela-key", new_key.as_str())], None).await.0, OK);
     let renewed_jar = format!("candela_local_7733={}", session(&new));
-    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", renewed_jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", renewed_jar.as_str()), ("x-candela-key", new_key.as_str())], None).await.0, OK);
+    assert!(local_refusal(&send(&app, LOOPBACK, "GET", "/api/devices", &[("cookie", new_jar.as_str()), ("x-candela-key", key.as_str())], None).await), "the old key is out");
     // Not without it.
     assert!(local_refusal(&send(&app, LOOPBACK, "POST", "/api/local/rotate", &[], None).await));
 }
@@ -1144,11 +1186,13 @@ async fn a_new_local_token_signs_everything_out() {
 #[tokio::test]
 async fn a_browser_session_outlasts_a_restart() {
     let (first, _) = signing_in("local-session-1");
-    let (_, headers, _) = send(&first, LOOPBACK, "GET", &format!("/local?ticket={}", first.state.local_token.ticket().unwrap()), &[], None).await;
+    let (_, headers, body) = send(&first, LOOPBACK, "GET", &format!("/local?ticket={}", first.state.local_token.ticket().unwrap()), &[], None).await;
     let jar = headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_string();
+    let key = key_in(&body);
     drop(first);
+    // A page open meanwhile (an update) goes on with its cookie and key.
     let (restarted, _) = signing_in("local-session-2");
-    assert_eq!(send(&restarted, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str())], None).await.0, OK);
+    assert_eq!(send(&restarted, LOOPBACK, "GET", "/api/devices", &[("cookie", jar.as_str()), ("x-candela-key", key.as_str())], None).await.0, OK);
 }
 
 /// `--open-local-api` (and these tests' default): this PC needs nothing, as before.
@@ -1463,6 +1507,7 @@ const READS: &[(&str, Reads)] = &[
     ("/api/osd", Paired),
     ("/api/osd/groups/{id}/picture", Paired),
     ("/api/osd/layers/{id}/picture", Paired),
+    ("/api/packs/common_names", Paired), // the sensors' ids, as /api/sensors has them
     ("/api/pairing", Here),
     ("/api/parts", Paired),
     ("/api/processes", Here),

@@ -22,7 +22,7 @@
 .kit-menu-text > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kit-menu-detail { color: var(--text-2); font: var(--type-caption); }
 /* Room for the tick of a check box item, ticked or not, so the labels line up. */
-.kit-menu-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--accent); }
+.kit-menu-mark { display: grid; place-items: center; flex: none; width: 18px; height: 18px; color: var(--accent-text); }
 .kit-menu-mark > .i { width: 18px; height: 18px; }
 /* A state before the label (a machine online or not): a dot in the icon's place. */
 .kit-menu-dot { display: grid; place-items: center; flex: none; width: 18px; height: 18px; }

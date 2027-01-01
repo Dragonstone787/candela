@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { keepNumber, outOfRange, rangeText, readNumber, stepNumber } from '../js/lib/number.js';
+import { keepNumber, outOfRange, rangeText, readNumber, stepNumber, twoWays } from '../js/lib/number.js';
 
 test('typed numbers: a point or a comma for decimals, groups, signs and units', () => {
   assert.equal(readNumber('21.5'), 21.5);
@@ -55,4 +55,13 @@ test('a value kept in the range, rounded; out of range; the range in words', () 
   assert.equal(rangeText(undefined, 2.5, 'V'), 'at most 2.5 V');
   assert.equal(rangeText(500, 3000), 'from 500 to 3000');
   assert.equal(rangeText(undefined, undefined), '');
+});
+
+test('text that reads two ways: one mark that is not the reader’s decimal mark, before three digits', () => {
+  assert.ok(twoWays('1,500'), 'an English reader: 1500 or 1.5');
+  assert.ok(twoWays('1.500', { decimal: ',' }), 'a German reader: 1.5 or 1500');
+  assert.ok(twoWays('−1,250 °C', { unit: '°C' }));
+  for (const [text, decimal] of [['1,500', ','], ['1.500', '.'], ['62,5', '.'], ['62.5', ','], ['1.234,5', ','], ['1,234.5', '.'], ['1234,567', '.'], ['15', '.'], ['', '.']]) {
+    assert.ok(!twoWays(text, { decimal }), `${text} with ${decimal}`);
+  }
 });

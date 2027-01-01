@@ -122,6 +122,26 @@ export function newSkip(ranges, duty) {
   return at === undefined ? null : [at - half, at + half];
 }
 
+/**
+ * Pumps, the slowest against its own usual speed first: the share of what its test
+ * run measured at the duty it runs at now, or its speed alone where nothing was
+ * measured. One that stands comes first; one that reads nothing last.
+ * @template T
+ * @param {T[]} pumps @param {(c: T) => number | null} rpmOf @param {(c: T) => number | null} dutyOf
+ * @returns {T[]}
+ */
+export function slowestFirst(pumps, rpmOf, dutyOf) {
+  const order = (/** @type {T} */ c) => {
+    const rpm = rpmOf(c);
+    if (rpm === null) return [2, 0];
+    const m = measuredOf(c), duty = dutyOf(c);
+    const usual = m && duty !== null ? rpmAt(m, duty) : 0;
+    if (rpm <= 0) return [0, 0];
+    return usual > 0 ? [0, rpm / usual] : [1, rpm];
+  };
+  return pumps.map((c) => ({ c, o: order(c) })).sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1]).map((x) => x.c);
+}
+
 /* ─── The Cooling page's sums (pages/fans.js) ─── */
 
 /**

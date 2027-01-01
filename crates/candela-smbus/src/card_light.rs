@@ -18,9 +18,11 @@ use crate::bus::{Checked, CheckedReplies, Op, Reply, SharedBus};
 use crate::conflicts;
 use crate::pci::PciIds;
 use candela_core::{
-    Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, OutputMode, OwnEffect,
-    OwnKind, OwnPlay, Resend, Rgb, StillWear, ZoneInfo,
+    Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceOption, DeviceResult,
+    OPTION_GROUP_LIGHTING, OutputMode, OwnEffect, OwnKind, OwnPlay, Resend, Rgb, StillWear,
+    ZoneInfo,
 };
+use serde_json::Value;
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
@@ -33,6 +35,15 @@ pub(crate) const LIVE: OutputMode = OutputMode::Live { max_fps: MAX_FPS };
 pub(crate) const STILL: OutputMode = OutputMode::Still {
     min_interval_ms: 1000,
 };
+
+/// A card that flashes at each change ([`Lighting::flashes`]) with moving effects
+/// turned on: one change a second at most.
+pub(crate) const SLOW_LIVE: OutputMode = OutputMode::Live { max_fps: 1.0 };
+/// The option that lets such a card have moving effects anyway.
+const OPT_MOVING: &str = "moving_effects";
+const MOVING_HELP: &str = "The card's lights flash white for an instant at each change, so \
+    it gets still colours. Turn this on for moving effects anyway, at one change a second.";
+const FLASHES: &str = "Still colours only: the card flashes white at each change.";
 
 /// How long a look at the running programs counts.
 pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(3);
@@ -174,6 +185,12 @@ pub(crate) trait Lighting: Send {
     /// `playing` runs (`None`: it isn't known what the card shows).
     fn leave(&self, _playing: Option<&[Vec<Op>]>) -> Vec<Vec<Op>> {
         Vec::new()
+    }
+
+    /// Whether the card's lights flash at each change: it then gets lighting that
+    /// stands still unless the user asks for moving effects ([`SLOW_LIVE`]).
+    fn flashes(&self) -> bool {
+        false
     }
 
     /// Whether the card keeps every change, also without power, and so may wear out.
@@ -336,6 +353,8 @@ pub struct CardLight {
     info: DeviceInfo,
     zones: Vec<ZoneInfo>,
     output: OutputMode,
+    /// A card that flashes at each change: the user asked for moving effects anyway.
+    moving: bool,
     pub(crate) link: Link,
     lighting: Box<dyn Lighting>,
     started: bool,
@@ -377,6 +396,7 @@ impl CardLight {
             },
             zones: card.zones,
             output: card.output,
+            moving: false,
             link,
             lighting,
             started: false,
@@ -425,7 +445,17 @@ impl CardLight {
 
     /// Whether the card only gets lighting that stands still, or its own effects.
     fn still(&self) -> bool {
-        self.output.still().is_some()
+        self.output().still().is_some()
+    }
+
+    /// How the card is driven: a card that flashes at each change stands still unless
+    /// the user asks for moving effects.
+    fn output(&self) -> OutputMode {
+        match (self.lighting.flashes(), self.moving) {
+            (false, _) => self.output,
+            (true, false) => STILL,
+            (true, true) => SLOW_LIVE,
+        }
     }
 
     fn send(&mut self, sequences: Vec<Vec<Op>>) -> DeviceResult<()> {
@@ -510,7 +540,13 @@ impl Device for CardLight {
         } else {
             "Still colours or an effect of its own"
         };
-        let note = if self.lighting.keeps_every_change() {
+        let note = if self.lighting.flashes() {
+            if self.moving {
+                format!("{after} Nothing is saved on the card. It flashes white at each change.")
+            } else {
+                format!("{after} {FLASHES}")
+            }
+        } else if self.lighting.keeps_every_change() {
             format!("{shows}: the card keeps every change.")
         } else if self.still() {
             format!("{after} {shows}: whether the card saves them isn't known.")
@@ -518,7 +554,7 @@ impl Device for CardLight {
             format!("{after} Nothing is saved on the card.")
         };
         let caps = Capabilities {
-            output: self.output,
+            output: self.output(),
             keepalive_ms: None,
             notes: Vec::new(),
         }
@@ -532,6 +568,24 @@ impl Device for CardLight {
             return Vec::new();
         }
         self.lighting.own_effects()
+    }
+
+    fn options(&self) -> Vec<DeviceOption> {
+        if !self.lighting.flashes() {
+            return Vec::new();
+        }
+        vec![
+            DeviceOption::boolean(OPT_MOVING, "Moving effects", MOVING_HELP, self.moving, false)
+                .in_group(OPTION_GROUP_LIGHTING),
+        ]
+    }
+
+    fn set_option(&mut self, key: &str, value: &Value) -> DeviceResult<()> {
+        let Some(option) = self.options().into_iter().find(|o| o.key == key) else {
+            return Err(DeviceError::Unsupported(format!("no option {key}")));
+        };
+        self.moving = option.check(value)?.as_bool() == Some(true);
+        Ok(())
     }
 
     fn start(&mut self) -> DeviceResult<()> {

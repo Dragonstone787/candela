@@ -371,6 +371,32 @@ describe('the Monitor page', { skip }, () => {
     }
   });
 
+  test('a reading found by search opens its card, its summary row and its row, marked and in view; Ctrl+C copies its value', async () => {
+    // What search asks for besides the readings.
+    const api = { ...service().api, '/api/devices': [], '/api/lcds': [], '/api/modules': { modules: [] }, '/api/displays/brightness': { monitors: [] } };
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.goto(`${h.url}/#/monitor`);
+    await page.click('cd-nav [data-part="search"]');
+    await page.waitForSelector('dialog.shell-palette[open]');
+    await page.keyboard.type('pin 3 current');
+    await until(page, () => document.querySelector('[role="option"][aria-selected="true"] .shell-palette-title')?.textContent === 'Pin 3 current');
+    await page.keyboard.press('Control+c');
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '5.1 A');
+    await page.keyboard.press('Enter');
+    await until(page, () => location.hash === '#/monitor/reading/asus_power%2Fpci-1-0-0%2Fpin3_current');
+    const marked = await until(page, () => {
+      const tr = document.querySelector('tr.kit-vt-mark');
+      const r = tr?.getBoundingClientRect();
+      return tr && r && r.top >= 0 && r.bottom <= innerHeight ? { row: tr.querySelector('th')?.textContent?.trim(), card: tr.closest('.mon-hw')?.getAttribute('data-part') } : null;
+    }, undefined, 6000);
+    assert.deepEqual(marked, { row: 'Pin 3 currentPower Detector+', card: 'gpu:pci-1-0-0' });
+    assert.equal(await page.locator(`${GPU}[collapsed]`).count(), 0, 'its card is open');
+    await until(page, () => !document.querySelector('tr.kit-vt-mark'), undefined, 4000);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   test('Calculated: its sensors are rows with min, avg, max and a pin; #/monitor/calculated opens it; Edit and New open the editor', async () => {
     const { page, problems, context } = await h.page({ width: 1600, api: service().api });
     await page.goto(`${h.url}/#/monitor/calculated`);
@@ -410,6 +436,44 @@ describe('the Monitor page', { skip }, () => {
     await page.keyboard.press('Escape');
     await until(page, () => location.hash === '#/monitor');
     assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('Alerts: a reading the service says in words shows in them, others as a number', async () => {
+    const { api } = service();
+    const alerts = /** @type {any} */ (api['/api/alerts']);
+    api['/api/alerts'] = { ...alerts, alerts: [{ ...alerts.alerts[0], id: 'a3', name: 'Drive too hot', signal: 'disk.temp_load', value: 67.1, unit: '%', value_text: 'Fast SSD, 47 °C of 70 °C' }, alerts.alerts[0]] };
+    const { page, problems, context } = await h.page({ width: 1600, api });
+    await page.goto(`${h.url}/#/monitor/alerts`);
+    await page.waitForSelector('cd-sheet[open] cd-sensor-alerts cd-item');
+    const values = await page.locator('cd-sheet[open] cd-sensor-alerts cd-item').evaluateAll((items) => items.map((i) => i.getAttribute('value')));
+    assert.deepEqual(values.slice(0, 2), ['Fast SSD, 47 °C of 70 °C', '41.2 °C']);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('Alerts: a new alert starts with a limit that fits the sensor, until one is typed', async () => {
+    const { api } = service();
+    /** @type {any} */ (api)['/api/history'] = (/** @type {{ query: URLSearchParams }} */ { query }) => (query?.get('readings') === 'board.ambient'
+      ? { from: 0, to: 0, step_s: 600, t: [0, 600], readings: [{ name: 'board.ambient', min: [30, 31], avg: [33, 34], max: [36, 52] }] }
+      : { from: 0, to: 0, step_s: 600, t: [], readings: [] });
+    const { page, problems, context } = await h.page({ width: 1600, api });
+    await page.goto(`${h.url}/#/monitor/alerts`);
+    await page.locator('cd-sheet[open] cd-sensor-alerts cd-button[label="New alert"]').click();
+    // The Alerts panel may still be closing when the dialog opens.
+    const dialog = page.getByRole('dialog', { name: 'New alert' });
+    await dialog.waitFor();
+    const field = dialog.locator('cd-signal-field input');
+    const limit = () => page.evaluate(() => [...document.querySelectorAll('dialog.dlg-m[open] cd-field')].map((f) => /** @type {any} */ (f).value).slice(1, 3));
+    // The day's highest (52) and some room, rounded: 60, ended 1.8 below.
+    await field.fill('board.ambient');
+    await until(page, () => /** @type {any} */ ([...document.querySelectorAll('dialog.dlg-m[open] cd-field')][1])?.value === 60);
+    assert.deepEqual(await limit(), [60, 1.8]);
+    // With no history, the value now: 41.2 and room, 50.
+    await field.fill('aio.coolant_temp');
+    await until(page, () => /** @type {any} */ ([...document.querySelectorAll('dialog.dlg-m[open] cd-field')][1])?.value === 50);
+    assert.deepEqual(await limit(), [50, 1.5]);
+    assert.deepEqual(problems.filter((p) => !/404|not faked: GET \/api\/sounds/.test(p)), []);
     await context.close();
   });
 

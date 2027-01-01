@@ -488,7 +488,8 @@ impl<I: HidIo> Device for Alpha2<I> {
         if let Some(b) = self.block {
             if let Some(step) = protocol::dial_step(&b) {
                 let label = "Game/chat dial (−5 game, +5 chat)";
-                v.push(reading(info, "chat_mix", SensorKind::Other, label, f64::from(step)));
+                // A name of its own: its steps go to ±5, the Alpha S's `chat_mix` to ±8.
+                v.push(reading(info, "chat_dial", SensorKind::Other, label, f64::from(step)));
             }
             let preset = f64::from(protocol::eq_preset(&b));
             v.push(reading(info, "eq_preset", SensorKind::Other, "Active EQ preset", preset));

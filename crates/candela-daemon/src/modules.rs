@@ -624,7 +624,7 @@ const WORDS: &[Words] = &[
     },
     Words {
         id: "asrock_gpu",
-        about: "ASRock's Radeon RX 7900 and RX 9000 cards and its Arc B580 Steel Legend, on Linux only (Radeon cards from Linux 6.15): the ARGB header, the top side and the fans, each in one colour. Untested; nothing is saved on the card, which keeps the last colours when Candela stops.",
+        about: "ASRock's Radeon RX 7900 and RX 9000 cards and its Arc B580 Steel Legend, on Linux only (Radeon cards from Linux 6.15): the ARGB header, the top side and the fans, each in one colour. The lights flash white at each change, so the card gets still colours unless you turn on its Moving effects, at one change a second. Untested; nothing is saved on the card, which keeps the last colours when Candela stops.",
         adds: &[],
     },
     Words {

@@ -17,6 +17,7 @@ use crate::layout::*;
 use crate::log::log;
 use crate::page::{self, Done};
 use crate::scope::{Found, Job};
+use crate::stopping;
 use crate::words::{Said, Text, paragraphs, say, setup, speaks, steps};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -92,6 +93,8 @@ struct Window {
     shown: Option<Text>,
     /// Where Candela ended up, for opening it.
     done_dir: Option<PathBuf>,
+    /// Candela ran from it before Setup stopped it.
+    done_ran: bool,
     succeeded: bool,
     /// The options' heading, while the terms have theirs there.
     heading: String,
@@ -120,6 +123,7 @@ pub fn run(
         work: None,
         shown: None,
         done_dir: None,
+        done_ran: false,
         succeeded: false,
         heading: String::new(),
         heading_font: HFONT::default(),
@@ -573,6 +577,7 @@ impl Window {
         self.succeeded = true;
         self.page = Page::Finished;
         self.done_dir = Some(done.dir.clone());
+        self.done_ran = done.ran;
         let can_open = self.offer_open && !shell::elevated_by_prompt();
         set_text(hwnd, ID_HEADING, &here(&done.heading));
         self.result(hwnd, &page::finished(VERSION, done, can_open));
@@ -610,11 +615,11 @@ impl Window {
 
     /// Finish: opens Candela if its box is ticked, then closes.
     fn finish(&mut self, hwnd: HWND) {
-        if checked(hwnd, ID_OPEN)
-            && let Some(dir) = &self.done_dir
-        {
+        if let Some(dir) = &self.done_dir {
+            // Unticked, the Candela that ran before still comes back, in the tray.
+            let how = stopping::restart(true, self.done_ran, checked(hwnd, ID_OPEN), !self.offer_open);
             let mut notes = Vec::new();
-            if !install::start_app(dir, &|_| {}, &mut notes) {
+            if !install::start_app(dir, how, &|_| {}, &mut notes) && !notes.is_empty() {
                 dialog::message(Some(hwnd), &paragraphs(notes), Icon::Warning);
             }
         }

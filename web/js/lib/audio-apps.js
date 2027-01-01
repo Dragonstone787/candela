@@ -5,7 +5,7 @@
 // profiles" and the micfx section): what they say in words and the choices they
 // offer. Pure helpers, so the tests can check them without a page.
 
-import { formatDate, formatNumber, messages } from './i18n.js';
+import { formatNumber, formatTime, messages } from './i18n.js';
 import { strengthLabel } from './micfx.js';
 import { isObj } from './util.js';
 
@@ -115,6 +115,8 @@ const t = messages('audio.lib.apps', {
  * @property {string} output  The output chosen for it, '' for the default.
  * @property {string} outputName
  * @property {boolean} outputConnected
+ * @property {string[]} playsOn  The outputs it plays on now, by id.
+ * @property {boolean} outputSet  Windows has the output chosen set for it.
  * @property {AppTag | ''} tag
  * @property {string} chatmix  `off`, `own_level`, `turned_down` or `in_mix`.
  * @property {number} share  What its tag gets at the ChatMix value now.
@@ -173,6 +175,8 @@ export function programsOf(v) {
       output: typeof p.output === 'string' ? p.output : '',
       outputName: typeof p.output_name === 'string' ? p.output_name : '',
       outputConnected: p.output_connected !== false,
+      playsOn: Array.isArray(p.plays_on) ? p.plays_on.filter((x) => typeof x === 'string' && x) : [],
+      outputSet: p.output_set === true,
       tag: /** @type {AppTag | ''} */ (['game', 'chat', 'music'].includes(p.tag) ? p.tag : ''),
       chatmix: typeof cm.state === 'string' ? cm.state : 'off',
       share: typeof cm.share === 'number' ? Math.min(1, Math.max(0, cm.share)) : 1,
@@ -181,6 +185,25 @@ export function programsOf(v) {
     });
   }
   return out;
+}
+
+/**
+ * Where a program really plays: the outputs' names, and when an output is
+ * chosen and it plays elsewhere, the one chosen and why if it is known
+ * (`notConnected`, or `restart`: Windows has it set, the program must start
+ * again). Null while it doesn't play or it can't be told.
+ * @param {AppProgram} p
+ * @param {{ id: string, name: string }[]} outputs
+ * @returns {{ on: string, chosen: string, why: '' | 'notConnected' | 'restart' } | null}
+ */
+export function wherePlays(p, outputs) {
+  if (!p.running || !p.playing) return null;
+  const name = (/** @type {string} */ id) => outputs.find((d) => d.id === id)?.name ?? id;
+  if (!p.playsOn.length) return p.output ? { on: p.outputName || name(p.output), chosen: '', why: '' } : null;
+  const on = p.playsOn.map(name).join(', ');
+  if (!p.output || p.playsOn.includes(p.output)) return { on, chosen: '', why: '' };
+  const why = !p.outputConnected ? 'notConnected' : p.outputSet ? 'restart' : '';
+  return { on, chosen: p.outputName || name(p.output), why };
 }
 
 /** One program, by its program file (any case). @param {unknown} v @param {string} exe */
@@ -350,7 +373,7 @@ export function chatmixSource(cm, profile = '') {
 
 /**
  * A row of the table, as `PATCH` takes it back.
- * @typedef {{ program: string, name?: string, headphones: string | null, microphone: string | null, chatmix: number | null, output: string | null }} ProfileRow
+ * @typedef {{ program: string, name?: string, headphones: string | null, microphone: string | null, chatmix: number | null, output: string | null, output_name?: string }} ProfileRow
  */
 
 /** A row from what the service sent. @param {unknown} r @returns {ProfileRow | null} */
@@ -365,6 +388,7 @@ function rowOf(r) {
     output: typeof r.output === 'string' ? r.output : null,
   };
   if (typeof r.name === 'string' && r.name) out.name = r.name;
+  if (typeof r.output_name === 'string' && r.output_name) out.output_name = r.output_name;
   return out;
 }
 
@@ -556,7 +580,7 @@ const HEALTH_PROBLEMS = ['not_built', 'wrong_rate', 'load_failed', 'not_loaded',
 const healthWords = (problem) => (HEALTH_PROBLEMS.includes(String(problem)) ? t(/** @type {Word} */ (`health.${problem}`)) : '');
 
 /** A time of day from ms since 1970, as the language on show says it. @param {number} ms */
-const timeOf = (ms) => formatDate(ms, { hour: '2-digit', minute: '2-digit' });
+const timeOf = (ms) => formatTime(ms);
 
 /**
  * What is wrong with a microphone's noise removal: `text` for the page, `short`

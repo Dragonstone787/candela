@@ -154,8 +154,26 @@ describe('the GPU stability test’s page', { skip }, () => {
     const rows = crash.getByRole('table', { name: 'The last seconds' }).locator('tbody tr');
     assert.equal(await rows.count(), 12);
     assert.equal(await text(rows.first()), 'at the crash 1,783 MHz 875 mV 72 °C 328 W 92 %');
+    assert.equal(await crash.locator('[data-role="repeats"]').count(), 0, 'it came once');
+    assert.equal(await page.locator('[data-role="corrected"]').count(), 0, 'none corrected');
 
     assert.deepEqual(await unnamedControls(page), []);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('corrected hardware errors in one line, and a crash that came again in its own record', async () => {
+    const { api, state } = service();
+    state.crashes.corrected = { count: 1312, last_ms: state.crashes.crashes[0].at_ms };
+    Object.assign(state.crashes.crashes[0], { repeats: 2, last_ms: state.crashes.crashes[0].at_ms + 50_000 });
+    const { page, problems, context } = await h.page({ width: 1280, height: 900, api });
+    await liveService(page);
+    await open(page, h.url);
+    const line = page.locator('[data-role="corrected"]');
+    await line.waitFor();
+    assert.match(await text(line), /Corrected hardware errors.*Last .*1,312/);
+    const crash = page.locator('cd-gpu-test-page cd-card').filter({ hasText: 'while War Thunder ran' });
+    assert.match(await text(crash.locator('[data-role="repeats"]')), /^3 times within a minute of each other, the last /);
     assert.deepEqual(real(problems), []);
     await context.close();
   });

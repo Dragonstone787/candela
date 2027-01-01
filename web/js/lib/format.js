@@ -1,7 +1,7 @@
 // @ts-check
 // Text formatting for numbers, times, units and errors (no DOM).
 
-import { formatList, formatNumber, language, messages } from './i18n.js';
+import { formatList, formatNumber, formatTime, language, messages, regional } from './i18n.js';
 import { num } from './util.js';
 
 /** The words around times, and where a text stopped being JSON. */
@@ -23,10 +23,10 @@ export function decimalsFor(step) {
   const i = s.indexOf('.');
   return i < 0 ? 0 : Math.min(4, s.length - i - 1);
 }
-/** The decimal marks of the languages shown so far. @type {Record<string, string>} */
+/** The decimal marks of the languages and regions shown so far. @type {Record<string, string>} */
 const marks = {};
-/** The decimal mark of the language on show: "." or ",". */
-export const languageMark = () => (marks[language()] ??= formatNumber(1.5).replace(/\d/g, ''));
+/** The decimal mark of the language on show in the browser's region: "." or ",". */
+export const languageMark = () => (marks[regional()] ??= formatNumber(1.5).replace(/\d/g, ''));
 /** A number written with a point, with the decimal mark of the language on show. @param {string} text */
 const marked = (text) => (languageMark() === '.' ? text : text.replace('.', languageMark()));
 
@@ -152,7 +152,7 @@ export function fmtUptime(s) {
   return `${all} s`;
 }
 /** @param {Date} date */
-export const fmtClock = (date) => date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+export const fmtClock = (date) => formatTime(date, { seconds: true });
 /** A reading with the decimals its unit deserves. @param {unknown} v @param {string} [unit] @param {string} [kind] */
 export function fmtValue(v, unit = '', kind = '') {
   if (typeof v !== 'number' || !Number.isFinite(v)) return '–';
@@ -167,12 +167,16 @@ export function fmtValue(v, unit = '', kind = '') {
   else if (a >= 100 || unit === '°C' || unit === '%' || unit === 'W') d = 1;
   else if (a >= 10) d = 1;
   else d = 2;
-  return marked(v.toFixed(d));
+  return formatNumber(v, { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+
+/** A unit as the pages write it: "rpm" for a fan's speed, whichever way it came. @param {string | null | undefined} unit */
+export const unitText = (unit) => (unit === 'RPM' ? 'rpm' : unit ?? '');
 
 /** Formats rpm, °C and percentages the same way everywhere ("1,180 rpm", "52 °C", "46 %"). */
 export const fmtRpm = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${formatNumber(Math.round(v))} rpm` : '— rpm');
-export const fmtPct = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v)} %` : '– %');
+/** A percentage, the one way every text, axis and tooltip writes it: the number as in the reader's region, a space, "%". @param {unknown} v @param {number} [digits] at most so many decimals */
+export const fmtPct = (v, digits = 0) => (typeof v === 'number' && Number.isFinite(v) ? `${formatNumber(v, { maximumFractionDigits: digits })} %` : '– %');
 export const fmtTemp = (v, unit = '°C') => (typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v)} ${unit}` : `– ${unit}`);
 export const ledsText = (n) => `${formatNumber(Number(n))} ${n === 1 ? 'LED' : 'LEDs'}`;
 

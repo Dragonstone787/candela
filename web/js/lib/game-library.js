@@ -519,8 +519,9 @@ export const sheetOf = (rest) => (rest?.[0] === SHEET_PART && rest[1] ? programK
  *   state does (War Thunder's overspeed and over-G), the signal of the event's
  *   own name: a game's events that have a state name it after themselves
  *   (`state` in `GET /api/games`).
- * @typedef {{ name: string, description?: string, state?: string }} GameEvent  An event, its name in
- *   full (`wt.kill`); `state`: the signal that lasts while what it starts does (`wt.overg`).
+ * @typedef {{ name: string, description?: string, state?: string, meaning?: string }} GameEvent  An event, its name in
+ *   full (`wt.kill`); `state`: the signal that lasts while what it starts does (`wt.overg`); `meaning`:
+ *   what it means for the lights, as its adapter says (a key of BY_MEANING).
  * @typedef {'off' | 'subtle' | 'recommended' | 'intense'} PackId
  * @typedef {{ enabled?: boolean, event?: string, effect?: any, devices?: string[] | null,
  *   scale_by_value?: boolean, hold?: string }} Reaction
@@ -650,6 +651,31 @@ const IN_EXILE = {
   level_up: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
   // Every door and waypoint: only in Intense.
   area: [null, null, 'soft_white_flash'],
+};
+
+/** What the two truck simulators' telemetry says. @type {Readonly<Record<string, Row>>} */
+const TRUCKS = {
+  engine_start: [null, 'soft_start_sweep', 'start_sweep'],
+  fuel_warning: [null, 'amber_pulses', 'amber_pulses'],
+  // Every stop at the lights and every pause: too often for lights.
+  engine_stop: [null, null, null],
+  parking_brake: [null, null, null],
+  paused: [null, null, null],
+};
+
+/** Elite Dangerous's events, from the journal: good news in green and cyan, warnings in amber. @type {Readonly<Record<string, Row>>} */
+const ELITE = {
+  kill: ['soft_gold_ring', 'gold_ring', 'big_gold_ring'],
+  died: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+  hull_damage: [null, 'red_flash', 'red_flash'],
+  shields_down: [null, 'amber_pulses', 'amber_pulses'],
+  shields_up: [null, null, 'cyan_sweep'],
+  under_attack: [null, 'amber_pulses', 'amber_pulses'],
+  interdicted: [null, 'amber_pulses', 'amber_pulses'],
+  heat_warning: [null, 'orange_pulses', 'orange_pulses'],
+  jump: [null, null, 'blue_ring'],
+  docked: [null, null, 'soft_green_sweep'],
+  undocked: [null, null, null],
 };
 
 /**
@@ -800,6 +826,36 @@ export const GAME_PACKS = Object.freeze({
     redline: [null, null, 'short_red_flash'],
     race_end: [null, null, null],
   },
+  ets2: TRUCKS,
+  ats: TRUCKS,
+  dcs: {
+    high_g: [null, 'amber_pulses', 'amber_pulses'],
+    gear_down: [null, null, 'soft_white_flash'],
+    gear_up: [null, null, 'soft_white_flash'],
+    airbrake_out: [null, null, null],
+  },
+  // The journal and the Python script give the same events.
+  elite_journal: ELITE,
+  elite: { ...ELITE, hull_damage: [null, 'red_flash_scaled', 'red_flash_scaled'] },
+  votv: {
+    damage: [null, 'red_flash_scaled', 'red_flash_scaled'],
+    fire: [null, 'orange_pulses', 'orange_pulses'],
+    death: ['one_red_pulse', 'three_red_pulses', 'red_strobe'],
+    alarm: [null, 'amber_pulses', 'amber_pulses'],
+    radiation: [null, 'amber_pulses', 'amber_pulses'],
+    red_sky: [null, null, 'red_sweep'],
+    lightning: [null, null, 'white_flash'],
+    hungry: [null, null, 'amber_pulses'],
+    tired: [null, null, 'amber_pulses'],
+    exhausted: [null, null, 'amber_pulses'],
+    fell_asleep: [null, null, 'indigo_sweep'],
+    woke_up: [null, null, 'morning_sweep'],
+    // What ends or comes and goes with the weather: the events above say it.
+    fire_out: [null, null, null],
+    alarm_off: [null, null, null],
+    rain: [null, null, null],
+    rain_stop: [null, null, null],
+  },
   beamng: {
     crash: [null, 'red_flash_scaled', 'red_flash_scaled'],
     overheating: [null, 'orange_pulses', 'orange_pulses'],
@@ -943,7 +999,8 @@ export function meaning(name, description = '') {
 /** The row of looks of one event. @param {string} gameId @param {GameEvent} ev @returns {Row} */
 function rowOf(gameId, ev) {
   const short = shortName(gameId, ev.name);
-  return GAME_PACKS[gameId]?.[short] || BY_MEANING[meaning(short, ev.description)] || BY_MEANING.other;
+  const said = typeof ev.meaning === 'string' && Object.hasOwn(BY_MEANING, ev.meaning) ? ev.meaning : null;
+  return GAME_PACKS[gameId]?.[short] || BY_MEANING[said ?? meaning(short, ev.description)] || BY_MEANING.other;
 }
 
 /** Where a pack is in a row (off: none). @param {PackId} pack */

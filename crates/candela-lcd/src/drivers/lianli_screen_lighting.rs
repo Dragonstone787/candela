@@ -20,6 +20,8 @@
 use super::lianli_aio_lighting::SupportedLighting;
 use crate::transport::usb::NusbBulk;
 use crate::transport::{BulkIo, stable_tail};
+use candela_core::products::Drawing;
+use candela_core::products::lianli::universal_screen;
 use candela_core::{
     Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, Rgb, ZoneInfo,
     ZoneLayout,
@@ -45,6 +47,8 @@ pub const SUPPORTED: &[SupportedLighting] = &[SupportedLighting {
 }];
 
 pub const LEDS: usize = 60;
+/// The id its drawing goes by: the LEDs round the screen as the wireless version's.
+const PRODUCT: &str = "lianli.universal_screen_88";
 const LEDS_PER_PACKET: usize = 20;
 const PACKET_LEN: usize = 64;
 const CMD_SET_LEDS: u8 = 0x11;
@@ -106,6 +110,7 @@ fn send(io: &mut dyn BulkIo, packet: &[u8]) -> DeviceResult<()> {
 pub struct ScreenLighting {
     info: DeviceInfo,
     zones: Vec<ZoneInfo>,
+    drawing: Option<Drawing>,
     open: Box<dyn FnMut() -> DeviceResult<Box<dyn BulkIo>> + Send>,
     io: Option<Box<dyn BulkIo>>,
 }
@@ -115,9 +120,16 @@ impl ScreenLighting {
         info: DeviceInfo,
         open: impl FnMut() -> DeviceResult<Box<dyn BulkIo>> + Send + 'static,
     ) -> Self {
+        // Round the long screen's edge, as the wireless version is drawn.
+        let model = universal_screen::model(PRODUCT, &info.name, "Ring", LEDS);
+        let (zones, drawing) = match model {
+            Some(m) => (m.zones, Some(m.drawing)),
+            None => (vec![ZoneInfo::new("Ring", LEDS, ZoneLayout::Ring)], None),
+        };
         Self {
             info,
-            zones: vec![ZoneInfo::new("Ring", LEDS, ZoneLayout::Ring)],
+            zones,
+            drawing,
             open: Box::new(open),
             io: None,
         }
@@ -137,9 +149,14 @@ impl Device for ScreenLighting {
         &self.zones
     }
 
+    fn drawing(&self) -> Option<Drawing> {
+        self.drawing.clone()
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities::live(MAX_FPS)
             .with_note("Experimental: not yet tested on real hardware.")
+            .with_note(universal_screen::note(LEDS))
             .with_note(
                 "When Candela stops, the ring keeps its last colours. Don't run L-Connect 3 \
                  or lian-li-linux at the same time.",
@@ -296,6 +313,32 @@ mod tests {
         bus.clear_events();
         d.write_frame(&long).unwrap();
         assert_eq!(bus.bulk_writes().len(), 3);
+    }
+
+    #[test]
+    fn the_leds_go_round_the_long_screen_as_on_the_wireless_one() {
+        let (d, _) = ring(&MockBus::new());
+        let zones = d.zones();
+        assert_eq!(zones.len(), 1);
+        assert_eq!((zones[0].name.as_str(), zones[0].led_count), ("Ring", LEDS));
+        let ZoneLayout::Points { points } = &zones[0].layout else {
+            panic!("{:?}", zones[0].layout)
+        };
+        // From the top-left corner along the top, down the right side, back along
+        // the bottom: a bar four times as wide as high, not a circle.
+        assert!(points[1][0] > points[0][0] && (points[1][1] - points[0][1]).abs() < 0.01);
+        assert!(points[0][0] < 0.1 && points[0][1] < 0.2);
+        let right = points.iter().map(|p| p[0]).fold(0.0, f32::max);
+        let bottom = points.iter().map(|p| p[1]).fold(0.0, f32::max);
+        assert!(right > 0.9 && bottom > 0.8);
+        assert!(points[29][1] > 0.8, "half way round it is at the bottom");
+        let drawing = d.drawing().unwrap();
+        assert_eq!(drawing.leds.len(), LEDS);
+        assert!(drawing.size_mm[0] > 3.5 * drawing.size_mm[1]);
+        // Drawn from the outline the wireless version's 88 come from.
+        let outline = universal_screen::points(LEDS);
+        assert!(drawing.leds.iter().zip(&outline).all(|(l, p)| (l.x - p[0]).abs() < 0.01 && (l.y - p[1]).abs() < 0.01));
+        assert!(d.capabilities().notes.iter().any(|n| n.contains("a guess")));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! or a brand driver's headset with them added ([`WithControls`]).
 
 use super::{Function, HeadsetControls, Link, OFFERED, Role, System};
-use candela_core::device::{Battery, LightCycle, Packaged, Playback, Setup, StillWear};
+use candela_core::device::{Battery, LightCycle, Packaged, Playback, Setup, StillWear, Weight};
 use candela_core::heard::HearsKeys;
 use candela_core::keymap::KeepsKeys;
 use candela_core::own_effects::{OwnEffect, OwnPlay};
@@ -240,6 +240,10 @@ impl Device for WithControls {
         self.inner.battery()
     }
 
+    fn facts(&self) -> candela_core::device::Facts {
+        self.inner.facts()
+    }
+
     fn plays_cycles(&self) -> bool {
         self.inner.plays_cycles()
     }
@@ -391,6 +395,10 @@ impl Device for WithControls {
 
     fn warning(&self) -> Option<String> {
         self.inner.warning()
+    }
+
+    fn warning_weight(&self) -> Weight {
+        self.inner.warning_weight()
     }
 
     fn still_wear(&self) -> StillWear {

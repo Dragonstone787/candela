@@ -22,7 +22,7 @@
 //!   isn't there is stood in for by the default device of its kind, and the
 //!   status says so; an app that isn't running is looked for every few seconds.
 
-use super::{SampleFormat, SoundError, Source, Waker, decode, sample_format};
+use super::{Retry, SampleFormat, SoundError, Source, Waker, decode, sample_format};
 use crate::mix::Mixer;
 use candela_core::audio::AudioSourceRef;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -762,6 +762,7 @@ pub(crate) fn app_root(procs: &[Process], exe: &str) -> Option<u32> {
 }
 
 /// What a source opened as: a device's stream, standing in or not.
+#[derive(Default)]
 struct Plan {
     streams: Vec<Stream>,
     ids: Vec<String>,
@@ -782,6 +783,10 @@ struct Wasapi {
     apps: Vec<(String, Option<u32>)>,
     apps_checked: Instant,
     notes: Vec<String>,
+    /// Sources that couldn't be opened while others were, and when to try
+    /// them again.
+    failed: Vec<AudioSourceRef>,
+    retry: Retry,
     // Dropped last: unregisters the device watch.
     _watch: Watch,
 }
@@ -811,18 +816,17 @@ pub(crate) fn open(
     unsafe { enumerator.RegisterEndpointNotificationCallback(&client) }
         .map_err(|e| lost("watching the audio devices", &e))?;
     let watch = Watch { enumerator, client };
-    let mut plan = Plan {
-        streams: Vec::new(),
-        ids: Vec::new(),
-        notes: Vec::new(),
-        apps: Vec::new(),
-        errors: Vec::new(),
-    };
+    let mut plan = Plan::default();
     let mut procs = None;
+    let mut failed = Vec::new();
     {
         let mut w = Watching::default();
         for source in sources {
+            let errors = plan.errors.len();
             open_one(&watch.enumerator, source, &mut plan, &mut w, &mut procs);
+            if plan.errors.len() > errors {
+                failed.push(source.clone());
+            }
         }
         w.ids.extend(plan.ids.iter().cloned());
         *lock(&watching) = w;
@@ -858,8 +862,25 @@ pub(crate) fn open(
         apps: plan.apps,
         apps_checked: Instant::now(),
         notes: plan.notes,
+        failed,
+        retry: Retry::new(Instant::now()),
         _watch: watch,
     }))
+}
+
+impl Wasapi {
+    /// Whether one of the sources that failed opens now. What it opens is
+    /// closed again at once: the streams that work go on until all are opened
+    /// anew, and only then.
+    fn missing_opens(&self) -> bool {
+        let mut plan = Plan::default();
+        let mut w = Watching::default();
+        let mut procs = None;
+        for source in &self.failed {
+            open_one(&self._watch.enumerator, source, &mut plan, &mut w, &mut procs);
+        }
+        !plan.streams.is_empty()
+    }
 }
 
 /// Opens one source into `plan`, standing in for a device that isn't there.
@@ -1006,6 +1027,10 @@ impl Source for Wasapi {
             {
                 return Err(SoundError::Changed);
             }
+        }
+        // A source that failed (another program held it) opens now: all anew.
+        if !self.failed.is_empty() && self.retry.due(Instant::now()) && self.missing_opens() {
+            return Err(SoundError::Changed);
         }
         let Some(mixer) = &mut self.mixer else {
             return self.streams[0].drain(buf);

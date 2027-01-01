@@ -1,6 +1,6 @@
 /* <cd-setting-row> (kit/setting-row.js): one setting of a settings card, its
    text on the left and its control on the right, the control under the text
-   when the row is narrower than 476 px (docs/design/ui-plan.md 5.3). Rows sit
+   when the row is narrower than 476 px (docs/develop/website-kit.md, "Layout"). Rows sit
    in a card without padding (`flush`), a line between them. */
 
 cd-setting-row {

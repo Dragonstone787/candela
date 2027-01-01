@@ -205,6 +205,8 @@ mod tests {
             game: None,
             test: None,
             text: String::new(),
+            repeats: 0,
+            last_ms: None,
         }
     }
 

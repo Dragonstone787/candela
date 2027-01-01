@@ -183,6 +183,9 @@ cd-companion-list { display: grid; gap: var(--sp-12); }
   .gl-grip { width: 44px; height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .glib-more > summary .i { transition: none; } }
+/* A live value and its unit with a space between, as on the other pages. */
+.values .table td.num .unit { margin-inline-start: var(--sp-4); }
+
 @media (forced-colors: active) {
   .glib-tile.is-open { outline: 2px solid; outline-offset: -2px; }
   .glib-chip { border: 1px solid; }

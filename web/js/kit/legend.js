@@ -7,6 +7,7 @@ import { CdElement, icon } from '../base/element.js';
 import { html, nothing } from '../base/lit.js';
 import { fmtNumber } from './tile.js';
 import { messages } from '../lib/i18n.js';
+import { unitText } from '../lib/format.js';
 
 /** The legend's words, in one place for translating. */
 const tr = messages('shell.kit.legend', {
@@ -89,7 +90,7 @@ export class CdLegend extends CdElement {
     const has = !!s && Number.isFinite(s.min);
     const text = (/** @type {'min' | 'avg' | 'max'} */ k) => `${tr(k)} ${has ? num(s[k], it) : '–'}`;
     // Each part keeps together; the line may break between them.
-    return html`<span class="kit-legend-stats"><span class="kit-legend-stat">${text('min')}</span> · <span class="kit-legend-stat">${text('avg')}</span> · <span class="kit-legend-stat">${text('max')}${has && it.unit ? ` ${it.unit}` : ''}</span></span>`;
+    return html`<span class="kit-legend-stats"><span class="kit-legend-stat">${text('min')}</span> · <span class="kit-legend-stat">${text('avg')}</span> · <span class="kit-legend-stat">${text('max')}${has && it.unit ? ` ${unitText(it.unit)}` : ''}</span></span>`;
   }
 
   /** A reading's swatch and name, a button with `toggles`. @param {LegendItem} it */
@@ -108,7 +109,7 @@ export class CdLegend extends CdElement {
     return html`<table class="kit-legend-table" aria-label=${this.label || tr('label')}>
       <thead><tr><th scope="col"><span class="vh">${tr('reading')}</span></th><th scope="col">${tr('min')}</th><th scope="col">${tr('avg')}</th><th scope="col">${tr('max')}</th><th scope="col"><span class="vh">${tr('unit')}</span></th>${remove ? html`<td></td>` : nothing}</tr></thead>
       <tbody>${this.items.map((it) => html`<tr>
-        <th scope="row">${this.#name(it)}</th>${cell(it, 'min')}${cell(it, 'avg')}${cell(it, 'max')}<td class="kit-legend-unit">${it.unit ?? ''}</td>${remove ? html`<td class="kit-legend-end">${it.removable
+        <th scope="row">${this.#name(it)}</th>${cell(it, 'min')}${cell(it, 'avg')}${cell(it, 'max')}<td class="kit-legend-unit">${unitText(it.unit)}</td>${remove ? html`<td class="kit-legend-end">${it.removable
           ? html`<button type="button" class="icon-btn sm kit-legend-remove" aria-label=${tr('remove', { name: it.label })} title=${tr('remove', { name: it.label })}
             @click=${() => this.dispatchEvent(new CustomEvent('remove', { detail: { key: it.key } }))}>${icon('x')}</button>` : nothing}</td>` : nothing}
       </tr>`)}</tbody>

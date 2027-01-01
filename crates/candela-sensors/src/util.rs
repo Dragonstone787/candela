@@ -229,6 +229,12 @@ pub(crate) fn read_hex(path: &Path) -> Option<u32> {
     u32::from_str_radix(digits, 16).ok()
 }
 
+/// Mbit/s in one MB/s as LibreHardwareMonitor's and HWiNFO's throughput is read
+/// (1024 × 1024 bytes): a network adapter's speed is given in Mbit/s, as Candela's
+/// own adapters' (`net/`), so the numbers on one page can be compared. Drives stay
+/// in MB/s.
+pub(crate) const MBIT_PER_MB: f64 = 8.0 * 1024.0 * 1024.0 / 1e6;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -19,7 +19,7 @@ import { debounce, isObj, uid } from '../../lib/util.js';
 import { messages } from '../../lib/i18n.js';
 import {
   ALIGNS, ANCHORS, BACKGROUNDS, BACKGROUND_PRESETS, DIRECTIONS, anchorName, backgroundOf, directionName, directionTitle, groupItems, groupKey,
-  groupLook, groupOf, groupRule, hasProgram, kindName, layerName, monitorOf, monitorWord, parentOf, presetName, presetOf, subgroupsOf, whenText,
+  groupLook, groupOf, groupRule, hasProgram, kindName, layerName, monitorOf, monitorWord, offsetFor, parentOf, presetName, presetOf, subgroupsOf, whenText,
 } from '../../lib/osd.js';
 import { knownGames, pickPrograms, programChips } from '../../editors/program-picker.js';
 import { btn, fill, h, icon, iconBtn, keepFocus, reducedMotion } from '../../core.js';
@@ -239,7 +239,7 @@ export function row(label, control, help) {
  */
 export function section(id, title, { help, tools = [], body }) {
   return h('section', { class: 'osdp-sec', dataset: { sec: id } },
-    h('div', { class: 'osdp-sec-head' }, h('h3', {}, title), help ? h('cd-help', { label: t('about', { name: title }), text: help }) : null,
+    h('div', { class: 'osdp-sec-head' }, h('h3', { tabindex: '-1' }, title), help ? h('cd-help', { label: t('about', { name: title }), text: help }) : null,
       tools.length ? h('span', { class: 'osdp-sec-tools' }, ...tools) : null),
     ...body);
 }
@@ -281,15 +281,20 @@ export function createInspector(ctx) {
     const bodyEl = h('div', { class: 'osds-insp-body' }, ...sections);
     const secs = sections.filter((x) => x instanceof HTMLElement && x.classList.contains('osdp-sec'));
     const nav = h('nav', { class: 'osds-insp-nav', 'aria-label': t('sections') },
-      ...secs.map((sec) => h('button', { type: 'button', dataset: { to: sec.dataset.sec }, onclick: () => scrollToSection(sec.dataset.sec) }, sec.querySelector('h3')?.textContent || '')));
+      ...secs.map((sec) => h('button', { type: 'button', dataset: { to: sec.dataset.sec }, onclick: () => scrollToSection(sec.dataset.sec, { focus: true }) }, sec.querySelector('h3')?.textContent || '')));
     return [headEl, nav, bodyEl];
   }
-  /** Scrolls the inspector to a section (`items`, `shows`, `place`, `look`, `background`, `layers`, …). @param {string} id */
-  function scrollToSection(id) {
+  /**
+   * Scrolls the inspector to a section (`items`, `shows`, `place`, `look`, `background`, `layers`, …);
+   * with `focus` the keyboard goes along to its heading, so the next Tab is in the section.
+   * @param {string} id @param {{ focus?: boolean }} [o]
+   */
+  function scrollToSection(id, { focus = false } = {}) {
     const bodyEl = /** @type {HTMLElement | null} */ (el.querySelector('.osds-insp-body'));
     const sec = /** @type {HTMLElement | null} */ (el.querySelector(`.osdp-sec[data-sec="${id}"]`));
     if (!bodyEl || !sec) return;
     bodyEl.scrollTo({ top: sec.offsetTop - bodyEl.offsetTop, behavior: reducedMotion() ? 'auto' : 'smooth' });
+    if (focus) /** @type {HTMLElement | null} */ (sec.querySelector('h3'))?.focus({ preventScroll: true });
   }
   function head(kindIcon, nameInput, kindText, del) {
     return h('div', { class: 'osds-insp-head' }, h('span', { class: 'osdp-kind' }, icon(kindIcon)), nameInput, h('span', { class: 'chip-sm' }, kindText), del);
@@ -691,7 +696,7 @@ export function createInspector(ctx) {
         input.addEventListener('change', () => {
           if (!input.checked) return;
           anchorText.textContent = anchorName(value);
-          saveItem((x) => { x.anchor = value; x.offset = value === 'center' ? [0, 0] : x.offset; return x; });
+          saveItem((x) => { x.offset = offsetFor(x.anchor || 'top_left', value, x.offset); x.anchor = value; return x; });
         });
         return h('label', { class: `osdp-anchor a-${value}`, title: anchorName(value) }, input);
       }));

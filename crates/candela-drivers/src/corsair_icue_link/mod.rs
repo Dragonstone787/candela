@@ -1278,6 +1278,12 @@ impl<I: HidIo> LinkHub<I> {
 }
 
 impl<I: HidIo> Device for LinkHub<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // A pump on the chain reads the coolant.
+        let coolant = self.plan.devices.iter().any(|e| matches!(e.role(), Role::Pump));
+        candela_core::Facts { coolant, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -1566,11 +1572,10 @@ impl<I: HidIo> Device for LinkHub<I> {
                 "What hangs on a LINK adapter isn't detected: set its LEDs under LED layout.".into(),
             );
         }
-        found.notes.push(
-            "The hub listed these when Candela opened it: a device plugged in since then shows after \
-             turning the hub off and on again under Devices."
-                .into(),
-        );
+        found.notes.push(format!(
+            "The hub listed these when Candela opened it. {}",
+            crate::hid_util::FANS_CHANGED
+        ));
         Ok(found)
     }
 

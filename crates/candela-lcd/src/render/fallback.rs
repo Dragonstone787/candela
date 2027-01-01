@@ -173,32 +173,36 @@ impl Script {
         }
     }
 
-    /// Parts of file names of fonts that have these letters, the best first.
+    /// Parts of file names of fonts that have these letters, the best first. On
+    /// Windows the bold or semibold file comes before the regular one, as the
+    /// screens' own font is semibold.
     fn names(self) -> &'static [&'static str] {
         match self {
             // Windows, then Linux, then the Mac.
             Script::Han => &[
-                "msyh.ttc", "msjh.ttc", "simsun.ttc", "yugothm.ttc", "msgothic.ttc", "malgun.ttf", "notosanscjk-regular",
+                "msyhbd.ttc", "msyh.ttc", "msjh.ttc", "simsun.ttc", "yugothb.ttc", "yugothm.ttc", "msgothic.ttc", "malgunbd.ttf",
+                "malgun.ttf", "notosanscjk-regular",
                 "notosanscjksc-regular", "notosanssc-regular", "sourcehansans", "wqy-microhei", "wqy-zenhei", "droidsansfallback",
                 "notosanscjk", "pingfang", "hiragino",
             ],
             Script::Kana => &[
-                "yugothm.ttc", "meiryo.ttc", "msgothic.ttc", "msyh.ttc", "notosanscjk-regular", "notosanscjkjp-regular",
+                "yugothb.ttc", "yugothm.ttc", "meiryob.ttc", "meiryo.ttc", "msgothic.ttc", "msyhbd.ttc", "msyh.ttc",
+                "notosanscjk-regular", "notosanscjkjp-regular",
                 "notosansjp-regular", "sourcehansans", "takaogothic", "ipagp", "droidsansfallback", "notosanscjk", "hiragino",
             ],
             Script::Hangul => &[
-                "malgun.ttf", "gulim.ttc", "notosanscjk-regular", "notosanscjkkr-regular", "notosanskr-regular", "nanumgothic.ttf",
+                "malgunbd.ttf", "malgun.ttf", "gulim.ttc", "notosanscjk-regular", "notosanscjkkr-regular", "notosanskr-regular", "nanumgothic.ttf",
                 "undotum", "sourcehansans", "notosanscjk", "applesdgothicneo",
             ],
-            Script::Hebrew => &["segoeui.ttf", "arial.ttf", "notosanshebrew-regular", "dejavusans.ttf", "freesans", "arialhb"],
+            Script::Hebrew => &["seguisb.ttf", "segoeui.ttf", "arial.ttf", "notosanshebrew-regular", "dejavusans.ttf", "freesans", "arialhb"],
             Script::Arabic => &[
-                "segoeui.ttf", "arial.ttf", "tahoma.ttf", "notosansarabic-regular", "notonaskharabic-regular", "dejavusans.ttf",
+                "seguisb.ttf", "segoeui.ttf", "arial.ttf", "tahoma.ttf", "notosansarabic-regular", "notonaskharabic-regular", "dejavusans.ttf",
                 "freesans", "geezapro",
             ],
             Script::Thai => &["leelawui.ttf", "tahoma.ttf", "notosansthai-regular", "loma", "garuda", "thonburi"],
             Script::Indic => &["nirmala", "notosansdevanagari-regular", "notosans", "lohit", "kohinoor"],
             Script::Other => &[
-                "segoeui.ttf", "arial.ttf", "seguisym.ttf", "notosans-regular", "dejavusans.ttf", "liberationsans-regular",
+                "seguisb.ttf", "segoeui.ttf", "arial.ttf", "seguisym.ttf", "notosans-regular", "dejavusans.ttf", "liberationsans-regular",
                 "freesans", "helvetica", "arial unicode",
             ],
         }
@@ -608,5 +612,18 @@ mod tests {
         assert!(at("/usr/share/fonts/noto/NotoSansCJK-Regular.ttc", Script::Kana) < at("/usr/share/fonts/x/Other.ttf", Script::Kana));
         assert!(at("/f/DejaVuSans.ttf", Script::Other) < at("/f/DejaVuSans-Bold.ttf", Script::Other));
         assert!(at("/f/Some-Regular.ttf", Script::Other) < at("/f/Some-BoldItalic.ttf", Script::Other));
+        // Windows' semibold and bold files before the regular ones, as the
+        // screens' own font is semibold.
+        for (heavy, regular, s) in [
+            ("seguisb.ttf", "segoeui.ttf", Script::Other),
+            ("seguisb.ttf", "segoeui.ttf", Script::Hebrew),
+            ("seguisb.ttf", "segoeui.ttf", Script::Arabic),
+            ("msyhbd.ttc", "msyh.ttc", Script::Han),
+            ("malgunbd.ttf", "malgun.ttf", Script::Hangul),
+            ("YuGothB.ttc", "yugothm.ttc", Script::Kana),
+            ("meiryob.ttc", "meiryo.ttc", Script::Kana),
+        ] {
+            assert!(at(&format!(r"C:\Windows\Fonts\{heavy}"), s) < at(&format!(r"C:\Windows\Fonts\{regular}"), s), "{heavy}");
+        }
     }
 }

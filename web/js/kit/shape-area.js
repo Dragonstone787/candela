@@ -24,6 +24,7 @@ import { CdElement } from '../base/element.js';
 import { html } from '../base/lit.js';
 import { cancelFrame, entrySize, fitCanvas, frame, onColors, reducedMotion, themeColors, watchSize, watchView } from './clock.js';
 import { clamp, num } from '../lib/util.js';
+import { keyed } from '../lib/page-key.js';
 
 /** @typedef {{ is: string, [key: string]: any }} Shape */
 
@@ -145,7 +146,7 @@ export class CdShapeArea extends CdElement {
     if (!img && address.startsWith('/api/')) {
       img = new Image();
       img.onload = () => this.#again();
-      img.src = address;
+      img.src = keyed(address);
       this.#pictures.set(address, img);
     }
     return img?.complete && img.naturalWidth ? img : null;

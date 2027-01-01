@@ -9,7 +9,7 @@ import { navOf } from './pages.js';
 import { t } from './words.js';
 
 /**
- * The window's width classes (docs/design/ui-plan.md, 5.1) and where each
+ * The window's width classes (docs/develop/website-kit.md, "Layout") and where each
  * starts, in CSS pixels. css/shell.css has the same numbers in its media queries.
  * @type {readonly (readonly [WidthClass, number])[]}
  */

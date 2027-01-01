@@ -60,6 +60,16 @@ async fn pushed_signals_last_their_ttl() {
 }
 
 #[tokio::test]
+async fn a_pushed_room_sensor_drives_a_curve_for_its_whole_ttl() {
+    let app = TestApp::new("signals-curve");
+    let (status, _) = app.send("POST", "/api/signals", json!({ "room.temp": 22, "ttl": 90 })).await;
+    assert_eq!(status, OK);
+    let bus = lock(&app.state.signals);
+    // A curve and a calculated sensor read it like this, and not only for 3 s.
+    assert_eq!(bus.get_current("room.temp", Duration::ZERO), Some(22.0));
+}
+
+#[tokio::test]
 async fn stale_signals_make_room_under_the_limit() {
     let app = TestApp::new("signals-limit");
     let push = |prefix: &str| {

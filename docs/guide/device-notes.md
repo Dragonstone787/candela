@@ -36,6 +36,10 @@ L-Connect installs. Effects that repeat run on the fans themselves and are smoot
 or a game are sent by radio, at most 5 times a second. After Candela stops, the fans keep the last colours until
 L-Connect runs or they lose power.
 
+When the fans get a new speed, they can show the lighting saved in them for about a second. Candela therefore follows a
+curve more calmly here than on other fans: it ignores short jumps in temperature, but speeds up at once when the
+temperature really rises.
+
 ### Lian Li FLEX and P28 V2
 
 Use their USB cable or the wireless controller, not both. If both could control the fans, Candela sends nothing by
@@ -79,6 +83,9 @@ power cable Corsair recommends.
 
 All fans share one switch, so Candela only runs them once every fan has a mode. About five seconds after Candela stops,
 the fans run by themselves again. The THICC Q80 isn't supported.
+
+With turbo off on a THICC cooler, its fans stay at 70 % or less and its pump runs slower, except at 100 %. The Cooling
+page then shows the speed they really get, and the device says that turbo is off.
 
 ### Thermaltake Riing controllers
 
@@ -184,7 +191,8 @@ Close other lighting programs before you turn on the module. Candela notices mos
 Lighting Control or T-Force Blitz when they are installed in an unusual folder.
 
 - Corsair DDR5: each stick has 11 LEDs. Try 12 only if one stays dark.
-- Other brands and DDR4 are in the module **RGB memory sticks**, where you turn on your family of sticks yourself.
+- Other brands and DDR4 are in the module **RGB memory sticks**. Once it is on, its window under **Modules** has a switch for
+  each family of sticks; each asks before it turns on and says what can go wrong.
 - Kingston FURY: these get still colours only, at most one change a second. Candela looks for FURY and HyperX sticks
   only when every slot holds a Kingston stick.
 - G.Skill and Kingston FURY DDR5: after you change sticks, restart the PC. A shutdown with Windows' Fast Startup isn't
@@ -233,7 +241,8 @@ from the mains for a while.
 
 ### Others
 
-- ASRock: the lights flash white for a moment at each change.
+- ASRock: the lights flash white for a moment at each change, so they get still colours. Turn on **Moving effects**
+  under **Lighting** on the card's page for effects anyway, at one change a second.
 - Zotac RTX 30 and 40: the whole card gets one colour, and a strip plugged into it gets nothing. Some cards take no
   change at all, and then Candela shows an error.
 - Zotac RTX 50, EVGA RTX 20 Black and Sapphire RX 5000 to RX 9000: found, but not lit.
@@ -352,4 +361,5 @@ Candela controls the light through the monitor's USB cable, so plug that into th
 GM34-CWQ, the stand has a micro-USB cable of its own for this.
 
 ASUS ROG monitors may also need Aura Sync turned on in their menu. Their lights stay off when Candela stops. Candela
-leaves MSI monitors alone if it doesn't know their layout.
+leaves MSI monitors alone if it doesn't know their layout. An MSI monitor's light stays off when Candela stops, until the
+monitor was without power once.

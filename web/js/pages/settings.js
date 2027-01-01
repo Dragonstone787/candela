@@ -1,6 +1,6 @@
 // @ts-check
-// Settings (docs/design/ui-plan.md 8.11): seven tabs in the page head, with a
-// search beside them, and each tab a board of cards that fits one screen. A row is
+// Settings (docs/develop/website-frame.md, "The Settings page"): seven tabs in the page head, with
+// a search beside them, and each tab a board of cards that fits one screen. A row is
 // one line (kit/setting-row.js, `dense`); what is long (a list, a log, a theme's
 // colours) opens in a side sheet over the page's end, and its row says how it
 // stands.

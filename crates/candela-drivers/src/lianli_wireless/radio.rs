@@ -7,12 +7,14 @@
 //! - every second, the master query on the master's channel and the clock
 //!   broadcast;
 //! - every half second, a device-list read from the receiver;
-//! - a cluster's speed once the service set one: at once when it changes, then
-//!   every second (lian-li-linux's keepalive); when the service hasn't set it for
+//! - a cluster's speed once the service set one, as seldom as L-Connect sends it
+//!   (below): the first one and full speed at once, another one once it is more than
+//!   [`PWM_TOLERANCE`] from the last one sent, and again a second later while the
+//!   fans report another speed than theirs. When the service hasn't set it for
 //!   10 s (its fan control stopped), full speed instead, until it does again. Let
 //!   go of, it goes out [`LAST_SENDS`] times more; if the cluster isn't heard just
-//!   then, as soon as it is. A water block's pump the same way, in its parameter
-//!   frame (lian-li-linux sends that every second);
+//!   then, as soon as it is. A water block's pump at once when it changes and every
+//!   second, in its parameter frame (as L-Connect and lian-li-linux send that);
 //! - a cluster's lighting as one-frame uploads, at most every 200 ms per cluster
 //!   and 150 ms between any two uploads (lian-li-linux's live limits), evenly
 //!   paced: the clusters streaming take turns on a fixed grid of slots, and each
@@ -52,6 +54,21 @@
 //!   to keep, and the live frames aren't held against it; it plays until the
 //!   engine offers another. Nothing else goes up for half a second after a
 //!   loop, but that loop again (lian-li-linux's pause).
+//!
+//! A speed frame can be seen, as far as is known: for about a second the fans show
+//! a look of their own, not the one they were sent (lian-li-linux's issues 83 and
+//! 149, SL-INF fans among them; the owner's fans flashed blue every 5 to 10 s,
+//! which fits their new speeds; not proven). It is the bind frame as well, so a
+//! guess is that they load what is saved in them; L-Connect saves each look there,
+//! and there nobody would see it. They go on reporting the effect they were sent,
+//! so nothing here notices. L-Connect sends one only while a slot reports a PWM
+//! more than 5 from its target, once a second at most (FanControl.LianLi
+//! `docs/wireless.md`, `NeedSyncPwm`): in the capture of it driving the owner's
+//! fans at most 18 in 199 s, with 44 s without one. Candela sent one every second
+//! (lian-li-linux's keepalive, against fans that fall back to a speed of their own)
+//! and one for every step of a curve: 267 in 250 s. What the fans report shows such
+//! a fall just as well, half a second later, so that is what a repeat waits for.
+//! The V150 alone gets its speed every second, as from L-Connect.
 //!
 //! Frames to another device or of another kind wait 5 ms after the last one, 10 ms
 //! after lighting data: lian-li-linux found that a device hearing a frame too soon
@@ -176,10 +193,17 @@ pub const QUERY_EVERY: Duration = Duration::from_secs(1);
 pub const CLOCK_EVERY: Duration = Duration::from_secs(1);
 /// The device list is read this often (lian-li-linux polls every 500 ms).
 pub const LIST_EVERY: Duration = Duration::from_millis(500);
-/// A cluster's unchanged speed is sent again this often: lian-li-linux's
-/// `PWM_KEEPALIVE_INTERVAL`, because "wireless fans can revert to hardware-default
-/// speed if PWM traffic goes quiet".
-pub const PWM_KEEPALIVE: Duration = Duration::from_secs(1);
+/// A speed is sent again this often: a fan group's while it reports another one (as
+/// L-Connect does), a pump's and the V150's always.
+pub const PWM_AGAIN: Duration = Duration::from_secs(1);
+/// A PWM this close to the one a fan group was last sent, or reports, is left at that
+/// (L-Connect's `NeedSyncPwm`): 2 %, and each speed frame can be seen in the lighting
+/// (see the module docs).
+pub const PWM_TOLERANCE: u16 = 5;
+/// A group reports another speed than its own on this many list reads in a row (1 s)
+/// before it gets it again: it takes a moment to report a new one, and a read alone can
+/// be wrong.
+const OFF_SPEED_READS: u32 = 2;
 /// A speed whose frame failed is tried again after this.
 const PWM_RETRY: Duration = Duration::from_millis(200);
 /// A duty the service hasn't set again for this long is stale: the service's fan
@@ -356,6 +380,8 @@ struct Drive {
     stale: bool,
     /// Let go of before its duty was out: it holds until that is.
     leaving: bool,
+    /// What its last frame carried.
+    out: Option<u16>,
 }
 
 impl Drive {
@@ -368,7 +394,16 @@ impl Drive {
             set: None,
             stale: false,
             leaving: false,
+            out: None,
         }
+    }
+
+    /// `wire` is to go out at once: the first speed, full speed, or one that isn't
+    /// within `tolerance` of what its last frame carried.
+    fn moves_to(&self, wire: u16, tolerance: u16) -> bool {
+        self.out.is_none_or(|out| {
+            out != wire && (out.abs_diff(wire) > tolerance || wire == u16::from(u8::MAX))
+        })
     }
 
     /// It holds a duty (Candela sends it).
@@ -443,6 +478,8 @@ struct Tally {
     speeds: u32,
     /// How many of those carried another speed than the one before.
     changes: u32,
+    /// How many went out again because it reported another speed.
+    corrected: u32,
     reads: u32,
     unreachable: u32,
     /// List reads in which it reported no fans.
@@ -461,6 +498,7 @@ impl Tally {
             refreshes: 0,
             speeds: 0,
             changes: 0,
+            corrected: 0,
             reads: 0,
             unreachable: 0,
             no_fans: 0,
@@ -490,8 +528,8 @@ impl Tally {
         };
         let line = format!(
             "{:.1} live uploads a second over {secs:.0} s, {how}; {} live frames, {} loops, {} sent again, \
-             {} refreshes; {} speed frames, {} of them a new speed; not reachable at {} of {} device-list reads, \
-             no fans reported at {}, another effect {} times",
+             {} refreshes; {} speed frames, {} of them a new speed, {} because it reported another; not reachable at \
+             {} of {} device-list reads, no fans reported at {}, another effect {} times",
             f64::from(self.live) / secs,
             self.live,
             self.loops,
@@ -499,6 +537,7 @@ impl Tally {
             self.refreshes,
             self.speeds,
             self.changes,
+            self.corrected,
             self.unreachable,
             self.reads,
             self.no_fans,
@@ -520,6 +559,10 @@ enum Sending {
     /// new identity: salted with this.
     Refresh(u8),
 }
+
+/// Why a device whose lighting follows the motherboard doesn't show Candela's colours.
+pub(crate) const MB_LIGHT: &str = "Its lighting follows the motherboard's ARGB header. Turn off sync in \
+    L-Connect for Candela's colours to show.";
 
 /// A Candela device: one cluster of wireless fans, or another wireless device
 /// (a water block, a strip, a case's fans, a screen's ring).
@@ -558,6 +601,9 @@ pub struct Cluster {
     other_fans: u32,
     /// The speed (the wire's) its last speed frame carried.
     last_wire: Option<u16>,
+    /// List reads in a row, since that frame, in which it reported another speed than
+    /// its own (see [`OFF_SPEED_READS`]).
+    off_speed: u32,
     /// Its recent frames, to find a repeating period.
     recorder: Recorder,
     /// The loop it plays instead of live frames, while they match it.
@@ -614,6 +660,7 @@ impl Cluster {
             no_fans: 0,
             other_fans: 0,
             last_wire: None,
+            off_speed: 0,
             recorder: Recorder::new(),
             locked: None,
             next_detect: Instant::now() + DETECT_EVERY,
@@ -713,6 +760,25 @@ impl Cluster {
             Line::Fans => &mut self.fan_speed,
             Line::Pump => &mut self.pump_speed,
         }
+    }
+
+    /// `line` only goes out when it has to, as L-Connect sends it (see the module
+    /// docs). The V150 gets its speed every second from L-Connect too.
+    fn spares(&self, line: Line) -> bool {
+        line == Line::Fans && self.kind != Kind::LancoolV150
+    }
+
+    /// `rec` reports another speed than the group's own on one of its fans.
+    fn off_its_speed(&self, rec: &Record) -> bool {
+        let d = &self.fan_speed;
+        let Speed::Duty { wire, .. } = d.speed else {
+            return false;
+        };
+        let wire = if d.stale { self.wire(Line::Fans, STALE_DUTY) } else { wire };
+        rec.pwm
+            .iter()
+            .take(usize::from(self.fans_to_drive(rec)))
+            .any(|pwm| u16::from(*pwm).abs_diff(wire) > PWM_TOLERANCE)
     }
 
     /// What goes out for `percent` on `line`: the fans' PWM byte (after their
@@ -1023,16 +1089,18 @@ impl<D: Dongles> Radio<D> {
                 c.fans
             ));
         }
-        (!c.same_fans(&h.rec)).then(|| {
-            format!(
+        if !c.same_fans(&h.rec) {
+            return Some(format!(
                 "It now reports {} fan(s) of type {} with the receiver on the {}: its lighting stopped. Candela \
                  opens the controller again by itself to light them as they are now, at most once in ten \
                  minutes; Reconnect does it at once.",
                 h.rec.fans,
                 h.rec.fan_type(),
                 if h.rec.right { "right" } else { "left" }
-            )
-        })
+            ));
+        }
+        // As its newest record says, so the warning goes once sync is off.
+        h.rec.mb_light.then(|| MB_LIGHT.to_string())
     }
 
     /// `rec` is bound to this controller and of a kind that opening it lights (as
@@ -1259,8 +1327,8 @@ impl<D: Dongles> Radio<D> {
         }
     }
 
-    /// Sets the cluster's fans' speed: a new duty goes out at once (when the
-    /// cluster can be reached), an unchanged one only as the keepalive.
+    /// Sets the cluster's fans' speed: another duty goes out at once (when the
+    /// cluster can be reached), one within [`PWM_TOLERANCE`] of the last not at all.
     /// `Hardware` stops the sending, and so does `Release` once the duty is out;
     /// until then it fails, and the radio goes on trying.
     pub fn set_speed(&mut self, idx: usize, set: FanSet, now: Instant) -> DeviceResult<()> {
@@ -1290,9 +1358,11 @@ impl<D: Dongles> Radio<D> {
                 let percent = if d.is_nan() { 100.0 } else { d.clamp(floor, 100.0) };
                 let wire = c.wire(line, percent);
                 let name = c.name();
+                let tolerance = if c.spares(line) { PWM_TOLERANCE } else { 0 };
                 let drive = c.drive_mut(line);
                 // Fresh again after the safe duty went out: the service's duty at once.
-                if !matches!(drive.speed, Speed::Duty { wire: w, .. } if w == wire) || drive.stale {
+                let new = !matches!(drive.speed, Speed::Duty { wire: w, .. } if w == wire);
+                if drive.stale || new && drive.moves_to(wire, tolerance) {
                     drive.dirty = true;
                     drive.sent = None;
                 }
@@ -1352,7 +1422,7 @@ impl<D: Dongles> Radio<D> {
     }
 
     /// Speeds the service hasn't set for [`STALE_AFTER`] go to [`STALE_DUTY`] at
-    /// once (and stay there, refreshed by the keepalive, until it sets one again).
+    /// once (and stay there until it sets one again).
     fn check_stale(&mut self, now: Instant) {
         for c in &mut self.clusters {
             let name = c.name();
@@ -1384,10 +1454,10 @@ impl<D: Dongles> Radio<D> {
             .map(|h| &h.rec)
     }
 
-    /// The cluster's fans' speed (its first fan's, as L-Connect shows a group's)
-    /// while its record is fresh, and the duty Candela set.
+    /// The cluster's fans' speed (the slowest fitted fan's, so that one that
+    /// stands still shows) while its record is fresh, and the duty Candela set.
     pub fn reading(&self, idx: usize, now: Instant) -> (Option<u32>, Option<f32>) {
-        let rpm = self.fresh(idx, now).map(|r| u32::from(r.rpm[0]));
+        let rpm = self.fresh(idx, now).map(|r| u32::from(r.slowest_fan()));
         (rpm, self.clusters[idx].fan_speed.shown())
     }
 
@@ -1969,6 +2039,7 @@ impl<D: Dongles> Radio<D> {
                 }
                 c.no_fans = 0;
             }
+            c.off_speed = if c.off_its_speed(&h.rec) { c.off_speed + 1 } else { 0 };
             if !c.same_fans(&h.rec) && !c.layout_warned {
                 tracing::warn!(
                     "{}: now reports device type {}, {} fan(s) of type {} with the receiver on the {}; \
@@ -2268,8 +2339,12 @@ impl<D: Dongles> Radio<D> {
 
     /// When `line`'s speed should go out next, while it is live.
     fn line_next(&self, idx: usize, line: Line, now: Instant) -> Option<Instant> {
-        let d = self.clusters[idx].drive(line);
-        let wait = if d.dirty { PWM_RETRY } else { PWM_KEEPALIVE };
+        let c = &self.clusters[idx];
+        let d = c.drive(line);
+        if !d.dirty && c.spares(line) && c.off_speed < OFF_SPEED_READS {
+            return None;
+        }
+        let wait = if d.dirty { PWM_RETRY } else { PWM_AGAIN };
         self.line_live(idx, line, now)
             .then(|| d.sent.map_or(now, |t| t + wait))
     }
@@ -2307,15 +2382,31 @@ impl<D: Dongles> Radio<D> {
         let Some(frame) = frame else {
             return Ok(());
         };
+        let (pwm, rpm) = (rec.pwm, rec.rpm);
         // Noted first, so a failed frame is retried after a pause, not at once.
         self.clusters[idx].drive_mut(line).sent = Some(now);
         self.send_frame(&frame, channel, rx)?;
         let c = &mut self.clusters[idx];
-        c.drive_mut(line).dirty = false;
+        let drive = c.drive_mut(line);
+        drive.dirty = false;
+        drive.out = Some(wire);
         c.tally.speeds += 1;
         if line == Line::Fans {
-            c.tally.changes += u32::from(c.last_wire.is_some_and(|w| w != wire));
+            let new = c.last_wire != Some(wire);
+            let corrects = !new && c.off_speed >= OFF_SPEED_READS;
+            // Each can be seen in the lighting: when they went out is worth knowing. (A
+            // group that never reports its speed gets it every second: once per line.)
+            if new || corrects && c.tally.corrected == 0 {
+                tracing::debug!(
+                    "{}: speed frame with PWM {wire} (before: {:?}); it reports PWM {pwm:?}, {rpm:?} rpm",
+                    c.name(),
+                    c.last_wire
+                );
+            }
+            c.tally.changes += u32::from(new && c.last_wire.is_some());
+            c.tally.corrected += u32::from(corrects);
             c.last_wire = Some(wire);
+            c.off_speed = 0;
         }
         Ok(())
     }
@@ -2480,9 +2571,9 @@ pub mod fake {
     /// Which RF frames are lost on the air: those it returns true for.
     pub type Loss = Box<dyn FnMut(&[u8; RF_DATA]) -> bool + Send>;
 
-    /// What the fans make of the RF frames they hear: a lighting upload runs once
-    /// its descriptor and every data chunk came through, from one send or from
-    /// several (a send again fills in what was lost), and from then on their
+    /// What the fans make of the RF frames they hear: their record reports the PWMs of
+    /// a speed frame; and a lighting upload runs once its descriptor and every data
+    /// chunk came through, from one send or from several (a send again fills in what was lost), and from then on their
     /// record reports its effect and they show its lighting. Frames can be lost
     /// on the air; and the fans can be made to report an effect as soon as they
     /// hear its descriptor, showing its lighting only once it is whole.
@@ -2543,11 +2634,10 @@ pub mod fake {
             }
         }
 
-        /// Hears an RF frame, unless it is lost: the cluster and the effect it
-        /// reports from now on, if that frame completes an upload (or, `early`,
-        /// starts one).
+        /// Hears an RF frame: the cluster and the effect it reports from now on, if
+        /// that frame completes an upload (or, `early`, starts one).
         fn hear(&mut self, f: &[u8; RF_DATA]) -> Option<(Mac, [u8; 4])> {
-            if self.lose.as_mut().is_some_and(|lose| lose(f)) || f[1] != RF_SET_RGB {
+            if f[1] != RF_SET_RGB {
                 return None;
             }
             let mac: Mac = f[2..8].try_into().ok()?;
@@ -2720,13 +2810,20 @@ pub mod fake {
             }
             s.writes.push((to, *packet));
             if to == Dongle::Tx && packet[0] == protocol::USB_SEND_RF {
-                let runs = s
-                    .fans
-                    .as_mut()
-                    .and_then(|fans| fans.packet(packet).and_then(|f| fans.hear(&f)));
-                if let Some((mac, effect)) = runs {
-                    for r in s.records.iter_mut().filter(|r| r[..6] == mac) {
-                        r[20..24].copy_from_slice(&effect);
+                let heard = s.fans.as_mut().and_then(|fans| {
+                    let f = fans.packet(packet)?;
+                    (!fans.lose.as_mut().is_some_and(|lose| lose(&f))).then(|| (f, fans.hear(&f)))
+                });
+                if let Some((f, runs)) = heard {
+                    if let Some((mac, effect)) = runs {
+                        for r in s.records.iter_mut().filter(|r| r[..6] == mac) {
+                            r[20..24].copy_from_slice(&effect);
+                        }
+                    }
+                    if f[1] == protocol::RF_PWM {
+                        for r in s.records.iter_mut().filter(|r| r[..6] == f[2..8]) {
+                            r[36..40].copy_from_slice(&f[17..21]);
+                        }
                     }
                 }
             }
@@ -2972,7 +3069,7 @@ mod tests {
         );
         assert!(f[21..].iter().all(|&b| b == 0));
         fake.clear();
-        // The same duty: only the keepalive, a second later.
+        // The same duty: again a second later, as these fans never report it.
         radio
             .set_speed(1, FanSet::Duty(50.1), t0 + Duration::from_millis(100))
             .unwrap();
@@ -2985,7 +3082,7 @@ mod tests {
             .into_iter()
             .filter(|f| f.2[1] == protocol::RF_PWM)
             .collect();
-        assert_eq!(pwm.len(), 1, "the 1 s keepalive");
+        assert_eq!(pwm.len(), 1, "sent again");
         fake.clear();
         // 0 % goes out as the 11 % floor, never 0.
         radio
@@ -3023,6 +3120,86 @@ mod tests {
             .collect()
     }
 
+    /// Runs the radio for `ms`, half a second at a time, with fan control setting
+    /// cluster 0 to what `duty` gives for the second it is.
+    fn drive(radio: &mut Radio<Fake>, t0: Instant, ms: std::ops::Range<u64>, duty: impl Fn(u64) -> f32) {
+        for k in ms.step_by(500) {
+            let now = t0 + Duration::from_millis(k);
+            if k % 1000 == 0 {
+                radio.set_speed(0, FanSet::Duty(duty(k / 1000)), now).unwrap();
+            }
+            radio.service(now);
+        }
+    }
+
+    #[test]
+    fn a_speed_the_fans_report_isnt_sent_again() {
+        let (mut radio, fake) = connected(vec![rec([1; 6], MASTER, 8, 1, 3, 36)]);
+        let fake = fake.with_fans();
+        let t0 = Instant::now();
+        // A curve that hovers around 50 % (PWM 127): one frame, and none after it.
+        drive(&mut radio, t0, 0..60_000, |s| 50.0 + ((s % 3) as f32 - 1.0) * 0.9);
+        assert_eq!(pwms(&fake).len(), 1, "{:?}", pwms(&fake));
+        assert_eq!(radio.reading(0, t0 + Duration::from_secs(59)).1, Some(50.9), "shown as asked for");
+        fake.clear();
+        // Small steps add up to one that goes out, held against what was sent.
+        drive(&mut radio, t0, 60_000..70_000, |s| 50.0 + (s - 60) as f32);
+        assert_eq!(pwms(&fake), [132, 140, 147]);
+        fake.clear();
+        // Full speed goes out however small the step is, and so does a big one.
+        drive(&mut radio, t0, 70_000..75_000, |_| 99.0);
+        drive(&mut radio, t0, 75_000..80_000, |_| 100.0);
+        drive(&mut radio, t0, 80_000..85_000, |_| 30.0);
+        assert_eq!(pwms(&fake), [252, 255, 76]);
+    }
+
+    #[test]
+    fn fans_that_report_another_speed_get_theirs_again_within_a_second() {
+        let (mut radio, fake) = connected(vec![rec([1; 6], MASTER, 8, 1, 3, 36)]);
+        let fake = fake.with_fans();
+        let t0 = Instant::now();
+        drive(&mut radio, t0, 0..5_000, |_| 50.0);
+        assert_eq!(pwms(&fake), [127]);
+        fake.clear();
+        // They fell back to a speed of their own (one fan of them is enough).
+        fake.state().records[0][37] = 0;
+        drive(&mut radio, t0, 5_000..6_000, |_| 50.0);
+        assert_eq!(pwms(&fake), [127]);
+        drive(&mut radio, t0, 6_000..20_000, |_| 50.0);
+        assert_eq!(pwms(&fake), [127], "they took it");
+        // One read alone that says otherwise is noise; so is one that lists no fans.
+        fake.clear();
+        for (byte, wrong, right) in [(36, 0, 127), (19, 0, 3)] {
+            fake.state().records[0][byte] = wrong;
+            drive(&mut radio, t0, 20_000..20_500, |_| 50.0);
+            fake.state().records[0][byte] = right;
+            drive(&mut radio, t0, 20_500..23_000, |_| 50.0);
+        }
+        assert!(pwms(&fake).is_empty(), "{:?}", pwms(&fake));
+        // A frame lost on the air goes out again, until they report it.
+        let mut lost = 2;
+        fake.lose(move |f| {
+            let lose = f[1] == protocol::RF_PWM && lost > 0;
+            lost -= u32::from(lose);
+            lose
+        });
+        drive(&mut radio, t0, 23_000..40_000, |_| 80.0);
+        assert_eq!(pwms(&fake), [204; 3]);
+    }
+
+    #[test]
+    fn a_v150_gets_its_speed_every_second() {
+        let mut v150 = rec([1; 6], MASTER, 8, 1, 3, 1);
+        v150[18] = 66;
+        let fake = Fake::new(MASTER, vec![v150]).with_fans();
+        let mut radio = Radio::new(fake.clone(), "test");
+        radio.connect().unwrap();
+        let rec = radio.table()[0].rec.clone();
+        radio.add_cluster(&rec, "V150", Control { fans: Some(10), pump: None });
+        drive(&mut radio, Instant::now(), 0..10_000, |_| 50.0);
+        assert_eq!(pwms(&fake), [127; 10]);
+    }
+
     #[test]
     fn a_duty_nobody_sets_any_more_goes_to_full_speed_until_it_is_set_again() {
         let (mut radio, fake) = connected(vec![rec([1; 6], MASTER, 8, 1, 3, 36)]);
@@ -3031,7 +3208,8 @@ mod tests {
         let quiet = protocol::pwm_for(40.0, SL_INF_MIN_DUTY);
         let full = protocol::pwm_for(STALE_DUTY, SL_INF_MIN_DUTY);
         radio.set_speed(0, FanSet::Duty(40.0), t0).unwrap();
-        // Set every second, as fan control does: the keepalive repeats its duty.
+        // Set every second, as fan control does. (These fans never report their speed,
+        // so it is sent again and again.)
         for s in 1..=12 {
             radio.set_speed(0, FanSet::Duty(40.0), at(s * 1000)).unwrap();
             radio.service(at(s * 1000));
@@ -3039,17 +3217,17 @@ mod tests {
         assert!(pwms(&fake).iter().all(|p| *p == quiet), "{:?}", pwms(&fake));
         assert_eq!(radio.reading(0, at(12_000)).1, Some(40.0));
         fake.clear();
-        // Fan control stops: the keepalive goes on with the old duty for 10 s...
+        // Fan control stops: the old duty stays for 10 s...
         for s in 13..=21 {
             radio.service(at(s * 1000));
         }
         assert!(pwms(&fake).iter().all(|p| *p == quiet));
-        // ...then full speed at once, kept up by the keepalive.
+        // ...then full speed at once, and it stays.
         fake.clear();
         radio.service(at(22_000));
         assert_eq!(pwms(&fake), [full]);
-        for s in 23..=25 {
-            radio.service(at(s * 1000));
+        for k in 1..=6 {
+            radio.service(at(22_000 + k * 500));
         }
         assert_eq!(pwms(&fake), [full; 4]);
         assert_eq!(radio.reading(0, at(25_000)).1, Some(STALE_DUTY), "shown as it runs");
@@ -3615,6 +3793,25 @@ mod tests {
         assert_eq!(radio.warning(0, later + Duration::from_secs(5)).as_deref(), Some(w.as_str()), "steady words");
     }
 
+    #[test]
+    fn a_device_that_follows_the_motherboard_warns_until_sync_is_off() {
+        let synced = |on: bool| {
+            let mut r = rec([1; 6], MASTER, 8, 1, 3, 36);
+            r[28] = if on { r[28] | 0x40 } else { r[28] & !0x40 };
+            r
+        };
+        let (mut radio, fake) = connected(vec![synced(false)]);
+        let t0 = Instant::now();
+        radio.service(t0);
+        assert_eq!(radio.warning(0, t0), None);
+        fake.state().records = vec![synced(true)];
+        radio.service(t0 + Duration::from_millis(500));
+        assert_eq!(radio.warning(0, t0 + Duration::from_millis(500)).as_deref(), Some(MB_LIGHT), "turned on later");
+        fake.state().records = vec![synced(false)];
+        radio.service(t0 + Duration::from_secs(1));
+        assert_eq!(radio.warning(0, t0 + Duration::from_secs(1)), None, "gone once it is off");
+    }
+
     /// What the driver of the FLEX fans' own USB cable goes by.
     #[test]
     fn it_tells_which_devices_it_drives() {
@@ -3685,9 +3882,11 @@ mod tests {
         radio.set_speed(0, FanSet::Duty(50.0), t0).unwrap();
         radio.set_speed(0, FanSet::Duty(60.0), t0).unwrap();
         fake.state().records = vec![rec([1; 6], MASTER, 8, 1, 0, 36)];
+        radio.service(t0 + Duration::from_millis(600));
+        fake.state().records = vec![rec([1; 6], MASTER, 8, 1, 3, 36)];
         radio.service(t0 + Duration::from_millis(1100));
         let line = radio.clusters[0].tally.line(t0 + Duration::from_secs(20), &playback).unwrap();
-        assert!(line.contains("3 speed frames, 1 of them a new speed"), "{line}");
+        assert!(line.contains("3 speed frames, 1 of them a new speed, 1 because it reported another"), "{line}");
         assert!(line.contains("no fans reported at 1,"), "{line}");
     }
 
@@ -5016,12 +5215,12 @@ mod tests {
         let i = radio.add_cluster(&r, "UNI FAN CL Wireless", Control { fans: Some(10), pump: None });
         fake.clear();
         let t0 = Instant::now();
-        // 60 % is 153, 60.4 % 154, 60.8 % 155: sent as 152, 152 and 156; the
-        // floor, 10 %, as 25.
-        for (k, duty) in [60.0, 60.4, 60.8, 0.0].into_iter().enumerate() {
+        // 60 % is 153, 60.4 % 154, 60.8 % 155: sent as 152, 152 and 156 (after another
+        // speed: alone the step is too small to go out); the floor, 10 %, as 25.
+        for (k, duty) in [60.0, 60.4, 80.0, 60.4, 80.0, 60.8, 0.0].into_iter().enumerate() {
             radio.set_speed(i, FanSet::Duty(duty), t0 + Duration::from_millis(100 * k as u64)).unwrap();
         }
-        assert_eq!(pwms(&fake), [152, 156, 25], "154 is sent as 152 too: no new frame");
+        assert_eq!(pwms(&fake), [152, 204, 152, 204, 156, 25], "154 is sent as 152 too: no new frame");
         assert!(fake.frames().iter().all(|f| f.2[18..21] == [f.2[17], f.2[17], 0]));
     }
 }

@@ -221,6 +221,15 @@ impl Record {
         valid_channel(self.channel) && valid_slot(self.rx)
     }
 
+    /// The slowest of the fans fitted, rpm, so that one that stands still shows:
+    /// a group's slots in use, a water block's first three (its fourth is the
+    /// pump). The first slot's when it says no fan is fitted.
+    pub fn slowest_fan(&self) -> u16 {
+        let slots = if matches!(self.kind, 10 | 11) { 3 } else { 4 };
+        let used = usize::from(self.fans).min(slots);
+        self.rpm[..used].iter().copied().min().unwrap_or(self.rpm[0])
+    }
+
     /// A water block's coolant temperature, °C, when it reports one: its fourth
     /// fan-type byte (lian-li-linux `parse_device_record`).
     pub fn coolant(&self) -> Option<u8> {
@@ -949,6 +958,24 @@ mod tests {
                 .unwrap()
                 .bound_to(&[0; 6])
         );
+    }
+
+    #[test]
+    fn a_stopped_fan_in_a_group_shows_as_its_speed() {
+        let mut r = record_bytes([1; 6], [9; 6], 8, 2, 3, [36, 36, 36, 0]);
+        // Three fans, the second at 0; the empty fourth slot doesn't count.
+        r[28..36].copy_from_slice(&[0x04, 0xB0, 0, 0, 0x04, 0xA6, 0, 0]);
+        assert_eq!(parse_record(&r).unwrap().slowest_fan(), 0);
+        r[30..32].copy_from_slice(&[0x04, 0x9C]);
+        assert_eq!(parse_record(&r).unwrap().slowest_fan(), 0x49C, "all turn: no false alarm");
+        // A water block: three fans and the pump in slot 3, which is left out.
+        let mut wb = record_bytes([1; 6], [9; 6], 8, 2, 3, [0; 4]);
+        wb[18] = 10;
+        wb[28..36].copy_from_slice(&[0x04, 0xB0, 0x04, 0xB0, 0, 0, 0x0B, 0xB8]);
+        assert_eq!(parse_record(&wb).unwrap().slowest_fan(), 0);
+        wb[32..34].copy_from_slice(&[0x04, 0x9C]);
+        wb[34..36].copy_from_slice(&[0, 0]);
+        assert_eq!(parse_record(&wb).unwrap().slowest_fan(), 0x49C, "a still pump isn't a fan");
     }
 
     #[test]

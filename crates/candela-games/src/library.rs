@@ -444,12 +444,14 @@ struct Found {
 }
 
 /// The programs (see [`is_program`]) in `folder` that may be game `game`, the most likely
-/// first, at most `max`. Installers, crash reporters and the like are left out.
+/// first, at most `max`. Installers, crash reporters and the like are left out, by a
+/// word that isn't in the game's own name too.
 fn programs_of(folder: &Path, game: &str, max: usize) -> Vec<String> {
     let mut found = walk(folder);
+    let title = alnum(game);
     found.retain(|f| {
         let lower = f.name.to_lowercase();
-        !NOT_THE_GAME.iter().any(|j| lower.contains(j))
+        !NOT_THE_GAME.iter().any(|j| lower.contains(j) && !title.contains(j))
     });
     found.sort_by(|a, b| {
         score(game, b)
@@ -823,6 +825,20 @@ mod tests {
             vec!["FSD-Win64-Shipping.exe", "FSD.exe", "SomeTool.exe", "DeepRockLauncher.exe"]
         );
         assert_eq!(programs_of(&dir, "FSD", 2).len(), 2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_word_of_the_games_own_name_keeps_its_program() {
+        let dir = temp("own-word");
+        file(&dir.join("CrashBandicoot.exe"), 50);
+        file(&dir.join("CrashReportClient.exe"), 10);
+        file(&dir.join("unins000.exe"), 10);
+        assert_eq!(
+            programs_of(&dir, "Crash Bandicoot N. Sane Trilogy", MAX_PROGRAMS),
+            vec!["CrashBandicoot.exe"]
+        );
+        assert_eq!(programs_of(&dir, "Spyro", MAX_PROGRAMS), Vec::<String>::new());
         let _ = fs::remove_dir_all(&dir);
     }
 

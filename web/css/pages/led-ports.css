@@ -43,6 +43,9 @@
 .lp-fixed { display: inline-flex; align-items: center; gap: var(--sp-4); min-width: 0; }
 .lp-over { display: inline-flex; align-items: center; gap: var(--sp-6); flex: none; font: var(--type-small); color: var(--warn); white-space: nowrap; }
 .lp-over .i { width: 16px; height: 16px; }
+.lp-amps { display: flex; align-items: center; gap: var(--sp-6); min-height: 40px; padding: 0 var(--sp-12) 0 var(--sp-16); border-top: 1px solid var(--line); font: var(--type-caption); color: var(--text-3); }
+.lp-amps .i { flex: none; width: 16px; height: 16px; }
+.lp-amps.over { color: var(--warn); }
 .lp-empty { display: flex; align-items: center; height: 48px; margin: 0; padding: 0 var(--sp-16); border-top: 1px solid var(--line); color: var(--text-3); font: var(--type-body); }
 
 /* The chain, from the controller's plug at the left outwards. */

@@ -1096,8 +1096,12 @@ pub fn follow(state: &Arc<AppState>, parts: &[Part], old: &Config, new: &Config,
 /// their own routes give them, on the device's thread.
 fn follow_devices(state: &AppState, old: &Config, new: &Config, notes: &mut Vec<String>) {
     let running: Vec<String> = state.devices.snapshot().into_iter().map(|d| d.info.id).collect();
+    let mut reopen = Vec::new();
     for id in running {
         let (a, b) = (old.device(&id), new.device(&id));
+        if loses_what_opening_set(&a, &b) {
+            reopen.push((id.clone(), b.enabled));
+        }
         let keys: BTreeSet<&String> = a.options.keys().chain(b.options.keys()).collect();
         for key in keys {
             if a.options.get(key) != b.options.get(key)
@@ -1120,4 +1124,18 @@ fn follow_devices(state: &AppState, old: &Config, new: &Config, notes: &mut Vec<
             }
         }
     }
+    // A setup or an LED count the restored settings don't have is only gone once the
+    // device is opened again, as they are applied at opening: closed here, after
+    // everything else, the rescan that follows opens each afresh.
+    for (id, enabled) in reopen.into_iter().filter(|(_, enabled)| *enabled) {
+        if let Err(e) = state.devices.close_to_reconnect(&id, enabled) {
+            notes.push(format!("{id}: {e}"));
+        }
+    }
+}
+
+/// Whether the restored settings `b` of a device drop its setup or an LED count that
+/// `a` had: what only opening it again takes away.
+fn loses_what_opening_set(a: &crate::config::DeviceSettings, b: &crate::config::DeviceSettings) -> bool {
+    a.setup.is_some() && b.setup.is_none() || a.zone_sizes.keys().any(|zone| !b.zone_sizes.contains_key(zone))
 }

@@ -3,25 +3,43 @@
 //! taskbar and near black on a light one, amber while an alert is on. And Candela's
 //! own icon as things are (`tray_look.rs`), from the program's resources.
 
-use crate::icon_value::icon_pixels;
+use crate::icon_value::{PLAIN_DPI, icon_pixels, tray_side};
 use crate::tray_look::{self, AMBER, AMBER_ON_LIGHT, Look};
 use windows::Win32::Foundation::{COLORREF, SIZE};
 use windows::Win32::Graphics::Gdi::{
     ANTIALIASED_QUALITY, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CLIP_DEFAULT_PRECIS, CreateCompatibleDC,
     CreateDIBSection, CreateFontW, DEFAULT_CHARSET, DIB_RGB_COLORS, DeleteDC, DeleteObject, FF_SWISS, FW_BOLD,
-    GdiFlush, GetTextExtentPoint32W, HDC, HFONT, OUT_TT_PRECIS, SelectObject, SetBkMode, SetTextColor,
-    TRANSPARENT, TextOutW, VARIABLE_PITCH,
+    GdiFlush, GetTextExtentPoint32W, HDC, HFONT, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, OUT_TT_PRECIS,
+    SelectObject, SetBkMode, SetTextColor, TRANSPARENT, TextOutW, VARIABLE_PITCH,
 };
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetSystemMetricsForDpi, MDT_EFFECTIVE_DPI};
 use windows::Win32::System::LibraryLoader::{FindResourceW, LoadResource, LockResource, SizeofResource};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, LR_DEFAULTCOLOR, LookupIconIdFromDirectoryEx, RT_GROUP_ICON, RT_ICON, SM_CXSMICON,
+    FindWindowW, LR_DEFAULTCOLOR, LookupIconIdFromDirectoryEx, RT_GROUP_ICON, RT_ICON, SM_CXSMICON,
 };
 use windows::core::{PCWSTR, w};
 
-/// The side of a tray icon, in pixels.
-fn side() -> i32 {
-    // SAFETY: no arguments.
-    unsafe { GetSystemMetrics(SM_CXSMICON) }.clamp(16, 64)
+/// The side of a tray icon, in pixels, at the scaling of the monitor with the taskbar
+/// (this app follows each monitor's own, so the plain size would be 100 %'s).
+pub fn side() -> i32 {
+    let dpi = taskbar_dpi();
+    // SAFETY: plain values.
+    tray_side(unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }, dpi)
+}
+
+/// The scaling of the monitor with the taskbar, the main monitor's without one.
+fn taskbar_dpi() -> u32 {
+    // SAFETY: a class name Windows has; no window found is a null handle, which
+    // MonitorFromWindow takes and answers with the main monitor.
+    unsafe {
+        let bar = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).unwrap_or_default();
+        let monitor = MonitorFromWindow(bar, MONITOR_DEFAULTTOPRIMARY);
+        let (mut x, mut y) = (0, 0);
+        match GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) {
+            Ok(()) if x > 0 => x,
+            _ => PLAIN_DPI,
+        }
+    }
 }
 
 /// Candela's icon (the program's icon resource `id`) in `look`; `None` when it can't be

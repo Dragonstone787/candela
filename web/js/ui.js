@@ -2,7 +2,8 @@
 // headers and form rows.
 
 import { clamp, num, uid } from './lib/util.js';
-import { decimalsFor, fieldNum, humanize } from './lib/format.js';
+import { decimalsFor, fmtNum, humanize } from './lib/format.js';
+import { readAsText, readTyped, stepNumber } from './lib/number.js';
 import { messages } from './lib/i18n.js';
 import { zoneName } from './lib/reading-names.js';
 import { normHex } from './lib/color.js';
@@ -262,6 +263,41 @@ function autoStep(min, max) {
 }
 
 /**
+ * A plain field for a number, typed as text so that a comma for decimals is
+ * read and not dropped (lib/number.js readNumber): while what is typed reads two
+ * ways ("1,500"), a note after `after` (else the field) says how it is read.
+ * Up and Down step by `step`. `read()` gives the number typed (null when empty,
+ * NaN when it is none).
+ * @param {Record<string, any>} attrs
+ * @param {{ unit?: string, step?: number | string, min?: number, max?: number, after?: () => Element, onStep?: (v: number) => void }} [opts]
+ */
+export function typedNumber(attrs, { unit = '', step, min, max, after, onStep } = {}) {
+  const mode = (min ?? -1) >= 0 ? (Number(step) >= 1 && Number.isInteger(Number(step)) ? 'numeric' : 'decimal') : 'text';
+  const input = h('input', { ...attrs, type: 'text', role: 'spinbutton', inputmode: mode, autocomplete: 'off', spellcheck: 'false', 'data-number': '', 'aria-valuemin': min, 'aria-valuemax': max });
+  /** @type {HTMLElement | null} */
+  let note = null;
+  const hint = () => {
+    const text = document.activeElement === input ? readAsText(input.value, unit) : '';
+    if (!text) { note?.remove(); note = null; input.removeAttribute('aria-describedby'); return; }
+    note ??= h('span', { class: 'num-read', role: 'status', id: uid('num-read') });
+    note.textContent = text;
+    if (!note.isConnected) (after?.() ?? input).after(note);
+    input.setAttribute('aria-describedby', note.id);
+  };
+  input.addEventListener('input', hint);
+  input.addEventListener('change', () => { note?.remove(); note = null; input.removeAttribute('aria-describedby'); });
+  input.addEventListener('keydown', (e) => {
+    const dir = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    if (!dir || !onStep || input.disabled || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const now = readTyped(input.value, unit);
+    const by = Number(step) > 0 ? Number(step) : 1;
+    onStep(stepNumber(now != null && Number.isFinite(now) ? now : min ?? 0, dir, { step: by, min, max }));
+  });
+  return Object.assign(input, { read: () => readTyped(input.value, unit) });
+}
+
+/**
  * A fader (range input) with a precise number field.
  * percent: shows 0..1 as 0..100 %.
  */
@@ -273,25 +309,27 @@ export function fader({ value, min = 0, max = 1, step, percent = false, unit = '
   const v0 = clamp(num(value, min), min, max);
   const range = h('input', { type: 'range', min, max, step, value: v0, disabled, 'aria-label': label });
   holdFingerInput(range);
-  const field = h('input', {
-    type: 'number', class: 'num', min: min * scale, max: max * scale, step: numStep,
-    value: fieldNum(v0 * scale, d), disabled, 'aria-label': percent ? tr('inPercent', { label }) : unit ? tr('inUnit', { label, unit }) : label,
-  });
-  const el = h('div', { class: ['fader', cls] }, range,
-    h('span', { class: 'num-wrap' }, field, percent || unit ? h('span', { class: 'unit', 'aria-hidden': 'true' }, percent ? '%' : unit) : null));
+  /** @type {HTMLElement} */
+  let wrap;
+  const field = typedNumber({
+    class: 'num', value: fmtNum(v0 * scale, d), disabled, 'aria-label': percent ? tr('inPercent', { label }) : unit ? tr('inUnit', { label, unit }) : label,
+  }, { unit: percent ? '%' : unit, step: numStep, min: min * scale, max: max * scale, after: () => wrap, onStep: (v) => { field.value = fmtNum(v, d); field.dispatchEvent(new Event('change')); } });
+  wrap = h('span', { class: 'num-wrap' }, field, percent || unit ? h('span', { class: 'unit', 'aria-hidden': 'true' }, percent ? '%' : unit) : null);
+  const el = h('div', { class: ['fader', cls] }, range, wrap);
   setRangeFill(range);
   range.addEventListener('input', () => {
     const v = Number(range.value);
-    field.value = fieldNum(v * scale, d);
+    field.value = fmtNum(v * scale, d);
     onInput?.(v);
   });
   range.addEventListener('change', () => onCommit?.(Number(range.value)));
   field.addEventListener('change', () => {
-    let v = Number(field.value) / scale;
-    if (field.value === '' || !Number.isFinite(v)) { field.value = fieldNum(Number(range.value) * scale, d); return; }
+    const n = field.read();
+    let v = (n ?? NaN) / scale;
+    if (!Number.isFinite(v)) { field.value = fmtNum(Number(range.value) * scale, d); return; }
     v = clamp(v, min, max);
     range.value = v;
-    field.value = fieldNum(v * scale, d);
+    field.value = fmtNum(v * scale, d);
     setRangeFill(range);
     onInput?.(v);
     onCommit?.(v);
@@ -302,7 +340,7 @@ export function fader({ value, min = 0, max = 1, step, percent = false, unit = '
     set(v) {
       const c = clamp(num(v, min), min, max);
       range.value = c;
-      field.value = fieldNum(c * scale, d);
+      field.value = fmtNum(c * scale, d);
       setRangeFill(range);
     },
     active: () => document.activeElement === range || document.activeElement === field,
@@ -409,17 +447,27 @@ export function colorField(value, onChange, { label = tr('colour'), compact = fa
   return h('span', { class: 'color' }, picker, hex);
 }
 
+/**
+ * A number field: typed with a point or a comma for decimals, kept in `min` and
+ * `max` (and rounded with `int`) when it counts; text that is no number puts the
+ * value back.
+ */
 export function numberInput({ value, min, max, step = 'any', onChange, label, placeholder, nullable = false, int = false, cls, width }) {
   let cur = value;
-  const input = h('input', { type: 'number', value: value ?? '', min, max, step, placeholder, 'aria-label': label, class: cls, style: width ? { width } : null });
+  const lo = min == null || min === '' ? undefined : Number(min);
+  const hi = max == null || max === '' ? undefined : Number(max);
+  const shown = (/** @type {unknown} */ v) => (typeof v === 'number' ? fmtNum(v, 6) : String(v ?? ''));
+  const input = typedNumber({ value: shown(value), placeholder, 'aria-label': label, class: cls, style: width ? { width } : null },
+    { step, min: lo, max: hi, onStep: (v) => { input.value = shown(v); input.dispatchEvent(new Event('change')); } });
   input.addEventListener('change', () => {
-    if (input.value === '' && nullable) { cur = null; onChange(null); return; }
-    let v = Number(input.value);
-    if (input.value === '' || !Number.isFinite(v)) { input.value = cur ?? ''; return; }
-    if (min != null) v = Math.max(Number(min), v);
-    if (max != null) v = Math.min(Number(max), v);
+    const n = input.read();
+    if (n == null && nullable) { cur = null; onChange(null); return; }
+    if (n == null || !Number.isFinite(n)) { input.value = shown(cur); return; }
+    let v = n;
+    if (lo != null) v = Math.max(lo, v);
+    if (hi != null) v = Math.min(hi, v);
     if (int) v = Math.round(v);
-    input.value = v;
+    input.value = shown(v);
     cur = v;
     onChange(v);
   });

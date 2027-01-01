@@ -47,6 +47,7 @@ mod scan;
 mod sleep;
 pub mod sound;
 pub mod still_record;
+pub(crate) mod twin;
 mod unopened;
 mod worker;
 
@@ -91,6 +92,13 @@ const KEYS_TIMEOUT: Duration = Duration::from_secs(60);
 /// with every attempt that doesn't bring it back, up to [`RETRY_MAX`].
 const RETRY_MIN: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
+/// After a sleep, the devices Candela had given up get their one more try this far
+/// apart, the first this long after the wake, so they don't all come at once.
+const WAKE_TRY_EVERY: Duration = Duration::from_secs(2);
+/// How often an OpenRGB server of the settings that hasn't answered is asked
+/// again, and how long such an ask waits for it.
+const OPENRGB_AGAIN: Duration = Duration::from_secs(30);
+const OPENRGB_AGAIN_LIMIT: Duration = Duration::from_millis(500);
 /// The presence check counts a running device unplugged when its interface is
 /// missing from this many device lists in a row (one may be taken mid-change).
 const VANISHED_AFTER: u32 = 2;
@@ -196,6 +204,10 @@ pub struct WorkerStatus {
     /// while the device runs. Left out when there is nothing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
+    /// How much it weighs ([`candela_core::Device::warning_weight`]): `danger` and
+    /// `pump_fault` raise an alert. Left out for a hint, or without a warning.
+    #[serde(skip_serializing_if = "candela_core::Weight::is_hint")]
+    pub warning_weight: candela_core::Weight,
     /// The program its driver steps aside for now, which may set its fans
     /// ([`candela_core::Device::fans_left_to`]), while the device runs: fan control
     /// leaves the fans to it.
@@ -240,6 +252,10 @@ pub struct WorkerStatus {
     /// Its USB connection is being reset (`usb_reset.rs`): nothing opens it meanwhile.
     #[serde(skip)]
     resetting: bool,
+    /// Given up, it gets one more try after a sleep ([`DeviceManager::wake_all`]);
+    /// it is given up again if that doesn't open it.
+    #[serde(skip)]
+    pub(crate) woke_try: bool,
     /// What changed on the device by itself, until the manager takes it
     /// ([`Managed::take_live`]).
     #[serde(skip)]
@@ -632,6 +648,9 @@ pub enum Show {
 /// A frame from the render loop and the moment it was drawn for.
 pub(super) struct Posted {
     pub colors: Vec<Rgb>,
+    /// For a device that dithers: its values before they were rounded, in 8.8
+    /// fixed point (see `Engine::device_frame_fine`), which a slow device mixes.
+    pub fine: Option<Vec<[u16; 3]>>,
     pub at: Instant,
 }
 
@@ -715,18 +734,18 @@ impl Mailbox {
 
     #[cfg(test)]
     fn post_frame(&self, frame: Vec<Rgb>) {
-        self.post_frame_at(frame, Instant::now());
+        self.post_frame_at(frame, None, Instant::now());
     }
 
     /// Hands the worker `frame`, drawn for the moment `at`; a frame it hasn't
     /// taken yet is replaced (and kept as the one before).
-    fn post_frame_at(&self, frame: Vec<Rgb>, at: Instant) {
+    fn post_frame_at(&self, frame: Vec<Rgb>, fine: Option<Vec<[u16; 3]>>, at: Instant) {
         let mut s = self.lock();
         if let Some(old) = s.frame.take() {
             s.skipped = Some(old);
             s.dropped += 1;
         }
-        s.frame = Some(Posted { colors: frame, at });
+        s.frame = Some(Posted { colors: frame, fine, at });
         s.play = None;
         drop(s);
         self.cv.notify_one();
@@ -992,6 +1011,8 @@ struct Managed {
     own_effects: Vec<OwnEffect>,
     /// How "Detect connected devices" works for it ([`Device::detection`]).
     detection: candela_core::Detection,
+    /// What its driver states about it ([`Device::facts`]).
+    facts: candela_core::Facts,
     /// Whether the LEDs of its ports can be counted ([`Device::count_ports`]).
     count: Vec<candela_core::CountPort>,
     /// It lets Candela change what its keys do ([`Device::keeps_keys`]).
@@ -1082,6 +1103,8 @@ pub struct DeviceSnapshot {
     pub sleep: candela_core::SleepLighting,
     /// How "Detect connected devices" works for it ([`Device::detection`]).
     pub detection: candela_core::Detection,
+    /// What its driver states about it ([`Device::facts`]).
+    pub facts: candela_core::Facts,
     /// The effects it plays by itself in place of Candela's ([`Device::own_effects`]).
     pub own_effects: Vec<OwnEffect>,
     /// Whether the LEDs of its ports can be counted ([`Device::count_ports`]).
@@ -1256,6 +1279,12 @@ pub struct DeviceManager {
     /// for it again (a call failed or didn't answer): the keyboard stays listed, with
     /// its error, so that its Reconnect and its switch are there to ask with.
     omen_waits: AtomicBool,
+    /// The OpenRGB servers of the settings that haven't answered, with when they
+    /// were last asked: asked again every [`OPENRGB_AGAIN`] until they do.
+    openrgb_unanswered: Mutex<HashMap<(String, u16), Instant>>,
+    /// The port ids twins were given in this run ([`twin::assign`]): kept, whatever
+    /// order the two are listed in later. Lock order: `devices`, then this.
+    twin_ids: Mutex<HashSet<String>>,
     /// Scans list the USB devices (HID, the Lian Li wireless controller and the
     /// Elgato Wave devices). Tests of the other sources turn it off, so they never
     /// touch the machine's devices.
@@ -1694,6 +1723,7 @@ fn start_device(
     for_now.know(&info.id, &device.itself());
     let cycles = device.plays_cycles();
     let detection = device.detection();
+    let facts = device.facts();
     let keeps_keys = device.keeps_keys().is_some();
     let hears_keys = device.hears_keys();
     let page = device.page();
@@ -1775,6 +1805,7 @@ fn start_device(
         sleep,
         own_effects,
         detection,
+        facts,
         count,
         keeps_keys,
         hears_keys,
@@ -1934,6 +1965,8 @@ impl DeviceManager {
             omen_detect: Arc::new(omen_detect),
             omen_again: Arc::new(candela_drivers::hp_omen_laptop::look_again),
             omen_waits: AtomicBool::new(false),
+            openrgb_unanswered: Mutex::default(),
+            twin_ids: Mutex::default(),
             usb: true,
             #[cfg(test)]
             usb_stand_in: None,
@@ -2202,6 +2235,11 @@ impl DeviceManager {
     ///
     /// `rules`: device rules for the native HID scan (see `candela_drivers::rules`);
     /// a device one of them opens shows the rule's name.
+    /// The port ids twins were given in this run, for the settings ([`Config::twins`]).
+    pub fn twin_ids(&self) -> BTreeSet<String> {
+        crate::state::lock(&self.twin_ids).iter().cloned().collect()
+    }
+
     pub fn scan(&self, cfg: &Config, ov: &Overrides, rules: &[DeviceRule], kind: &ScanKind) -> Scanned {
         self.reap();
         let user = *kind == ScanKind::User;
@@ -3136,16 +3174,30 @@ impl DeviceManager {
             // OpenRGB since), and so does an automatic one while one of its devices
             // is to be opened again; the devices that run go on. Not while one is
             // still letting go of its controller.
-            let wanted = user || alive_kinds.reconnecting_openrgb.contains(&key);
+            // One that hasn't answered yet (it starts after Candela at login) is
+            // asked again every 30 seconds, with a short limit.
+            let again = !user && self.openrgb_again_due(&key, Instant::now());
+            let wanted = user || again || alive_kinds.reconnecting_openrgb.contains(&key);
             if !wanted || alive_kinds.openrgb_stopping.contains(&key) {
                 continue;
             }
-            let opts = candela_openrgb::OpenRgbOptions {
+            let mut opts = candela_openrgb::OpenRgbOptions {
                 host: server.host.clone(),
                 port: server.port,
                 ..Default::default()
             };
-            match (self.openrgb_connect)(&opts) {
+            if again {
+                opts.timeout = OPENRGB_AGAIN_LIMIT;
+            }
+            let answer = (self.openrgb_connect)(&opts);
+            {
+                let mut unanswered = crate::state::lock(&self.openrgb_unanswered);
+                match &answer {
+                    Ok(_) => drop(unanswered.remove(&key)),
+                    Err(_) => drop(unanswered.insert(key.clone(), Instant::now())),
+                }
+            }
+            match answer {
                 Ok(devs) => {
                     let total = devs.len();
                     let running = alive_kinds.openrgb_running.get(&key).map_or(&[][..], Vec::as_slice);
@@ -3398,6 +3450,24 @@ impl DeviceManager {
         let carried: HashMap<String, WorkerStatus> = {
             let devices = self.lock();
             let now = Instant::now();
+            // Two of one driver that report one serial number: each other one gets its
+            // USB port in its id.
+            // One whose port id is known keeps it, whatever order they are listed in.
+            let mut given_out = crate::state::lock(&self.twin_ids);
+            let (twinned, given) = twin::tell_apart(
+                found,
+                |id, at| devices.iter().any(|d| d.info.id == id && d.running() && d.info.location != at),
+                |port| {
+                    given_out.contains(port)
+                        || cfg.twins.contains(port)
+                        || cfg.devices.contains_key(port)
+                        || cfg.fans.contains_key(port)
+                        || devices.iter().any(|d| d.info.id == port)
+                },
+            );
+            found = twinned;
+            given_out.extend(given);
+            drop(given_out);
             // A device found twice (a server listed twice) is started once. An
             // automatic scan also leaves a turned-off device's entry as it is (an
             // OpenRGB server asked for another device lists it again): replacing it
@@ -3537,6 +3607,12 @@ impl DeviceManager {
                 && (d.health() == Health::Reconnecting || (d.health() == Health::NotAnswering && there(d)))
         }) {
             let mut s = lock_status(&d.status);
+            // Its one try after a sleep came, and it isn't open: given up again.
+            if s.woke_try && s.retry_at.is_some_and(|t| t <= now) {
+                tracing::info!("{}: its try after the sleep didn't open it; given up again", d.said());
+                (s.health, s.retry_at, s.woke_try) = (Health::Failed, None, false);
+                continue;
+            }
             if s.retry_at.is_some_and(|t| t <= now) {
                 d.retry_wait = (d.retry_wait * 2).min(RETRY_MAX);
             }
@@ -3558,6 +3634,24 @@ impl DeviceManager {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// The names of the devices with lights that Candela doesn't drive now, so the
+    /// lights off leave them as they are: paused for another program by an
+    /// automatic profile rule, handed back to their own lighting, or playing only
+    /// effects of their own. Candela sends them nothing: that would take them away
+    /// from what they were left to.
+    pub fn lit_anyway(&self) -> Vec<String> {
+        let handed = self.handed().ids;
+        let mut names: Vec<String> = self
+            .lock()
+            .iter()
+            .filter(|d| d.zones.iter().any(|z| z.led_count > 0))
+            .filter(|d| !d.caps.output.lit() || d.paused || handed.contains(&d.info.id))
+            .map(|d| d.info.name.clone())
+            .collect();
+        names.dedup();
+        names
     }
 
     /// Pauses exactly the devices with these ids and resumes all others. The set
@@ -3609,20 +3703,26 @@ impl DeviceManager {
         changed
     }
 
-    /// The key frames for each device are addressed by ([`DeviceManager::post_at`]),
+    /// The key frames for each device are addressed by ([`DeviceManager::post_fine_at`]),
     /// by device id. A key stays with its device for as long as it is listed,
     /// whatever a scan drops before it; a device opened anew gets a new one.
     pub fn frame_keys(&self) -> HashMap<String, u64> {
         self.lock().iter().map(|d| (d.info.id.clone(), d.key)).collect()
     }
 
+    /// [`DeviceManager::post_fine_at`] for a device that doesn't dither.
+    #[cfg(test)]
+    pub fn post_at(&self, key: u64, show: Show, at: Instant) {
+        self.post_fine_at(key, show, None, at);
+    }
+
     /// Hands a frame to a device's worker (key from [`DeviceManager::frame_keys`]),
     /// drawn for the moment `at` (the render loop's): a device slower than the
     /// render loop is shown the lighting for the moment its write goes out, drawn
-    /// between two frames (see `worker::Sampler`). Or an effect of its own to play.
-    /// Paused and held devices get nothing, and neither does a device that is no
-    /// longer listed.
-    pub fn post_at(&self, key: u64, show: Show, at: Instant) {
+    /// between two frames (see `worker::Sampler`), from `fine` if it dithers (see
+    /// [`Posted::fine`]). Or an effect of its own to play. Paused and held devices
+    /// get nothing, and neither does a device that is no longer listed.
+    pub fn post_fine_at(&self, key: u64, show: Show, fine: Option<Vec<[u16; 3]>>, at: Instant) {
         // The engine dimmed the frame already (`Engine::set_dim`); the level is kept
         // for the look while the PC sleeps, a share of the scene's own colours.
         let k = f32::from_bits(self.dim.load(Ordering::Relaxed));
@@ -3635,7 +3735,7 @@ impl DeviceManager {
             };
             let before = d.level.replace(level);
             match show {
-                Show::Frame(frame) => d.mailbox.post_frame_at(frame, at),
+                Show::Frame(frame) => d.mailbox.post_frame_at(frame, fine, at),
                 Show::Own(play) => d.mailbox.post_play(play),
             }
             if d.waits.is_some() && d.mailbox.shown_for(self.timing.shown) && hold::bright_enough(before, d.level) {
@@ -4099,6 +4199,7 @@ impl DeviceManager {
                     battery: d.battery,
                     sleep: d.sleep.clone(),
                     detection: d.detection,
+                    facts: d.facts,
                     own_effects: d.own_effects.clone(),
                     count: d.count.clone(),
                     keeps_keys: d.keeps_keys,
@@ -4231,9 +4332,22 @@ impl DeviceManager {
 
     /// Back from sleep: every running device is stopped and started again (it may
     /// have lost power and its state), and fan control takes its channels again.
+    /// Each device Candela had given up gets one more try, as a sleep that cut its
+    /// power may have set it right: one after another, [`WAKE_TRY_EVERY`] apart.
     pub fn wake_all(&self) {
-        for d in self.lock().iter().filter(|d| d.running()) {
+        let devices = self.lock();
+        for d in devices.iter().filter(|d| d.running()) {
             d.mailbox.post_command(Command::Wake);
+        }
+        let now = Instant::now();
+        let given_up = devices.iter().filter(|d| !d.running() && d.health() == Health::Failed);
+        for (n, d) in (1u32..).zip(given_up) {
+            tracing::info!("{}: given up before the sleep; it gets one more try", d.said());
+            let mut s = lock_status(&d.status);
+            s.health = Health::Reconnecting;
+            // Its count stays: one more failure gives it up again.
+            s.retry_at = Some(now + WAKE_TRY_EVERY * n);
+            s.woke_try = true;
         }
     }
 
@@ -4357,6 +4471,20 @@ impl DeviceManager {
         for d in self.lock().iter().filter(|d| d.info.id == id) {
             lock_status(&d.status).last_error = Some(text.to_string());
         }
+    }
+
+    /// Whether an OpenRGB server of the settings that hasn't answered is due to be
+    /// asked again.
+    fn openrgb_again_due(&self, key: &(String, u16), now: Instant) -> bool {
+        crate::state::lock(&self.openrgb_unanswered)
+            .get(key)
+            .is_some_and(|asked| now.saturating_duration_since(*asked) >= OPENRGB_AGAIN)
+    }
+
+    /// Whether one of the OpenRGB servers in `servers` that hasn't answered is due
+    /// to be asked again: an automatic search does.
+    pub fn openrgb_due(&self, servers: &[crate::config::OpenRgbServer], now: Instant) -> bool {
+        servers.iter().any(|s| self.openrgb_again_due(&(s.host.clone(), s.port), now))
     }
 
     /// Whether a device that went away is due to be looked for again: its pause has
@@ -4724,3 +4852,5 @@ mod still_tests;
 /// Devices slower than the render loop (`worker::Sampler`).
 #[cfg(test)]
 mod pacing_tests;
+#[cfg(test)]
+mod dither_tests;

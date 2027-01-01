@@ -196,6 +196,10 @@ pub enum LogEvent {
     DriverEvent { vendor: Vendor, provider: String, id: u32 },
     /// Windows: WHEA-Logger (a hardware error).
     HardwareError { id: u32 },
+    /// Windows: WHEA-Logger at the level of a warning or below: an error the PC
+    /// corrected itself (event 17, often a PCI Express port's). No fault, and no
+    /// crash record: these are only counted.
+    CorrectedHardwareError { id: u32 },
     /// Windows: Kernel-Power 41, logged at the next boot (0: no blue screen).
     UnexpectedShutdown { bugcheck: Option<u64> },
     /// Windows: EventLog 6008, logged at the next boot.
@@ -252,7 +256,7 @@ impl LogEvent {
             LogEvent::AmdRecovered { .. } => false,
             LogEvent::DrmWedged { method, .. } => method != "none",
             LogEvent::NvidiaXid { xid, .. } => *xid != 154,
-            LogEvent::DriverInstalled { .. } | LogEvent::DeviceAdded { .. } => false,
+            LogEvent::DriverInstalled { .. } | LogEvent::DeviceAdded { .. } | LogEvent::CorrectedHardwareError { .. } => false,
             _ => true,
         }
     }
@@ -277,6 +281,7 @@ impl LogEvent {
         }
         match self {
             LogEvent::HardwareError { .. }
+            | LogEvent::CorrectedHardwareError { .. }
             | LogEvent::UnexpectedShutdown { .. }
             | LogEvent::PreviousShutdownUnexpected
             | LogEvent::DriverInstalled { .. }
@@ -328,6 +333,7 @@ impl LogEvent {
             }
             LogEvent::DriverEvent { provider, id, .. } => format!("{provider}: driver event {id}"),
             LogEvent::HardwareError { id } => format!("Hardware error (WHEA event {id})"),
+            LogEvent::CorrectedHardwareError { id } => format!("Corrected hardware error (WHEA event {id})"),
             LogEvent::UnexpectedShutdown { bugcheck: Some(0) } => {
                 "The PC restarted unexpectedly without a blue screen (hard reset or power loss)".into()
             }
@@ -531,6 +537,8 @@ pub struct WinEvent {
     /// As Windows writes it: `2026-12-17T10:11:12.1234567Z`.
     pub time: String,
     pub channel: String,
+    /// Its level: 1 critical, 2 error, 3 warning, 4 information (0: always logged).
+    pub level: Option<u8>,
     /// The event's data fields, in order.
     pub data: Vec<String>,
 }
@@ -588,6 +596,7 @@ pub fn parse_win_event(xml: &str) -> Option<WinEvent> {
         record_id: xml_text(system, "EventRecordID").and_then(|r| r.trim().parse().ok()).unwrap_or(0),
         time: xml_attr(system, "TimeCreated", "SystemTime").unwrap_or_default(),
         channel: xml_text(system, "Channel").unwrap_or_default(),
+        level: xml_text(system, "Level").and_then(|l| l.trim().parse().ok()),
         data,
     })
 }
@@ -627,7 +636,12 @@ pub fn classify_win_event(e: &WinEvent) -> Option<LogEvent> {
     }
     // The description names the provider `WHEA-Logger`; Windows may write it with
     // its full name (open question in the description).
+    // A warning (or information) is an error the hardware corrected; without a level,
+    // or at an error's, it stays a hardware error.
     if lower == "whea-logger" || lower == "microsoft-windows-whea-logger" {
+        if matches!(e.level, Some(3 | 4)) {
+            return Some(LogEvent::CorrectedHardwareError { id: e.id });
+        }
         return Some(LogEvent::HardwareError { id: e.id });
     }
     if lower == "microsoft-windows-kernel-power" && e.id == 41 {
@@ -806,6 +820,21 @@ mod tests {
         let nv = parse_win_event(&win("nvlddmkm", 153, &["\\Device\\Video3", "Error occurred on GPUID: 100"])).unwrap();
         assert_eq!(classify_win_event(&nv), Some(LogEvent::DriverEvent { vendor: Vendor::Nvidia, provider: "nvlddmkm".into(), id: 153 }));
         assert_eq!(classify_win_event(&parse_win_event(&win("Service Control Manager", 7036, &[])).unwrap()), None);
+    }
+
+    #[test]
+    fn a_corrected_hardware_error_is_no_fault() {
+        let at = |level: &str| win("Microsoft-Windows-WHEA-Logger", 17, &[]).replace("<Level>3</Level>", level);
+        let corrected = classify_win_event(&parse_win_event(&at("<Level>3</Level>")).unwrap()).unwrap();
+        assert_eq!(corrected, LogEvent::CorrectedHardwareError { id: 17 });
+        assert!(!corrected.is_fault());
+        assert_eq!(corrected.concerns(Some(Vendor::Nvidia), None), Concern::Untied);
+        // An error, or no level: a hardware error as before.
+        for level in ["<Level>2</Level>", "<Level>1</Level>", ""] {
+            let e = classify_win_event(&parse_win_event(&at(level)).unwrap()).unwrap();
+            assert_eq!(e, LogEvent::HardwareError { id: 17 }, "{level}");
+            assert!(e.is_fault());
+        }
     }
 
     #[test]

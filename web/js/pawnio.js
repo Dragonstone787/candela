@@ -92,11 +92,13 @@ export class CdPawnioNotice extends CdElement {
   async #load() {
     clearTimeout(this.#timer);
     if (this.life.aborted || !onThisPc()) return;
+    // While an install runs, a question that fails (the service restarting) asks again.
+    const retry = () => { if (this.#wasRunning && !this.life.aborted) this.#timer = window.setTimeout(() => this.#load(), 1500); };
     let n;
-    try { n = await apiMaybe('/api/system/pawnio'); } catch { return; }
+    try { n = await apiMaybe('/api/system/pawnio'); } catch { retry(); return; }
     if (this.life.aborted) return;
     if (!this.#parts && n?.dependency && this.#reasons(n).length) {
-      try { this.#parts = await loadParts(); } catch { return; }
+      try { this.#parts = await loadParts(); } catch { retry(); return; }
       if (this.life.aborted) return;
     }
     const job = n?.dependency?.job;

@@ -14,9 +14,10 @@ import { editHistory } from '../lib/edit-history.js';
 import {
   align, applyTheme, bindTo, BOUND, boundElement, boxOf, colorAt, colorCss, CORNERS, cssOf, distribute, fillTime, FONTS, formatNumber, freeGroupName,
   groupsOf, isTimeName, KINDS, membersOf, moveBy, newElement, parseHex, pasteCopies, removeGroup, renameGroup, reorder, resizeTo, rgbaOf, roleColor,
-  roleOf, ROLES, scaledElement, snap, stackAt, suitsOf, TEXT_RANGE, themeOf, thresholdColor, timeFields, timeValues, unionBox, unitSize, withAlpha, within,
-  ZOOM_RANGE,
+  roleOf, ROLES, scaledElement, shapedBox, snap, stackAt, suitsOf, TEXT_RANGE, themeOf, thresholdColor, timeFields, timeValues, unionBox, unitSize, withAlpha, within,
+  ZOOM_RANGE, gradientEnds, sparkPoints,
 } from '../lib/lcd-design.js';
+import { getHistory } from '../lib/history.js';
 import { availability, bindDefaults, dataItems } from '../lib/lcd-data.js';
 import { backdropRects, litLayout } from '../lib/lcd-lighting.js';
 import { dataBrowser } from './lcd-data-browser.js';
@@ -25,10 +26,11 @@ import { api, btn, fill, h, icon, iconBtn, on, reportError, storage, toast } fro
 import { colorField, confirmDialog, fader, formRow, note, numberInput, openMenu, promptDialog, segmented, selectInput, switchInput } from '../ui.js';
 import { signalField } from './signal-browser.js';
 import { LivePicture } from '../live-picture.js';
-import { choosePicture } from './lcd-pictures.js';
+import { choosePicture, pictureButton } from './lcd-pictures.js';
 import { loadPrograms, pickPrograms, programChips } from './program-picker.js';
 import { messages } from '../lib/i18n.js';
 import { mergeList, saveMerged } from '../lib/list-change.js';
+import { keyed } from '../lib/page-key.js';
 
 const t = messages('screens.designer', {
   title: 'Design',
@@ -120,6 +122,7 @@ const t = messages('screens.designer', {
   'role.text': 'Text',
   'role.label': 'Labels',
   'role.background': 'Background',
+  'role.background_end': 'Gradient end',
   'role.good': 'Good',
   'role.warn': 'Warning',
   'role.critical': 'Critical',
@@ -335,8 +338,8 @@ function arc(cx, cy, r, start, sweep) {
 
 /* The screens' own font (Barlow SemiBold, which the service draws with), served by
    the service; until it has loaded, or without it, a font like it. Text is laid
-   out letter by letter as the service lays it out: no kerning, digits in cells as
-   wide as the widest digit, condensed and slanted by a transform, bold with an
+   out letter by letter as the service lays it out: no kerning, numbers in the
+   font's own equal-width digits, condensed and slanted by a transform, bold with an
    outline of its own colour (crates/candela-lcd/src/render/text.rs). */
 const SCREEN_FONT = 'Candela Screen';
 const FONT_FAMILY = `"${SCREEN_FONT}", Barlow, "Barlow Semi Condensed", system-ui, sans-serif`;
@@ -354,6 +357,7 @@ function loadScreenFont() {
         const face = new FontFace(SCREEN_FONT, 'url("fonts/barlow-semibold.ttf")', { weight: '600' });
         document.fonts.add(await face.load());
         advances.clear();
+        margins.clear();
         return true;
       } catch { return false; }
     })();
@@ -375,8 +379,33 @@ function advanceOf(c) {
   return a;
 }
 const DIGITS = '0123456789';
-/** The widest digit's advance: every digit of a number gets a cell that wide. */
-const digitAdvance = () => Math.max(...[...DIGITS].map(advanceOf));
+/** The font's own equal-width digits (`tnum`) are 538 of its 1000 units wide: every digit of a number gets that cell. */
+const digitAdvance = () => 0.538;
+/** How far a letter's ink starts inside its cell and ends before it, at font size 1: a number's digits all as its 0. */
+const margins = new Map();
+const DIGIT_MARGINS = [0.048, 0.048];
+/** @param {string} c @param {boolean} tabular @returns {number[]} */
+function marginsOf(c, tabular) {
+  if (tabular && DIGITS.includes(c)) return DIGIT_MARGINS;
+  let m = margins.get(c);
+  if (!m) {
+    advanceOf(c);
+    const box = measurer?.measureText(c);
+    m = box ? [-box.actualBoundingBoxLeft / 1000, (box.width - box.actualBoundingBoxRight) / 1000] : [0, 0];
+    margins.set(c, m);
+  }
+  return m;
+}
+/**
+ * How far text moves so that its ink, not its cell, meets the edge it is aligned to, as the screen draws it.
+ * @param {string} text @param {number} size @param {string} align @param {boolean} tabular @param {string} style
+ */
+function inkShift(text, size, align, tabular, style) {
+  if (align !== 'left' && align !== 'right') return 0;
+  const chars = [...screenText(text)].filter((c) => c.trim());
+  if (!chars.length) return 0;
+  return (align === 'left' ? -marginsOf(chars[0], tabular)[0] : marginsOf(chars[chars.length - 1], tabular)[1]) * size * widthOf(style);
+}
 /** How much narrower a style draws (condensed: 86 %). @param {string} style */
 const widthOf = (style) => (style === 'condensed' ? 0.86 : 1);
 /** The letters as the screen draws them (℃ as °C). @param {string} text */
@@ -439,23 +468,22 @@ function fitText(text, size, tabular, style, max) {
  * `text` as an SVG text with its baseline at `y`, anchored at `x` by `align`.
  * @param {string} text @param {{ x: number, y: number, size: number, align?: string, tabular?: boolean, style?: string, fill: string }} o
  */
-function glyphs(text, { x, y, size, align = 'center', tabular = false, style = 'regular', fill }) {
+function glyphs(text, { x, y, size, align = 'center', tabular = false, style = 'regular', fill, ink = inkShift(text, size, align, tabular, style) }) {
   const chars = [...screenText(text)];
   const sx = widthOf(style);
   const d = tabular ? digitAdvance() : 0;
   const xs = [];
   let pen = 0;
   for (const c of chars) {
-    const adv = advanceOf(c);
-    const cell = tabular && DIGITS.includes(c) ? d : adv;
-    xs.push(((pen + (cell - adv) / 2) * size).toFixed(2));
-    pen += cell;
+    xs.push((pen * size).toFixed(2));
+    pen += tabular && DIGITS.includes(c) ? d : advanceOf(c);
   }
   const width = pen * size * sx;
-  const left = align === 'left' ? x : align === 'right' ? x - width : x - width / 2;
+  const left = (align === 'left' ? x : align === 'right' ? x - width : x - width / 2) + ink;
   const transform = [`translate(${left} ${y})`, sx !== 1 && `scale(${sx} 1)`, style === 'italic' && 'skewX(-11.31)'].filter(Boolean).join(' ');
   return s('text', {
     x: xs.join(' '), y: 0, transform, 'font-size': size, 'font-family': FONT_FAMILY, 'font-weight': 600, 'font-kerning': 'none', fill,
+    ...(tabular ? { class: 'lcd-tnum' } : {}),
     ...(style === 'bold' ? { stroke: fill, 'stroke-width': 0.045 * size, 'stroke-linejoin': 'round' } : {}),
   }, chars.join(''));
 }
@@ -525,9 +553,9 @@ export function lcdDesigner(o) {
   const pasteBtn = iconBtn('paste', t('paste'), () => paste());
   const alignBtn = iconBtn('row-h', t('arrange'), () => openMenu(alignBtn, [
     ...[['left', 'leftEdges'], ['center', 'centres'], ['right', 'rightEdges'], ['top', 'topEdges'], ['middle', 'middles'], ['bottom', 'bottomEdges']]
-      .map(([how, label]) => ({ label: t(`align.${label}`), onSelect: () => arrange((list, idx) => align(list, idx, /** @type {any} */ (how), scr)) })),
-    { label: t('distributeAcross'), disabled: picked().length < 3, onSelect: () => arrange((list, idx) => distribute(list, idx, 'across', scr)) },
-    { label: t('distributeDown'), disabled: picked().length < 3, onSelect: () => arrange((list, idx) => distribute(list, idx, 'down', scr)) },
+      .map(([how, label]) => ({ label: t(`align.${label}`), onSelect: () => arrange((list, idx) => align(list, idx, /** @type {any} */ (how), scr, measure)) })),
+    { label: t('distributeAcross'), disabled: picked().length < 3, onSelect: () => arrange((list, idx) => distribute(list, idx, 'across', scr, measure)) },
+    { label: t('distributeDown'), disabled: picked().length < 3, onSelect: () => arrange((list, idx) => distribute(list, idx, 'down', scr, measure)) },
   ]));
   alignBtn.setAttribute('aria-haspopup', 'menu');
   for (const [b, r] of [[undoBtn, 'dz-undo'], [redoBtn, 'dz-redo'], [dupBtn, 'dz-dup'], [delBtn, 'dz-delete'], [upBtn, 'dz-up'], [downBtn, 'dz-down'],
@@ -685,7 +713,7 @@ export function lcdDesigner(o) {
     const d = bindDefaults(it, o.values() || {});
     const anchor = h('span', { class: 'dz-drop', style: { left: `${x * 100}%`, top: `${y * 100}%` } });
     boxes.append(anchor);
-    const under = stackAt(shown(), x, y, scr).find((i) => BOUND.includes(els()[i].type) || els()[i].type === 'text');
+    const under = stackAt(shown(), x, y, scr, measure).find((i) => BOUND.includes(els()[i].type) || els()[i].type === 'text');
     openMenu(anchor, [
       ...(under != null ? [{ label: t('showIn', { what: name(els()[under], under) }), icon: kindIcon(els()[under].type), onSelect: () => {
         bindTo(els()[under], it.name, d);
@@ -757,7 +785,7 @@ export function lcdDesigner(o) {
     fill(boxes);
     list.forEach((e, i) => {
       if (!isObj(e)) return;
-      const [x0, y0, x1, y1] = boxOf(e, scr);
+      const [x0, y0, x1, y1] = boxOf(e, scr, measure);
       const missing = missingOf(e).length > 0;
       boxes.append(h('div', {
         class: ['dz-box', sel.has(i) && 'on', e.group && 'grouped', missing && 'missing'], role: 'button', 'aria-label': missing ? `${name(e, i)} · ${t('notHere')}` : name(e, i), 'aria-pressed': String(sel.has(i)),
@@ -765,7 +793,7 @@ export function lcdDesigner(o) {
         style: { left: `${x0 * 100}%`, top: `${y0 * 100}%`, width: `${Math.max(0.4, (x1 - x0) * 100)}%`, height: `${Math.max(0.4, (y1 - y0) * 100)}%` },
       }, missing ? h('span', { class: 'dz-missing', 'aria-hidden': 'true' }, t('notHere')) : null));
     });
-    const b = unionBox([...sel].map((i) => boxOf(list[i], scr)));
+    const b = unionBox([...sel].map((i) => boxOf(list[i], scr, measure)));
     if (b) {
       const frame = h('div', {
         class: ['dz-sel', st.sel?.group != null && 'group'], dataset: { role: 'dz-selection' },
@@ -799,6 +827,82 @@ export function lcdDesigner(o) {
     svg.style.visibility = live.el.hidden ? '' : 'hidden';
   }
 
+  /** A value's words as the screen shows them now: the number, unit and label, the size (shrunk to `max_width`) and their widths, in pixels. */
+  function valueWords(e, values, style) {
+    const v = values[e.value];
+    const scaled = typeof v === 'number' && Number.isFinite(v) ? v * num(e.scale, 1) : null;
+    const number = `${e.prefix || ''}${formatNumber(scaled, num(e.decimals))}${e.suffix || ''}`;
+    const unit = String(e.unit || ''), label = String(e.label || '');
+    const us = unitSize(unit, e.unit_gap);
+    const widths = (size) => {
+      const n = measureText(number, size, true, style);
+      const un = unit ? us.gap * size + measureText(unit, size * us.size, false, style) : 0;
+      return { n, un, all: Math.max(n + un, measureText(label, size * 0.3, false, style)) };
+    };
+    let size = num(e.size || 0.1) * short;
+    if (typeof e.max_width === 'number') {
+      const max = num(e.max_width) * W, w = widths(size).all;
+      if (w > max && w > 0) size *= max / w;
+    }
+    return { scaled, number, unit, label, us, size, widths: widths(size) };
+  }
+
+  /** A text's words as the screen shows them now: its lines, their size (fitted to `max_width`) and the widest line, in pixels. */
+  function textWords(e, values, times, style) {
+    const text = String(e.text ?? '');
+    const filled = fillTemplate(fillTime(text, times), values);
+    const fields = fieldNames(text).filter((n) => !isTimeName(n));
+    const has = !fields.length || fieldNames(text).some((n) => isTimeName(n)) || fields.some((n) => typeof values[n] === 'string' || (typeof values[n] === 'number' && Number.isFinite(values[n])));
+    // Even digits for a reading or the time; a date or a song's title keeps the font's own.
+    const even = fieldNames(text).some((n) => (isTimeName(n) ? !n.startsWith('date') : typeof values[n] !== 'string'));
+    const [str, tabular] = e.fallback != null && !has ? [String(e.fallback), false] : [filled, even];
+    let size = num(e.size || 0.06) * short;
+    let lines = [str];
+    let w = measureText(str, size, tabular, style);
+    if (typeof e.max_width === 'number') {
+      const max = num(e.max_width) * W;
+      if (w > max && w > 0) {
+        // A clock, a reading or the user's own words show whole, however small.
+        if (fields.some((n) => typeof values[n] === 'string')) ({ size, lines } = fitText(str, size, tabular, style, max));
+        else size *= max / w;
+        w = Math.max(...lines.map((l) => measureText(l, size, tabular, style)));
+      }
+    }
+    return { tabular, size, lines, w };
+  }
+
+  /** How wide a value's or a text's words are as shown now, in short-side units, measured with the screen's font (see boxOf). */
+  const measure = (e) => {
+    if (!isObj(e) || (e.type !== 'value' && e.type !== 'text')) return undefined;
+    const now = new Date();
+    const values = { ...timeValues(now), ...(o.values() || {}) };
+    const style = e.font || themeOf(work).font || 'regular';
+    const w = e.type === 'value' ? valueWords(e, values, style).widths.all : textWords(e, values, timeFields(now), style).w;
+    return w / short;
+  };
+
+  /** The history of the sparklines' readings, by name and span: asked of the service at most every 30 s. */
+  const spark = new Map();
+  /** The last samples of sparkline `e`'s reading, oldest first (empty until the service answered). */
+  function recent(e) {
+    const name = typeof e.value === 'string' ? e.value : '';
+    if (!name) return [];
+    const samples = Math.max(2, Math.round(num(e.samples, 60)));
+    const span = samples * Math.max(50, num(e.interval_ms, 1000));
+    const key = `${name}|${samples}|${span}`;
+    const got = spark.get(key);
+    if (!got || Date.now() - got.at > 30000) {
+      spark.set(key, { at: Date.now(), values: got?.values || [] });
+      getHistory({ readings: [name], from: Date.now() - span, points: samples }).then((r) => {
+        const one = r?.readings?.[0];
+        const values = (one?.v || one?.avg || []).filter((x) => typeof x === 'number');
+        spark.set(key, { at: Date.now(), values });
+        if (values.length && stage.isConnected) draw();
+      }).catch(() => {});
+    }
+    return spark.get(key).values;
+  }
+
   /** The website's impression of the screen, as SVG: in the lighting's colours when the screen takes them. */
   function drawArt(theme) {
     const lit = o.lighting?.()?.now ?? null;
@@ -820,14 +924,11 @@ export function lcdDesigner(o) {
     };
     const bg = look.background;
     if (isObj(bg) && bg.type === 'image' && bg.image) {
-      art.push(s('rect', { width: W, height: H, fill: '#000' }), s('image', { href: `/api/lcd/pictures/${encodeURIComponent(bg.image)}`, width: W, height: H, preserveAspectRatio: bg.fit === 'contain' ? 'xMidYMid meet' : bg.fit === 'stretch' ? 'none' : 'xMidYMid slice' }));
+      art.push(s('rect', { width: W, height: H, fill: '#000' }), s('image', { href: keyed(`/api/lcd/pictures/${encodeURIComponent(bg.image)}`), width: W, height: H, preserveAspectRatio: bg.fit === 'contain' ? 'xMidYMid meet' : bg.fit === 'stretch' ? 'none' : 'xMidYMid slice' }));
       if (num(bg.dim) > 0) art.push(s('rect', { width: W, height: H, fill: `rgba(0,0,0,${num(bg.dim)})` }));
     } else if (isObj(bg) && bg.type === 'linear_gradient' && Array.isArray(bg.stops)) {
       // From corner to corner along the angle, as CSS draws it.
-      const a = (num(bg.angle, 180) * Math.PI) / 180;
-      const [dx, dy] = [Math.sin(a), -Math.cos(a)];
-      const len = Math.abs(W * dx) + Math.abs(H * dy);
-      art.push(s('rect', { width: W, height: H, fill: '#000' }), s('rect', { width: W, height: H, fill: gradient(bg.stops, W / 2 - (dx * len) / 2, H / 2 - (dy * len) / 2, W / 2 + (dx * len) / 2, H / 2 + (dy * len) / 2, true) }));
+      art.push(s('rect', { width: W, height: H, fill: '#000' }), s('rect', { width: W, height: H, fill: gradient(bg.stops, ...gradientEnds(0, 0, W, H, num(bg.angle, 180)), true) }));
     } else if (isObj(bg) && bg.type === 'radial_gradient' && Array.isArray(bg.stops)) {
       const id = `dzr${uid('')}${gid++}`;
       defs.append(s('radialGradient', { id, gradientUnits: 'userSpaceOnUse', cx: px(num(bg.center?.[0], 0.5)), cy: py(num(bg.center?.[1], 0.5)), r: u(num(bg.radius, 0.5)) },
@@ -897,29 +998,19 @@ export function lcdDesigner(o) {
           const paint = over ? col(over) : e.gradient && stops.length > 1
             ? gradient(stops, x, e.vertical ? y + hh : y, e.vertical ? x : x + w, y, true)
             : colorAt(stops, f, '#2fd1ff');
-          if (e.vertical) art.push(s('rect', { x, y: y + hh * (1 - f), width: w, height: hh * f, rx: Math.min(rr, (hh * f) / 2), fill: paint }));
-          else art.push(s('rect', { x, y, width: w * f, height: hh, rx: Math.min(rr, (w * f) / 2), fill: paint }));
+          // At least a full round end long, so a small value stays inside the track's shape.
+          if (e.vertical) {
+            const fh = Math.min(hh, Math.max(hh * f, 2 * rr));
+            art.push(s('rect', { x, y: y + hh - fh, width: w, height: fh, rx: rr, fill: paint }));
+          } else art.push(s('rect', { x, y, width: Math.min(w, Math.max(w * f, 2 * rr)), height: hh, rx: rr, fill: paint }));
           break;
         }
         case 'value': {
           const style = styleOf(e);
-          const scaled = typeof v === 'number' && Number.isFinite(v) ? v * num(e.scale, 1) : null;
-          const number = `${e.prefix || ''}${formatNumber(scaled, num(e.decimals))}${e.suffix || ''}`;
-          const unit = String(e.unit || ''), label = String(e.label || '');
-          const us = unitSize(unit, e.unit_gap);
-          const widths = (size) => {
-            const n = measureText(number, size, true, style);
-            const un = unit ? us.gap * size + measureText(unit, size * us.size, false, style) : 0;
-            return { n, un, all: Math.max(n + un, measureText(label, size * 0.3, false, style)) };
-          };
-          let size = u(e.size || 0.1);
-          if (typeof e.max_width === 'number') {
-            const max = px(e.max_width), w = widths(size).all;
-            if (w > max && w > 0) size *= max / w;
-          }
+          const { scaled, number, unit, label, us, size, widths } = valueWords(e, values, style);
           const [x, yc] = [px(e.pos?.[0]), py(e.pos?.[1])];
           const cap = CAP * size, baseline = yc + cap / 2;
-          const { n: numW, un: unitW } = widths(size);
+          const { n: numW, un: unitW } = widths;
           const total = numW + unitW;
           const align = e.align === 'left' || e.align === 'right' ? e.align : 'center';
           const left = align === 'left' ? x : align === 'right' ? x - total : x - total / 2;
@@ -940,9 +1031,11 @@ export function lcdDesigner(o) {
           const stops = Array.isArray(e.colors) && e.colors.length ? e.colors.filter(isObj).map((c) => ({ pos: num(c.pos), color: col(c.color) })) : [];
           const color = own ? col(own) : stops.length ? colorAt(stops, scaled == null ? 0 : clamp((scaled - num(e.min)) / Math.max(1e-6, num(e.max, 100) - num(e.min)), 0, 1), col(e.color ?? 'text')) : col(e.color ?? 'text');
           const labelColor = col(e.label_color ?? (work.theme ? 'label' : withAlpha(col(e.color ?? 'text').slice(0, 7), 160 / 255)));
+          // The number and its unit move as one: the first digit or the last letter meets the edge.
+          const ink = unit && align === 'right' ? inkShift(unit, size * us.size, align, false, style) : inkShift(number, size, align, true, style);
           const words = (dx, dy, c, lc) => [
-            glyphs(number, { x: left + dx, y: baseline + dy, size, align: 'left', tabular: true, style, fill: c }),
-            unit ? glyphs(unit, { x: left + numW + us.gap * size + dx, y: unitBase + dy, size: size * us.size, align: 'left', style, fill: c }) : null,
+            glyphs(number, { x: left + dx, y: baseline + dy, size, align: 'left', tabular: true, style, fill: c, ink }),
+            unit ? glyphs(unit, { x: left + numW + us.gap * size + dx, y: unitBase + dy, size: size * us.size, align: 'left', style, fill: c, ink }) : null,
             label ? glyphs(label, { x: lx + dx, y: ly + dy, size: labelSize, align, style, fill: lc }) : null,
           ].filter(Boolean);
           if (isObj(e.shadow)) {
@@ -955,23 +1048,7 @@ export function lcdDesigner(o) {
         }
         case 'text': {
           const style = styleOf(e);
-          const text = String(e.text ?? '');
-          const filled = fillTemplate(fillTime(text, times), values);
-          const fields = fieldNames(text).filter((n) => !isTimeName(n));
-          const has = !fields.length || fieldNames(text).some((n) => isTimeName(n)) || fields.some((n) => typeof values[n] === 'string' || (typeof values[n] === 'number' && Number.isFinite(values[n])));
-          const [str, tabular] = e.fallback != null && !has ? [String(e.fallback), false] : [filled, text.includes('{')];
-          let size = u(e.size || 0.06);
-          let lines = [str];
-          let w = measureText(str, size, tabular, style);
-          if (typeof e.max_width === 'number') {
-            const max = px(e.max_width);
-            if (w > max && w > 0) {
-              // A clock, a reading or the user's own words show whole, however small.
-              if (fields.some((n) => typeof values[n] === 'string')) ({ size, lines } = fitText(str, size, tabular, style, max));
-              else size *= max / w;
-              w = Math.max(...lines.map((l) => measureText(l, size, tabular, style)));
-            }
-          }
+          const { tabular, size, lines, w } = textWords(e, values, times, style);
           const cap = CAP * size, yc = py(e.pos?.[1]), x = px(e.pos?.[0]);
           // A second line where the one line was, the first above it.
           const above = (lines.length - 1) * size * LINE_PITCH;
@@ -992,8 +1069,11 @@ export function lcdDesigner(o) {
         }
         case 'sparkline': {
           const [x, y, w, hh] = [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])];
-          const pts = Array.from({ length: 24 }, (_, k) => [x + (w * k) / 23, y + hh * (0.55 - 0.35 * Math.sin(k / 3) * Math.cos(k / 7))]);
-          if (e.fill) art.push(s('path', { d: `M ${x} ${y + hh} ${pts.map((p) => `L ${p[0]} ${p[1]}`).join(' ')} L ${x + w} ${y + hh} Z`, fill: col(e.fill), opacity: 0.6 }));
+          // The reading's last samples, as the screen has them.
+          const pts = sparkPoints([...recent(e), ...(typeof v === 'number' ? [v] : [])], { x, y, w, h: hh, line: u(e.line_width || 0.008) }, e);
+          if (!pts.length) break;
+          const first = pts[0][0], last = pts.at(-1)[0];
+          if (e.fill) art.push(s('path', { d: `M ${first} ${y + hh} ${pts.map((p) => `L ${p[0]} ${p[1]}`).join(' ')} L ${last} ${y + hh} Z`, fill: col(e.fill), opacity: 0.6 }));
           art.push(s('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: col(thresholdColor(e.thresholds, v) ?? e.color ?? 'text'), 'stroke-width': u(e.line_width || 0.008), 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
           break;
         }
@@ -1003,13 +1083,22 @@ export function lcdDesigner(o) {
         case 'rect': {
           const [x, y, w, hh] = [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])];
           const rr = theme.corners === 'square' ? 0 : u(theme.corners === 'soft' ? Math.min(0.015, num(e.corner)) : e.corner);
-          const paint = Array.isArray(e.stops) && e.stops.length ? gradient(e.stops, 0.5, 0, 0.5, 1) : col(e.fill, 'none');
+          const paint = Array.isArray(e.stops) && e.stops.length ? gradient(e.stops, ...gradientEnds(x, y, w, hh, num(e.angle, 180)), true) : col(e.fill, 'none');
           art.push(s('rect', { x, y, width: w, height: hh, rx: rr, fill: paint, stroke: e.stroke ? col(e.stroke) : null, 'stroke-width': u(e.stroke_width || 0.008) }));
           break;
         }
         case 'image': {
-          const [x, y, w, hh] = [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])];
-          if (e.image && e.image !== 'media.art') art.push(s('image', { href: `/api/lcd/pictures/${encodeURIComponent(e.image)}`, x, y, width: w, height: hh, opacity: num(e.opacity, 1), preserveAspectRatio: e.fit === 'contain' ? 'xMidYMid meet' : e.fit === 'stretch' ? 'none' : 'xMidYMid slice' }));
+          const [x, y, w, hh] = shapedBox(e, [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])]);
+          const fit = e.fit === 'contain' ? 'xMidYMid meet' : e.fit === 'stretch' ? 'none' : 'xMidYMid slice';
+          if (e.image === 'media.art') {
+            // The song's cover now, over a neutral stand-in for while nothing plays.
+            const m = Math.min(w, hh);
+            art.push(s('rect', { x, y, width: w, height: hh, fill: '#3a3d44', opacity: num(e.opacity, 1) }),
+              s('circle', { cx: x + w / 2, cy: y + hh / 2, r: m * 0.28, fill: 'none', stroke: '#5c616b', 'stroke-width': Math.max(1, m * 0.03) }),
+              s('circle', { cx: x + w / 2, cy: y + hh / 2, r: Math.max(1, m * 0.05), fill: '#5c616b' }));
+            const song = String(values['media.title'] ?? '');
+            if (song) art.push(s('image', { href: keyed('/api/media/art'), x, y, width: w, height: hh, opacity: num(e.opacity, 1), preserveAspectRatio: fit }));
+          } else if (e.image) art.push(s('image', { href: keyed(`/api/lcd/pictures/${encodeURIComponent(e.image)}`), x, y, width: w, height: hh, opacity: num(e.opacity, 1), preserveAspectRatio: fit }));
           else art.push(s('rect', { x, y, width: w, height: hh, fill: '#ffffff10', stroke: '#ffffff40', 'stroke-dasharray': '6 4' }));
           break;
         }
@@ -1073,12 +1162,12 @@ export function lcdDesigner(o) {
     const fx = (ev.clientX - rect.left) / rect.width, fy = (ev.clientY - rect.top) / rect.height;
     if (corner && one()) {
       const e = one();
-      drag = { kind: 'resize', corner, rect, x: ev.clientX, y: ev.clientY, idx: [st.sel.i], from: [placeOf(e)], box: boxOf(shown()[st.sel.i], scr), was: boxOf(e, scr), moved: false };
+      drag = { kind: 'resize', corner, rect, x: ev.clientX, y: ev.clientY, idx: [st.sel.i], from: [placeOf(e)], box: boxOf(shown()[st.sel.i], scr, measure), was: boxOf(e, scr, measure), moved: false };
     } else if (target.dataset?.index) {
       let i = Number(target.dataset.index);
       const g = list[i]?.group;
       const grouped = g && groupsOf(work).some((x) => x.name === g);
-      const stack = stackAt(shown(), fx, fy, scr);
+      const stack = stackAt(shown(), fx, fy, scr, measure);
       const again = lastClick && Math.hypot(ev.clientX - lastClick.x, ev.clientY - lastClick.y) < 5;
       let alone = null;
       if (ev.shiftKey) {
@@ -1099,7 +1188,7 @@ export function lcdDesigner(o) {
       // dragging), itself alone. Dragging moves what is picked.
       const idx = picked();
       const seen = shown();
-      drag = { kind: 'move', rect, x: ev.clientX, y: ev.clientY, idx, from: idx.map((k) => placeOf(list[k])), box: unionBox(idx.map((k) => boxOf(seen[k], scr))), moved: false, alone };
+      drag = { kind: 'move', rect, x: ev.clientX, y: ev.clientY, idx, from: idx.map((k) => placeOf(list[k])), box: unionBox(idx.map((k) => boxOf(seen[k], scr, measure))), moved: false, alone };
       draw();
       if (!idx.length) { drag = null; panel(); return; }
     } else {
@@ -1145,7 +1234,7 @@ export function lcdDesigner(o) {
       // The box on the screen, back in the layout as designed: the same edges of the element's own box.
       const [s0, d0] = [drag.box, drag.was];
       const back = (v, k) => d0[k] + ((v - s0[k]) * (d0[k + 2] - d0[k])) / Math.max(1e-9, s0[k + 2] - s0[k]);
-      resizeTo(e, /** @type {any} */ ([back(b[0], 0), back(b[1], 1), back(b[2], 0), back(b[3], 1)]), scr);
+      resizeTo(e, /** @type {any} */ ([back(b[0], 0), back(b[1], 1), back(b[2], 0), back(b[3], 1)]), scr, measure);
     }
     draw();
   });
@@ -1156,7 +1245,7 @@ export function lcdDesigner(o) {
     if (stage.hasPointerCapture?.(ev.pointerId)) stage.releasePointerCapture(ev.pointerId);
     lastClick = d.moved || d.kind === 'band' ? null : { x: d.x, y: d.y };
     if (d.kind === 'band') {
-      st.sel = d.moved && d.band ? pickList([...d.add, ...within(shown(), d.band, scr)]) : d.add.length ? st.sel : null;
+      st.sel = d.moved && d.band ? pickList([...d.add, ...within(shown(), d.band, scr, measure)]) : d.add.length ? st.sel : null;
       draw();
       panel();
       return;
@@ -1390,7 +1479,7 @@ export function lcdDesigner(o) {
           formRow(t('marks'), fieldColor(e, 'ticks', t('marks'), { none: true })));
         break;
       case 'image': {
-        const pick = btn(e.image || t('choosePicture'), () => choosePicture({ current: e.image || null, onPick: (id) => { e.image = id; commit({ structure: true }); } }), { sm: true, icon: 'image' });
+        const pick = pictureButton({ id: e.image, empty: t('choosePicture'), onClick: () => choosePicture({ current: e.image || null, onPick: (id) => { e.image = id; commit({ structure: true }); } }) });
         pick.dataset.role = 'dz-picture';
         rows.push(formRow(t('picture'), pick),
           formRow(t('fit'), choice('fit', ['cover', 'contain', 'stretch'], t('fit'), 'cover')),
@@ -1403,12 +1492,12 @@ export function lcdDesigner(o) {
       default: break;
     }
     // Where it is, in percent: for exact placing.
-    const [x0, y0, x1, y1] = boxOf(e, scr);
+    const [x0, y0, x1, y1] = boxOf(e, scr, measure);
     const pct = (v, label, fn) => numberInput({ value: Math.round(v * 1000) / 10, step: 0.5, label, width: '72px', onChange: (n) => { fn(n / 100); commit({ quiet: true }); } });
     rows.push(formRow(t('position'), h('span', { class: 'inline' },
       pct(x0, t('xPercent'), (v) => moveBy(e, v - x0, 0)), pct(y0, t('yPercent'), (v) => moveBy(e, 0, v - y0)))));
     rows.push(formRow(t('size'), h('span', { class: 'inline' },
-      pct(x1 - x0, t('wPercent'), (v) => resizeTo(e, [x0, y0, x0 + v, y1], scr)), pct(y1 - y0, t('hPercent'), (v) => resizeTo(e, [x0, y0, x1, y0 + v], scr)))));
+      pct(x1 - x0, t('wPercent'), (v) => resizeTo(e, [x0, y0, x0 + v, y1], scr, measure)), pct(y1 - y0, t('hPercent'), (v) => resizeTo(e, [x0, y0, x1, y0 + v], scr, measure)))));
     const groups = groupsOf(work);
     const gsel = selectInput({
       label: t('group'), value: e.group ?? '', settle: null,
@@ -1730,7 +1819,7 @@ export function lcdDesigner(o) {
       if (bg.type === 'linear_gradient') form.append(...formRow(t('angle'), numField(bg, 'angle', t('angle'), { min: -360, max: 360, step: 15 })));
     }
     if (kind === 'picture') {
-      form.append(...formRow(t('picture'), btn(bg.image || t('noPicture'), () => choosePicture({ current: bg.image, onPick: (id) => { bg.image = id; commit({ structure: true }); } }), { sm: true, icon: 'image' })));
+      form.append(...formRow(t('picture'), pictureButton({ id: bg.image, empty: t('noPicture'), onClick: () => choosePicture({ current: bg.image, onPick: (id) => { bg.image = id; commit({ structure: true }); } }) })));
       const dim = fader({ value: num(bg.dim), min: 0, max: 0.9, step: 0.05, percent: true, label: t('dim'), onInput: () => {}, onCommit: (v) => { bg.dim = v; commit({ quiet: true }); } });
       form.append(...formRow(t('dim'), dim.el));
     }

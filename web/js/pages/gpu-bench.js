@@ -17,7 +17,7 @@ import { CdElement } from '../base/element.js';
 import { html, nothing, repeat } from '../base/lit.js';
 import { api } from '../lib/api.js';
 import { poll, promptDialog } from '../ui.js';
-import { formatNumber, language, messages } from '../lib/i18n.js';
+import { formatDate, formatNumber, formatTime, messages } from '../lib/i18n.js';
 import { gpuSaid, mhzText, mvText, secondsText } from '../lib/gpu-words.js';
 import { whenText } from '../lib/gpu-test.js';
 import { RunReadings } from '../lib/clock-chart.js';
@@ -77,6 +77,11 @@ const say = messages('performance.bench', {
   temperature: 'Temperature',
   overTime: 'The run over time',
   results: 'Results',
+  setAside: 'Earlier results couldn’t be read',
+  setAsideText: 'Their file was damaged and is kept as results.json.bad. New results are kept again.',
+  newer: 'Results from a newer version of Candela',
+  newerText: 'They aren’t shown, and new results aren’t kept until that version is installed again.',
+  unreadable: 'Results can’t be read',
   none: 'No results yet',
   noneText: 'Run it at stock first, then again with your values.',
   which: 'Benchmark',
@@ -138,10 +143,9 @@ const BUTTONS = 3;
 /** The longest name the service takes. */
 const MAX_NAME = 60;
 
-/** The day and the time of a result, a line each: "24 Dec", "18:40". @param {number} ms @param {Intl.DateTimeFormatOptions} how */
-const timed = (ms, how) => new Date(ms).toLocaleString(language() === 'en' ? 'en-GB' : language(), how);
-const dayText = (/** @type {number} */ ms) => timed(ms, { day: 'numeric', month: 'short' });
-const timeText = (/** @type {number} */ ms) => timed(ms, { hour: '2-digit', minute: '2-digit' });
+/** The day and the time of a result, a line each: "24 Dec", "18:40". */
+const dayText = (/** @type {number} */ ms) => formatDate(ms, { day: 'numeric', month: 'short' });
+const timeText = (/** @type {number} */ ms) => formatTime(ms);
 
 /** A maker's page in a browser window of its own. @param {string} url */
 const openPage = (url) => { window.open(url, '_blank', 'noopener,noreferrer'); };
@@ -261,6 +265,7 @@ export class CdGpuBench extends CdElement {
     const run = s.running ?? null;
     return html`<div class="gpu-tab gpu-bench">
       ${run?.card === this.card ? this.#running(run, s.programs) : this.#choose(s, run)}
+      ${this.#unread(s.results_unread)}
       ${this.#results(groupsOf(s.results, this.card))}
     </div>`;
   }
@@ -317,7 +322,7 @@ export class CdGpuBench extends CdElement {
         [say('clock'), num(live.clock_mhz) ? formatNumber(Math.round(live.clock_mhz)) : '–', 'MHz'],
         [say('temperature'), num(live.temp_c) ? formatNumber(Math.round(live.temp_c)) : '–', '°C']])),
     ];
-    const stop = html`<cd-button small ?danger=${!finish} ?primary=${finish} icon=${finish ? 'check' : 'pause'} data-role="stop-bench"
+    const stop = html`<cd-button small ?danger=${!finish} ?primary=${finish} icon=${finish ? 'check' : 'stop'} data-role="stop-bench"
       label=${run.stopping ? say('stopping') : finish ? say('finish') : say('stop')} busy-label=${say('stopping')} ?disabled=${!!run.stopping || run.state === 'finishing'}
       @click=${(/** @type {Event} */ e) => this.#stop(/** @type {any} */ (e.currentTarget))}></cd-button>`;
     return html`<cd-card class="gpu-bench-live" data-role="bench-live" heading=${name || say('own')} .actions=${stop}>
@@ -328,6 +333,15 @@ export class CdGpuBench extends CdElement {
             ${r ? html`<cd-run-charts label=${say('overTime')} .points=${r.points} .groups=${r.groups} .powerLimit=${r.powerLimit} .pinRating=${r.pinRating}></cd-run-charts>` : nothing}`}
       </cd-stack>
     </cd-card>`;
+  }
+
+  /** Why the saved results aren't shown, if they aren't. @param {{ kind?: string, detail?: string } | null | undefined} u */
+  #unread(u) {
+    if (!u?.kind) return nothing;
+    const [heading, text] = u.kind === 'set_aside' ? [say('setAside'), say('setAsideText')]
+      : u.kind === 'newer' ? [say('newer'), say('newerText')]
+      : [say('unreadable'), String(u.detail ?? '')];
+    return html`<cd-note tone="warn" data-role="bench-unread" heading=${heading} text=${text}></cd-note>`;
   }
 
   /** The results of one benchmark, held against one of them. @param {ReturnType<typeof groupsOf>} groups */

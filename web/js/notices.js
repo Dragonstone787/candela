@@ -4,7 +4,8 @@
 // applied at start after a crash, the emergency service not running, Candela not
 // answering, and a browser on another computer that isn't paired yet, with the
 // dialog that pairs it, and a browser on this PC that isn't signed in, with the
-// page that says how to.
+// page that says how to; and a restart for administrator rights that came back
+// without them.
 
 import { isObj } from './lib/util.js';
 import { whenPairingNeeded, whenSignInNeeded } from './lib/api.js';
@@ -15,11 +16,13 @@ import { html, nothing } from './base/lit.js';
 import { privateText } from './kit/secret.js';
 import { setBanner } from './shell/banners.js';
 import { t } from './shell/words.js';
+import { watchAdminRestart } from './admin.js';
 
 /** Shows the banners; call once, before the first request to the service. */
 export function initNotices() {
   whenPairingNeeded(() => pairingNeeded());
   whenSignInNeeded(() => signInNeeded());
+  watchAdminRestart();
   on('status', (s) => {
     const cfg = isObj(s?.config) ? s.config : null;
     if (!cfg) return;
@@ -155,15 +158,16 @@ let guardKey = null;
 
 /**
  * Candela's emergency service doesn't run (`status.emergency_service`): it ended
- * too often within an hour, or can't be started. Until it runs again, or the banner
- * is dismissed for this run of the service and this reason.
+ * too often within an hour, or can't be started; or it runs, but the fans and pumps on
+ * USB that fan control took over can't be recorded for it (`records`). Until that is
+ * over, or the banner is dismissed for this run of the service and this reason.
  * @param {{ why?: string, again_in_s?: number, starts?: number, error?: string } | null} down
  * @param {string} run
  */
 function showGuardDown(down, run) {
-  const why = down?.why === 'too_often' || down?.why === 'failed' ? down.why : null;
+  const why = down?.why === 'too_often' || down?.why === 'failed' || down?.why === 'records' ? down.why : null;
   const minutes = why === 'too_often' ? Math.max(1, Math.ceil(Number(down?.again_in_s ?? 0) / 60)) : 0;
-  const error = why === 'failed' && typeof down?.error === 'string' ? down.error : '';
+  const error = why !== 'too_often' && typeof down?.error === 'string' ? down.error : '';
   const dismissed = JSON.stringify([why, run]);
   const show = !!why && storage.get(GUARD_DISMISSED, null) !== dismissed;
   const key = show ? JSON.stringify([why, minutes, error, run]) : null;
@@ -172,10 +176,10 @@ function showGuardDown(down, run) {
   if (!show) { setBanner('guard', null); return; }
   setBanner('guard', {
     tone: 'warn',
-    heading: t('guard.heading'),
+    heading: why === 'records' ? t('guard.recordsHeading') : t('guard.heading'),
     text: why === 'too_often'
       ? t('guard.tooOften', { starts: Number(down?.starts ?? 5), minutes })
-      : t('guard.failed', { error }),
+      : why === 'records' ? t('guard.records', { error }) : t('guard.failed', { error }),
     dismissible: true,
     onDismiss: () => { storage.set(GUARD_DISMISSED, dismissed); guardKey = null; },
   });

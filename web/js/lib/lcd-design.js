@@ -8,12 +8,12 @@
 import { clamp, clone, isObj, num } from './util.js';
 
 /** The colours a theme names, in the order the designer shows them. */
-export const ROLES = /** @type {const} */ (['accent', 'secondary', 'text', 'label', 'background', 'good', 'warn', 'critical']);
+export const ROLES = /** @type {const} */ (['accent', 'secondary', 'text', 'label', 'background', 'background_end', 'good', 'warn', 'critical']);
 
 /** How a layout without a theme looks: the colours Candela always drew (the service's default theme). */
 export const DEFAULT_THEME = Object.freeze({
   name: 'Candela', accent: '#2fd1ff', secondary: '#8a5cff', text: '#ffffff', label: '#8fa3c0', background: '#0b0f17',
-  good: '#2ee6a6', warn: '#ffd23f', critical: '#ff3b6b', font: 'regular', corners: 'round',
+  background_end: '#05070b', good: '#2ee6a6', warn: '#ffd23f', critical: '#ff3b6b', font: 'regular', corners: 'round',
 });
 
 export const FONTS = /** @type {const} */ (['regular', 'bold', 'condensed', 'italic']);
@@ -37,9 +37,37 @@ export function units(scr) {
   return { ux: short / w, uy: short / h };
 }
 
+/**
+ * Where a theme's gradients end when it doesn't say: its background at 47 % over
+ * black, as the service draws it.
+ * @param {unknown} background
+ */
+export function backgroundEnd(background) {
+  const x = parseHex(background);
+  if (!x) return DEFAULT_THEME.background_end;
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(x.hex.slice(i, i + 2), 16) * 0.47).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The box a picture fills in its rectangle `[x, y, w, h]` (pixels): the largest of
+ * its `aspect` (width over height) inside, at its `place` (top, middle or bottom),
+ * in the middle across; all of it without an aspect. As the service draws it.
+ * @param {any} e @param {number[]} box
+ */
+export function shapedBox(e, [x, y, w, h]) {
+  const a = num(e?.aspect, 0);
+  if (!(a > 0)) return [x, y, w, h];
+  if (h <= 0 || w / h > a) return [x + (w - h * a) / 2, y, h * a, h];
+  const free = h - w / a;
+  return [x, y + (e.place === 'top' ? 0 : e.place === 'bottom' ? free : free / 2), w, w / a];
+}
+
 /** A theme with every field: the layout's, over the default's. @param {any} layout */
 export function themeOf(layout) {
-  return { ...DEFAULT_THEME, ...(isObj(layout?.theme) ? layout.theme : {}) };
+  const own = isObj(layout?.theme) ? layout.theme : {};
+  const t = { ...DEFAULT_THEME, ...own };
+  if (!own.background_end) t.background_end = backgroundEnd(t.background);
+  return t;
 }
 
 const HEX = /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i;
@@ -83,6 +111,7 @@ export function withAlpha(hex, alpha) {
  */
 export function colorCss(c, theme, fallback = 'transparent') {
   const r = roleOf(c);
+  if (r?.role === 'background_end' && !theme.background_end) return withAlpha(backgroundEnd(theme.background), r.alpha);
   if (r) return withAlpha(String(theme[r.role] || DEFAULT_THEME[/** @type {'accent'} */ (r.role)]), r.alpha);
   const x = parseHex(c);
   return x ? withAlpha(x.hex, x.alpha) : fallback;
@@ -180,12 +209,18 @@ const textWidth = (s, size) => [...s].reduce((w, c) => w + (/[0-9]/.test(c) ? 0.
 const sampleText = (t) => String(t ?? '').replace(/\{\{|\}\}/g, '{').replace(/\{[^}]*\}/g, '888');
 
 /**
+ * How wide a value's or a text's words are as shown now, in short-side units, or
+ * undefined for the rough guess (the page measures them with the screen's font).
+ * @typedef {(e: any) => number | undefined} Measure
+ */
+
+/**
  * The box `[x0, y0, x1, y1]` an element takes, in fractions of the width and
- * height (text measured roughly, as the website has not the screen's font).
- * @param {any} e @param {{ w: number, h: number }} scr
+ * height; a value's and a text's width by `measure`, else roughly.
+ * @param {any} e @param {{ w: number, h: number }} scr @param {Measure} [measure]
  * @returns {[number, number, number, number]}
  */
-export function boxOf(e, scr) {
+export function boxOf(e, scr, measure) {
   const { ux, uy } = units(scr);
   const around = (/** @type {number[]} */ c, /** @type {number} */ r) => /** @type {[number, number, number, number]} */ ([num(c?.[0], 0.5) - r * ux, num(c?.[1], 0.5) - r * uy, num(c?.[0], 0.5) + r * ux, num(c?.[1], 0.5) + r * uy]);
   const span = (/** @type {number} */ x, /** @type {number} */ w, /** @type {string} */ align) => (align === 'left' ? [x, x + w * ux] : align === 'right' ? [x - w * ux, x] : [x - (w * ux) / 2, x + (w * ux) / 2]);
@@ -196,9 +231,12 @@ export function boxOf(e, scr) {
     case 'value': {
       const size = num(e.size, 0.1);
       const digits = 3 + (num(e.decimals) > 0 ? num(e.decimals) + 0.5 : 0);
-      let w = digits * 0.55 * size + textWidth(`${e.prefix || ''}${e.suffix || ''}`, size);
-      if (e.unit) w += 0.05 * size + textWidth(String(e.unit), size * 0.5);
-      w = Math.max(w, textWidth(String(e.label || ''), size * 0.3));
+      let w = measure?.(e);
+      if (typeof w !== 'number' || !Number.isFinite(w)) {
+        w = digits * 0.55 * size + textWidth(`${e.prefix || ''}${e.suffix || ''}`, size);
+        if (e.unit) w += 0.05 * size + textWidth(String(e.unit), size * 0.5);
+        w = Math.max(w, textWidth(String(e.label || ''), size * 0.3));
+      }
       if (typeof e.max_width === 'number') w = Math.min(w, e.max_width / ux);
       const cap = 0.7 * size;
       const label = e.label ? size * 0.16 + 0.7 * size * 0.3 : 0;
@@ -208,7 +246,8 @@ export function boxOf(e, scr) {
     }
     case 'text': {
       const size = num(e.size, 0.06);
-      let w = textWidth(sampleText(e.text), size);
+      let w = measure?.(e);
+      if (typeof w !== 'number' || !Number.isFinite(w)) w = textWidth(sampleText(e.text), size);
       if (typeof e.max_width === 'number') w = Math.min(w, e.max_width / ux);
       const h = 0.35 * size;
       const [x0, x1] = span(num(e.pos?.[0], 0.5), Math.max(w, size * 0.5), e.align);
@@ -254,9 +293,9 @@ export function moveBy(e, dx, dy) {
 /**
  * Fits an element to the box `[x0, y0, x1, y1]`: a box-shaped one takes it, a
  * round one the largest circle in it, text grows with its height.
- * @param {any} e @param {[number, number, number, number]} box @param {{ w: number, h: number }} scr
+ * @param {any} e @param {[number, number, number, number]} box @param {{ w: number, h: number }} scr @param {Measure} [measure]
  */
-export function resizeTo(e, box, scr) {
+export function resizeTo(e, box, scr, measure) {
   if (!isObj(e)) return;
   const { ux, uy } = units(scr);
   const [x0, y0, x1, y1] = box;
@@ -274,12 +313,12 @@ export function resizeTo(e, box, scr) {
     else e.radius = r4(Math.max(0.01, half));
     return;
   }
-  const old = boxOf(e, scr);
+  const old = boxOf(e, scr, measure);
   const scale = h / Math.max(0.001, old[3] - old[1]);
   e.size = r4(clamp(num(e.size, 0.1) * scale, 0.01, 2));
   if (typeof e.max_width === 'number') e.max_width = r4(clamp(e.max_width * scale, 0.01, 2));
   const x = e.align === 'left' ? x0 : e.align === 'right' ? x1 : mid[0];
-  const now = boxOf({ ...e, pos: [x, 0.5] }, scr);
+  const now = boxOf({ ...e, pos: [x, 0.5] }, scr, measure);
   // The middle of its box where the box's middle is (a label above shifts it).
   e.pos = [r4(x), r4(mid[1] - ((now[1] + now[3]) / 2 - 0.5))];
 }
@@ -372,9 +411,10 @@ export function groupShows(g, running) {
  * Lines up the elements `idx` by their boxes: `left`, `center`, `right` (across)
  * or `top`, `middle`, `bottom` (down), on the box around them all.
  * @param {any[]} list @param {number[]} idx @param {'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'} how @param {{ w: number, h: number }} scr
+ * @param {Measure} [measure]
  */
-export function align(list, idx, how, scr) {
-  const boxes = idx.map((i) => boxOf(list[i], scr));
+export function align(list, idx, how, scr, measure) {
+  const boxes = idx.map((i) => boxOf(list[i], scr, measure));
   const all = unionBox(boxes);
   if (!all || idx.length < 2) return;
   idx.forEach((i, k) => {
@@ -389,11 +429,12 @@ export function align(list, idx, how, scr) {
  * Spreads the elements `idx` evenly `across` or `down`: the first and last
  * (by place) stay, the gaps between the boxes become equal.
  * @param {any[]} list @param {number[]} idx @param {'across' | 'down'} axis @param {{ w: number, h: number }} scr
+ * @param {Measure} [measure]
  */
-export function distribute(list, idx, axis, scr) {
+export function distribute(list, idx, axis, scr, measure) {
   if (idx.length < 3) return;
   const [lo, hi] = axis === 'across' ? [0, 2] : [1, 3];
-  const items = idx.map((i) => ({ i, b: boxOf(list[i], scr) })).sort((a, b) => a.b[lo] - b.b[lo]);
+  const items = idx.map((i) => ({ i, b: boxOf(list[i], scr, measure) })).sort((a, b) => a.b[lo] - b.b[lo]);
   const span = items.at(-1).b[hi] - items[0].b[lo];
   const used = items.reduce((n, x) => n + (x.b[hi] - x.b[lo]), 0);
   const gap = (span - used) / (items.length - 1);
@@ -409,12 +450,13 @@ export function distribute(list, idx, axis, scr) {
  * The elements whose box holds the point `x`, `y` (fractions), topmost first:
  * what a click there could mean, for clicking through to the ones beneath.
  * @param {any[]} list @param {number} x @param {number} y @param {{ w: number, h: number }} scr
+ * @param {Measure} [measure]
  */
-export function stackAt(list, x, y, scr) {
+export function stackAt(list, x, y, scr, measure) {
   const out = [];
   for (let i = list.length - 1; i >= 0; i--) {
     if (!isObj(list[i])) continue;
-    const [x0, y0, x1, y1] = boxOf(list[i], scr);
+    const [x0, y0, x1, y1] = boxOf(list[i], scr, measure);
     if (x >= x0 && x <= x1 && y >= y0 && y <= y1) out.push(i);
   }
   return out;
@@ -424,12 +466,13 @@ export function stackAt(list, x, y, scr) {
  * The elements whose boxes meet the box `[x0, y0, x1, y1]` (a selection drawn
  * by dragging), in drawing order.
  * @param {any[]} list @param {[number, number, number, number]} box @param {{ w: number, h: number }} scr
+ * @param {Measure} [measure]
  */
-export function within(list, box, scr) {
+export function within(list, box, scr, measure) {
   const [a0, b0, a1, b1] = box;
   return list.map((e, i) => {
     if (!isObj(e)) return -1;
-    const [x0, y0, x1, y1] = boxOf(e, scr);
+    const [x0, y0, x1, y1] = boxOf(e, scr, measure);
     return x0 <= a1 && x1 >= a0 && y0 <= b1 && y1 >= b0 ? i : -1;
   }).filter((i) => i >= 0);
 }
@@ -655,4 +698,58 @@ export function fillTime(text, fields) {
     const v = opt ? fields[`${name}:${opt}`] ?? fields[name] : fields[name];
     return (v ?? '').replace(/[{}]/g, (c) => c + c);
   });
+}
+
+/**
+ * The least span of a graph's own range, as the service draws it (render/mod.rs, least_span): its `min_span`, else 5
+ * for a temperature, 10 for a percentage and a tenth of the value otherwise.
+ * @param {any} e @param {number} latest
+ */
+function leastSpan(e, latest) {
+  if (typeof e.min_span === 'number' && Number.isFinite(e.min_span)) return Math.max(0, e.min_span);
+  const name = String(e.value ?? '');
+  if (/(temp|hotspot)$/.test(name)) return 5;
+  if (/(load|\.fan)$/.test(name)) return 10;
+  return Math.abs(latest) / 10;
+}
+
+/**
+ * A sparkline's points in pixels, as the screen draws them: the newest at the
+ * right edge, one step per sample of `samples`, the range `min`..`max` or that of
+ * the values shown. Fewer than two values: none.
+ * @param {number[]} values  Oldest first.
+ * @param {{ x: number, y: number, w: number, h: number, line: number }} r  Its rectangle and line width, in pixels.
+ * @param {{ samples?: number, min?: number | null, max?: number | null }} e
+ * @returns {number[][]}
+ */
+export function sparkPoints(values, r, e) {
+  const n0 = Math.max(2, Math.round(Number(e.samples) || 60));
+  const pts = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).slice(-n0);
+  if (pts.length < 2) return [];
+  let lo = typeof e.min === 'number' ? e.min : Math.min(...pts);
+  let hi = typeof e.max === 'number' ? e.max : Math.max(...pts);
+  const span = leastSpan(e, pts[pts.length - 1]);
+  if (hi - lo < span) {
+    const low = typeof e.min === 'number', high = typeof e.max === 'number';
+    if (!low && !high) { const mid = (lo + hi) / 2; lo = mid - span / 2; hi = mid + span / 2; } else if (!high) hi = lo + span;
+    else if (!low) lo = hi - span;
+  }
+  if (Math.abs(hi - lo) < 1e-6) { lo -= 1; hi += 1; }
+  const step = r.w / (n0 - 1), inner = Math.max(1, r.h - r.line), n = pts.length;
+  return pts.map((v, i) => [r.x + r.w - (n - 1 - i) * step, r.y + r.line / 2 + inner * (1 - clampUnit((v - lo) / (hi - lo)))]);
+}
+
+const clampUnit = (/** @type {number} */ f) => Math.min(1, Math.max(0, f));
+
+/**
+ * The two ends of a linear gradient across `(x, y, w, h)` along `angle` (as in CSS:
+ * 0 towards the top, 90 towards the right), from corner to corner as the screen draws it.
+ * @returns {number[]}  x1, y1, x2, y2
+ */
+export function gradientEnds(x, y, w, h, angle) {
+  const a = (angle * Math.PI) / 180;
+  const [dx, dy] = [Math.sin(a), -Math.cos(a)];
+  const len = Math.abs(w * dx) + Math.abs(h * dy);
+  const [cx, cy] = [x + w / 2, y + h / 2];
+  return [cx - (dx * len) / 2, cy - (dy * len) / 2, cx + (dx * len) / 2, cy + (dy * len) / 2];
 }

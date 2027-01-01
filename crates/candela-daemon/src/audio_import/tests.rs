@@ -80,7 +80,7 @@ fn equalizer_apo_items_per_device_with_their_suggestions() {
     let names: Vec<&str> = r.items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(names, ["For any output", "For Speakers (Realtek(R) Audio)", "For Headphones (USB Audio)"], "no microphone item: the file names no capture stage");
     let any = &r.items[0];
-    assert_eq!(any.chain.as_ref().unwrap().patch()["gain"]["db"], -3.0);
+    assert_eq!(any.chain.as_ref().unwrap().patch()["pre_gain"]["db"], -3.0);
     assert!(any.suggest.as_ref().unwrap().device.is_none(), "the user picks");
     let speakers = r.items[1].suggest.as_ref().unwrap();
     assert_eq!((speakers.device.as_deref(), speakers.sure), (Some(here.outputs[0].id.as_str()), false), "by name: Check");

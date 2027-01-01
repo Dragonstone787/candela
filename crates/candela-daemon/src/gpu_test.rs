@@ -47,7 +47,7 @@ use candela_gputest::journal::{self, CrashRecord, RunRecord, State as Verdict};
 use candela_gputest::logs::LogEvent;
 use candela_gputest::matching::VkDevice;
 use candela_gputest::pattern::{MAX_STEP_SECONDS, Preset, StepKind};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path as FsPath, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -101,8 +101,21 @@ pub struct GpuTestService {
     vulkan: Mutex<VulkanList>,
     demo_runs: Mutex<Option<Vec<RunRecord>>>,
     demo_crashes: Mutex<Option<Vec<CrashRecord>>>,
+    /// The corrected hardware errors counted, and when they were last written (ms).
+    corrected: Mutex<Option<(Corrected, i64)>>,
     recovered: AtomicBool,
 }
+
+/// Hardware errors the PC corrected itself: only counted, never a crash record.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Corrected {
+    pub count: u64,
+    /// When the last one came, ms since 1970.
+    pub last_ms: i64,
+}
+
+/// The count of corrected hardware errors is written at most this often, ms.
+const CORRECTED_WRITE_MS: i64 = 60_000;
 
 impl GpuTestService {
     pub fn new() -> Self {
@@ -119,6 +132,16 @@ impl GpuTestService {
 pub enum Store {
     Disk(PathBuf),
     Demo,
+}
+
+/// Makes `rec`'s id unique among `all`, with `-2`, `-3`… after it.
+fn unique_id(rec: &mut CrashRecord, all: &[CrashRecord]) {
+    let base = rec.id.clone();
+    let mut n = 2;
+    while all.iter().any(|c| c.id == rec.id) {
+        rec.id = format!("{base}-{n}");
+        n += 1;
+    }
 }
 
 /// Ids are times (`20261217-101112-123`, with `-2` when two collide): digits and
@@ -258,21 +281,23 @@ impl Store {
     }
 
     /// Keeps a crash record (its id made unique), the oldest let go past
-    /// [`crashes::MAX_CRASHES`].
+    /// [`crashes::MAX_CRASHES`]. The same event on the same card within a minute
+    /// of the last is joined to that record ([`CrashRecord::join`]).
     pub fn save_crash(&self, svc: &GpuTestService, rec: &CrashRecord) -> Result<(), String> {
         let mut rec = rec.clone();
-        let taken: Vec<String> = self.crashes(svc).into_iter().map(|c| c.id).collect();
-        let base = rec.id.clone();
-        let mut n = 2;
-        while taken.contains(&rec.id) {
-            rec.id = format!("{base}-{n}");
-            n += 1;
-        }
         match self {
             Store::Disk(d) => {
                 let folder = d.join("crashes");
-                write_json(&folder.join(format!("{}.json", rec.id)), &rec)?;
                 let mut all: Vec<CrashRecord> = read_all(&folder);
+                all.sort_by_key(|c| c.at_ms);
+                if let Some(same) = all.iter_mut().rev().find(|c| c.event == rec.event && c.card_id == rec.card_id)
+                    && same.join(&rec)
+                {
+                    return write_json(&folder.join(format!("{}.json", same.id)), same);
+                }
+                unique_id(&mut rec, &all);
+                write_json(&folder.join(format!("{}.json", rec.id)), &rec)?;
+                all.push(rec);
                 if all.len() > crashes::MAX_CRASHES {
                     all.sort_by_key(|c| c.at_ms);
                     for old in &all[..all.len() - crashes::MAX_CRASHES] {
@@ -283,9 +308,51 @@ impl Store {
             }
             Store::Demo => {
                 Self::seed(svc);
-                lock(&svc.demo_crashes).get_or_insert_with(Vec::new).push(rec);
+                let mut g = lock(&svc.demo_crashes);
+                let list = g.get_or_insert_with(Vec::new);
+                list.sort_by_key(|c| c.at_ms);
+                if let Some(same) = list.iter_mut().rev().find(|c| c.event == rec.event && c.card_id == rec.card_id)
+                    && same.join(&rec)
+                {
+                    return Ok(());
+                }
+                unique_id(&mut rec, list);
+                list.push(rec);
                 Ok(())
             }
+        }
+    }
+
+    /// Counts a hardware error the PC corrected, at `at_ms`. Written to the disk at
+    /// most once a minute, as some PCs log thousands.
+    pub fn count_corrected(&self, svc: &GpuTestService, at_ms: i64, now_ms: i64) {
+        let mut g = lock(&svc.corrected);
+        let (c, written) = g.get_or_insert_with(|| (self.read_corrected(), 0));
+        c.count += 1;
+        c.last_ms = c.last_ms.max(at_ms);
+        if let Store::Disk(d) = self
+            && now_ms - *written >= CORRECTED_WRITE_MS
+        {
+            *written = now_ms;
+            if let Err(e) = write_json(&d.join("corrected.json"), c) {
+                tracing::warn!("GPU test: the count of corrected hardware errors couldn't be written: {e}");
+            }
+        }
+    }
+
+    /// The corrected hardware errors counted, none when there were none.
+    pub fn corrected(&self, svc: &GpuTestService) -> Option<Corrected> {
+        let c = match lock(&svc.corrected).as_ref() {
+            Some((c, _)) => *c,
+            None => self.read_corrected(),
+        };
+        (c.count > 0).then_some(c)
+    }
+
+    fn read_corrected(&self) -> Corrected {
+        match self {
+            Store::Disk(d) => std::fs::read(d.join("corrected.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(),
+            Store::Demo => Corrected::default(),
         }
     }
 
@@ -360,7 +427,8 @@ pub fn recover(s: &AppState) {
         let mut found = Vec::new();
         if same == Some(false) {
             match crashes::after_restart(since) {
-                Ok(f) => found = f,
+                // An error the hardware corrected is no crash (and isn't counted twice).
+                Ok(f) => found = f.into_iter().filter(|f| !matches!(f.event, LogEvent::CorrectedHardwareError { .. })).collect(),
                 Err(e) => run.notes.push(format!("The logs from before the restart couldn't be read: {e}")),
             }
         }
@@ -387,6 +455,8 @@ pub fn recover(s: &AppState) {
                 game: None,
                 test: label.clone(),
                 text: f.raw,
+                repeats: 0,
+                last_ms: None,
             };
             let _ = store.save_crash(&s.gpu_test, &rec);
         }
@@ -871,8 +941,9 @@ async fn crash_list(State(s): St, peer: Option<Peer>) -> ApiResult {
     gate(&s, peer)?;
     let st = Arc::clone(&s);
     let v = blocking(move || {
-        let list = Store::of(&st).crashes(&st.gpu_test);
-        json!({ "crashes": list, "watcher": watcher_view(&st) })
+        let store = Store::of(&st);
+        let list = store.crashes(&st.gpu_test);
+        json!({ "crashes": list, "corrected": store.corrected(&st.gpu_test), "watcher": watcher_view(&st) })
     })
     .await?;
     Ok(Json(v))
@@ -1561,6 +1632,41 @@ mod tests {
         // It can be deleted like any run.
         assert!(store.delete_run(&s.gpu_test, "20261217-111112-456"));
         assert_eq!(store.runs(&s.gpu_test).len(), 2);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A corrected hardware error makes no crash record and is only counted; the
+    /// same crash again within a minute joins its record, later it is a new one.
+    #[test]
+    fn corrected_errors_are_counted_and_equal_crashes_joined() {
+        let (s, dir) = app("corrected", false);
+        lock(&s.config).modules = Some(vec![MODULE_ID.to_string()]);
+        let ring: crashes::Ring = Arc::default();
+        let seen = |event: LogEvent, at_ms: u64| {
+            let f = candela_gputest::watch::Found { at_ms, raw: format!("{event:?}"), event, source: candela_gputest::watch::Source::WindowsSystem };
+            crashes::record(&s, &ring, f);
+        };
+        let at = 1_797_505_872_000;
+        for k in 0..500 {
+            seen(LogEvent::CorrectedHardwareError { id: 17 }, at + k);
+        }
+        let store = Store::of(&s);
+        assert!(store.crashes(&s.gpu_test).is_empty(), "no crash record");
+        assert_eq!(store.corrected(&s.gpu_test), Some(Corrected { count: 500, last_ms: (at + 499) as i64 }));
+        assert!(lock(&s.gpu_test.step_events).is_empty());
+
+        seen(LogEvent::HardwareError { id: 18 }, at);
+        seen(LogEvent::HardwareError { id: 18 }, at + 50_000);
+        seen(LogEvent::HardwareError { id: 18 }, at + 100_000);
+        seen(LogEvent::HardwareError { id: 19 }, at + 100_000);
+        seen(LogEvent::HardwareError { id: 18 }, at + 200_000);
+        let list = store.crashes(&s.gpu_test);
+        let got: Vec<(i64, u64, Option<i64>)> = list.iter().map(|c| (c.at_ms - at as i64, c.repeats, c.last_ms.map(|l| l - at as i64))).collect();
+        assert_eq!(got, [(200_000, 0, None), (100_000, 0, None), (0, 2, Some(100_000))]);
+        assert!(list[0].summary.starts_with("Crashed"));
+        // Kept on the disk for the next start: the first at once, then at most once a minute.
+        let again = GpuTestService::new();
+        assert_eq!(store.corrected(&again).map(|c| c.count), Some(1));
         let _ = std::fs::remove_dir_all(dir);
     }
 

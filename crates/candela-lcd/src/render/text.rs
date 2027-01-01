@@ -5,7 +5,9 @@
 //! The Barlow Project Authors; see `assets/Barlow-OFL.txt`). Letters it lacks come
 //! from the fonts the PC has (`fallback.rs`); one no font has is drawn as an empty
 //! box. Hebrew and Arabic are put in the order they are read (right to left);
-//! Arabic letters are not joined, each shows in its own form.
+//! Arabic and Persian letters take the form that joins them to their neighbours
+//! (initial, middle, final or alone), from the presentation forms the PC's fonts
+//! have, with lam and alef as one letter.
 //!
 //! The board screens and the on-screen display both draw their text with this.
 
@@ -85,8 +87,17 @@ enum Ink {
     Nothing,
 }
 
+/// The embedded font's own equal-width digits ("zero.tf" to "nine.tf", what its
+/// `tnum` feature puts in place of 0 to 9), all 538 units wide.
+const TABULAR_DIGITS: [u16; 10] = [499, 500, 501, 502, 503, 504, 505, 506, 507, 508];
+
 /// How wide the box for a letter no font has is, in ems.
 const MARK_ADVANCE: f32 = 0.6;
+
+/// Whether `c` is an emoji (or a flag's or a keycap's part, or a dingbat).
+pub fn emoji(c: char) -> bool {
+    matches!(c, '\u{1f000}'..='\u{1faff}' | '\u{2600}'..='\u{27bf}' | '\u{2b00}'..='\u{2bff}' | '\u{20e3}' | '\u{200d}')
+}
 
 /// Whether `c` only steers other letters and is drawn as nothing.
 fn invisible(c: char) -> bool {
@@ -101,6 +112,8 @@ pub struct Font {
     units_per_em: f32,
     cap_height: f32,
     digit_advance: f32,
+    /// The font's own equal-width digits, 0 to 9, when it has them.
+    tabular_digits: Option<[ttf_parser::GlyphId; 10]>,
     paths: HashMap<u16, Option<Path>>,
     style: FontStyle,
 }
@@ -108,7 +121,14 @@ pub struct Font {
 impl Font {
     /// The embedded font.
     pub fn embedded() -> Self {
-        Self::parse(FONT_DATA).expect("embedded font parses")
+        let mut font = Self::parse(FONT_DATA).expect("embedded font parses");
+        let digits = TABULAR_DIGITS.map(ttf_parser::GlyphId);
+        let width = font.face.glyph_hor_advance(digits[0]);
+        if width.is_some() && digits.iter().all(|&g| font.face.glyph_hor_advance(g) == width) {
+            font.digit_advance = f32::from(width.unwrap_or(0));
+            font.tabular_digits = Some(digits);
+        }
+        font
     }
 
     pub fn parse(data: &'static [u8]) -> Option<Self> {
@@ -128,6 +148,7 @@ impl Font {
             units_per_em,
             cap_height,
             digit_advance,
+            tabular_digits: None,
             paths: HashMap::new(),
             style: FontStyle::Regular,
         })
@@ -156,6 +177,12 @@ impl Font {
     /// PC's fonts when drawn.
     pub fn has(&self, c: char) -> bool {
         normalize(c.encode_utf8(&mut [0; 4])).chars().all(|c| self.glyph(c).is_some())
+    }
+
+    /// Whether `c` is drawn as a letter: by its own font or one of the PC's (see
+    /// `fallback`). Never an emoji, which would come out as a bare outline.
+    pub fn can_draw(&self, c: char) -> bool {
+        !emoji(c) && (self.has(c) || fallback::glyph(c).is_some())
     }
 
     /// What draws `c`.
@@ -191,6 +218,57 @@ impl Font {
     pub fn measure(&self, text: &str, size: f32, tabular: bool) -> f32 {
         let text = normalize(text);
         text.chars().map(|c| self.advance(c, &self.ink(c), tabular)).sum::<f32>() * size * self.style.width() / self.units_per_em
+    }
+
+    /// Where the ink of `c` starts and ends across its cell, in font units, or
+    /// `None` when it has none (a space).
+    fn ink_span(&self, c: char, tabular: bool) -> Option<(f32, f32)> {
+        let ink = self.ink(c);
+        match &ink {
+            Ink::Own(g) => {
+                if tabular && c.is_ascii_digit() {
+                    match self.tabular_digits {
+                        Some(digits) => {
+                            // Every digit's as a 0's, or a number would step aside
+                            // when its first or last digit changes.
+                            let b = self.face.glyph_bounding_box(digits[0])?;
+                            return Some((b.x_min as f32, b.x_max as f32));
+                        }
+                        None => {
+                            let b = self.face.glyph_bounding_box(*g)?;
+                            let offset = (self.digit_advance - self.face.glyph_hor_advance(*g).unwrap_or(0) as f32) / 2.0;
+                            return Some((b.x_min as f32 + offset, b.x_max as f32 + offset));
+                        }
+                    }
+                }
+                let b = self.face.glyph_bounding_box(*g)?;
+                Some((b.x_min as f32, b.x_max as f32))
+            }
+            Ink::Other(g) => {
+                let b = g.path.as_deref()?.bounds();
+                Some((b.left() * self.units_per_em, b.right() * self.units_per_em))
+            }
+            Ink::Mark if !c.is_whitespace() => Some((self.units_per_em * 0.08, self.units_per_em * (MARK_ADVANCE - 0.08))),
+            _ => None,
+        }
+    }
+
+    /// How far the ink of `text` at `size` starts inside its measured width at the
+    /// left, and ends before it at the right, in pixels: what left- and
+    /// right-aligned text takes off so its ink, not its cell, meets the edge. Zero
+    /// at an end that is a space.
+    pub fn bearings(&self, text: &str, size: f32, tabular: bool) -> (f32, f32) {
+        let text = normalize(text);
+        let sx = size / self.units_per_em * self.style.width();
+        let visible = |c: &char| !matches!(self.ink(*c), Ink::Nothing);
+        let lead = text.chars().find(visible).and_then(|c| self.ink_span(c, tabular)).map_or(0.0, |(l, _)| l);
+        let trail = text
+            .chars()
+            .rev()
+            .find(visible)
+            .and_then(|c| self.ink_span(c, tabular).map(|(_, r)| self.advance(c, &self.ink(c), tabular) - r))
+            .map_or(0.0, |t| t);
+        (lead * sx, trail * sx)
     }
 
     fn path(&mut self, g: ttf_parser::GlyphId) -> Option<&Path> {
@@ -242,13 +320,16 @@ impl Font {
             let adv = self.advance(c, &ink, tabular);
             match &ink {
                 Ink::Own(g) => {
-                    let g = *g;
-                    // Centre proportional digits in their tabular cell.
-                    let offset = if tabular && c.is_ascii_digit() {
-                        (self.digit_advance - self.face.glyph_hor_advance(g).unwrap_or(0) as f32) / 2.0
-                    } else {
-                        0.0
-                    };
+                    let mut g = *g;
+                    // The font's own equal-width digit, or a proportional one
+                    // centred in its cell.
+                    let mut offset = 0.0;
+                    if tabular && c.is_ascii_digit() {
+                        match self.tabular_digits {
+                            Some(digits) => g = digits[usize::from(c as u8 - b'0')],
+                            None => offset = (self.digit_advance - self.face.glyph_hor_advance(g).unwrap_or(0) as f32) / 2.0,
+                        }
+                    }
                     let t = Transform::from_row(sx, 0.0, skew, scale, pen + offset * sx, y);
                     if let Some(path) = self.path(g) {
                         pixmap.fill_path(path, paint, FillRule::Winding, t, None);
@@ -315,6 +396,7 @@ fn normalize(text: &str) -> Cow<'_, str> {
         text.into()
     };
     if text.chars().any(right_to_left) {
+        let text = if text.chars().any(|c| matches!(c, '\u{600}'..='\u{6ff}')) { join_arabic(&text).into() } else { text };
         visual_order(&text).into()
     } else {
         text
@@ -329,6 +411,128 @@ fn right_to_left(c: char) -> bool {
 /// A digit, which keeps its order inside right-to-left text.
 fn digit(c: char) -> bool {
     c.is_ascii_digit() || matches!(c, '\u{660}'..='\u{669}' | '\u{6f0}'..='\u{6f9}')
+}
+
+/// The joined forms of the Arabic and Persian letters: alone, final, initial and
+/// middle (0: it has none, as a letter that never joins the next has no initial or
+/// middle form). Unicode's presentation forms B, and A for the Persian letters.
+const ARABIC_FORMS: [(char, [u16; 4]); 42] = [
+    ('\u{621}', [0xFE80, 0, 0, 0]),
+    ('\u{622}', [0xFE81, 0xFE82, 0, 0]),
+    ('\u{623}', [0xFE83, 0xFE84, 0, 0]),
+    ('\u{624}', [0xFE85, 0xFE86, 0, 0]),
+    ('\u{625}', [0xFE87, 0xFE88, 0, 0]),
+    ('\u{626}', [0xFE89, 0xFE8A, 0xFE8B, 0xFE8C]),
+    ('\u{627}', [0xFE8D, 0xFE8E, 0, 0]),
+    ('\u{628}', [0xFE8F, 0xFE90, 0xFE91, 0xFE92]),
+    ('\u{629}', [0xFE93, 0xFE94, 0, 0]),
+    ('\u{62a}', [0xFE95, 0xFE96, 0xFE97, 0xFE98]),
+    ('\u{62b}', [0xFE99, 0xFE9A, 0xFE9B, 0xFE9C]),
+    ('\u{62c}', [0xFE9D, 0xFE9E, 0xFE9F, 0xFEA0]),
+    ('\u{62d}', [0xFEA1, 0xFEA2, 0xFEA3, 0xFEA4]),
+    ('\u{62e}', [0xFEA5, 0xFEA6, 0xFEA7, 0xFEA8]),
+    ('\u{62f}', [0xFEA9, 0xFEAA, 0, 0]),
+    ('\u{630}', [0xFEAB, 0xFEAC, 0, 0]),
+    ('\u{631}', [0xFEAD, 0xFEAE, 0, 0]),
+    ('\u{632}', [0xFEAF, 0xFEB0, 0, 0]),
+    ('\u{633}', [0xFEB1, 0xFEB2, 0xFEB3, 0xFEB4]),
+    ('\u{634}', [0xFEB5, 0xFEB6, 0xFEB7, 0xFEB8]),
+    ('\u{635}', [0xFEB9, 0xFEBA, 0xFEBB, 0xFEBC]),
+    ('\u{636}', [0xFEBD, 0xFEBE, 0xFEBF, 0xFEC0]),
+    ('\u{637}', [0xFEC1, 0xFEC2, 0xFEC3, 0xFEC4]),
+    ('\u{638}', [0xFEC5, 0xFEC6, 0xFEC7, 0xFEC8]),
+    ('\u{639}', [0xFEC9, 0xFECA, 0xFECB, 0xFECC]),
+    ('\u{63a}', [0xFECD, 0xFECE, 0xFECF, 0xFED0]),
+    ('\u{641}', [0xFED1, 0xFED2, 0xFED3, 0xFED4]),
+    ('\u{642}', [0xFED5, 0xFED6, 0xFED7, 0xFED8]),
+    ('\u{643}', [0xFED9, 0xFEDA, 0xFEDB, 0xFEDC]),
+    ('\u{644}', [0xFEDD, 0xFEDE, 0xFEDF, 0xFEE0]),
+    ('\u{645}', [0xFEE1, 0xFEE2, 0xFEE3, 0xFEE4]),
+    ('\u{646}', [0xFEE5, 0xFEE6, 0xFEE7, 0xFEE8]),
+    ('\u{647}', [0xFEE9, 0xFEEA, 0xFEEB, 0xFEEC]),
+    ('\u{648}', [0xFEED, 0xFEEE, 0, 0]),
+    ('\u{649}', [0xFEEF, 0xFEF0, 0xFBE8, 0xFBE9]),
+    ('\u{64a}', [0xFEF1, 0xFEF2, 0xFEF3, 0xFEF4]),
+    ('\u{67e}', [0xFB56, 0xFB57, 0xFB58, 0xFB59]),
+    ('\u{686}', [0xFB7A, 0xFB7B, 0xFB7C, 0xFB7D]),
+    ('\u{698}', [0xFB8A, 0xFB8B, 0, 0]),
+    ('\u{6a9}', [0xFB8E, 0xFB8F, 0xFB90, 0xFB91]),
+    ('\u{6af}', [0xFB92, 0xFB93, 0xFB94, 0xFB95]),
+    ('\u{6cc}', [0xFBFC, 0xFBFD, 0xFBFE, 0xFBFF]),
+];
+
+/// Lam with alef (with madda, hamza above, hamza below, plain) as one letter:
+/// alone and final.
+const LAM_ALEF: [(char, [u16; 2]); 4] =
+    [('\u{622}', [0xFEF5, 0xFEF6]), ('\u{623}', [0xFEF7, 0xFEF8]), ('\u{625}', [0xFEF9, 0xFEFA]), ('\u{627}', [0xFEFB, 0xFEFC])];
+
+/// The forms of `c` when it is an Arabic letter that has them.
+fn arabic_forms(c: char) -> Option<[u16; 4]> {
+    ARABIC_FORMS.iter().find(|(l, _)| *l == c).map(|(_, f)| *f)
+}
+
+/// A mark drawn on a letter (a vowel sign), which the joining looks through.
+fn arabic_mark(c: char) -> bool {
+    matches!(c, '\u{610}'..='\u{61a}' | '\u{64b}'..='\u{65f}' | '\u{670}' | '\u{6d6}'..='\u{6dc}' | '\u{6df}'..='\u{6e4}' | '\u{6e7}' | '\u{6e8}' | '\u{6ea}'..='\u{6ed}')
+}
+
+/// Each Arabic letter (in reading order) in the form that joins it to the letters
+/// beside it. Tatweel joins on both sides; anything else breaks the joining.
+fn join_arabic(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    // Whether a letter joins what comes before it, and what comes after it.
+    let joins = |c: char| -> (bool, bool) {
+        if c == '\u{640}' {
+            return (true, true);
+        }
+        match arabic_forms(c) {
+            Some(f) => (f[1] != 0, f[2] != 0),
+            None => (false, false),
+        }
+    };
+    let neighbour = |i: usize, step: isize| -> Option<char> {
+        let mut j = i as isize + step;
+        while j >= 0 && (j as usize) < chars.len() {
+            let c = chars[j as usize];
+            if !arabic_mark(c) {
+                return Some(c);
+            }
+            j += step;
+        }
+        None
+    };
+    let mut out = String::with_capacity(text.len() * 3 / 2);
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let Some(forms) = arabic_forms(c) else {
+            out.push(c);
+            i += 1;
+            continue;
+        };
+        let before = neighbour(i, -1).is_some_and(|p| joins(p).1) && forms[1] != 0;
+        // Lam and the alef after it are one letter, which joins only before; a
+        // vowel sign between them goes after it.
+        if c == '\u{644}' {
+            let a = (i + 1..chars.len()).find(|&j| !arabic_mark(chars[j]));
+            if let Some((a, (_, lig))) = a.and_then(|a| LAM_ALEF.iter().find(|(l, _)| *l == chars[a]).map(|f| (a, f))) {
+                out.extend(char::from_u32(u32::from(lig[usize::from(before)])));
+                out.extend(&chars[i + 1..a]);
+                i = a + 1;
+                continue;
+            }
+        }
+        let after = forms[2] != 0 && neighbour(i, 1).is_some_and(|n| joins(n).0);
+        let form = match (before, after) {
+            (false, false) => forms[0],
+            (true, false) => forms[1],
+            (false, true) => forms[2],
+            (true, true) => forms[3],
+        };
+        out.extend(char::from_u32(u32::from(form)));
+        i += 1;
+    }
+    out
 }
 
 /// The letters of one line in the order they are drawn from left to right: a
@@ -454,6 +658,29 @@ mod tests {
     }
 
     #[test]
+    fn numbers_take_the_fonts_own_equal_width_digits() {
+        let f = Font::embedded();
+        // Cells of 538 units, not of the widest proportional digit (585).
+        assert_eq!(f.measure("8", 1000.0, true).round(), 538.0);
+        assert_eq!(f.measure("1", 1000.0, true), f.measure("4", 1000.0, true));
+        // The glyphs are the digits: each as tall as its proportional twin and
+        // inside its cell.
+        for (k, &id) in TABULAR_DIGITS.iter().enumerate() {
+            let own = f.face.glyph_index(char::from(b'0' + k as u8)).unwrap();
+            let (a, b) = (f.face.glyph_bounding_box(ttf_parser::GlyphId(id)).unwrap(), f.face.glyph_bounding_box(own).unwrap());
+            assert!((a.y_min - b.y_min).abs() <= 12 && (a.y_max - b.y_max).abs() <= 12, "digit {k}");
+            assert!(a.x_min >= 0 && a.x_max <= 538, "digit {k}");
+        }
+    }
+
+    #[test]
+    fn emoji_are_never_drawn_as_letters() {
+        let f = Font::embedded();
+        assert!("😀👍💬🇩🇪✨☀".chars().all(|c| emoji(c) && !f.can_draw(c)));
+        assert!("Grüße 21 °C".chars().filter(|c| !c.is_whitespace()).all(|c| !emoji(c) && f.can_draw(c)));
+    }
+
+    #[test]
     fn knows_what_it_can_draw() {
         let f = Font::embedded();
         assert!("Grüße, señor Łukasz – “ok” … 21\u{2103} · €5".chars().all(|c| f.has(c)));
@@ -526,6 +753,28 @@ mod tests {
     }
 
     #[test]
+    fn arabic_and_persian_letters_join_their_neighbours() {
+        let forms = |s: &str| join_arabic(s).chars().map(|c| format!("{:04X}", c as u32)).collect::<Vec<_>>().join(" ");
+        // Seen, lam with alef as one letter joined before, meem alone after the alef.
+        assert_eq!(forms("سلام"), "FEB3 FEFC FEE1");
+        assert_eq!(forms("لا"), "FEFB");
+        // A vowel sign does not break the joining, and follows lam-alef.
+        assert_eq!(forms("بَب"), "FE91 064E FE90");
+        assert_eq!(forms("لَا"), "FEFB 064E");
+        // Tatweel joins both ways; a space breaks it.
+        assert_eq!(forms("بـ ب"), "FE91 0640 0020 FE8F");
+        // Persian: gaf and lam, keheh and Farsi yeh, peh, tcheh and jeh.
+        assert_eq!(forms("گل"), "FB94 FEDE");
+        assert_eq!(forms("کی"), "FB90 FBFD");
+        assert_eq!(forms("پچژ"), "FB58 FB7D FB8B");
+        // Every letter of the table has its forms where Unicode puts them.
+        for (c, f) in ARABIC_FORMS {
+            assert!(f.iter().all(|&x| x == 0 || matches!(x, 0xFB50..=0xFDFF | 0xFE70..=0xFEFC)), "{c}");
+            assert_eq!(join_arabic(&c.to_string()), char::from_u32(u32::from(f[0])).unwrap().to_string());
+        }
+    }
+
+    #[test]
     fn right_to_left_letters_are_put_in_reading_order() {
         assert_eq!(normalize("שלום"), "םולש");
         assert_eq!(normalize("Hello"), "Hello");
@@ -535,7 +784,9 @@ mod tests {
         assert_eq!(normalize("שלום Song"), "Song םולש");
         // Brackets turn round with the letters.
         assert_eq!(normalize("(שלום)"), "(םולש)");
-        assert_eq!(normalize("مرحبا"), "ابحرم");
+        // Arabic joined, then turned round: alef final, beh middle, hah initial,
+        // reh final, meem initial.
+        assert_eq!(normalize("مرحبا"), "\u{fe8e}\u{fe92}\u{fea3}\u{feae}\u{fee3}");
         assert_eq!(normalize("21\u{2103}"), "21°C");
     }
 

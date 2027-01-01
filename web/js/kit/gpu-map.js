@@ -466,7 +466,8 @@ export class CdGpuMap extends CdElement {
       const text = deg(chip.c);
       // The number on a small plate right beside its chip.
       const [pw, ph] = [textWidth(text, f) + f * 0.55, f * 1.1];
-      const gap = 13;
+      // The ring has a radius of 9: the plate stays clear of it by more than 4 px at the size the map is shown.
+      const gap = 18;
       const bx = side === 'right' ? x + gap : side === 'left' ? x - gap - pw : x - pw / 2;
       const by = side === 'above' ? y - gap - ph : side === 'below' ? y + gap : Math.min(y - ph / 2, PCB.y + PCB.h - 3 - ph);
       return svg`<g class="kit-gmap-chipspot" data-spot=${s.name} data-word=${chip.word} data-placed=${chip.mine ? `w${chip.word}` : nothing} data-guess=${chip.guess ? '' : nothing} data-focus=${this.focusSpot === s.name ? '' : nothing}>

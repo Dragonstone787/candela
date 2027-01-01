@@ -165,7 +165,8 @@ pub(super) fn chain(d: &Value, output: bool) -> Chain {
             }
         }
         if !c.bands.is_empty() {
-            c.notes.push("Sonar’s filters are taken to be the Audio EQ Cookbook’s, as Candela’s are; one source says so, Sonar’s own description doesn’t (14).".into());
+            // Description 14.
+            c.notes.push("Sonar’s filters are taken to be the Audio EQ Cookbook’s, as Candela’s are; one source says so, Sonar’s own description doesn’t.".into());
         }
     }
     if output {
@@ -196,7 +197,7 @@ pub(super) fn chain(d: &Value, output: bool) -> Chain {
                 (true, None) => "noise gate on".into(),
                 (false, _) => "noise gate off".into(),
             };
-            c.lines.push(Line::approx(format!("noiseGateState: {}{}", if on(gate) { "on" } else { "off" }, threshold.map_or(String::new(), |t| format!(", value {}", num(t, 2)))), None, words, "Sonar’s gate value is taken to be a threshold in dB; its unit isn’t confirmed (14)"));
+            c.lines.push(Line::approx(format!("noiseGateState: {}{}", if on(gate) { "on" } else { "off" }, threshold.map_or(String::new(), |t| format!(", value {}", num(t, 2)))), None, words, "Sonar’s gate value is taken to be a threshold in dB; its unit isn’t confirmed")); // Description 14.
         }
         for (key, what) in [
             ("noiseReductionState", "noise reduction"),
@@ -249,7 +250,7 @@ mod tests {
         );
         let p = c.patch();
         assert_eq!(p["eq"]["on"], true);
-        assert_eq!(p["gain"], json!({"on": true, "db": -2.0}));
+        assert_eq!(p["pre_gain"], json!({"on": true, "db": -2.0}));
         assert_eq!(c.enabled, None);
         assert!(c.lines.iter().any(|l| l.found == "bassBoostState: on" && l.candela.is_none()));
     }

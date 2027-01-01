@@ -37,9 +37,10 @@ use super::{VERSION, all_users_log, delete_all, env_dir, list, procs, reg, today
 use crate::args::{self, Args};
 use crate::entry::{self, Record};
 use crate::log::{self, log};
-use crate::outcome::{self, Outcome};
+use crate::outcome::{self, Failure, Outcome};
 use crate::page::Done;
 use crate::scope::{self, Found, Job, Scope};
+use crate::stopping::{self, Restart};
 use crate::words::{Said, Text, problems, say, sentences, setup, steps, uninstall};
 use crate::{embedded, folder, installed_files, package, removal};
 use std::fs;
@@ -116,21 +117,47 @@ fn elsewhere_note(other: &str) -> Said {
     say(&setup::ELSEWHERE).with("dir", other)
 }
 
-/// Step 5: starts the tray app in `dir`. Whether it started.
-pub(super) fn start_app(dir: &Path, status: &dyn Fn(&Text), notes: &mut Vec<Said>) -> bool {
+/// Step 5: starts the tray app in `dir`, as `how` says. Whether it started.
+pub(super) fn start_app(dir: &Path, how: Restart, status: &dyn Fn(&Text), notes: &mut Vec<Said>) -> bool {
     // The files are in place: the service that starts now has its emergency service.
     procs::files_done();
+    let args: &[&str] = match how {
+        Restart::No => return false,
+        Restart::Open => &[],
+        Restart::InTray => &["--autostart", "--after-update"],
+    };
     if shell::elevated_by_prompt() {
-        notes.push(say(&setup::NOT_OPENED));
+        // Opened, it would run with another account's rights; in the tray it isn't
+        // asked for, so only the log says so.
+        if how == Restart::Open {
+            notes.push(say(&setup::NOT_OPENED));
+        } else {
+            log!("Setup runs with administrator rights: Candela isn't started again");
+        }
         return false;
     }
     status(&steps::STARTING);
-    match shell::start(&dir.join(entry::APP)) {
+    match shell::start_with(&dir.join(entry::APP), args) {
         Ok(()) => true,
         Err(e) => {
             notes.push(e);
             false
         }
+    }
+}
+
+/// After a failure once Candela was stopped: starts the Candela that `ran` from
+/// `dir` again, in the tray, and says so after `why`.
+fn started_again(dir: &Path, ran: bool, why: Said) -> Said {
+    let mut notes = Vec::new();
+    if start_app(dir, stopping::restart(false, ran, false, false), &|_| {}, &mut notes) {
+        log!("started the Candela in {} again", dir.display());
+        sentences(vec![why, say(&setup::OLD_RUNS_AGAIN)])
+    } else {
+        for note in notes {
+            log!("{note}");
+        }
+        why
     }
 }
 
@@ -153,6 +180,7 @@ fn install(dir: &Path, start: bool, status: &dyn Fn(&Text)) -> Result<Done, Said
     let dir_text = dir.to_string_lossy().into_owned();
     log!("installing Candela {VERSION} into {dir_text}");
     let fresh = !dir.join(package::SERVICE).is_file();
+    let ran = procs::candela_runs(dir);
     status(&steps::STOPPING);
     let mut notes = procs::stop_candela(dir, status)?;
 
@@ -162,7 +190,8 @@ fn install(dir: &Path, start: bool, status: &dyn Fn(&Text)) -> Result<Done, Said
         embedded::PAYLOAD,
         &[(entry::UNINSTALLER, embedded::UNINSTALLER)],
         dir,
-    )?;
+    )
+    .map_err(|e| started_again(dir, ran, e))?;
     log!("installed {} files", installed.len());
     record_files(dir, &installed);
     let record = Record {
@@ -187,10 +216,11 @@ fn install(dir: &Path, start: bool, status: &dyn Fn(&Text)) -> Result<Done, Said
         folder::Autostart::Elsewhere(other) => notes.push(elsewhere_note(&other)),
     }
     if start {
-        start_app(dir, status, &mut notes);
+        start_app(dir, Restart::Open, status, &mut notes);
     }
     log_done(&notes);
     Ok(Done {
+        ran,
         heading: if fresh {
             setup::INSTALLED
         } else {
@@ -259,6 +289,9 @@ fn install_all_users(
     if let Some(refusal) = procs::firmware_refusal(&[Some(dir), from].into_iter().flatten().collect::<Vec<_>>()) {
         return Err(refusal);
     }
+    let ran = procs::candela_runs(dir);
+    // The account's own copy is stopped only once the rest worked.
+    let own_ran = from.is_some_and(procs::candela_runs);
     let waits = procs::writing_memory(dir);
     status(if waits { &steps::INSTALLING_ALL_WAITS } else { &steps::INSTALLING_ALL });
     let code = match shell::run_elevated(&own, &args::elevated_install(login_task), owner) {
@@ -275,12 +308,15 @@ fn install_all_users(
     let problems = match outcome::decode(code) {
         Outcome::Done(problems) => problems,
         other => {
-            return Err(outcome::install_failure(other, &log_path).unwrap_or_else(|| "".into()));
+            let why = outcome::install_failure(other, &log_path).unwrap_or_else(|| "".into());
+            // Only these come after the part with administrator rights stopped Candela.
+            let stopped = matches!(other, Outcome::Failed(Failure::Files) | Outcome::Unexpected(_));
+            return Err(if stopped { started_again(dir, ran, why) } else { why });
         }
     };
     // Before anything of this account's copy goes: Candela is really there.
     if !dir.join(package::SERVICE).is_file() {
-        return Err(say(&setup::NOT_THERE).with("dir", dir).with("log", &log_path));
+        return Err(started_again(dir, ran, say(&setup::NOT_THERE).with("dir", dir).with("log", &log_path)));
     }
     let mut notes = outcome::install_notes(problems, dir, &log_path);
 
@@ -303,10 +339,11 @@ fn install_all_users(
         }
     }
     if start {
-        start_app(dir, status, &mut notes);
+        start_app(dir, Restart::Open, status, &mut notes);
     }
     log_done(&notes);
     Ok(Done {
+        ran: ran || own_ran,
         heading: if fresh || from.is_some() {
             setup::INSTALLED_FOR_ALL
         } else {

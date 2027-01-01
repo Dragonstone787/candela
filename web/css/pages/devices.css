@@ -1,5 +1,5 @@
 /* Devices (js/pages/devices.js): the list beside the open device
-   (docs/design/ui-plan.md 8.2), the kit's <cd-split> (css/kit/split.css). From
+   (docs/develop/website.md, "The pages"), the kit's <cd-split> (css/kit/split.css). From
    a page of 768 px (a 900 px window) the list is a column on the left and the
    device takes the rest, up to --dv-detail-max, its tabs at the top of its
    column, level with the list's head; narrower, the list alone or the device
@@ -8,7 +8,7 @@
    too. Every colour is a role. */
 
 :root {
-  --dv-list-w: clamp(300px, 18vw, 340px);
+  --dv-list-w: clamp(300px, 18vw, 400px);
   /* The device's column stops here on a wide window, so its sliders and lines
      of text don't stretch (plan 5.5; the aside of plan 8.2 goes beside it). */
   --dv-detail-max: 1280px;

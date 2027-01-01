@@ -69,6 +69,7 @@ const t = messages('shell.kit.hotkey', {
   alone: 'Every program uses {key}, so it needs Ctrl, Alt, Shift or Win as well.',
   debugger: 'Windows keeps {key} for debuggers. Choose another key.',
   windows: '{key} belongs to Windows. Choose another key.',
+  break: 'With Ctrl, the keyboard sends Break instead of {key}, so the hotkey would never come. Choose another key, or leave out Ctrl.',
   unknown: 'Candela can’t use this key. Choose another one.',
   usedBy: '{key} is already the key for “{by}”. Choose another one.',
   // Of a key for Candela to press.

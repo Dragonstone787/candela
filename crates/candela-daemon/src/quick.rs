@@ -281,6 +281,8 @@ pub enum Refused {
 
 /// Nothing to cancel for [`Action::CancelShutdown`].
 pub const NO_COUNTDOWN: &str = "No countdown is running";
+/// A media key's player didn't answer in time.
+pub const NO_ANSWER: &str = "The player didn't answer";
 /// [`Action::MicrophoneTalk`] asked for by something that isn't a key.
 const ONLY_A_KEY: &str = "Hold to talk works with a key only: set a hotkey for it";
 /// [`Action::KeyPress`] asked for by something that isn't a key.
@@ -601,6 +603,10 @@ pub struct Shown {
     pub signal: Option<String>,
     /// A short name: "CPU", "GPU", "Coolant", a sensor's own label.
     pub label: String,
+    /// The part a sensor's reading is of ("Samsung 990 PRO"), for a name that tells
+    /// two drives apart; `None` for the friendly signals.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<String>,
     pub value: Option<f64>,
     pub unit: String,
     /// The value with its unit, rounded for people ("54 °C"), "–" without one.
@@ -622,10 +628,16 @@ pub fn shown(state: &AppState, name: &str) -> Shown {
     let (label, unit) = describe(state, name);
     let coolant = name == COOLANT || name == AIO_COOLANT;
     let text = value.map_or_else(|| "–".to_string(), |v| format_value(v, &unit, coolant));
+    let part = name.strip_prefix("sensor:").and_then(|id| {
+        let sensors = lock(&state.sensors);
+        let hardware = sensors.entries.get(id)?.0.reading.hardware.trim();
+        (!hardware.is_empty()).then(|| hardware.to_string())
+    });
     Shown {
         name: name.to_string(),
         signal,
         label,
+        part,
         value,
         unit,
         text,
@@ -649,6 +661,7 @@ fn short_label(name: &str) -> Option<&'static str> {
         "gpu.clock" => "GPU clock",
         "gpu.fan" => "GPU fan",
         "mem.load" => "Memory",
+        crate::pc_power::PC_POWER => "Whole PC",
         "disk.temp" => "Drives",
         "disk.used" => "Fullest volume",
         "disk.read" => "Disk read",
@@ -661,6 +674,12 @@ fn short_label(name: &str) -> Option<&'static str> {
     })
 }
 
+/// A friendly signal's short name in `lang` ("Kühlmittel"), for the tray; keys, Home
+/// Assistant and the API keep [`Shown::label`]'s English one. `None` for others.
+pub(crate) fn short_name(name: &str, lang: words::Lang) -> Option<&'static str> {
+    short_label(name).and_then(|english| words::short_name(english, lang))
+}
+
 /// A signal's short name and unit.
 fn describe(state: &AppState, name: &str) -> (String, String) {
     describe_all(state, &[name]).pop().unwrap_or_default()
@@ -671,6 +690,7 @@ fn describe(state: &AppState, name: &str) -> (String, String) {
 pub(crate) fn describe_all(state: &AppState, names: &[&str]) -> Vec<(String, String)> {
     let catalog: Vec<candela_core::SignalDesc> = candela_sensors::alias_catalog()
         .into_iter()
+        .chain(crate::pc_power::signal_catalog())
         .chain(state.lcds.reading_catalog())
         .collect();
     let sensors = lock(&state.sensors);
@@ -863,6 +883,24 @@ mod tests {
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn every_short_name_has_its_words_in_the_five_languages() {
+        let all = [
+            "cpu.temp", "cpu.load", "cpu.power", "cpu.clock", "gpu.temp", "gpu.hotspot", "gpu.vram_temp", "gpu.load",
+            "gpu.power", "gpu.clock", "gpu.fan", "mem.load", "disk.temp", "disk.used", "disk.read", "disk.write",
+            "net.down", "net.up", crate::batteries::LOWEST, COOLANT, AIO_COOLANT,
+        ];
+        for name in all {
+            let english = short_label(name).unwrap();
+            assert_eq!(short_name(name, words::Lang::En), Some(english), "{name}");
+            for lang in words::Lang::ALL {
+                assert!(short_name(name, lang).is_some_and(|w| !w.is_empty()), "{name} in {lang:?}");
+            }
+        }
+        assert_eq!(short_name(COOLANT, words::Lang::De), Some("Kühlmittel"));
+        assert_eq!(short_name("sensor:cpu-0", words::Lang::De), None);
     }
 
     #[test]

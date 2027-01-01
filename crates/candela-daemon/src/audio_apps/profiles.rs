@@ -36,6 +36,10 @@ pub struct GameProfile {
     pub chatmix: Option<i32>,
     /// The default output while it applies, by id.
     pub output: Option<String>,
+    /// That output's name, to find it again under a new id (another USB port) and to
+    /// say which one isn't connected.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub output_name: String,
 }
 
 /// The table, as the configuration keeps it (`audio_apps.game_profiles`).

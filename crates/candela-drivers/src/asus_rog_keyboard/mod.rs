@@ -235,8 +235,9 @@ impl<I: HidIo> RogKeyboard<I> {
         info: DeviceInfo,
     ) -> DeviceResult<Self> {
         if found == Found::Pretends || found == Found::Silent && !port.way.by_air() {
+            tracing::info!("ASUS ROG keyboard: no answer to the state request (12 00)");
             return Err(DeviceError::Protocol(
-                "no answer to the state request (12 00)".into(),
+                "it doesn't answer when Candela asks for its state".into(),
             ));
         }
         let mut d = Self {

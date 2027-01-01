@@ -102,7 +102,7 @@ fn war_thunder_s_bindings_parts_and_sticks_have_their_limits() {
         blk(&buttons, &s)
     };
     let keys = read("war_thunder", &sticks(100)).unwrap();
-    assert_eq!(keys.actions[1].bindings[0].parts, [keys::Part::Other("Stick 0, button 8".into())]);
+    assert_eq!(keys.actions[1].bindings[0].parts, [keys::Part::Stick { device: "Stick 0".into(), button: 8 }]);
     refused("war_thunder", &sticks(101), "more than 100 sticks and pads");
 }
 

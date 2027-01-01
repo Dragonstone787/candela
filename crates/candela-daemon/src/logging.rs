@@ -12,7 +12,7 @@ use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{EnvFilter, Registry, fmt, reload};
@@ -68,11 +68,17 @@ struct Sink {
 /// The log file, which moves on when it reaches its cap.
 struct LogFile {
     path: PathBuf,
-    /// None while it can't be opened again after moving on.
+    /// None while it can't be opened (at the start, or again after moving on): tried
+    /// again at a line after [`OPEN_AGAIN`].
     file: Option<std::fs::File>,
     size: u64,
     max: u64,
+    /// When it was last tried, while it is closed.
+    tried: Option<Instant>,
 }
+
+/// How often a log file that can't be opened is tried again.
+const OPEN_AGAIN: Duration = Duration::from_secs(60);
 
 impl LogFile {
     /// Opens the log for appending; one already over the cap moves on first.
@@ -87,10 +93,30 @@ impl LogFile {
             file: Some(file),
             size,
             max,
+            tried: None,
         })
     }
 
-    fn write(&mut self, line: &[u8]) {
+    /// A log that couldn't be opened now: tried again at the lines after
+    /// [`OPEN_AGAIN`], so trouble at the start (a full drive) doesn't cost the log.
+    fn closed(path: PathBuf, max: u64) -> Self {
+        Self {
+            path,
+            file: None,
+            size: 0,
+            max,
+            tried: Some(Instant::now()),
+        }
+    }
+
+    /// Writes a line; false while the file isn't open.
+    fn write(&mut self, line: &[u8]) -> bool {
+        if self.file.is_none() && self.tried.is_none_or(|t| t.elapsed() >= OPEN_AGAIN) {
+            self.tried = Some(Instant::now());
+            if let Ok(again) = Self::open(self.path.clone(), self.max) {
+                *self = again;
+            }
+        }
         if self.size > 0 && self.size + line.len() as u64 > self.max {
             // Closed first: Windows doesn't move a file that is open.
             self.file = None;
@@ -103,6 +129,10 @@ impl LogFile {
         {
             self.size += line.len() as u64;
         }
+        if self.file.is_none() && self.tried.is_none() {
+            self.tried = Some(Instant::now());
+        }
+        self.file.is_some()
     }
 }
 
@@ -154,15 +184,13 @@ impl Drop for Line<'_> {
         if self.buf.is_empty() {
             return;
         }
-        match &self.sink.file {
-            Some(file) => {
-                if let Ok(mut f) = file.lock() {
-                    f.write(&self.buf);
-                }
-            }
-            None => {
-                let _ = std::io::stdout().write_all(&self.buf);
-            }
+        let written = self
+            .sink
+            .file
+            .as_ref()
+            .is_some_and(|file| file.lock().is_ok_and(|mut f| f.write(&self.buf)));
+        if !written {
+            let _ = std::io::stdout().write_all(&self.buf);
         }
         if CONSOLE.load(Ordering::Relaxed) {
             to_window(&self.buf);
@@ -268,7 +296,11 @@ pub fn init(background: bool) {
                 file = Some(Mutex::new(f));
                 let _ = FILE.set(path);
             }
-            Err(e) => eprintln!("cannot open the log {}: {e}", path.display()),
+            Err(e) => {
+                eprintln!("cannot open the log {}: {e}; tried again every minute", path.display());
+                file = Some(Mutex::new(LogFile::closed(path.clone(), MAX_LOG_FILE)));
+                let _ = FILE.set(path);
+            }
         }
     }
     let ansi = file.is_none() && !cfg!(windows);
@@ -715,6 +747,25 @@ mod tests {
         std::fs::write(&path, [b'x'; 150]).unwrap();
         let log = LogFile::open(path.clone(), 100).unwrap();
         assert_eq!((log.size, read(older(&path, 1)).len()), (0, 150));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A log that couldn't be opened at the start is tried again a minute later.
+    #[test]
+    fn a_log_that_cant_be_opened_is_tried_again() {
+        let dir = std::env::temp_dir().join(format!("candela-log-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // A file where the folder should be: nothing can be opened in it.
+        std::fs::write(&dir, b"x").unwrap();
+        let path = dir.join("candela.log");
+        assert!(LogFile::open(path.clone(), 1000).is_err());
+        let mut log = LogFile::closed(path.clone(), 1000);
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(!log.write(b"too soon\n"), "not before a minute");
+        log.tried = Instant::now().checked_sub(OPEN_AGAIN);
+        assert!(log.write(b"later\n"));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "later\n");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

@@ -2,18 +2,18 @@ import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   decimalsFor, fieldNum, fmtAgo, fmtFixed, fmtNum, fmtPct, fmtRpm, fmtTemp, fmtUptime, fmtValue, humanize, jsonErrorText,
-  ledsText, listText, numberSame, plural, sensorHardware, sentenceCase, servedValue,
+  ledsText, listText, numberSame, plural, sensorHardware, sentenceCase, servedValue, unitText,
 } from '../js/lib/format.js';
-import { setLanguage } from '../js/lib/i18n.js';
+import { formatNumber, setLanguage } from '../js/lib/i18n.js';
 import { decimalMark, numberText, readNumber } from '../js/lib/number.js';
 
 afterEach(() => setLanguage('en', {}));
 
 test('numbers have the decimal mark of the language on show; the value of a number field keeps its point', () => {
-  assert.deepEqual([fmtNum(1.5), fmtFixed(1.5, 2), fmtValue(1.2345, 'V'), fieldNum(1.5)], ['1.5', '1.50', '1.234', '1.5']);
+  assert.deepEqual([fmtNum(1.5), fmtFixed(1.5, 2), fmtValue(1.2345, 'V'), fieldNum(1.5)], ['1.5', '1.50', '1.235', '1.5']);
   for (const lang of ['de', 'fr', 'es', 'pt-BR']) {
     setLanguage(lang, {});
-    assert.deepEqual([fmtNum(1.5), fmtFixed(1.5, 2), fmtValue(1.2345, 'V'), fieldNum(1.5)], ['1,5', '1,50', '1,234', '1.5'], lang);
+    assert.deepEqual([fmtNum(1.5), fmtFixed(1.5, 2), fmtValue(1.2345, 'V'), fieldNum(1.5)], ['1,5', '1,50', '1,235', '1.5'], lang);
     assert.equal(numberText(0.5, 'V'), '0,5 V');
     assert.deepEqual([servedValue('29.6 °C'), servedValue('60 °C'), servedValue('v1.2')], ['29,6 °C', '60 °C', 'v1.2']);
     assert.equal(decimalMark(), ',');
@@ -22,13 +22,37 @@ test('numbers have the decimal mark of the language on show; the value of a numb
   }
 });
 
+test('numbers as in the reader\'s region, and read back from a field by the same rule', () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    for (const [region, lang, big, small] of [
+      ['es-MX', 'es', /^12,345\.6$/, '1.5'], ['de-CH', 'de', /^12[’']345\.6$/, '1.5'], ['de-AT', 'de', /^12\s345,6$/, '1,5'],
+      ['en-IN', 'en', /^12,345\.6$/, '1.5'], ['en-US', 'en', /^12,345\.6$/, '1.5'],
+    ]) {
+      Object.defineProperty(globalThis, 'navigator', { value: { languages: [region] }, configurable: true });
+      setLanguage(lang, {});
+      const written = formatNumber(12345.6);
+      assert.match(written, /** @type {RegExp} */ (big), region);
+      assert.equal(fmtNum(1.5), small, region);
+      assert.equal(readNumber(written, { decimal: decimalMark() }), 12345.6, `${region} reads back ${written}`);
+      assert.equal(readNumber(fmtNum(1.5), { decimal: decimalMark() }), 1.5, region);
+      assert.equal(readNumber(formatNumber(1234567.25), { decimal: decimalMark() }), 1234567.25, region);
+    }
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'navigator', was);
+    else delete (/** @type {any} */ (globalThis)).navigator;
+  }
+});
+
 test('numbers for inputs and readings', () => {
   assert.equal(decimalsFor(0.01), 2);
   assert.equal(decimalsFor(1), 0);
   assert.equal(fmtNum(1.5000001), '1.5');
   assert.equal(fmtNum(NaN), '');
-  assert.equal(fmtValue(1180.4, 'RPM'), '1180');
-  assert.equal(fmtValue(1.2345, 'V'), '1.234');
+  assert.equal(fmtValue(1180.4, 'RPM'), '1,180', 'with the separator, as fmtRpm writes it');
+  assert.equal(fmtValue(12345.6, 'MB/s'), '12,346');
+  assert.equal(fmtValue(1.2345, 'V'), '1.235');
+  assert.deepEqual([unitText('RPM'), unitText('rpm'), unitText('°C'), unitText(undefined)], ['rpm', 'rpm', '°C', '']);
   assert.equal(fmtValue(52.26, '°C'), '52.3');
   assert.equal(fmtValue(3), '3');
   assert.equal(fmtValue(0, '', 'other'), '0', 'a drive’s health warning');
@@ -36,6 +60,9 @@ test('numbers for inputs and readings', () => {
   assert.equal(fmtValue(null), '–');
   assert.equal(fmtRpm(1180.4), '1,180 rpm');
   assert.equal(fmtPct(45.6), '46 %');
+  assert.equal(fmtPct(7.5, 1), '7.5 %', 'one way for every percentage: the number, a space, the sign');
+  assert.equal(fmtPct(24, 1), '24 %', 'no zeros after the point');
+  assert.equal(fmtPct(1234), '1,234 %');
   assert.equal(fmtTemp(undefined), '– °C');
   assert.equal(ledsText(1), '1 LED');
   assert.equal(ledsText(1200), '1,200 LEDs');

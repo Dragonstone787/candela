@@ -119,6 +119,8 @@ pub const SUPPORTED: &[SupportedDevice] = &[
     entry(Model::Q80, "THICC Q80"),
 ];
 
+/// While turbo is off on a cooler, HYTE's limits apply to what Candela sends.
+pub(crate) const NOTE_TURBO_OFF: &str = "Turbo is off on the cooler: its fans stay at 70 % or less, except at 100 %.";
 const STATUS_WAIT: Duration = Duration::from_millis(250);
 const PORT_WAIT: Duration = Duration::from_millis(400);
 const FIRMWARE_WAIT: Duration = Duration::from_millis(300);
@@ -462,6 +464,19 @@ impl Nexus {
         } else {
             duty
         }
+    }
+
+    /// The duty that really goes out to a channel, for its reading: a cooler's fans
+    /// and pump capped while turbo is off, its pump never below its floor.
+    fn sent_duty(&self, channel: &str) -> u8 {
+        if let Some(port) = channel.strip_prefix("port").and_then(|n| n.parse::<u8>().ok()) {
+            return self.port_duty(port);
+        }
+        if channel != PUMP || !self.model().cooler() {
+            return self.duty(channel);
+        }
+        let value = self.main_value();
+        (wire::PUMP_FLOOR..=100).rev().find(|d| wire::pump_value(*d) <= value).unwrap_or(wire::PUMP_FLOOR)
     }
 
     /// Byte 5 of the control message: the 4-pin duty, or the pump value.
@@ -810,7 +825,9 @@ impl Device for Nexus {
 
     fn capabilities(&self) -> Capabilities {
         // Asked at least every 0.7 s or so, for a status request every 2 s at most.
-        Capabilities::live(MAX_FPS)
+        let caps = Capabilities::live(MAX_FPS);
+        let caps = if self.model().cooler() && self.status.is_some_and(|s| s.turbo_off()) { caps.with_note(NOTE_TURBO_OFF) } else { caps };
+        caps
             .with_keepalive(Duration::from_millis(1400))
             .with_note(
                 "Untested. Nothing is saved on it: about 5 seconds after Candela stops, its own \
@@ -1029,7 +1046,7 @@ impl Device for Nexus {
                         .filter(|(_, c)| c.misses < 3)
                         .and_then(|(_, c)| c.speeds().min())
                 };
-                let duty = driven.then(|| f32::from(self.duty(&ch.id)));
+                let duty = driven.then(|| f32::from(self.sent_duty(&ch.id)));
                 FanReading::new(ch.id, rpm, duty)
             })
             .collect()

@@ -204,3 +204,43 @@ fn a_low_battery_tells_whose_it_is() {
     let log = lock(&rig.state.alerts.log);
     assert_eq!(log.back().unwrap().text, "no battery in use is low any more");
 }
+
+/// "A device warns of danger" comes once, the first time one does, and a deleted one
+/// stays away.
+#[test]
+fn the_danger_alert_comes_when_a_device_first_warns() {
+    let rig = Rig::new("offered-danger", false, default_rules());
+    let mut cfg = lock(&rig.state.config).clone();
+    assert!(!crate::alerts::offered::offer_danger(&mut cfg, false));
+    assert!(crate::alerts::offered::offer_danger(&mut cfg, true));
+    let danger = cfg.alerts.last().unwrap().clone();
+    assert_eq!((danger.id.as_str(), danger.name.as_str(), danger.when), ("a5", "A device warns of danger", Condition::Danger));
+    assert!(danger.enabled && danger.notify && danger.power == PowerAction::None);
+    assert!(!crate::alerts::offered::offer_danger(&mut cfg, true), "once");
+    cfg.alerts.pop();
+    assert!(!crate::alerts::offered::offer_danger(&mut cfg, true), "deleted, it stays away");
+    assert_eq!(cfg.alerts.len(), 4);
+}
+
+#[test]
+fn the_list_of_alerts_says_what_their_readings_are_as_a_person_would() {
+    use candela_core::SensorKind as K;
+    let rig = Rig::new("offered-values", false, Vec::new());
+    read(&rig, "drive/a-1/temp", "Fast SSD", "Temperature", K::Temperature, 47.0);
+    read(&rig, "drive/a-1/temp_limit", "Fast SSD", "Temperature limit", K::Temperature, 70.0);
+    read(&rig, "drive/b-2/temp", "Cool disk", "Temperature", K::Temperature, 30.0);
+    read(&rig, "volume/d/used", "Volumes", "D: used", K::Load, 95.0);
+    pins(&rig, "0", [6.1, 6.0, 5.9, 6.2, 6.0, 6.1]);
+    let said = |signal: &str, value: f64| {
+        let rule = AlertRule { signal: signal.into(), ..hot_rule(PowerAction::None) };
+        crate::alerts::offered::value_text(&rig.state, Lang::En, &rule, Some(value))
+    };
+    assert_eq!(said(DRIVE_HEAT_SIGNAL, 67.1).as_deref(), Some("Fast SSD, 47 °C of 70 °C"));
+    assert_eq!(said("disk.fault", 0.0).as_deref(), Some("All drives fine"));
+    assert_eq!(said(PINS_IDLE, 0.0).as_deref(), Some("All 6 pins carry current"));
+    assert_eq!(said(PIN_MAX, 6.2).as_deref(), Some("pin 4, 6.2 A"));
+    assert_eq!(said("disk.used", 95.0).as_deref(), Some("D:, 95 %"));
+    assert_eq!(said("cpu.temp", 50.0), None, "a plain reading stays a number");
+}
+
+const DRIVE_HEAT_SIGNAL: &str = "disk.temp_load";

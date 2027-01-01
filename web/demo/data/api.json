@@ -41,12 +41,12 @@
       {"description":"Flaps (0 retracted, 1 fully down)","name":"wt.flaps","range":[0,1],"unit":""},
       {"description":"Air brake (0 closed, 1 open)","name":"wt.airbrake","range":[0,1],"unit":""},
       {"description":"Oil temperature","name":"wt.oil_temp","range":[0,150],"unit":"°C"},
-      {"description":"Water (coolant) temperature","name":"wt.water_temp","range":[0,150],"unit":"°C"},
+      {"description":"Engine temperature","name":"wt.water_temp","range":[0,150],"unit":"°C"},
       {"description":"Tank crew left, as a fraction","name":"wt.crew","range":[0,1],"unit":""},
       {"description":"Tank gear (0 neutral, negative reverse)","name":"wt.tank_gear","range":[-2,8],"unit":""},
       {"description":"1 while you control a vehicle","name":"wt.in_vehicle","range":[0,1],"unit":""},
       {"description":"1 while a battle is loaded","name":"wt.in_match","range":[0,1],"unit":""},
-      {"description":"Your kills in this battle (needs player_name)","name":"wt.kills","range":[0,10],"unit":""}
+      {"description":"Your kills in this battle (needs your in-game name)","name":"wt.kills","range":[0,10],"unit":""}
      ],
      "status":{
       "detail":null,
@@ -115,6 +115,7 @@
      "state":"ok",
      "text":null,
      "title":"Critical temperature",
+     "watched":["cpu","gpu","coolant"],
      "when":"critical"
     },
     {
@@ -140,6 +141,7 @@
      "title":"WireView fault",
      "unit":"",
      "value":null,
+     "value_text":null,
      "when":"above"
     },
     {
@@ -187,6 +189,7 @@
      "title":"Power pin current high",
      "unit":"A",
      "value":4,
+     "value_text":"pin 4, 4 A",
      "when":"above"
     },
     {
@@ -212,6 +215,7 @@
      "title":"Power pin without current",
      "unit":"",
      "value":0,
+     "value_text":"All 6 pins carry current",
      "when":"above"
     },
     {
@@ -237,6 +241,7 @@
      "title":"Drive too hot",
      "unit":"%",
      "value":67.1,
+     "value_text":"Demo NVMe SSD 2TB, 55 °C of 82 °C",
      "when":"above"
     },
     {
@@ -262,6 +267,7 @@
      "title":"Drive health warning",
      "unit":"",
      "value":0,
+     "value_text":"All drives fine",
      "when":"above"
     },
     {
@@ -287,6 +293,7 @@
      "title":"Volume nearly full",
      "unit":"%",
      "value":85.2,
+     "value_text":"E:, 85.2 %",
      "when":"above"
     },
     {
@@ -312,6 +319,7 @@
      "title":"Low battery",
      "unit":"%",
      "value":58,
+     "value_text":"ROG Harpe II Extreme Edition 20, 58 %",
      "when":"below"
     }
    ],
@@ -320,6 +328,7 @@
    "live":{"active":[],"countdown":null,"ended":[],"language":"en"},
    "log":[],
    "lost_grace_s":60,
+   "power_allowed":null,
    "power_grace_s":120,
    "uptime_s":9
   }
@@ -361,16 +370,16 @@
    "backend":"demo",
    "error":null,
    "inputs":[
-    {"default":true,"id":"demo-in-mic","linked":null,"name":"Microphone (USB Audio Device)"},
-    {"default":false,"id":"demo-in-headset","linked":null,"name":"Headset Microphone (USB Headset)"},
-    {"default":false,"id":"demo-in-line","linked":null,"name":"Line In (High Definition Audio)"},
-    {"default":false,"id":"demo-in-cable","linked":null,"name":"CABLE Output (VB-Audio Virtual Cable)"}
+    {"bluetooth":false,"default":true,"id":"demo-in-mic","linked":null,"name":"Microphone (USB Audio Device)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-headset","linked":null,"name":"Headset Microphone (USB Headset)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-line","linked":null,"name":"Line In (High Definition Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-cable","linked":null,"name":"CABLE Output (VB-Audio Virtual Cable)"}
    ],
    "outputs":[
-    {"default":true,"id":"demo-out-speakers","linked":null,"name":"Speakers (High Definition Audio)"},
-    {"default":false,"id":"demo-out-headset","linked":null,"name":"Headset Earphone (USB Headset)"},
-    {"default":false,"id":"demo-out-monitor","linked":null,"name":"Monitor (HDMI Display Audio)"},
-    {"default":false,"id":"demo-out-cable","linked":null,"name":"CABLE Input (VB-Audio Virtual Cable)"}
+    {"bluetooth":false,"default":true,"id":"demo-out-speakers","linked":null,"name":"Speakers (High Definition Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-headset","linked":null,"name":"Headset Earphone (USB Headset)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-monitor","linked":null,"name":"Monitor (HDMI Display Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-cable","linked":null,"name":"CABLE Input (VB-Audio Virtual Cable)"}
    ],
    "programs":[
     {
@@ -383,6 +392,7 @@
      "output":null,
      "output_connected":null,
      "output_name":null,
+     "output_set":null,
      "playing":true,
      "plays_on":["demo-out-speakers"],
      "running":true,
@@ -399,6 +409,7 @@
      "output":null,
      "output_connected":null,
      "output_name":null,
+     "output_set":null,
      "playing":true,
      "plays_on":["demo-out-speakers"],
      "running":true,
@@ -415,6 +426,7 @@
      "output":null,
      "output_connected":null,
      "output_name":null,
+     "output_set":null,
      "playing":false,
      "plays_on":["demo-out-speakers"],
      "running":true,
@@ -450,10 +462,10 @@
    ],
    "error":null,
    "inputs":[
-    {"default":true,"id":"demo-in-mic","linked":null,"name":"Microphone (USB Audio Device)"},
-    {"default":false,"id":"demo-in-headset","linked":null,"name":"Headset Microphone (USB Headset)"},
-    {"default":false,"id":"demo-in-line","linked":null,"name":"Line In (High Definition Audio)"},
-    {"default":false,"id":"demo-in-cable","linked":null,"name":"CABLE Output (VB-Audio Virtual Cable)"}
+    {"bluetooth":false,"default":true,"id":"demo-in-mic","linked":null,"name":"Microphone (USB Audio Device)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-headset","linked":null,"name":"Headset Microphone (USB Headset)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-line","linked":null,"name":"Line In (High Definition Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-in-cable","linked":null,"name":"CABLE Output (VB-Audio Virtual Cable)"}
    ],
    "inputs_measured":false,
    "levels":{
@@ -467,10 +479,10 @@
    },
    "meter_range_db":60,
    "outputs":[
-    {"default":true,"id":"demo-out-speakers","linked":null,"name":"Speakers (High Definition Audio)"},
-    {"default":false,"id":"demo-out-headset","linked":null,"name":"Headset Earphone (USB Headset)"},
-    {"default":false,"id":"demo-out-monitor","linked":null,"name":"Monitor (HDMI Display Audio)"},
-    {"default":false,"id":"demo-out-cable","linked":null,"name":"CABLE Input (VB-Audio Virtual Cable)"}
+    {"bluetooth":false,"default":true,"id":"demo-out-speakers","linked":null,"name":"Speakers (High Definition Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-headset","linked":null,"name":"Headset Earphone (USB Headset)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-monitor","linked":null,"name":"Monitor (HDMI Display Audio)"},
+    {"bluetooth":false,"default":false,"id":"demo-out-cable","linked":null,"name":"CABLE Input (VB-Audio Virtual Cable)"}
    ],
    "supported":true,
    "this_pc":true
@@ -1311,60 +1323,54 @@
     {"copies":[],"h":10,"shape":"rect","w":4,"x":8.5,"y":103.9,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":8.5,"y":87.23,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":8.5,"y":70.57,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":27.88,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":42.63,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":57.38,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":72.13,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":86.89,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":101.64,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":116.39,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":131.14,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":145.89,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":160.65,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":175.4,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":190.15,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":204.9,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":219.65,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":234.41,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":249.16,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":263.91,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":278.66,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":293.42,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":308.17,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":322.92,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":337.67,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":352.43,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":367.18,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":381.93,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":396.68,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":411.43,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":426.19,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":440.94,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":455.69,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":470.44,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":485.2,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":499.95,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":514.7,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":529.45,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":544.2,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":558.96,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":573.71,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":588.46,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":603.21,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":617.97,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":632.72,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":647.47,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":662.22,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":676.97,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":691.73,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":706.48,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":721.23,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":735.98,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":750.74,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":765.49,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":780.24,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":794.99,"y":8.5,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":809.74,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":28.8,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":45.39,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":61.99,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":78.59,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":95.18,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":111.78,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":128.38,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":144.97,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":161.57,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":178.16,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":194.76,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":211.36,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":227.95,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":244.55,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":261.15,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":277.74,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":294.34,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":310.93,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":327.53,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":344.13,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":360.72,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":377.32,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":393.92,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":410.51,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":427.11,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":443.7,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":460.3,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":476.9,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":493.49,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":510.09,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":526.69,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":543.28,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":559.88,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":576.47,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":593.07,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":609.67,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":626.26,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":642.86,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":659.46,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":676.05,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":692.65,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":709.24,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":725.84,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":742.44,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":759.03,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":775.63,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":792.23,"y":8.5,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":808.82,"y":8.5,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":70.57,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":87.23,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":103.9,"zone":0},
@@ -1380,60 +1386,54 @@
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":270.57,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":287.23,"zone":0},
     {"copies":[],"h":10,"shape":"rect","w":4,"x":829.12,"y":303.9,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":809.74,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":794.99,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":780.24,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":765.49,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":750.74,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":735.98,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":721.23,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":706.48,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":691.73,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":676.97,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":662.22,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":647.47,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":632.72,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":617.97,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":603.21,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":588.46,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":573.71,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":558.96,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":544.2,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":529.45,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":514.7,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":499.95,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":485.2,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":470.44,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":455.69,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":440.94,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":426.19,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":411.43,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":396.68,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":381.93,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":367.18,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":352.43,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":337.67,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":322.92,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":308.17,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":293.42,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":278.66,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":263.91,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":249.16,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":234.41,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":219.66,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":204.9,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":190.15,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":175.4,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":160.65,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":145.89,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":131.14,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":116.39,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":101.64,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":86.89,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":72.13,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":57.38,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":42.63,"y":365.97,"zone":0},
-    {"copies":[],"h":4,"shape":"rect","w":10,"x":27.88,"y":365.97,"zone":0}
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":808.82,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":792.23,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":775.63,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":759.03,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":742.44,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":725.84,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":709.24,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":692.65,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":676.05,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":659.46,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":642.86,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":626.26,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":609.67,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":593.07,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":576.47,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":559.88,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":543.28,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":526.69,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":510.09,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":493.49,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":476.9,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":460.3,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":443.7,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":427.11,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":410.51,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":393.92,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":377.32,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":360.72,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":344.13,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":327.53,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":310.93,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":294.34,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":277.74,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":261.15,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":244.55,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":227.95,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":211.36,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":194.76,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":178.16,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":161.57,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":144.97,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":128.38,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":111.78,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":95.18,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":78.59,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":61.99,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":45.39,"y":365.97,"zone":0},
+    {"copies":[],"h":4,"shape":"rect","w":10,"x":28.8,"y":365.97,"zone":0}
    ],
    "paths":[
     {
@@ -1450,13 +1450,13 @@
      "zone":0
     },
     {
-     "d":"M23 4 L416.31 4 A2.5 2.5 0 0 1 418.81 6.5 L418.81 10.5 A2.5 2.5 0 0 1 416.31 13 L23 13 A2.5 2.5 0 0 1 20.5 10.5 L20.5 6.5 A2.5 2.5 0 0 1 23 4 Z",
+     "d":"M23 4 L466.1 4 A2.5 2.5 0 0 1 468.6 6.5 L468.6 10.5 A2.5 2.5 0 0 1 466.1 13 L23 13 A2.5 2.5 0 0 1 20.5 10.5 L20.5 6.5 A2.5 2.5 0 0 1 23 4 Z",
      "lod":1,
      "role":"diffuser",
      "zone":0
     },
     {
-     "d":"M421.31 4 L814.62 4 A2.5 2.5 0 0 1 817.12 6.5 L817.12 10.5 A2.5 2.5 0 0 1 814.62 13 L421.31 13 A2.5 2.5 0 0 1 418.81 10.5 L418.81 6.5 A2.5 2.5 0 0 1 421.31 4 Z",
+     "d":"M471.1 4 L814.62 4 A2.5 2.5 0 0 1 817.12 6.5 L817.12 10.5 A2.5 2.5 0 0 1 814.62 13 L471.1 13 A2.5 2.5 0 0 1 468.6 10.5 L468.6 6.5 A2.5 2.5 0 0 1 471.1 4 Z",
      "lod":1,
      "role":"diffuser",
      "zone":0
@@ -1468,24 +1468,24 @@
      "zone":0
     },
     {
-     "d":"M421.31 361.47 L814.62 361.47 A2.5 2.5 0 0 1 817.12 363.97 L817.12 367.97 A2.5 2.5 0 0 1 814.62 370.47 L421.31 370.47 A2.5 2.5 0 0 1 418.81 367.97 L418.81 363.97 A2.5 2.5 0 0 1 421.31 361.47 Z",
+     "d":"M371.52 361.47 L814.62 361.47 A2.5 2.5 0 0 1 817.12 363.97 L817.12 367.97 A2.5 2.5 0 0 1 814.62 370.47 L371.52 370.47 A2.5 2.5 0 0 1 369.02 367.97 L369.02 363.97 A2.5 2.5 0 0 1 371.52 361.47 Z",
      "lod":1,
      "role":"diffuser",
      "zone":0
     },
     {
-     "d":"M23 361.47 L416.31 361.47 A2.5 2.5 0 0 1 418.81 363.97 L418.81 367.97 A2.5 2.5 0 0 1 416.31 370.47 L23 370.47 A2.5 2.5 0 0 1 20.5 367.97 L20.5 363.97 A2.5 2.5 0 0 1 23 361.47 Z",
+     "d":"M23 361.47 L366.52 361.47 A2.5 2.5 0 0 1 369.02 363.97 L369.02 367.97 A2.5 2.5 0 0 1 366.52 370.47 L23 370.47 A2.5 2.5 0 0 1 20.5 367.97 L20.5 363.97 A2.5 2.5 0 0 1 23 361.47 Z",
      "lod":1,
      "role":"diffuser",
      "zone":0
     }
    ],
-   "product":{"id":"corsair.ls100","name":"iCUE LS100 Smart Lighting Strips","variant":"ultrawide 34″ 43:18","vendor":"Corsair"},
+   "product":{"id":"corsair.ls100","name":"iCUE LS100 Smart Lighting Strips","variant":"6 strips","vendor":"Corsair"},
    "screen":null,
    "size_mm":[837.62,374.47],
    "zones":[
-    {"count":138,"name":"Lighting Channel 1","product":null,"rect_mm":[4,4,829.62,366.47],"start":0},
-    {"count":0,"name":"Lighting Channel 2","product":null,"rect_mm":[0,0,0,0],"start":138}
+    {"count":126,"name":"Lighting Channel 1","product":null,"rect_mm":[4,4,829.62,366.47],"start":0},
+    {"count":0,"name":"Lighting Channel 2","product":null,"rect_mm":[0,0,0,0],"start":126}
    ]
   }
  },
@@ -1493,22 +1493,22 @@
   "is":{
    "map":[
     {"count":15,"device":"virtual:ls100","edge":"left","end":0.15,"first":0,"start":0.85,"zone":0},
-    {"count":27,"device":"virtual:ls100","edge":"top","end":0.49,"first":15,"start":0,"zone":0},
-    {"count":27,"device":"virtual:ls100","edge":"top","end":1,"first":42,"start":0.51,"zone":0},
-    {"count":15,"device":"virtual:ls100","edge":"right","end":0.85,"first":69,"start":0.15,"zone":0},
-    {"count":27,"device":"virtual:ls100","edge":"bottom","end":0.51,"first":84,"start":1,"zone":0},
-    {"count":27,"device":"virtual:ls100","edge":"bottom","end":0,"first":111,"start":0.49,"zone":0}
+    {"count":27,"device":"virtual:ls100","edge":"top","end":0.552,"first":15,"start":0.008,"zone":0},
+    {"count":21,"device":"virtual:ls100","edge":"top","end":0.992,"first":42,"start":0.573,"zone":0},
+    {"count":15,"device":"virtual:ls100","edge":"right","end":0.85,"first":63,"start":0.15,"zone":0},
+    {"count":27,"device":"virtual:ls100","edge":"bottom","end":0.448,"first":78,"start":0.992,"zone":0},
+    {"count":21,"device":"virtual:ls100","edge":"bottom","end":0.008,"first":105,"start":0.427,"zone":0}
    ],
    "monitors":[
     {
      "channel":0,
      "map":[
       {"count":15,"device":"virtual:ls100","edge":"left","end":0.15,"first":0,"start":0.85,"zone":0},
-      {"count":27,"device":"virtual:ls100","edge":"top","end":0.49,"first":15,"start":0,"zone":0},
-      {"count":27,"device":"virtual:ls100","edge":"top","end":1,"first":42,"start":0.51,"zone":0},
-      {"count":15,"device":"virtual:ls100","edge":"right","end":0.85,"first":69,"start":0.15,"zone":0},
-      {"count":27,"device":"virtual:ls100","edge":"bottom","end":0.51,"first":84,"start":1,"zone":0},
-      {"count":27,"device":"virtual:ls100","edge":"bottom","end":0,"first":111,"start":0.49,"zone":0}
+      {"count":27,"device":"virtual:ls100","edge":"top","end":0.552,"first":15,"start":0.008,"zone":0},
+      {"count":21,"device":"virtual:ls100","edge":"top","end":0.992,"first":42,"start":0.573,"zone":0},
+      {"count":15,"device":"virtual:ls100","edge":"right","end":0.85,"first":63,"start":0.15,"zone":0},
+      {"count":27,"device":"virtual:ls100","edge":"bottom","end":0.448,"first":78,"start":0.992,"zone":0},
+      {"count":21,"device":"virtual:ls100","edge":"bottom","end":0.008,"first":105,"start":0.427,"zone":0}
      ],
      "monitor":0,
      "name":"Lighting Channel 1"
@@ -1553,24 +1553,22 @@
     "channels":[
      {
       "direction":"clockwise",
-      "mode":"ultrawide",
+      "mode":"strips",
       "monitor":{"aspect":[43,18],"diagonal_in":34},
       "strips":[
        {"edge":"left","length_mm":250,"monitor":0},
        {"edge":"top","length_mm":450,"monitor":0},
-       {"edge":"top","length_mm":450,"monitor":0},
+       {"edge":"top","length_mm":350,"monitor":0},
        {"edge":"right","length_mm":250,"monitor":0},
        {"edge":"bottom","length_mm":450,"monitor":0},
-       {"edge":"bottom","length_mm":450,"monitor":0}
+       {"edge":"bottom","length_mm":350,"monitor":0}
       ]
      },
      {"direction":"clockwise","mode":"none","monitor":{"aspect":[43,18],"diagonal_in":34},"strips":[]}
     ],
     "fit":"physical"
    },
-   "warnings":[
-"Lighting Channel 1: 900 mm of strips on the top edge, which is 797 mm long","Lighting Channel 1: 900 mm of strips on the bottom edge, which is 797 mm long"
-]
+   "warnings":[]
   }
  },
  "/api/devices/virtual%3Amotherboard/drawing":{
@@ -1664,10 +1662,12 @@
      "count":{"can":true,"max":120,"reason":null},
      "fixed":false,
      "free":120,
+     "keep_within":false,
      "max_leds":120,
      "min_leds":0,
      "name":"ADD_GEN2_12 · plug 1",
      "port":0,
+     "rated_ma":null,
      "unfit":{},
      "used":0
     },
@@ -1675,15 +1675,41 @@
      "count":{"can":true,"max":120,"reason":null},
      "fixed":false,
      "free":120,
+     "keep_within":false,
      "max_leds":120,
      "min_leds":0,
      "name":"ADD_GEN2_12 · plug 2",
      "port":1,
+     "rated_ma":null,
      "unfit":{},
      "used":0
     },
-    {"count":{"can":true,"max":120,"reason":null},"fixed":false,"free":120,"max_leds":120,"min_leds":0,"name":"ADD_GEN2_3","port":2,"unfit":{},"used":0},
-    {"count":{"can":true,"max":120,"reason":null},"fixed":false,"free":120,"max_leds":120,"min_leds":0,"name":"ADD_GEN2_4","port":3,"unfit":{},"used":0}
+    {
+     "count":{"can":true,"max":120,"reason":null},
+     "fixed":false,
+     "free":120,
+     "keep_within":false,
+     "max_leds":120,
+     "min_leds":0,
+     "name":"ADD_GEN2_3",
+     "port":2,
+     "rated_ma":null,
+     "unfit":{},
+     "used":0
+    },
+    {
+     "count":{"can":true,"max":120,"reason":null},
+     "fixed":false,
+     "free":120,
+     "keep_within":false,
+     "max_leds":120,
+     "min_leds":0,
+     "name":"ADD_GEN2_4",
+     "port":3,
+     "rated_ma":null,
+     "unfit":{},
+     "used":0
+    }
    ],
    "total_leds":500,
    "used_leds":0
@@ -2292,482 +2318,7 @@
    "supported":true
   }
  },
- "/api/effects":{
-  "is":{
-   "blend_modes":["normal","add","multiply","screen","lighten","darken"],
-   "effects":[
-    {
-     "description":"One colour everywhere.",
-     "example":{"color":"#ff7800","type":"solid"},
-     "kind":"solid",
-     "name":"Solid colour",
-     "params":[{"help":"","key":"color","kind":"color","label":"Colour"}]
-    },
-    {
-     "description":"Colours flowing across every device on the canvas: a rainbow, or any palette, straight, as a spiral or as rings.",
-     "example":{
-      "angle":0,
-      "center_x":0.5,
-      "center_y":0.5,
-      "flow":0,
-      "palette":"rainbow",
-      "saturation":1,
-      "scale":1,
-      "shape":"straight",
-      "softness":1,
-      "speed":0.25,
-      "type":"rainbow_wave"
-     },
-     "kind":"rainbow_wave",
-     "name":"Rainbow wave",
-     "params":[
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
-      {
-       "help":"Straight bands, a spiral round a point, or rings out of a point",
-       "key":"shape",
-       "kind":"choice",
-       "label":"Shape",
-       "option_labels":["Straight","Spiral","Rings"],
-       "options":["straight","spiral","radial"]
-      },
-      {
-       "help":"How many times the effect fits across your setup",
-       "key":"scale",
-       "kind":"number",
-       "label":"Waves across canvas",
-       "marks":[[0.1,"One wide wave"],[0.5,"Once across"],[1,"One wave"],[2,"Two"],[4,"Many narrow"]],
-       "max":4,
-       "min":0.1
-      },
-      {
-       "help":"",
-       "key":"angle",
-       "kind":"number",
-       "label":"Direction",
-       "max":360,
-       "min":0,
-       "show":"direction",
-       "shown_if":{"key":"shape","values":["straight","spiral"]},
-       "unit":"°"
-      },
-      {
-       "help":"Where the spiral or rings start, 0 = left edge",
-       "key":"center_x",
-       "kind":"number",
-       "label":"Centre across",
-       "max":1,
-       "min":0,
-       "shown_if":{"key":"shape","values":["spiral","radial"]}
-      },
-      {"help":"0 = top edge","key":"center_y","kind":"number","label":"Centre down","max":1,"min":0,"shown_if":{"key":"shape","values":["spiral","radial"]}},
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {
-       "help":"Colours flowing into each other, or bands with edges",
-       "key":"softness",
-       "kind":"number",
-       "label":"Softness",
-       "marks":[[0,"Hard bands"],[0.5,"Soft bands"],[1,"Flowing"]],
-       "max":1,
-       "min":0
-      },
-      {
-       "help":"Even bands, or edges that ripple and bleed like watercolour",
-       "key":"flow",
-       "kind":"number",
-       "label":"Flow",
-       "marks":[[0,"Even"],[0.5,"Like watercolour"],[1,"Wandering"]],
-       "max":1,
-       "min":0
-      },
-      {
-       "help":"",
-       "key":"saturation",
-       "kind":"number",
-       "label":"Colour strength",
-       "marks":[[0,"White"],[0.5,"Pastel"],[1,"Full colour"]],
-       "max":1,
-       "min":0,
-       "show":"percent"
-      }
-     ]
-    },
-    {
-     "description":"Soft blotches of colour drifting and bleeding into each other, like paint on wet paper.",
-     "example":{"palette":"watercolour","saturation":1,"size":1,"softness":0.6,"speed":0.15,"type":"watercolour"},
-     "kind":"watercolour",
-     "name":"Watercolour",
-     "params":[
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":1,"min":0,"show":"speed"},
-      {
-       "help":"1 fits about two blotches across the setup",
-       "key":"size",
-       "kind":"number",
-       "label":"Blotch size",
-       "marks":[[0.2,"Fine"],[1,"Medium"],[4,"Large"]],
-       "max":4,
-       "min":0.2
-      },
-      {
-       "help":"Crisp blotches with darker edges, or colours fully blended",
-       "key":"softness",
-       "kind":"number",
-       "label":"Softness",
-       "marks":[[0,"Crisp"],[0.6,"Soft"],[1,"Blended"]],
-       "max":1,
-       "min":0
-      },
-      {
-       "help":"",
-       "key":"saturation",
-       "kind":"number",
-       "label":"Colour strength",
-       "marks":[[0,"White"],[0.5,"Pastel"],[1,"Full colour"]],
-       "max":1,
-       "min":0,
-       "show":"percent"
-      }
-     ]
-    },
-    {
-     "description":"A palette laid across the canvas, optionally scrolling.",
-     "example":{"angle":0,"palette":"sunset","scale":1,"speed":0.05,"type":"gradient"},
-     "kind":"gradient",
-     "name":"Gradient",
-     "params":[
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
-      {"help":"How many times the effect fits across your setup","key":"scale","kind":"number","label":"Repeats","max":4,"min":0.1}
-     ],
-     "retired":true
-    },
-    {
-     "description":"Everything fades through the colour wheel together.",
-     "example":{"saturation":1,"speed":0.1,"type":"spectrum_cycle"},
-     "kind":"spectrum_cycle",
-     "name":"Spectrum cycle",
-     "params":[
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":1,"min":-1,"show":"speed"},
-      {"help":"","key":"saturation","kind":"number","label":"Colour strength","max":1,"min":0,"show":"percent"}
-     ]
-    },
-    {
-     "description":"Slow fade in and out, stepping through the colours.",
-     "example":{"colors":["#00a0ff"],"min":0,"period":4,"type":"breathing"},
-     "kind":"breathing",
-     "name":"Breathing",
-     "params":[
-      {"help":"","key":"colors","kind":"colors","label":"Colours"},
-      {"help":"","key":"period","kind":"bindable","label":"Breath length","max":20,"min":0.5,"unit":"s"},
-      {"help":"","key":"min","kind":"number","label":"Lowest brightness","max":1,"min":0,"show":"percent"}
-     ]
-    },
-    {
-     "description":"Smooth flowing noise through a palette.",
-     "example":{"palette":"party","scale":1,"speed":0.25,"type":"plasma"},
-     "kind":"plasma",
-     "name":"Plasma",
-     "params":[
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":0,"show":"speed"},
-      {"help":"How many times the effect fits across your setup","key":"scale","kind":"number","label":"Detail","max":4,"min":0.2}
-     ]
-    },
-    {
-     "description":"Flames rising from the bottom of the canvas.",
-     "example":{"intensity":1,"palette":"fire","speed":1,"type":"fire"},
-     "kind":"fire",
-     "name":"Fire",
-     "params":[
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {"help":"Bind to GPU power for a load-reactive fire","key":"intensity","kind":"bindable","label":"Intensity","max":2,"min":0,"show":"percent"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":3,"min":0,"show":"speed"}
-     ]
-    },
-    {
-     "description":"Random sparkles fading out.",
-     "example":{"background":"#000000","colors":[],"density":0.15,"fade":0.8,"type":"twinkle"},
-     "kind":"twinkle",
-     "name":"Twinkle",
-     "params":[
-      {"help":"","key":"colors","kind":"colors","label":"Colours (empty = random)"},
-      {"help":"","key":"density","kind":"number","label":"Sparkles","max":2,"min":0},
-      {"help":"","key":"fade","kind":"number","label":"Fade time","max":5,"min":0.05,"unit":"s"},
-      {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
-     ]
-    },
-    {
-     "description":"A comet running along every zone (around fan rings, along strips).",
-     "example":{"bounce":false,"colors":["#ff2800"],"count":1,"length":0.35,"speed":0.5,"type":"chase"},
-     "kind":"chase",
-     "name":"Chase",
-     "params":[
-      {"help":"","key":"colors","kind":"colors","label":"Colours (per zone)"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":3,"min":-3,"show":"speed"},
-      {"help":"","key":"length","kind":"number","label":"Tail length","max":1,"min":0.05,"show":"percent"},
-      {"help":"","int":true,"key":"count","kind":"number","label":"How many","max":8,"min":1},
-      {"help":"","key":"bounce","kind":"bool","label":"There and back"}
-     ]
-    },
-    {
-     "description":"A band of light sweeping across the canvas.",
-     "example":{"angle":0,"background":"#000000","bounce":false,"color":"#00c8ff","speed":0.3,"tail":0,"type":"sweep","width":0.15},
-     "kind":"sweep",
-     "name":"Sweep",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":-2,"show":"speed"},
-      {"help":"","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"},
-      {"help":"The glow it leaves behind","key":"tail","kind":"number","label":"Tail","max":1,"min":0,"show":"percent"},
-      {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
-      {"help":"","key":"bounce","kind":"bool","label":"There and back"},
-      {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
-     ]
-    },
-    {
-     "description":"Drops falling across your setup, each with a tail.",
-     "example":{"amount":0.5,"angle":90,"background":"#000000","colors":["#1e6eff","#3caaff","#aadcff"],"length":0.15,"speed":0.4,"type":"rain"},
-     "kind":"rain",
-     "name":"Rain",
-     "params":[
-      {"help":"","key":"colors","kind":"colors","label":"Colours"},
-      {
-       "help":"",
-       "key":"amount",
-       "kind":"number",
-       "label":"How much",
-       "marks":[[0.1,"A few drops"],[0.35,"Light rain"],[0.6,"Rain"],[1,"Downpour"]],
-       "max":1,
-       "min":0
-      },
-      {"help":"","key":"speed","kind":"bindable","label":"Speed","max":2,"min":0,"show":"speed"},
-      {"help":"","key":"length","kind":"number","label":"Tail length","max":1,"min":0.05,"show":"percent"},
-      {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
-      {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
-     ]
-    },
-    {
-     "description":"Shows a live value, from a sensor or a game (War Thunder's fuel, say): a bar that fills, or one colour.",
-     "example":{
-      "background":"#000000",
-      "direction":"along",
-      "mode":"fill",
-      "palette":"heat",
-      "type":"gauge",
-      "value":{"fallback":null,"input":[30,90],"output":[0,1],"signal":"gpu.temp","smoothing":1}
-     },
-     "kind":"gauge",
-     "name":"Gauge",
-     "params":[
-      {"help":"Bind to a sensor or a game value, e.g. GPU temperature 30-90 °C or wt.fuel","key":"value","kind":"bindable","label":"Value","max":1,"min":0},
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {"help":"","key":"mode","kind":"choice","label":"Mode","option_labels":["Fill","Colour"],"options":["fill","color"]},
-      {
-       "help":"along: each zone fills from its first LED; left_to_right and the like make one bar across the LEDs this layer lights, by where they sit; custom: in the order you pick on the device",
-       "key":"direction",
-       "kind":"choice",
-       "label":"Direction",
-       "option_labels":["Along each zone","Left to right","Right to left","Bottom to top","Top to bottom","Custom order"],
-       "options":["along","left_to_right","right_to_left","bottom_to_top","top_to_bottom","custom"]
-      },
-      {"help":"With direction custom: click the LEDs in the order the bar fills them","key":"order","kind":"led_order","label":"Fill order"},
-      {"advanced":true,"help":"Colour behind the effect","key":"background","kind":"color","label":"Background"}
-     ]
-    },
-    {
-     "description":"LEDs behind a monitor take their colour from the screen edge in front of them, like an ambient-light TV. Capture runs only while a layer uses this effect.",
-     "example":{
-      "depth":0.12,
-      "fade_ms":1000,
-      "hold_ms":500,
-      "letterbox":true,
-      "map":[],
-      "saturation":1,
-      "screen":0,
-      "smoothing_ms":150,
-      "type":"screen_ambience",
-      "unmapped":"canvas"
-     },
-     "kind":"screen_ambience",
-     "name":"Screen ambience",
-     "params":[
-      {"help":"The monitor to follow","key":"screen","kind":"monitor","label":"Screen"},
-      {"help":"Which LEDs sit along which screen edge","key":"map","kind":"edge_map","label":"LED map"},
-      {
-       "advanced":true,
-       "help":"canvas: sample the screen at the LED's canvas position; off: leave them to the layers below",
-       "key":"unmapped",
-       "kind":"choice",
-       "label":"Unmapped LEDs",
-       "option_labels":["From the screen","Leave to the layers below"],
-       "options":["canvas","off"]
-      },
-      {
-       "advanced":true,
-       "help":"How far into the picture each LED looks",
-       "key":"depth",
-       "kind":"number",
-       "label":"How far in it looks",
-       "max":0.5,
-       "min":0.02,
-       "show":"percent"
-      },
-      {
-       "advanced":true,
-       "help":"Higher is calmer, lower reacts faster",
-       "key":"smoothing_ms",
-       "kind":"number",
-       "label":"Smoothing",
-       "max":1000,
-       "min":0,
-       "show":"seconds",
-       "unit":"s"
-      },
-      {"help":"","key":"saturation","kind":"number","label":"Colour strength","max":2,"min":0,"show":"percent"},
-      {"advanced":true,"help":"Ignore letterbox and pillarbox bars","key":"letterbox","kind":"bool","label":"Skip black bars"},
-      {
-       "help":"Keep the last colours this long when capture stops, or the picture goes black outside a game",
-       "key":"hold_ms",
-       "kind":"number",
-       "label":"Hold on black",
-       "max":10000,
-       "min":0,
-       "show":"seconds",
-       "unit":"s"
-      },
-      {"help":"Fade time after the hold","key":"fade_ms","kind":"number","label":"Then fade out","max":20000,"min":0,"show":"seconds","unit":"s"}
-     ]
-    },
-    {
-     "description":"Lights to what the PC plays, or a microphone or one app: a level bar, a spectrum or a pulse on the beat. Sound is analysed only while a layer uses it.",
-     "example":{"background":"#000000","direction":"along","mode":"spectrum","palette":"heat","pulse":"beat","sensitivity":1,"smoothing_ms":0,"type":"audio"},
-     "kind":"audio",
-     "name":"Audio",
-     "params":[
-      {
-       "help":"level: a bar that fills with the loudness; spectrum: the bands from bass to treble; pulse: everything lights up with the beat or the loudness",
-       "key":"mode",
-       "kind":"choice",
-       "label":"Mode",
-       "option_labels":["Level","Spectrum","Pulse"],
-       "options":["level","spectrum","pulse"]
-      },
-      {"help":"Pick a palette, or make your own","key":"palette","kind":"palette","label":"Palette"},
-      {
-       "help":"along: along each zone; the others run across the LEDs this layer lights, by where they sit",
-       "key":"direction",
-       "kind":"choice",
-       "label":"Direction",
-       "option_labels":["Along each zone","Left to right","Right to left","Bottom to top","Top to bottom"],
-       "options":["along","left_to_right","right_to_left","bottom_to_top","top_to_bottom"]
-      },
-      {
-       "help":"pulse mode: a flash on every beat, or the loudness",
-       "key":"pulse",
-       "kind":"choice",
-       "label":"Pulse follows",
-       "option_labels":["The beat","Level"],
-       "options":["beat","level"]
-      },
-      {"help":"Above 1 for quiet sound","key":"sensitivity","kind":"number","label":"Sensitivity","max":4,"min":0.25,"unit":"×"},
-      {
-       "advanced":true,
-       "help":"How slowly lights fall back; rises show at once",
-       "key":"smoothing_ms",
-       "kind":"number",
-       "label":"Smoothing",
-       "max":1000,
-       "min":0,
-       "show":"seconds",
-       "unit":"s"
-      },
-      {"advanced":true,"help":"The unlit part, and everything while there is no sound","key":"background","kind":"color","label":"Background"},
-      {"help":"What this layer listens to: the choice on the Audio page, or its own device or app","key":"source","kind":"audio_source","label":"Sound from"}
-     ]
-    }
-   ],
-   "palettes":["rainbow","fire","heat","ocean","forest","lava","sunset","ice","neon","party","toxic","gold","watercolour","pastel"],
-   "reactions":[
-    {
-     "description":"Everything flashes the colour, then fades out.",
-     "example":{"color":"#ffbe00","duration_ms":450,"type":"flash"},
-     "kind":"flash",
-     "name":"Flash",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"}
-     ]
-    },
-    {
-     "description":"A ring expanding from a point on the canvas.",
-     "example":{"color":"#ffbe00","duration_ms":900,"origin":null,"type":"ripple","width":0.12},
-     "kind":"ripple",
-     "name":"Ripple",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
-      {"help":"How wide the band of light is","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"},
-      {"help":"","key":"origin","kind":"origin","label":"Starts from"}
-     ]
-    },
-    {
-     "description":"A few smooth pulses.",
-     "example":{"color":"#ffbe00","count":3,"period_ms":300,"type":"pulse"},
-     "kind":"pulse",
-     "name":"Pulse",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","int":true,"key":"count","kind":"number","label":"Pulses","max":10,"min":1,"step":1},
-      {"help":"","key":"period_ms","kind":"number","label":"Each pulse","max":2000,"min":100,"show":"seconds","unit":"s"}
-     ]
-    },
-    {
-     "description":"Hard on/off flashing.",
-     "example":{"color":"#ffbe00","duration_ms":600,"hz":3,"type":"strobe"},
-     "kind":"strobe",
-     "name":"Strobe",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
-      {"help":"","key":"hz","kind":"number","label":"Flashes","max":10,"min":0.5,"unit":"per second"}
-     ]
-    },
-    {
-     "description":"One band of light crossing the canvas.",
-     "example":{"angle":0,"color":"#ffbe00","duration_ms":700,"type":"sweep","width":0.2},
-     "kind":"sweep",
-     "name":"Sweep",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {"help":"","key":"duration_ms","kind":"number","label":"Length","max":3000,"min":100,"show":"seconds","unit":"s"},
-      {"help":"","key":"angle","kind":"number","label":"Direction","max":360,"min":0,"show":"direction","unit":"°"},
-      {"help":"How wide the band of light is","key":"width","kind":"number","label":"Width","max":1,"min":0.02,"show":"percent"}
-     ]
-    },
-    {
-     "description":"The colour stays on without flashing, with a short fade in and out.",
-     "example":{"color":"#ffbe00","duration_ms":1000,"fade_ms":150,"type":"solid"},
-     "kind":"solid",
-     "name":"Steady colour",
-     "params":[
-      {"help":"","key":"color","kind":"color","label":"Colour"},
-      {
-       "help":"How long it stays on, unless it stays on while the event lasts",
-       "key":"duration_ms",
-       "kind":"number",
-       "label":"Length",
-       "max":10000,
-       "min":100,
-       "show":"seconds",
-       "unit":"s"
-      },
-      {"help":"How long it takes to fade in and out","key":"fade_ms","kind":"number","label":"Fade","max":1000,"min":0,"show":"seconds","unit":"s"}
-     ]
-    }
-   ]
-  }
- },
+ "/api/effects":{"file":"effects.json"},
  "/api/fans":{
   "is":{
    "channels":[
@@ -2775,6 +2326,7 @@
      "channel":"port1",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":"c1",
       "curves":[],
       "duty":50,
@@ -2792,6 +2344,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:hub",
      "device_name":"UNI HUB SL-INF",
@@ -2806,6 +2359,8 @@
      "name":"Port 1",
      "no_test":null,
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -2815,6 +2370,7 @@
      "channel":"port2",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":"c1",
       "curves":[],
       "duty":50,
@@ -2832,6 +2388,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:hub",
      "device_name":"UNI HUB SL-INF",
@@ -2846,6 +2403,8 @@
      "name":"Port 2",
      "no_test":null,
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -2855,6 +2414,7 @@
      "channel":"port3",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":null,
       "curves":[],
       "duty":50,
@@ -2872,6 +2432,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:hub",
      "device_name":"UNI HUB SL-INF",
@@ -2886,6 +2447,8 @@
      "name":"Port 3",
      "no_test":null,
      "off":null,
+     "preset_sensors":["cpu.temp"],
+     "pump_header":false,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -2895,6 +2458,7 @@
      "channel":"pump",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":null,
       "curves":[],
       "duty":70,
@@ -2912,6 +2476,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:aio",
      "device_name":"Galahad II LCD",
@@ -2926,6 +2491,8 @@
      "name":"Pump",
      "no_test":null,
      "off":null,
+     "preset_sensors":["cpu.temp"],
+     "pump_header":true,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -2935,6 +2502,7 @@
      "channel":"fans",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":"c2",
       "curves":[],
       "duty":50,
@@ -2952,6 +2520,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:aio",
      "device_name":"Galahad II LCD",
@@ -2966,6 +2535,8 @@
      "name":"Fans",
      "no_test":null,
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -2975,6 +2546,7 @@
      "channel":"fans",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":"c1",
       "curves":[],
       "duty":50,
@@ -2992,6 +2564,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"virtual:wireless",
      "device_name":"SL-INF Wireless · 3 fans",
@@ -3006,6 +2579,8 @@
      "name":"Fans",
      "no_test":null,
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"ok",
      "temp":null,
@@ -3015,6 +2590,7 @@
      "channel":"fan1",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":null,
       "curves":[],
       "duty":50,
@@ -3032,6 +2608,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"demo:gpu0",
      "device_name":"Demo NVIDIA GPU",
@@ -3047,6 +2624,8 @@
      "name":"Fan 1",
      "no_test":"mode",
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"unmanaged",
      "temp":null,
@@ -3056,6 +2635,7 @@
      "channel":"fan2",
      "config":{
       "combine":"max",
+      "connected":null,
       "curve":null,
       "curves":[],
       "duty":50,
@@ -3073,6 +2653,7 @@
       "skip":[],
       "smooth":true
      },
+     "connected":null,
      "curves":[],
      "device":"demo:gpu0",
      "device_name":"Demo NVIDIA GPU",
@@ -3088,6 +2669,8 @@
      "name":"Fan 2",
      "no_test":"mode",
      "off":null,
+     "preset_sensors":null,
+     "pump_header":false,
      "rpm":null,
      "state":"unmanaged",
      "temp":null,
@@ -3118,6 +2701,7 @@
      "smooth":true
     }
    ],
+   "missing":[],
    "presets":[
     {
      "description":"Barely audible at idle (about 590 rpm on SL-INF 120); ramps up late.",
@@ -3172,19 +2756,27 @@
    ],
    "safety":{"active":false,"coolant_critical":60,"cpu_critical":95,"enabled":true,"game_cpu_temp":80,"gpu_critical":90,"hysteresis":5,"reason":null},
    "sensors":[
-    {"hardware":null,"id":"cpu.temp","name":"CPU","unit":"°C","value":70.3},
-    {"hardware":null,"id":"gpu.temp","name":"GPU","unit":"°C","value":49},
-    {"hardware":null,"id":"gpu.hotspot","name":"GPU hot spot","unit":"°C","value":40},
-    {"hardware":null,"id":"gpu.vram_temp","name":"GPU memory","unit":"°C","value":40},
-    {"hardware":null,"id":"wireview.temp","name":"WireView","unit":"°C","value":33.3},
-    {"hardware":null,"id":"disk.temp","name":"Drives: temperature of the hottest","unit":"°C","value":40},
-    {"hardware":null,"id":"aio.coolant_temp","name":"AIO coolant","unit":"°C","value":35.5},
-    {"hardware":"AMD Ryzen 7 9700X","id":"sensor:lhm/amdcpu/0/temperature/3","name":"AMD Ryzen 7 9700X · CCD1 (Tdie)","unit":"°C","value":67.8},
-    {"hardware":"AMD Ryzen 7 9700X","id":"sensor:lhm/amdcpu/0/temperature/2","name":"AMD Ryzen 7 9700X · Core (Tctl/Tdie)","unit":"°C","value":70.3},
+    {"hardware":null,"id":"cpu.temp","name":"CPU","presets":true,"range":[30,95],"unit":"°C","value":70.3},
+    {"hardware":null,"id":"gpu.temp","name":"GPU","presets":true,"range":[30,90],"unit":"°C","value":49},
+    {"hardware":null,"id":"gpu.hotspot","name":"GPU hot spot","presets":true,"range":[30,105],"unit":"°C","value":59.7},
+    {"hardware":null,"id":"gpu.vram_temp","name":"GPU memory","presets":true,"range":[30,100],"unit":"°C","value":56},
+    {"hardware":null,"id":"wireview.temp","name":"WireView","presets":true,"range":[25,80],"unit":"°C","value":33.3},
+    {"hardware":null,"id":"disk.temp","name":"Drives: temperature of the hottest","presets":true,"range":[25,80],"unit":"°C","value":40},
+    {"hardware":null,"id":"aio.coolant_temp","name":"AIO coolant","presets":false,"unit":"°C","value":35.5},
+    {"hardware":"AMD Ryzen 7 9700X","id":"sensor:lhm/amdcpu/0/temperature/3","name":"AMD Ryzen 7 9700X · CCD1 (Tdie)","presets":true,"unit":"°C","value":67.8},
+    {
+     "hardware":"AMD Ryzen 7 9700X",
+     "id":"sensor:lhm/amdcpu/0/temperature/2",
+     "name":"AMD Ryzen 7 9700X · Core (Tctl/Tdie)",
+     "presets":true,
+     "unit":"°C",
+     "value":70.3
+    },
     {
      "hardware":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D)",
      "id":"sensor:lhm/lpc/nct6701d/0/temperature/4",
      "name":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D) · Chipset",
+     "presets":true,
      "unit":"°C",
      "value":50
     },
@@ -3192,6 +2784,7 @@
      "hardware":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D)",
      "id":"sensor:lhm/lpc/nct6701d/0/temperature/2",
      "name":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D) · Motherboard",
+     "presets":true,
      "unit":"°C",
      "value":35
     },
@@ -3199,68 +2792,170 @@
      "hardware":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D)",
      "id":"sensor:lhm/lpc/nct6701d/0/temperature/3",
      "name":"ASUS ROG CROSSHAIR X870E EXTREME (Nuvoton NCT6701D) · VRM",
+     "presets":true,
      "unit":"°C",
      "value":45
     },
-    {"hardware":"Demo NVMe SSD 2TB","id":"sensor:drive/demo_nvme_ssd_2tb-5f0c21aa/temp","name":"Demo NVMe SSD 2TB · Temperature","unit":"°C","value":40},
+    {
+     "hardware":"Demo NVMe SSD 2TB",
+     "id":"sensor:drive/demo_nvme_ssd_2tb-5f0c21aa/temp",
+     "name":"Demo NVMe SSD 2TB · Temperature",
+     "presets":true,
+     "unit":"°C",
+     "value":40
+    },
     {
      "hardware":"Demo NVMe SSD 2TB",
      "id":"sensor:drive/demo_nvme_ssd_2tb-5f0c21aa/temp_limit",
      "name":"Demo NVMe SSD 2TB · Temperature limit",
+     "presets":true,
      "unit":"°C",
      "value":40
     },
-    {"hardware":"Demo SATA SSD 1TB","id":"sensor:drive/demo_sata_ssd_1tb-9b7d0e13/temp","name":"Demo SATA SSD 1TB · Temperature","unit":"°C","value":40},
+    {
+     "hardware":"Demo SATA SSD 1TB",
+     "id":"sensor:drive/demo_sata_ssd_1tb-9b7d0e13/temp",
+     "name":"Demo SATA SSD 1TB · Temperature",
+     "presets":true,
+     "unit":"°C",
+     "value":40
+    },
     {
      "hardware":"Demo SATA SSD 1TB",
      "id":"sensor:drive/demo_sata_ssd_1tb-9b7d0e13/temp_limit",
      "name":"Demo SATA SSD 1TB · Temperature limit",
+     "presets":true,
      "unit":"°C",
      "value":40
     },
-    {"hardware":"Demo hard disk 8TB","id":"sensor:drive/demo_hard_disk_8tb-c2e44b70/temp","name":"Demo hard disk 8TB · Temperature","unit":"°C","value":40},
-    {"hardware":"NVIDIA GeForce RTX 5090","id":"sensor:nvml/pci-1-0-0/temp","name":"NVIDIA GeForce RTX 5090 · GPU core","unit":"°C","value":49},
-    {"hardware":"NVIDIA GeForce RTX 5090","id":"sensor:nvml/pci-1-0-0/hotspot","name":"NVIDIA GeForce RTX 5090 · GPU hot spot","unit":"°C","value":40},
-    {"hardware":"NVIDIA GeForce RTX 5090","id":"sensor:nvml/pci-1-0-0/vram_temp","name":"NVIDIA GeForce RTX 5090 · GPU memory","unit":"°C","value":40},
+    {
+     "hardware":"Demo hard disk 8TB",
+     "id":"sensor:drive/demo_hard_disk_8tb-c2e44b70/temp",
+     "name":"Demo hard disk 8TB · Temperature",
+     "presets":true,
+     "unit":"°C",
+     "value":40
+    },
+    {"hardware":"NVIDIA GeForce RTX 5090","id":"sensor:nvml/pci-1-0-0/temp","name":"NVIDIA GeForce RTX 5090 · GPU core","presets":true,"unit":"°C","value":49},
+    {
+     "hardware":"NVIDIA GeForce RTX 5090",
+     "id":"sensor:nvml/pci-1-0-0/hotspot",
+     "name":"NVIDIA GeForce RTX 5090 · GPU hot spot",
+     "presets":true,
+     "unit":"°C",
+     "value":40
+    },
+    {
+     "hardware":"NVIDIA GeForce RTX 5090",
+     "id":"sensor:nvml/pci-1-0-0/vram_temp",
+     "name":"NVIDIA GeForce RTX 5090 · GPU memory",
+     "presets":true,
+     "unit":"°C",
+     "value":40
+    },
     {
      "hardware":"Samsung SSD 990 PRO 2TB",
      "id":"sensor:lhm/nvme/0/temperature/0",
      "name":"Samsung SSD 990 PRO 2TB · Composite Temperature",
+     "presets":true,
      "unit":"°C",
      "value":43
     },
-    {"hardware":"WD_BLACK SN850X 4000GB","id":"sensor:lhm/nvme/1/temperature/0","name":"WD_BLACK SN850X 4000GB · Composite Temperature","unit":"°C","value":39},
-    {"hardware":"WireView Pro II","id":"sensor:wireview/DEMO0WV2/temp_in","name":"WireView Pro II · Onboard temperature (in)","unit":"°C","value":31.6},
-    {"hardware":"WireView Pro II","id":"sensor:wireview/DEMO0WV2/temp_out","name":"WireView Pro II · Onboard temperature (out)","unit":"°C","value":33.3},
-    {"hardware":null,"id":"cpu.load","name":"CPU load, all cores","unit":"%","value":24.9},
-    {"hardware":null,"id":"cpu.power","name":"CPU package power","unit":"W","value":52.7},
-    {"hardware":null,"id":"cpu.clock","name":"Average CPU core clock","unit":"MHz","value":4650},
-    {"hardware":null,"id":"gpu.load","name":"GPU load","unit":"%","value":33},
-    {"hardware":null,"id":"gpu.power","name":"GPU power draw","unit":"W","value":190.2},
-    {"hardware":null,"id":"gpu.power_load","name":"GPU power draw in percent of its power limit","unit":"%","value":31.7},
-    {"hardware":null,"id":"gpu.clock","name":"GPU core clock","unit":"MHz","value":2175},
-    {"hardware":null,"id":"gpu.fan","name":"GPU fan speed","unit":"%","value":42},
-    {"hardware":null,"id":"mem.load","name":"System memory in use","unit":"%","value":37.3},
-    {"hardware":null,"id":"wireview.power","name":"WireView: power through the 12V-2x6 cable","unit":"W","value":181.7},
-    {"hardware":null,"id":"wireview.current","name":"WireView: total 12V current","unit":"A","value":15.04},
-    {"hardware":null,"id":"wireview.current_max","name":"WireView: highest current on any 12V pin (pins are rated 9.5 A)","unit":"A","value":2.54},
-    {"hardware":null,"id":"wireview.imbalance","name":"WireView: how far the busiest pin is above the average pin current","unit":"%","value":2.4},
-    {"hardware":null,"id":"wireview.voltage","name":"WireView: average 12V pin voltage","unit":"V","value":12.08},
+    {
+     "hardware":"WD_BLACK SN850X 4000GB",
+     "id":"sensor:lhm/nvme/1/temperature/0",
+     "name":"WD_BLACK SN850X 4000GB · Composite Temperature",
+     "presets":true,
+     "unit":"°C",
+     "value":39
+    },
+    {
+     "hardware":"WireView Pro II",
+     "id":"sensor:wireview/DEMO0WV2/temp_in",
+     "name":"WireView Pro II · Onboard temperature (in)",
+     "presets":true,
+     "unit":"°C",
+     "value":31.6
+    },
+    {
+     "hardware":"WireView Pro II",
+     "id":"sensor:wireview/DEMO0WV2/temp_out",
+     "name":"WireView Pro II · Onboard temperature (out)",
+     "presets":true,
+     "unit":"°C",
+     "value":33.3
+    },
+    {"hardware":null,"id":"cpu.load","name":"CPU load, all cores","presets":false,"range":[0,100],"unit":"%","value":24.9},
+    {"hardware":null,"id":"cpu.power","name":"CPU package power","presets":false,"range":[0,200],"unit":"W","value":52.7},
+    {"hardware":null,"id":"cpu.clock","name":"Average CPU core clock","presets":false,"range":[1000,5500],"unit":"MHz","value":4650},
+    {"hardware":null,"id":"gpu.load","name":"GPU load","presets":false,"range":[0,100],"unit":"%","value":33},
+    {"hardware":null,"id":"gpu.power","name":"GPU power draw","presets":false,"range":[0,600],"unit":"W","value":190.2},
+    {"hardware":null,"id":"gpu.power_load","name":"GPU power draw in percent of its power limit","presets":false,"range":[0,100],"unit":"%","value":31.7},
+    {"hardware":null,"id":"gpu.clock","name":"GPU core clock","presets":false,"range":[0,3000],"unit":"MHz","value":2175},
+    {"hardware":null,"id":"gpu.fan","name":"GPU fan speed","presets":false,"range":[0,100],"unit":"%","value":42},
+    {"hardware":null,"id":"mem.load","name":"System memory in use","presets":false,"range":[0,100],"unit":"%","value":37.3},
+    {"hardware":null,"id":"wireview.power","name":"WireView: power through the 12V-2x6 cable","presets":false,"range":[0,600],"unit":"W","value":181.7},
+    {"hardware":null,"id":"wireview.current","name":"WireView: total 12V current","presets":false,"range":[0,50],"unit":"A","value":15.04},
+    {
+     "hardware":null,
+     "id":"wireview.current_max",
+     "name":"WireView: highest current on any 12V pin (pins are rated 9.5 A)",
+     "presets":false,
+     "range":[0,10],
+     "unit":"A",
+     "value":2.54
+    },
+    {
+     "hardware":null,
+     "id":"wireview.imbalance",
+     "name":"WireView: how far the busiest pin is above the average pin current",
+     "presets":false,
+     "range":[0,100],
+     "unit":"%",
+     "value":2.4
+    },
+    {"hardware":null,"id":"wireview.voltage","name":"WireView: average 12V pin voltage","presets":false,"range":[11.4,12.6],"unit":"V","value":12.08},
     {
      "hardware":null,
      "id":"gpu.pin_current_max",
      "name":"ASUS Power Detector+: highest current on any 12V pin of the graphics card (ASUS warns above 9.2 A)",
+     "presets":false,
+     "range":[0,10],
      "unit":"A",
      "value":2.51
     },
-    {"hardware":null,"id":"gpu.connector_power","name":"ASUS Power Detector+: power through the graphics card's 12V-2x6 connector","unit":"W","value":178.9},
-    {"hardware":null,"id":"disk.temp_load","name":"Drives: temperature of the one closest to its limit, in percent of the limit","unit":"%","value":40},
-    {"hardware":null,"id":"disk.used","name":"Drives: how full the fullest volume is","unit":"%","value":40},
-    {"hardware":null,"id":"disk.read","name":"Drives: read speed, all together","unit":"MB/s","value":40},
-    {"hardware":null,"id":"disk.write","name":"Drives: write speed, all together","unit":"MB/s","value":40},
-    {"hardware":null,"id":"net.down","name":"Network: download speed, all adapters together","unit":"Mbit/s","value":40},
-    {"hardware":null,"id":"net.up","name":"Network: upload speed, all adapters together","unit":"Mbit/s","value":40},
-    {"hardware":null,"id":"battery.lowest","name":"Wireless devices: the lowest battery of those in use and not charging","unit":"%","value":40}
+    {
+     "hardware":null,
+     "id":"gpu.connector_power",
+     "name":"ASUS Power Detector+: power through the graphics card's 12V-2x6 connector",
+     "presets":false,
+     "range":[0,600],
+     "unit":"W",
+     "value":178.9
+    },
+    {
+     "hardware":null,
+     "id":"disk.temp_load",
+     "name":"Drives: temperature of the one closest to its limit, in percent of the limit",
+     "presets":false,
+     "range":[0,100],
+     "unit":"%",
+     "value":40
+    },
+    {"hardware":null,"id":"disk.used","name":"Drives: how full the fullest volume is","presets":false,"range":[0,100],"unit":"%","value":40},
+    {"hardware":null,"id":"disk.read","name":"Drives: read speed, all together","presets":false,"range":[0,2000],"unit":"MB/s","value":40},
+    {"hardware":null,"id":"disk.write","name":"Drives: write speed, all together","presets":false,"range":[0,2000],"unit":"MB/s","value":40},
+    {"hardware":null,"id":"net.down","name":"Network: download speed, all adapters together","presets":false,"range":[0,1000],"unit":"Mbit/s","value":40},
+    {"hardware":null,"id":"net.up","name":"Network: upload speed, all adapters together","presets":false,"range":[0,1000],"unit":"Mbit/s","value":40},
+    {
+     "hardware":null,
+     "id":"battery.lowest",
+     "name":"Wireless devices: the lowest battery of those in use and not charging",
+     "presets":false,
+     "range":[0,100],
+     "unit":"%",
+     "value":40
+    }
    ],
    "test":null,
    "tick_age_s":0
@@ -3277,7 +2972,7 @@
  },
  "/api/fans/safety":{"is":{"active":false,"coolant_critical":60,"cpu_critical":95,"enabled":true,"game_cpu_temp":80,"gpu_critical":90,"hysteresis":5,"reason":null}},
  "/api/fans/test":{"is":null},
- "/api/firmware":{"is":{"devices":{},"interrupted":[],"job":null}},
+ "/api/firmware":{"is":{"devices":{},"interrupted":[],"job":null,"on_battery":null}},
  "/api/games":{
   "is":{
    "games":[
@@ -3314,12 +3009,12 @@
       {"description":"Flaps (0 retracted, 1 fully down)","name":"wt.flaps","range":[0,1],"unit":""},
       {"description":"Air brake (0 closed, 1 open)","name":"wt.airbrake","range":[0,1],"unit":""},
       {"description":"Oil temperature","name":"wt.oil_temp","range":[0,150],"unit":"°C"},
-      {"description":"Water (coolant) temperature","name":"wt.water_temp","range":[0,150],"unit":"°C"},
+      {"description":"Engine temperature","name":"wt.water_temp","range":[0,150],"unit":"°C"},
       {"description":"Tank crew left, as a fraction","name":"wt.crew","range":[0,1],"unit":""},
       {"description":"Tank gear (0 neutral, negative reverse)","name":"wt.tank_gear","range":[-2,8],"unit":""},
       {"description":"1 while you control a vehicle","name":"wt.in_vehicle","range":[0,1],"unit":""},
       {"description":"1 while a battle is loaded","name":"wt.in_match","range":[0,1],"unit":""},
-      {"description":"Your kills in this battle (needs player_name)","name":"wt.kills","range":[0,10],"unit":""}
+      {"description":"Your kills in this battle (needs your in-game name)","name":"wt.kills","range":[0,10],"unit":""}
      ],
      "status":{
       "detail":null,
@@ -3852,7 +3547,8 @@
      "source":"template",
      "steam_app":2694490
     }
-   ]
+   ],
+   "looking":false
   }
  },
  "/api/games/companions":{"is":{"rules":[]}},
@@ -3982,7 +3678,7 @@
        "id":"default",
        "name":"Default mode",
        "source":"ASUS's specifications for the ROG Astral RTX 5090 OC (ROG-ASTRAL-RTX5090-O32G-GAMING) on rog.asus.com: boost clock 2580 MHz in Default mode, 2610 MHz in OC mode. OC mode is +30 MHz core clock, with memory clock and power target unchanged.",
-       "values":{"core_offset_mhz":0,"mem_offset_mhz":0,"power_limit_w":575}
+       "values":{"core_clock_max_mhz":null,"core_offset_mhz":0,"mem_offset_mhz":0,"power_limit_w":575}
       },
       {
        "about":"Boost clock 2610 MHz: the core clock 30 MHz above Default mode. Memory clock and power target as in Default mode.",
@@ -3990,7 +3686,7 @@
        "id":"oc",
        "name":"OC mode",
        "source":"ASUS's specifications for the ROG Astral RTX 5090 OC (ROG-ASTRAL-RTX5090-O32G-GAMING) on rog.asus.com: boost clock 2580 MHz in Default mode, 2610 MHz in OC mode. OC mode is +30 MHz core clock, with memory clock and power target unchanged.",
-       "values":{"core_offset_mhz":30,"mem_offset_mhz":0,"power_limit_w":575}
+       "values":{"core_clock_max_mhz":null,"core_offset_mhz":30,"mem_offset_mhz":0,"power_limit_w":575}
       }
      ],
      "core_clock_max":{
@@ -4075,7 +3771,7 @@
       "vr_core_c":null,
       "vr_mem_c":null,
       "vr_soc_c":null,
-      "vram_sensors":[{"c":43.2,"id":0},{"c":45.2,"id":1},{"c":47.2,"id":2},{"c":46.2,"id":3},{"c":44.2,"id":4},{"c":42.2,"id":5},{"c":43.2,"id":6},{"c":41.2,"id":7}],
+      "vram_sensors":[{"c":52,"id":0},{"c":54,"id":1},{"c":56,"id":2},{"c":55,"id":3},{"c":53,"id":4},{"c":51,"id":5},{"c":52,"id":6},{"c":50,"id":7}],
       "vram_temp_c":56,
       "vram_total_mb":32607,
       "vram_used_mb":6216
@@ -4627,7 +4323,7 @@
     }
    ],
    "journal_restored":null,
-   "notes":["NVIDIA: no NVIDIA driver found","No AMD card with the amdgpu driver"],
+   "notes":[],
    "presets":{
     "demo:gpu0":[{"builtin":true,"id":"default","name":"Default","used_by":[]}],
     "demo:gpu1":[{"builtin":true,"id":"default","name":"Default","used_by":[]}],
@@ -4638,7 +4334,7 @@
    "start_delay_s":20,
    "start_off":null,
    "start_skipped":null,
-   "start_switch":"Candela was started with --no-gpu-apply",
+   "start_switch":null,
    "start_switch_file":"%APPDATA%\\candela\\no-gpu-apply",
    "start_unclean":{},
    "start_window_s":60,
@@ -4669,6 +4365,7 @@
     {"found":true,"id":"q2rtx","mode":"you","name":"Quake II RTX","picture":null,"website":"https://store.steampowered.com/app/1089130/"}
    ],
    "results":[],
+   "results_unread":null,
    "running":null,
    "seconds":96
   }
@@ -4982,6 +4679,7 @@
  },
  "/api/gpu-test/crashes":{
   "is":{
+   "corrected":null,
    "crashes":[],
    "watcher":{
     "on":true,
@@ -5160,6 +4858,7 @@
     {"found":true,"id":"heaven","name":"Unigine Heaven"}
    ],
    "game":{"folder":"Steam/steamapps/common/Quake II RTX","found":true,"name":"Quake II RTX","starts_game":false},
+   "game_running":null,
    "lengths":[
     {
      "about":"About two thirds of the time: each value is checked briefly, at full power and with ray tracing, and the confirmation is shorter. The result is less certain; a value that fails later in games is likelier.",
@@ -5259,8 +4958,8 @@
  "/api/history/settings":{
   "is":{
    "defaults":[
-"cpu.temp","cpu.load","cpu.power","gpu.temp","gpu.hotspot","gpu.vram_temp","gpu.load","gpu.power","gpu.clock","coolant","wireview.power","disk.temp","disk.read",
-"disk.write","net.down","net.up"
+"cpu.temp","cpu.load","cpu.power","gpu.temp","gpu.hotspot","gpu.vram_temp","gpu.load","gpu.power","gpu.clock","coolant","mem.load","pc.power","wireview.power",
+"disk.temp","disk.read","disk.write","net.down","net.up"
 ],
    "limits":{"days":[1,365],"max_mb":[16,65536],"raw_hours":[1,168],"readings":512},
    "settings":{"days":30,"enabled":true,"excluded":[],"game_frames":false,"max_mb":256,"raw_hours":24,"readings":[]},
@@ -5269,6 +4968,7 @@
  },
  "/api/hotkeys":{
   "is":{
+   "admin":null,
    "display":{"key":"Ctrl+Shift+O","on":true,"sign":null,"state":"works"},
    "hotkeys":[
     {
@@ -5310,10 +5010,20 @@
     {"id":"k4","key":"Ctrl+Alt+P","sign":null,"do":{"action":"profile_next"},"name":"Next profile","what":null,"on":true,"state":"works","types":[],"last":null}
    ],
    "note":true,
+   "supported":true,
+   "talk_muted":false
+  }
+ },
+ "/api/idle":{
+  "is":{
+   "dim":1,
+   "locked":{"action":"dim","level":30},
+   "screen_off":{"action":"off","level":30},
+   "screens":true,
+   "session":{"locked":false,"screen_off":false},
    "supported":true
   }
  },
- "/api/idle":{"is":{"dim":1,"locked":{"action":"dim","level":30},"screen_off":{"action":"off","level":30},"session":{"locked":false,"screen_off":false},"supported":true}},
  "/api/keyboard":{"status":404,"is":{"error":"the Keyboard layouts module is off (Modules page)"}},
  "/api/keyboards":{
   "is":{
@@ -5896,7 +5606,7 @@
   }
  },
  "/api/layout":{"file":"layout.json"},
- "/api/lcd/firmware":{"is":{"job":null,"panels":[]}},
+ "/api/lcd/firmware":{"is":{"firmware_busy":false,"flash_busy":false,"job":null,"panels":[]}},
  "/api/lcd/firmware/downloads":{
   "is":{
    "folder":"%APPDATA%\\candela\\downloads",
@@ -5957,6 +5667,7 @@
     {
      "accent":"#2fd1ff",
      "background":"#0b0f17",
+     "background_end":"#05070b",
      "corners":"round",
      "critical":"#ff3b6b",
      "font":"regular",
@@ -5970,6 +5681,7 @@
     {
      "accent":"#ff6a3d",
      "background":"#140b08",
+     "background_end":"#090504",
      "corners":"soft",
      "critical":"#ff3b3b",
      "font":"bold",
@@ -5983,10 +5695,11 @@
     {
      "accent":"#2ee6a6",
      "background":"#06120f",
+     "background_end":"#030807",
      "corners":"round",
      "critical":"#ff5a6b",
      "font":"regular",
-     "good":"#2ee6a6",
+     "good":"#5cc8ff",
      "label":"#86b8a5",
      "name":"Aurora",
      "secondary":"#c8f560",
@@ -5996,6 +5709,7 @@
     {
      "accent":"#ff3bd4",
      "background":"#0f0618",
+     "background_end":"#07030b",
      "corners":"round",
      "critical":"#ff3b6b",
      "font":"italic",
@@ -6009,6 +5723,7 @@
     {
      "accent":"#ff3b6b",
      "background":"#12070b",
+     "background_end":"#080305",
      "corners":"round",
      "critical":"#ff2f4f",
      "font":"bold",
@@ -6022,6 +5737,7 @@
     {
      "accent":"#e6e6e6",
      "background":"#000000",
+     "background_end":"#000000",
      "corners":"square",
      "critical":"#ff5c5c",
      "font":"condensed",
@@ -6035,10 +5751,11 @@
     {
      "accent":"#39ff6a",
      "background":"#020a04",
+     "background_end":"#010502",
      "corners":"square",
      "critical":"#ff4d39",
      "font":"condensed",
-     "good":"#39ff6a",
+     "good":"#4dd9ff",
      "label":"#3c9d57",
      "name":"Terminal",
      "secondary":"#1fbf4a",
@@ -6048,6 +5765,7 @@
     {
      "accent":"#1f7aff",
      "background":"#eef3f8",
+     "background_end":"#e2e9f1",
      "corners":"soft",
      "critical":"#d6204a",
      "font":"regular",
@@ -6103,10 +5821,12 @@
     "mode_now":"dashboard",
     "modes":["dashboard","idle","off"],
     "name":"Virtual AIO screen",
+    "oled":false,
     "options":[],
     "settings":{
      "animation":0,
      "brightness":null,
+     "burn_in":false,
      "flash_slot":0,
      "fps":30,
      "hw_monitor":null,
@@ -6126,6 +5846,7 @@
      "fps":30,
      "frames":0,
      "gave_up":false,
+     "lighting":null,
      "live_stopped":false,
      "mode":"dashboard",
      "notes":[],
@@ -6133,7 +5854,8 @@
      "readings":{},
      "slots":[],
      "state":"running",
-     "tries":null
+     "tries":null,
+     "unsure_slots":[]
     },
     "suits":"square",
     "unavailable_modes":[]
@@ -6190,6 +5912,7 @@
     "mode_now":"hardware_monitor",
     "modes":["hardware_monitor","wallpaper","flash_image","animation","off"],
     "name":"Virtual motherboard LCD",
+    "oled":false,
     "options":[
      {
       "default":false,
@@ -6212,6 +5935,7 @@
     "settings":{
      "animation":0,
      "brightness":null,
+     "burn_in":false,
      "flash_slot":0,
      "fps":null,
      "hw_monitor":{
@@ -6241,6 +5965,7 @@
      "fps":30,
      "frames":0,
      "gave_up":false,
+     "lighting":null,
      "live_stopped":false,
      "mode":"hardware_monitor",
      "notes":[],
@@ -6254,7 +5979,8 @@
       {"label":"MEMORY","value":""}
      ],
      "state":"running",
-     "tries":null
+     "tries":null,
+     "unsure_slots":[]
     },
     "suits":null,
     "unavailable_modes":[]
@@ -6300,10 +6026,12 @@
    "mode_now":"dashboard",
    "modes":["dashboard","idle","off"],
    "name":"Virtual AIO screen",
+   "oled":false,
    "options":[],
    "settings":{
     "animation":0,
     "brightness":null,
+    "burn_in":false,
     "flash_slot":0,
     "fps":30,
     "hw_monitor":null,
@@ -6323,6 +6051,7 @@
     "fps":30,
     "frames":0,
     "gave_up":false,
+    "lighting":null,
     "live_stopped":false,
     "mode":"dashboard",
     "notes":[],
@@ -6330,7 +6059,8 @@
     "readings":{},
     "slots":[],
     "state":"running",
-    "tries":null
+    "tries":null,
+    "unsure_slots":[]
    },
    "suits":"square",
    "unavailable_modes":[]
@@ -6425,6 +6155,7 @@
    "mode_now":"hardware_monitor",
    "modes":["hardware_monitor","wallpaper","flash_image","animation","off"],
    "name":"Virtual motherboard LCD",
+   "oled":false,
    "options":[
     {
      "default":false,
@@ -6447,6 +6178,7 @@
    "settings":{
     "animation":0,
     "brightness":null,
+    "burn_in":false,
     "flash_slot":0,
     "fps":null,
     "hw_monitor":{
@@ -6476,6 +6208,7 @@
     "fps":30,
     "frames":0,
     "gave_up":false,
+    "lighting":null,
     "live_stopped":false,
     "mode":"hardware_monitor",
     "notes":[],
@@ -6489,7 +6222,8 @@
      {"label":"MEMORY","value":""}
     ],
     "state":"running",
-    "tries":null
+    "tries":null,
+    "unsure_slots":[]
    },
    "suits":null,
    "unavailable_modes":[]
@@ -6516,7 +6250,7 @@
    "devices":[
     {"id":"virtual:hub","kind":"fan","leds":140,"name":"UNI HUB SL-INF","vendor":"Lian Li"},
     {"id":"virtual:aio","kind":"cooler","leds":36,"name":"Galahad II LCD","vendor":"Lian Li"},
-    {"id":"virtual:ls100","kind":"led_strip","leds":138,"name":"LS100 Smart Lighting Kit","vendor":"Corsair"},
+    {"id":"virtual:ls100","kind":"led_strip","leds":126,"name":"LS100 Smart Lighting Kit","vendor":"Corsair"},
     {"id":"virtual:ram1","kind":"memory","leds":22,"name":"Dominator Titanium DDR5","vendor":"Corsair"},
     {"id":"virtual:gpu","kind":"gpu","leds":24,"name":"ROG Astral GeForce RTX 5090 OC","vendor":"ASUS"},
     {"id":"virtual:motherboard","kind":"motherboard","leds":0,"name":"ROG Crosshair X870E Extreme","vendor":"ASUS"},
@@ -6574,16 +6308,20 @@
    "max_bands":10,
    "microphones":[
     {
+     "bluetooth":false,
      "connected":true,
      "default":true,
      "enabled":true,
+     "hold_to_talk":false,
      "id":"demo-in-mic",
+     "muted":false,
      "name":"Microphone (USB Audio Device)",
      "noise_strength":"medium",
      "plugin":{
       "added":true,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":1,
       "clipping":false,
       "effect_pack":false,
@@ -6631,16 +6369,20 @@
      }
     },
     {
+     "bluetooth":false,
      "connected":true,
      "default":false,
      "enabled":false,
+     "hold_to_talk":false,
      "id":"demo-in-headset",
+     "muted":false,
      "name":"Headset Microphone (USB Headset)",
      "noise_strength":"medium",
      "plugin":{
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6688,16 +6430,20 @@
      }
     },
     {
+     "bluetooth":false,
      "connected":true,
      "default":false,
      "enabled":false,
+     "hold_to_talk":false,
      "id":"demo-in-line",
+     "muted":false,
      "name":"Line In (High Definition Audio)",
      "noise_strength":"off",
      "plugin":{
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6745,16 +6491,20 @@
      }
     },
     {
+     "bluetooth":false,
      "connected":true,
      "default":false,
      "enabled":false,
+     "hold_to_talk":false,
      "id":"demo-in-cable",
+     "muted":false,
      "name":"CABLE Output (VB-Audio Virtual Cable)",
      "noise_strength":"medium",
      "plugin":{
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6830,7 +6580,8 @@
     "limiter.ceiling_db":{"max":0,"min":-24,"step":0.1,"unit":"dB"},
     "noise.expand_db":{"max":40,"min":0,"step":1,"unit":"dB"},
     "noise.pause_db":{"max":60,"min":0,"step":1,"unit":"dB"},
-    "noise.reduction_db":{"max":60,"min":0,"step":1,"unit":"dB"}
+    "noise.reduction_db":{"max":60,"min":0,"step":1,"unit":"dB"},
+    "pre_gain.db":{"max":12,"min":-30,"step":0.5,"unit":"dB"}
    },
    "output_presets":[{"id":"flat","name":"Flat"},{"id":"bass_boost","name":"Bass boost"},{"id":"clear_voices","name":"Clear voices"},{"id":"night","name":"Night"}],
    "outputs":[
@@ -6844,6 +6595,7 @@
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6883,7 +6635,8 @@
        "on":false
       },
       "gain":{"db":0,"on":false},
-      "limiter":{"ceiling_db":-1,"on":false}
+      "limiter":{"ceiling_db":-1,"on":false},
+      "pre_gain":{"db":0,"on":false}
      }
     },
     {
@@ -6896,6 +6649,7 @@
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6935,7 +6689,8 @@
        "on":true
       },
       "gain":{"db":0,"on":false},
-      "limiter":{"ceiling_db":-1,"on":true}
+      "limiter":{"ceiling_db":-1,"on":true},
+      "pre_gain":{"db":0,"on":false}
      }
     },
     {
@@ -6948,6 +6703,7 @@
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -6987,7 +6743,8 @@
        "on":true
       },
       "gain":{"db":0,"on":false},
-      "limiter":{"ceiling_db":-1,"on":true}
+      "limiter":{"ceiling_db":-1,"on":true},
+      "pre_gain":{"db":0,"on":false}
      }
     },
     {
@@ -7000,6 +6757,7 @@
       "added":false,
       "blocks":0,
       "bypassed":false,
+      "cause":null,
       "channels":null,
       "clipping":false,
       "effect_pack":false,
@@ -7039,7 +6797,8 @@
        "on":false
       },
       "gain":{"db":0,"on":false},
-      "limiter":{"ceiling_db":-1,"on":true}
+      "limiter":{"ceiling_db":-1,"on":true},
+      "pre_gain":{"db":0,"on":false}
      }
     }
    ],
@@ -7199,7 +6958,19 @@
  "/api/osd":{
   "is":{
    "foreground":null,
-   "frame_rate":{"etw":"off","fps":null,"frame_time_ms":null,"lows":null,"measuring":false,"pid":null,"problem":null,"process":null,"rtss":false,"source":null},
+   "frame_rate":{
+    "etw":"off",
+    "fps":null,
+    "frame_time_ms":null,
+    "lows":null,
+    "measuring":false,
+    "not_in_rtss":false,
+    "pid":null,
+    "problem":null,
+    "process":null,
+    "rtss":false,
+    "source":null
+   },
    "known_programs":["cs2.exe"],
    "limits":{"gap":64,"groups":16,"layers":16,"metrics":32,"offset":4000,"refresh_ms":[250,1000]},
    "media_supported":true,
@@ -7214,7 +6985,7 @@
     },
     {"description":"Time per frame of the app in front","group":"FPS","id":"frame_time","name":"Frame time","row":"FPS","unit":"ms"},
     {
-     "description":"Frame rate of the slowest 1 % of frames in the last 10 seconds: the usual measure of stutter (counted from Windows' graphics events, not while RivaTuner Statistics Server runs)",
+     "description":"Frame rate of the slowest 1 % of frames in the last 10 seconds: the usual measure of stutter (counted from Windows' graphics events, with administrator rights)",
      "group":"FPS",
      "id":"fps_low_1",
      "name":"1% low",
@@ -7222,7 +6993,7 @@
      "unit":""
     },
     {
-     "description":"Frame rate of the slowest 0.1 % of frames in the last 10 seconds (counted from Windows' graphics events, not while RivaTuner Statistics Server runs)",
+     "description":"Frame rate of the slowest 0.1 % of frames in the last 10 seconds (counted from Windows' graphics events, with administrator rights)",
      "group":"FPS",
      "id":"fps_low_01",
      "name":"0.1% low",
@@ -7230,7 +7001,7 @@
      "unit":""
     },
     {
-     "description":"The last 4 seconds of frame times as a small graph: steady frames sit halfway up, a spike is a stutter (from Windows' graphics events, not while RivaTuner Statistics Server runs)",
+     "description":"The last 4 seconds of frame times as a small graph: steady frames sit halfway up, a spike is a stutter (from Windows' graphics events, with administrator rights)",
      "group":"FPS",
      "id":"frame_graph",
      "name":"Frame-time graph",
@@ -7265,6 +7036,7 @@
     "block":[],
     "enabled":false,
     "fps_signals":false,
+    "grave_alerts":true,
     "groups":[],
     "hotkey":"Ctrl+Shift+O",
     "layers":[
@@ -7417,6 +7189,7 @@
      "devices":0,
      "displays":0,
      "fans":0,
+     "game_effects":0,
      "gpu":0,
      "layers":[
       {
@@ -7455,6 +7228,7 @@
      "devices":0,
      "displays":0,
      "fans":0,
+     "game_effects":0,
      "gpu":0,
      "layers":[{"effect":{"intensity":1,"palette":"fire","speed":0.8,"type":"fire"},"name":"Embers"},{"effect":{"color":"#ff3c14","type":"solid"},"name":"Keyboard"}],
      "own_devices":0,
@@ -7465,6 +7239,7 @@
      "devices":0,
      "displays":0,
      "fans":0,
+     "game_effects":0,
      "gpu":0,
      "layers":[
       {
@@ -7484,7 +7259,18 @@
        "name":"Watercolour"
       },
       {
-       "effect":{"background":"#000000","direction":"along","mode":"spectrum","palette":"neon","pulse":"beat","sensitivity":1,"smoothing_ms":0,"type":"audio"},
+       "effect":{
+        "background":"#000000",
+        "direction":"along",
+        "flash_limit":true,
+        "mode":"spectrum",
+        "palette":"neon",
+        "pulse":"beat",
+        "rise_ms":0,
+        "sensitivity":1,
+        "smoothing_ms":0,
+        "type":"audio"
+       },
        "name":"Sound"
       }
      ],
@@ -7496,6 +7282,7 @@
      "devices":0,
      "displays":0,
      "fans":2,
+     "game_effects":0,
      "gpu":0,
      "layers":[{"effect":{"colors":["#ff8a2a","#ff5a1e"],"min":0.35,"period":9,"type":"breathing"},"name":"Warm"}],
      "own_devices":0,
@@ -7605,7 +7392,18 @@
     {
      "name":"Sound",
      "enabled":true,
-     "effect":{"type":"audio","mode":"spectrum","palette":"neon","direction":"along","pulse":"beat","sensitivity":1,"smoothing_ms":0,"background":"#000000"},
+     "effect":{
+      "type":"audio",
+      "mode":"spectrum",
+      "palette":"neon",
+      "direction":"along",
+      "pulse":"beat",
+      "sensitivity":1,
+      "smoothing_ms":0,
+      "rise_ms":0,
+      "flash_limit":true,
+      "background":"#000000"
+     },
      "blend":"add",
      "opacity":1,
      "devices":null,
@@ -7835,6 +7633,7 @@
      "steam_app":1203190
     }
    ],
+   "looking":false,
    "running":["aces.exe","discord.exe","explorer.exe","firefox.exe","obs64.exe","spotify.exe","steam.exe"]
   }
  },
@@ -7874,7 +7673,12 @@
     {"group":"profiles","id":"profile_next","key_only":false,"name":"Next profile","needs":[],"repeats":false},
     {"group":"profiles","id":"profile_previous","key_only":false,"name":"Previous profile","needs":[],"repeats":false},
     {
-     "choices":[{"label":"Quiet","set":{"preset":"quiet"}},{"label":"Balanced","set":{"preset":"balanced"}},{"label":"Performance","set":{"preset":"performance"}}],
+     "choices":[
+      {"label":"Quiet","set":{"preset":"quiet"}},
+      {"label":"Balanced","set":{"preset":"balanced"}},
+      {"label":"Performance","set":{"preset":"performance"}},
+      {"label":"Custom","set":{"preset":"custom"}}
+     ],
      "group":"cooling",
      "id":"cooling",
      "key_only":false,
@@ -8085,8 +7889,8 @@
     {"group":"Demo hard disk 8TB","label":"Read","name":"sensor:drive/demo_hard_disk_8tb-c2e44b70/read","text":"–","unit":"MB/s"},
     {"group":"Demo hard disk 8TB","label":"Temperature","name":"sensor:drive/demo_hard_disk_8tb-c2e44b70/temp","text":"–","unit":"°C"},
     {"group":"Demo hard disk 8TB","label":"Write","name":"sensor:drive/demo_hard_disk_8tb-c2e44b70/write","text":"–","unit":"MB/s"},
-    {"group":"Ethernet","label":"Download Speed","name":"sensor:lhm/nic/ethernet/throughput/8","text":"–","unit":"MB/s"},
-    {"group":"Ethernet","label":"Upload Speed","name":"sensor:lhm/nic/ethernet/throughput/7","text":"–","unit":"MB/s"},
+    {"group":"Ethernet","label":"Download Speed","name":"sensor:lhm/nic/ethernet/throughput/8","text":"–","unit":"Mbit/s"},
+    {"group":"Ethernet","label":"Upload Speed","name":"sensor:lhm/nic/ethernet/throughput/7","text":"–","unit":"Mbit/s"},
     {"group":"Galahad II LCD","label":"Update rate","name":"sensor:candela/virtual:aio/update_rate","text":"–","unit":"fps"},
     {"group":"LS100 Smart Lighting Kit","label":"Update rate","name":"sensor:candela/virtual:ls100/update_rate","text":"–","unit":"fps"},
     {"group":"Q6 HE 8K","label":"Update rate","name":"sensor:candela/virtual:keyboard/update_rate","text":"–","unit":"fps"},
@@ -8175,6 +7979,35 @@
     {"group":"WireView Pro II","label":"Onboard temperature (out)","name":"sensor:wireview/DEMO0WV2/temp_out","text":"–","unit":"°C"},
     {"group":"WireView Pro II","label":"Total current","name":"sensor:wireview/DEMO0WV2/current","text":"–","unit":"A"},
     {"group":"WireView Pro II","label":"Total power","name":"sensor:wireview/DEMO0WV2/power","text":"–","unit":"W"}
+   ]
+  }
+ },
+ "/api/report":{
+  "is":{
+   "name":"candela-report-demo.txt",
+   "head":"Candela problem report (made up for the demo)\nWords in square brackets stand for what was left out; the same number is the same thing.\n",
+   "sections":[
+    {
+     "id":"versions",
+     "title":"Versions",
+     "text":"== Versions ==\nCandela (the demo)\nSystem: Windows 11 Pro 24H2 (kernel 26100), x86_64\nAdministrator rights: yes\nRunning for: 42 min\nComputer: [computer 1], signed in as [user 1]\n"
+    },
+    {"id":"modules","title":"Modules","text":"== Modules ==\nInstalled: Lian Li, Corsair, ASUS motherboards, RGB memory sticks\nExperimental drivers: off\n"},
+    {
+     "id":"devices",
+     "title":"Devices",
+     "text":"== Devices ==\nLian Li UNI HUB SL-INF (lianli_uni_hub_sl_inf), serial [serial 1]: running, 60 frames a second\nCorsair LS100 Smart Lighting Kit (corsair_ls100), serial [serial 2]: running\nPhilips Hue lamp at [address 1]: running\nA mouse whose name its owner gave it, [name 1]: off\n"
+    },
+    {
+     "id":"settings",
+     "title":"Settings",
+     "text":"== Settings ==\nProfile: Default, 3 profiles\nSettings folder: [settings folder]\nHotkeys: 2\nWebhook: [secret 1]\n"
+    },
+    {
+     "id":"log",
+     "title":"Log",
+     "text":"== Log ==\n12:00:01 Candela started from [program folder]\n12:00:02 Found 9 devices\n12:00:03 [computer 1] answers at [address 2]\n"
+    }
    ]
   }
  },
@@ -8335,15 +8168,19 @@
    "admin":true,
    "alerts":{"active":[],"countdown":null,"ended":[],"language":"en"},
    "brightness":1,
+   "can_elevate":null,
    "config":{"recovered":null,"save_error":null,"unreadable":0},
    "config_path":"%APPDATA%\\candela\\config.json",
    "conflicts":[],
    "data_sources_failed":[],
    "demo":true,
+   "desktop_notifications":null,
    "devices":10,
    "emergency_service":null,
    "experimental_found":[],
+   "firmware":[],
    "fps":60,
+   "fps_limit":60,
    "fps_target":60,
    "game_hold":{"devices":["virtual:gpu","virtual:ram1"],"holding":false,"reason":null},
    "gpu_start_skipped":null,
@@ -8351,8 +8188,11 @@
    "idle":false,
    "instance":"demo",
    "layout_gen":2,
-   "leds":609,
+   "leds":597,
+   "listening":null,
+   "lit_anyway":[],
    "modules_missing":[],
+   "notices":[],
    "optional_modules":["war_thunder","micfx","gpu_stability"],
    "platform":"windows",
    "render_ms":0.1,
@@ -8361,7 +8201,7 @@
    "this_pc":true,
    "tray":{"icon":false,"temps":true},
    "uptime_s":0,
-   "version":"0.2.0-beta.7"
+   "version":"0.3.1-beta.2"
   }
  },
  "/api/supported":{"file":"supported.json"},
@@ -8981,8 +8821,9 @@
    "available":null,
    "checked_at":null,
    "choice":null,
-   "current":"0.2.0-beta.7",
+   "current":"0.3.1-beta.2",
    "error":null,
+   "firmware":false,
    "installing":null,
    "needs_admin":false,
    "note":null,
@@ -8997,6 +8838,12 @@
    "state":"idle",
    "updated_from":null,
    "went_back_from":null
+  }
+ },
+ "/api/update/versions":{
+  "is":{
+   "current":"0.3.1-beta.2",
+   "versions":[{"version":"0.3.1-beta.2","name":"Candela","url":null,"published_at":null,"prerelease":false,"older":false,"size":null,"problems":[],"settings_from":null}]
   }
  },
  "/api/wavelink":{

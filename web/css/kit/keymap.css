@@ -16,7 +16,7 @@ cd-keymap[shows] .kit-keymap { --u: clamp(22px, calc((100cqi - 1px) / var(--cols
 .kit-keymap-key {
   position: absolute; left: calc(var(--u) * var(--x) + 1px); top: calc(var(--u) * var(--y) + 1px);
   display: grid; align-content: start; justify-items: start; gap: 0;
-  width: calc(var(--u) * var(--w) - 3px); height: calc(var(--u) * var(--h) - 3px); padding: 2px 4px;
+  width: calc(var(--u) * var(--w) - 3px); height: calc(var(--u) * var(--h) - 3px); padding: 2px 1px;
   border: 1px solid var(--line-strong); border-radius: var(--r-4);
   background: var(--surface-2); color: var(--text);
   font: var(--type-caption); line-height: 1.35; text-align: left; rotate: var(--turn);
@@ -39,7 +39,7 @@ button.kit-keymap-key:hover:not(:disabled) { border-color: var(--line-hover); }
    of its longest line). */
 .kit-keymap-label {
   max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  font-size: clamp(8px, calc((var(--u) * var(--w) - 13px) / (var(--len) * 0.8)), 12px);
+  font-size: clamp(8px, calc((var(--u) * var(--w) - 7px) / (var(--len) * 0.8)), 12px);
 }
 .kit-keymap-label.lines { white-space: normal; }
 .kit-keymap-key > .i { width: 14px; height: 14px; margin-top: 1px; }
@@ -57,6 +57,12 @@ button.kit-keymap-key:hover:not(:disabled) { border-color: var(--line-hover); }
   color: var(--text-2); font-size: clamp(8px, calc(var(--u) * 0.18), 10px); line-height: 1.1;
 }
 .kit-keymap-key:has(> .kit-keymap-word) > .kit-keymap-label { line-height: 1.1; }
+/* The modifiers a game's binding on it holds ("⇧", "Ctrl"), small in its top left corner. */
+.kit-keymap-sign {
+  position: absolute; top: 1px; left: 3px; color: var(--text-2); font-size: clamp(8px, calc(var(--u) * 0.16), 9px);
+  font-weight: 600; line-height: 1; pointer-events: none;
+}
+.kit-keymap-key[aria-pressed="true"] > .kit-keymap-sign { color: inherit; }
 /* It also has one of Candela's hotkeys: a small corner, which shows without colour too. */
 .kit-keymap-corner {
   position: absolute; top: 0; right: 0; width: 0; height: 0;
@@ -65,8 +71,8 @@ button.kit-keymap-key:hover:not(:disabled) { border-color: var(--line-hover); }
 
 .kit-keymap-key[data-tone="faint"] { color: var(--text-3); }
 /* A key with something of its own to do: a wider line, so it shows without colour too. */
-.kit-keymap-key:is([data-tone="marked"], [data-tone="changed"]) { border: 2px solid var(--accent); padding: 1px 3px; background: var(--accent-soft); }
-.kit-keymap-key[data-tone="warn"] { border: 2px solid var(--warn); padding: 1px 3px; }
+.kit-keymap-key:is([data-tone="marked"], [data-tone="changed"]) { border: 2px solid var(--accent); padding: 1px 0; background: var(--accent-soft); }
+.kit-keymap-key[data-tone="warn"] { border: 2px solid var(--warn); padding: 1px 0; }
 .kit-keymap-key:is([data-tone="marked"], [data-tone="changed"], [data-tone="warn"]).step::before { top: -2px; right: calc(100% - 2px); }
 /* A marked key in a colour of the theme's set (a game's group of actions): its line, and
    a light wash of it under what stands on the key. */
@@ -90,7 +96,7 @@ button.kit-keymap-key:hover:not(:disabled) { border-color: var(--line-hover); }
 /* A key test's: down now is filled; pressed before is outlined, with a tick, so the two
    differ by more than colour. */
 .kit-keymap-key[data-tone="down"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.kit-keymap-key[data-tone="was"] { border: 2px solid var(--accent); padding: 1px 3px; }
+.kit-keymap-key[data-tone="was"] { border: 2px solid var(--accent); padding: 1px 0; }
 .kit-keymap-key[data-tone="was"].step::before { top: -2px; right: calc(100% - 2px); }
 /* A key under 26 px has no room for the tick beside its letter: the outline says it there. */
 .kit-keymap-key[data-tone="was"] > .kit-keymap-mark { max-height: clamp(0px, calc((var(--u) - 26px) * 99), 16px); overflow: hidden; }

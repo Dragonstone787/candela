@@ -21,8 +21,9 @@
 //! | `04 20 02 00 30`, `04 20 16 7F 00` | read the firmware version and the serial number |
 //!
 //! Whether the headset copies working-memory writes to its EEPROM is open
-//! (question 16), so Candela writes only when the colour changed, at most ten
-//! times a second, and waits 15 ms per byte after the writes at stop. The classic
+//! (question 16), so it only gets lighting that stands still
+//! ([`OutputMode::Still`](candela_core::OutputMode::Still)): Candela writes only when
+//! the colour changed, at most once a second, and waits 15 ms per byte after the writes at stop. The classic
 //! Kraken 7.1 has no colour: its logo is on (effect 01) for any colour but black.
 //!
 //! # V4 format (sections 4.3, 6.4, 7.4)
@@ -408,16 +409,17 @@ const READ_TIMEOUT_MS: i32 = 100;
 const READS: usize = 4;
 /// Stale input reports dropped before a request at most.
 const DRAIN: usize = 16;
-const FPS_MEMORY: f32 = 10.0;
+/// Memory format: only lighting that stands still, at most one colour this often
+/// (nobody knows whether the headset copies the writes to its EEPROM).
+const STILL_MEMORY: Duration = Duration::from_secs(1);
 const FPS_V4: f32 = 30.0;
 /// Memory format: a colour that came too soon goes out with the next keepalive.
 const FLUSH_EVERY: Duration = Duration::from_secs(1);
 const REPEAT_V4: Duration = Duration::from_secs(5);
 
-const NOTE_MEMORY: &str = "Candela shows its colour through the headset's working memory and saves nothing \
-    on purpose; whether the headset copies these writes to its own memory isn't known, so Candela writes only \
-    when the colour changes, at most ten times a second. When Candela stops, the headset's own effect comes \
-    back.";
+const NOTE_MEMORY: &str = "Still colours only: a moving effect shows as one colour that stands still, \
+    because nobody knows whether the headset copies each colour to its own memory. When Candela stops, the \
+    headset's own effect comes back.";
 const NOTE_CLASSIC: &str = "This Kraken has no colour: its logo is on for any colour but black.";
 const NOTE_V4: &str = "Candela saves nothing on the headset. When Candela stops, its last colours stay \
     until the headset is switched off and on, which brings its own lighting back.";
@@ -682,7 +684,7 @@ impl<I: HidIo> Device for Kraken<I> {
     fn capabilities(&self) -> Capabilities {
         match self.headset.format {
             Format::Memory(group) => {
-                let caps = Capabilities::live(FPS_MEMORY)
+                let caps = Capabilities::still(STILL_MEMORY)
                     .with_keepalive(FLUSH_EVERY)
                     .with_note(NOTE_MEMORY);
                 if group.has_colour() {

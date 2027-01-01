@@ -104,6 +104,17 @@ pub fn from_service(st: &AppState, threads: &parts::Load) -> Report {
     )
 }
 
+/// `text` with what the report hides hidden, the same rules for every page that
+/// copies something to be shown in public (Devices › About's "Copy diagnostics"):
+/// the account, the computer, the folders, the devices' serial numbers and names, and
+/// whatever looks like an address or a serial number.
+pub fn mask_text(st: &AppState, text: &str) -> String {
+    let config = lock(&st.config).clone();
+    let mut masks = known(&config, &st.config_path);
+    parts::know_devices(st, &mut masks);
+    masks.second_pass(text)
+}
+
 /// The report without a service: what the files say.
 pub fn from_files(config: &Config, config_path: &Path) -> Report {
     let mut masks = known(config, config_path);

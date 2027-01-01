@@ -1943,8 +1943,10 @@ impl<I: HidIo> Device for Razer<I> {
         Ok(())
     }
 
+    /// The emptiest battery of the devices that answer now; none while they sleep or
+    /// are off, so an old level isn't shown or warned about as today's.
     fn battery(&self) -> Option<Battery> {
-        self.targets.iter().find_map(|t| t.battery)
+        self.targets.iter().filter(|t| t.asleep.is_none()).filter_map(|t| t.battery).min_by_key(|b| b.percent)
     }
 
     fn stop(&mut self) -> DeviceResult<()> {

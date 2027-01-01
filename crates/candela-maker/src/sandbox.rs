@@ -596,6 +596,28 @@ mod tests {
     use candela_core::DeviceResult;
     use candela_drivers::hid_util::{HidIo, MockIo};
 
+    /// The makers' guide gives each call the limits it gets here.
+    #[test]
+    fn the_guide_says_the_limits_calls_get() {
+        let guide = include_str!("../../../docs/makers/module.md");
+        let row = |head: &str| guide.lines().find(|l| l.starts_with(&format!("| {head} |"))).unwrap_or_default().to_string();
+        let (time, work) = (row("One call"), row("Work in one call"));
+        let secs = |l: Limit| match l.time.as_millis() {
+            1000 => "1 second".to_string(),
+            ms => format!("{} seconds", ms / 1000),
+        };
+        let steps = |l: Limit| format!("{} million", l.fuel / 1_000_000);
+        for (calls, limit) in [
+            ("`candela_frame` and `candela_draw`", Limit::FRAME),
+            ("`candela_picture`", Limit::PICTURE),
+            ("`candela_open`", Limit::OPEN),
+            ("the others", Limit::USUAL),
+        ] {
+            assert!(time.contains(&format!("{} for {calls}", secs(limit))), "{calls}: {time}");
+            assert!(work.contains(&format!("{} steps for {calls}", steps(limit))) || work.contains(&format!("{} for {calls}", steps(limit))), "{calls}: {work}");
+        }
+    }
+
     fn boxed(io: &MockIo) -> Box<dyn HidIo> {
         Box::new(io.clone())
     }

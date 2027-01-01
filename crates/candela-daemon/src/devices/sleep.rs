@@ -67,6 +67,28 @@ impl DeviceManager {
             .collect()
     }
 
+    /// The PC woke by itself and nobody may be there (`session_events::resumed`):
+    /// every device wakes but those that only light and show a look for the sleep
+    /// (`looks`), which keep it; returns those, by id, for [`DeviceManager::wake`].
+    pub fn wake_all_but_looks(&self, looks: &HashMap<String, SleepLook>) -> Vec<String> {
+        let mut held = Vec::new();
+        for d in self.lock().iter().filter(|d| d.running()) {
+            if keeps_its_look(looks.get(&d.info.id), &d.sleep, !d.fan_channels.is_empty()) {
+                held.push(d.info.id.clone());
+            } else {
+                d.mailbox.post_command(Command::Wake);
+            }
+        }
+        held
+    }
+
+    /// Wakes the running devices among `ids` (see [`DeviceManager::wake_all_but_looks`]).
+    pub fn wake(&self, ids: &[String]) {
+        for d in self.lock().iter().filter(|d| d.running() && ids.contains(&d.info.id)) {
+            d.mailbox.post_command(Command::Wake);
+        }
+    }
+
     /// Has running device `id` write `effect` into its flash, to play while the PC
     /// sleeps: only when the user chooses it.
     pub fn store_sleep_effect(&self, id: &str, effect: &str) -> Result<(), String> {
@@ -89,6 +111,13 @@ impl DeviceManager {
         rx.recv_timeout(REPLY_TIMEOUT)
             .map_err(|_| "device did not answer".to_string())?
     }
+}
+
+/// Whether a device keeps its look for the sleep after the PC woke by itself: it shows
+/// one it offers (`look`, of its `choices`), and has no fans or pumps, which must run
+/// as fan control says from the wake on.
+fn keeps_its_look(look: Option<&SleepLook>, choices: &SleepLighting, fans: bool) -> bool {
+    !fans && look.is_some_and(|l| !l.is_keep() && l.offered(choices))
 }
 
 #[cfg(test)]
@@ -114,6 +143,8 @@ mod tests {
         zones: Vec<ZoneInfo>,
         log: Log,
         slow: Duration,
+        /// It has a pump (else it only lights).
+        fans: bool,
     }
 
     impl Sleeper {
@@ -122,7 +153,12 @@ mod tests {
             info.id = id.to_string();
             let log = Log::default();
             let zones = vec![ZoneInfo::new("Fan", 2, ZoneLayout::Ring)];
-            (Self { info, zones, log: Arc::clone(&log), slow }, log)
+            (Self { info, zones, log: Arc::clone(&log), slow, fans: true }, log)
+        }
+
+        fn lights_only(mut self) -> Self {
+            self.fans = false;
+            self
         }
 
         fn note(&self, what: String) {
@@ -153,7 +189,7 @@ mod tests {
             Ok(())
         }
         fn fan_channels(&self) -> Vec<FanChannel> {
-            vec![FanChannel::pump("pump", "Pump", 50.0)]
+            if self.fans { vec![FanChannel::pump("pump", "Pump", 50.0)] } else { Vec::new() }
         }
         fn set_fan(&mut self, _channel: &str, set: FanSet) -> DeviceResult<()> {
             if set == FanSet::Release {
@@ -344,6 +380,48 @@ mod tests {
         assert!(m.store_sleep_effect("test:flash", "saved").is_err());
         assert!(m.store_sleep_effect("test:nobody", "saved").is_err());
         m.stop_all();
+    }
+
+    #[test]
+    fn a_wake_by_itself_keeps_the_lights_of_the_sleep_until_somebody_is_there() {
+        use crate::session_events::{Woke, resumed_by, set_screen_off, suspending};
+        let dir = std::env::temp_dir().join(format!("candela-sleep-held-{}", std::process::id()));
+        let mut cfg = Config::default();
+        for id in ["test:lights", "test:pump"] {
+            cfg.devices.insert(id.into(), DeviceSettings { sleep: SleepLook::Off, ..Default::default() });
+        }
+        let state = AppState::new(cfg, dir.join("config.json"), Overrides::default());
+        let (lights, log_lights) = Sleeper::new("test:lights", "Strip", Duration::ZERO);
+        let (pump, log_pump) = Sleeper::new("test:pump", "Cooler", Duration::ZERO);
+        let (plain, log_plain) = Sleeper::new("test:plain", "Plain", Duration::ZERO);
+        for d in [lights.lights_only(), pump, plain.lights_only()] {
+            state.devices.adopt(Box::new(d), &DeviceSettings::default());
+        }
+        let logs = [&log_lights, &log_pump, &log_plain];
+        wait_until("running", || state.devices.snapshot().iter().all(|d| d.status.state == WorkerState::Running));
+        let started = |log: &Log| log.lock().unwrap().iter().filter(|l| *l == "start").count();
+
+        // The display went off, the PC to sleep; at night Windows wakes it by itself.
+        set_screen_off(&state, true);
+        suspending(&state);
+        logs.iter().for_each(|l| drop(take(l)));
+        resumed_by(&state, Woke::ByItself);
+        wait_until("the pump and the plain lights", || started(&log_pump) == 1 && started(&log_plain) == 1);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(started(&log_lights), 0, "the strip stays off");
+
+        // Somebody turns the display on.
+        set_screen_off(&state, false);
+        wait_until("the strip", || started(&log_lights) == 1);
+
+        // A person's wake wakes everything at once.
+        logs.iter().for_each(|l| drop(take(l)));
+        set_screen_off(&state, true);
+        suspending(&state);
+        resumed_by(&state, Woke::Person);
+        wait_until("all", || logs.iter().all(|l| started(l) == 1));
+        state.devices.stop_all();
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

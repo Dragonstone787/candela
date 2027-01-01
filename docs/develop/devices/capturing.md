@@ -11,13 +11,15 @@ Candela has a module for it, **Device capture**.
 - The device and the maker's app.
 - On Windows, Candela with administrator rights while you record. The capture page has a button for that, and you don't
   have to install anything else.
-- On Linux, `sudo modprobe usbmon` and Candela running as root while you record. Since the makers' apps are for Windows,
-  this mostly helps with a virtual machine.
+- On Linux, `sudo modprobe usbmon`, and read access to `/dev/usbmon*` for Candela's user:
+  `sudo setfacl -m u:$(id -u):r /dev/usbmon*` gives it until the PC restarts (the capture page shows this command with
+  Candela's own user and a copy button). Running Candela as root while you record works too. Since the makers' apps are
+  for Windows, this mostly helps with a virtual machine.
 - About fifteen minutes in which nothing else uses the device.
 
 ## Record it
 
-1. Install **Device capture** on the **Modules** page and open it.
+1. Turn on **Device capture** on the **Modules** page and open it.
 2. Pick your device. If the app controls several together, pick all of them.
 3. Leave **Hand it back first, so only the maker's app drives it** ticked. Candela then lets go of the device until
    you're done. If both talk to the device at the same time, the recording is useless.
@@ -63,7 +65,8 @@ candela probe capture
 **Send to the developers** downloads the file `<id>.candela-capture.json` and opens a new issue on GitHub with your
 steps filled in. Drag the file into the issue.
 
-Only the devices you picked are recorded. Keystrokes, mouse movement, sound, video and storage are left out. The
+Only the devices you picked are recorded. Keystrokes, mouse movement, sound, video and storage are left out, and so is
+what card readers, bar code scanners and security keys read. The
 USB serial number is taken out too, but a maker's app may read the serial number another way, in a feature report or a
 message of its own, and that stays in the file. Some keyboards also send keys on their maker's own channel, where the
 settings travel too. On a keyboard Candela keeps only the length of what comes in there, unless you tick **Keep the

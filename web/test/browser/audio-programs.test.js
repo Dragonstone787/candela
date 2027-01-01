@@ -70,6 +70,27 @@ describe('Audio › programs, ChatMix, game profiles and noise', { skip }, () =>
   before(async () => { h = await start({ boot: BOOT }); });
   after(() => h?.close());
 
+  test('a program’s row says where it really plays; playing elsewhere than chosen, in amber with why', async () => {
+    const { api, state } = withMix();
+    const apps = /** @type {Record<string, any>} */ (state.apps);
+    const discord = apps.programs.find((/** @type {any} */ p) => p.exe === 'discord.exe');
+    Object.assign(discord, { output: 'headset', output_name: 'Headset Earphone', output_connected: true, output_set: true, plays_on: ['spk'] });
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    await page.goto(`${h.url}/#/audio`);
+    const where = page.locator('[data-role="ap-where-discord.exe"]');
+    await where.waitFor();
+    assert.equal(await text(where), 'Plays on Speakers, chosen Headset Earphone (start Discord again to move it)');
+    assert.equal(await where.getAttribute('class'), 'au-away');
+    assert.equal(await text(page.locator('[data-role="ap-where-spotify.exe"]')), 'On Speakers', 'the default: its real output');
+    // The headset gone: why it plays elsewhere.
+    Object.assign(discord, { output: 'usb', output_name: 'USB Speakers', output_set: false });
+    await page.reload();
+    await where.waitFor();
+    assert.equal(await text(where), 'Plays on Speakers, chosen USB Speakers (USB Speakers isn’t connected)');
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   test('ChatMix: its switch in the Programs head, its bar under it while on with its value and each side’s share, the headset’s dial; a game profile holds it; its problems in words', async () => {
     const { api, state } = withMix();
     state.chatmix.problems = ['discord.exe\'s level can\'t be set: access denied', 'game profiles: the default output can\'t be put back: denied'];
@@ -97,7 +118,7 @@ describe('Audio › programs, ChatMix, game profiles and noise', { skip }, () =>
     assert.equal(await cm.locator('cd-switch[data-role="cm-dial"]').getAttribute('label'), 'Use the dial on Arctis Nova 7');
     assert.equal(await cm.locator('cd-help').getAttribute('label'), 'About ChatMix');
     assert.equal(await page.locator('[data-role="cm-no-tags"]').count(), 0, 'programs are tagged');
-    const value = cm.locator('cd-slider[data-role="cm-value"] input[type="number"]');
+    const value = cm.locator('cd-slider[data-role="cm-value"] input.num');
     await value.fill('-40');
     await value.press('Enter');
     await settled(() => state.chatmix.setting === -40);
@@ -146,7 +167,7 @@ describe('Audio › programs, ChatMix, game profiles and noise', { skip }, () =>
     await bar.waitFor();
     assert.equal(await text(bar.locator('[data-role="qm-now"]')), 'Music 30 %');
     assert.equal(await page.locator('[data-role="qm-state"], [data-role="qm-no-tags"], [data-role="cm-bar"]').count(), 0, 'no call yet, the tags are there, ChatMix stays off');
-    const level = bar.locator('cd-slider[data-role="qm-level"] input[type="number"]');
+    const level = bar.locator('cd-slider[data-role="qm-level"] input.num');
     await level.fill('15');
     await level.press('Enter');
     await settled(() => state.chatmix.quiet_music.level === 15);
@@ -214,7 +235,7 @@ describe('Audio › programs, ChatMix, game profiles and noise', { skip }, () =>
     assert.equal(await page.locator('.mx-channel').count(), 1, 'the stream mix’s rows stay its one channel');
 
     // Volume, mute, output and tag of Spotify.
-    const vol = page.locator('cd-slider[data-role="ap-volume-spotify.exe"] input[type="number"]');
+    const vol = page.locator('cd-slider[data-role="ap-volume-spotify.exe"] input.num');
     assert.equal(await vol.inputValue(), '50');
     await vol.fill('30');
     await vol.press('Enter');
@@ -490,9 +511,9 @@ describe('Audio › programs, ChatMix, game profiles and noise', { skip }, () =>
     assert.equal(await advanced.locator('cd-segmented[data-role="afx-noise-mode"]').isVisible(), false);
     await advanced.locator('summary').click();
     assert.equal(await advanced.locator('cd-segmented[data-role="afx-noise-mode"]').isVisible(), true);
-    assert.equal(await advanced.locator('cd-slider[data-role="afx-noise-reduction_db"] input[type="number"]').inputValue(), '24');
+    assert.equal(await advanced.locator('cd-slider[data-role="afx-noise-reduction_db"] input.num').inputValue(), '24');
     // How much more it takes out in pauses is there too (`pause_db`).
-    assert.equal(await advanced.locator('cd-slider[data-role="afx-noise-pause_db"] input[type="number"]').inputValue(), '24');
+    assert.equal(await advanced.locator('cd-slider[data-role="afx-noise-pause_db"] input.num').inputValue(), '24');
     assert.equal(await strength.getByRole('radio', { name: 'Medium' }).isChecked(), true);
     await strength.getByRole('radio', { name: 'High' }).check();
     await settled(() => m.settings.noise.reduction_db === 40 && m.settings.noise.pause_db === 40);

@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FOUND_KEPT, foundKey, putAway, stillNamed } from '../js/lib/devices.js';
-import { canReconnect, canUsbReset, connectionText, groupOf, headFacts, isLit, needsAttention, openingTab, promises, rowFact, screenTrouble, setupStart, stateOf, stillOnly, tabFor, TABS, tabsOf, updateRate, usbPowerSavingOn, usualState } from '../js/pages/devices/model.js';
+import { batteryOf, canReconnect, canUsbReset, connectionText, groupOf, headFacts, isLit, needsAttention, openingTab, promises, rowFact, rowValue, screenTrouble, setupStart, stateOf, stillOnly, tabFor, TABS, tabsOf, updateRate, usbPowerSavingOn, usualState } from '../js/pages/devices/model.js';
 
 /** A zone of `n` LEDs. @param {number} n */
 const zone = (n) => ({ name: 'All', led_count: n });
@@ -103,12 +103,28 @@ test('one rule for what Candela lights: LEDs or zones of a length to set, drawn 
   assert.equal(isLit(null), false);
 });
 
+test('a stopped fan isn’t hidden behind an average: speeds far apart as their range, and how many stand still', () => {
+  const on = { enabled: true, status: { state: 'running' } };
+  const fan = (/** @type {number} */ rpm, /** @type {string} */ state = 'ok', fans = 1) => ({ kind: 'fan', fans, rpm, state });
+  const hub = device('fan', { ...on });
+  assert.equal(rowValue(hub, { chans: [fan(1300), fan(1350), fan(1400)] }), '1,350 rpm', 'close together: their average');
+  const blocked = [fan(1350, 'ok', 6), fan(0, 'stalled')];
+  assert.equal(rowValue(hub, { chans: [fan(600), fan(1400)] }), '600–1,400 rpm');
+  assert.equal(rowFact(hub, { chans: blocked }), '7 fans · 1 of 7 stands still');
+  assert.equal(rowFact(hub, { chans: [fan(0, 'ok', 2), fan(900)] }), '3 fans', 'one that may stop on purpose stays quiet');
+});
+
 test('a row says how many of what it drives (fans, else keys, else LEDs) and a mode other than Linked; the header the same facts for every device', () => {
   const on = { enabled: true, status: { state: 'running' } };
   const chans = [{ kind: 'pump' }, { kind: 'fan', fans: 3 }];
   assert.equal(rowFact(device('cooler', { ...on, zones: [zone(12), zone(24)] }), { chans }), '3 fans');
   assert.equal(rowFact(device('fan', { ...on }), { chans: [{ kind: 'fan', fans: 4 }, { kind: 'fan', fans: 3 }] }), '7 fans');
-  assert.equal(rowFact(device('keyboard', { ...on, zones: [zone(108)] }), { mode: 'own' }), '108 keys · This device only');
+  // A keyboard counts the LEDs that have a key's name, else its zones of one light each, else its LEDs.
+  const keys = (/** @type {number} */ n) => ({ name: 'Keys', led_count: n, led_names: Array.from({ length: n }, (_, i) => `K${i}`) });
+  assert.equal(rowFact(device('keyboard', { ...on, zones: [keys(104)] }), { mode: 'own' }), '104 keys · This device only');
+  assert.equal(rowFact(device('keyboard', { ...on, zones: [keys(104), { name: 'Light bar', led_count: 22, led_names: [] }] }), {}), '104 keys', 'a light bar is no keys');
+  assert.equal(rowFact(device('keyboard', { ...on, zones: [zone(1), zone(1), zone(1), zone(1)] }), {}), '4 zones');
+  assert.equal(rowFact(device('keyboard', { ...on, zones: [zone(126)] }), {}), '126 LEDs');
   assert.equal(rowFact(device('gpu', { ...on }), { mode: 'off' }), '24 LEDs · Lights off');
   assert.equal(rowFact(device('motherboard', { ...on, zones: [] }), { mode: 'linked' }), 'Motherboard');
   assert.equal(rowFact(device('gpu', { enabled: false }), {}), 'Turned off');
@@ -216,7 +232,7 @@ test('a running device with a warning from its driver needs a look, on its page 
 });
 
 test('a device that only takes still colours is lit, has no update rate, and isn’t said to save nothing', () => {
-  const on = { enabled: true, source: 'smbus', status: { state: 'running', fps: 0 } };
+  const on = { enabled: true, source: 'smbus', status: { state: 'running', fps: 0 }, facts: { memory: 'never' } };
   const lamp = device('gpu', { ...on, capabilities: { output: { type: 'still', min_interval_ms: 2000 } } });
   const card = device('gpu', { ...on, capabilities: { output: { type: 'live', max_fps: 30 } } });
   assert.equal(stillOnly(lamp), true);
@@ -250,6 +266,26 @@ test('a wired hub running effects of its own says so, and isn’t taken for a ra
   const fans = device('fan', { enabled: true, source: 'hid', status: { state: 'running', playback: { mode: 'loop', frames: 40, period_s: 2, fps: 20, seamless: false } } });
   assert.equal(connectionText(fans), 'Wireless');
   assert.equal(updateRate(fans)?.method, 'loop');
+});
+
+test('the connection and the promises on About are only what the driver states', () => {
+  const said = (/** @type {any} */ d) => [...promises(d).does, ...promises(d).never].join(' ');
+  // A product called wireless on its cable, one on its receiver, one nothing is known of.
+  const mouse = (/** @type {any} */ facts) => device('mouse', { enabled: true, source: 'hid', info: { name: 'Aerox 3 Wireless', kind: 'mouse' }, ...(facts ? { facts } : {}) });
+  assert.equal(connectionText(mouse({ link: 'cable' })), 'USB');
+  assert.equal(connectionText(mouse({ link: 'receiver' })), 'Wireless');
+  assert.equal(connectionText(mouse(null)), 'USB', 'the name is no reason to say wireless');
+  assert.equal(connectionText(mouse({ link: 'bluetooth' })), 'Bluetooth');
+  // An air cooler reads no coolant; a maker's package may update the firmware.
+  const cooler = (/** @type {any} */ facts) => device('cooler', { enabled: true, source: 'hid', info: { kind: 'cooler' }, facts });
+  assert.doesNotMatch(said(cooler({ firmware: 'never' })), /coolant/);
+  assert.match(said(cooler({ coolant: true })), /coolant temperature/);
+  assert.doesNotMatch(said(cooler({})), /firmware/);
+  assert.match(said(cooler({ firmware: 'never' })), /Never updates its firmware/);
+  // Whether it never writes to its memory isn't read out of a sentence.
+  const sleepy = { sleep: { choices: { note: 'Kept in its flash.' } } };
+  assert.doesNotMatch(said({ ...cooler({ memory: 'when_asked' }), ...sleepy }), /memory/);
+  assert.match(said(cooler({ memory: 'never' })), /Never writes to the device’s memory/);
 });
 
 test('a screen that cannot show what was chosen needs attention, in amber, also as part of its device', () => {
@@ -295,4 +331,11 @@ test('the "Found …" notes: what is put away is kept by device, each once, the 
   assert.deepEqual(stillNamed(['Galahad II', 'Q6 HE 8K'], kept, foundKey.exp), ['Q6 HE 8K']);
   assert.deepEqual(stillNamed([off], kept, foundKey.off), []);
   assert.deepEqual(stillNamed([off], 'nonsense', foundKey.off), [off]);
+});
+
+test('a battery charging at a level that can’t be told has no number', () => {
+  assert.deepEqual(batteryOf(/** @type {any} */ ({ battery: { percent: null, charging: true } })), { percent: null, charging: true });
+  assert.deepEqual(batteryOf(/** @type {any} */ ({ battery: { percent: 80, charging: false } })), { percent: 80, charging: false });
+  assert.equal(batteryOf(/** @type {any} */ ({ battery: { percent: null, charging: false } })), null);
+  assert.equal(batteryOf(/** @type {any} */ ({ battery: null })), null);
 });

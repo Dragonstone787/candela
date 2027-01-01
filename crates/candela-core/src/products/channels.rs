@@ -360,6 +360,10 @@ impl Entry {
 pub struct Channel {
     #[serde(default)]
     pub devices: Vec<Entry>,
+    /// Frames that would ask the port for more than its rating are dimmed to it
+    /// (only where the rating is known: [`ChannelLimit::rated_ma`]).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub keep_within: bool,
 }
 
 /// Every LED channel of one controller.
@@ -384,6 +388,34 @@ pub struct ChannelLimit {
     /// fit in `max_leds`, and LEDs left over stay a plain run.
     #[serde(default)]
     pub fixed: bool,
+    /// The current the maker rates the port for, in mA, where the maker names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_ma: Option<u32>,
+}
+
+/// What an LED takes at full white, as Candela estimates it (the count light
+/// counts the same: [`crate::count_white`]).
+pub const LED_MA: u32 = 50;
+
+/// The current `colors` ask for at [`LED_MA`] an LED at full white, in mA.
+pub fn frame_ma(colors: &[crate::Rgb]) -> f32 {
+    let sum: u32 = colors.iter().map(|c| u32::from(c.r) + u32::from(c.g) + u32::from(c.b)).sum();
+    sum as f32 * LED_MA as f32 / 765.0
+}
+
+/// `colors` dimmed so that they ask for no more than `rated_ma`; unchanged when
+/// they don't. Returns whether they were dimmed.
+pub fn keep_within(colors: &mut [crate::Rgb], rated_ma: u32) -> bool {
+    let asks = frame_ma(colors);
+    if asks <= rated_ma as f32 {
+        return false;
+    }
+    let share = rated_ma as f32 / asks;
+    let dim = |v: u8| (f32::from(v) * share).floor() as u8;
+    for c in colors {
+        *c = crate::Rgb::new(dim(c.r), dim(c.g), dim(c.b));
+    }
+    true
 }
 
 /// What a controller takes.
@@ -410,6 +442,7 @@ impl Limits {
                     min_leds: 0,
                     max_leds: channel_leds,
                     fixed: false,
+                    rated_ma: None,
                 })
                 .collect(),
             total_leds: None,
@@ -428,6 +461,7 @@ impl Limits {
                     min_leds: min,
                     max_leds: max,
                     fixed: false,
+                    rated_ma: None,
                 });
                 at.push(i);
             }
@@ -494,6 +528,7 @@ impl ChannelsSetup {
                     } else {
                         vec![Entry::run(u16::try_from(n).unwrap_or(u16::MAX))]
                     },
+                    keep_within: false,
                 })
                 .collect(),
         }
@@ -590,6 +625,8 @@ impl ChannelsSetup {
             }
             // A plain run of no LEDs is nothing.
             ch.devices.retain(|e| !matches!(e, Entry::Leds { leds: 0, .. }));
+            // Nothing to keep within where the rating isn't known.
+            ch.keep_within &= lim.rated_ma.is_some();
             let used = channel_leds(ch, set);
             if used > lim.max_leds {
                 return Err(if lim.fixed {

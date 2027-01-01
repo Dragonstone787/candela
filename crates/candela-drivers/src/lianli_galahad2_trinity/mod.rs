@@ -75,8 +75,9 @@
 //! static effect may take, and the fans one colour. Nobody knows whether the AIO
 //! writes each light command to its flash memory, so, as on Candela's Galahad II LCD,
 //! nothing is sent until the user chooses "Candela colours" in the device's options;
-//! then a zone's colour (the mean of its LEDs) goes out only when it visibly
-//! changes, at most once a second. When Candela stops, the lights keep the last
+//! then it only gets lighting that stands still ([`OutputMode::Still`]): a zone's
+//! colour (the mean of its LEDs) goes out only when it visibly changes, at most once
+//! a second, and a moving effect is one colour that fits. When Candela stops, the lights keep the last
 //! colours (lian-li-linux hands nothing back either).
 //!
 //! # What is never sent
@@ -142,8 +143,10 @@ const MAX_REPLIES: usize = 64;
 /// LEDs of the pump head's rings, inner then outer.
 const INNER_LEDS: usize = 8;
 const OUTER_LEDS: usize = 12;
-/// Colour updates per second at most.
-const MAX_FPS: f32 = 1.0;
+/// The least time between two colour updates. Only lighting that stands still goes
+/// out (nobody knows whether the AIO stores each colour), so a moving effect is one
+/// colour that fits.
+const STILL: Duration = Duration::from_secs(1);
 /// After a failed speed read the next waits this long, doubling up to a minute.
 const RPM_RETRY: Duration = Duration::from_secs(5);
 const RPM_RETRY_MAX: Duration = Duration::from_secs(60);
@@ -385,14 +388,12 @@ impl<I: HidIo> Device for Trinity<I> {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            output: OutputMode::ZoneColors { max_fps: MAX_FPS },
+            output: OutputMode::Still { min_interval_ms: STILL.as_millis() as u32 },
             keepalive_ms: None,
             notes: vec![
                 "Experimental: not yet tested on real hardware.".into(),
-                "This AIO can't show per-LED patterns or motion. It takes one colour for each \
-                 pump ring and one for the fans, changing at most once a second, so an effect \
-                 shows as a single slow-changing colour per zone, not a moving picture. This is \
-                 the AIO's own limit, not Candela's."
+                "Still colours only: a moving effect shows as one colour that stands still, \
+                 because nobody knows whether the AIO stores every colour in its flash memory."
                     .into(),
                 "Sends no colours until you choose \"Candela colours\" in its options; by \
                  default the AIO keeps its own lighting."

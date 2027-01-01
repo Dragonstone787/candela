@@ -33,7 +33,7 @@ On Windows you have to run it from Candela's own folder, which is `%LOCALAPPDATA
 Devices with Dynamic Lighting tell the PC how many lamps they have, where the lamps are and which colours they can
 show, so one driver works for all of them. The USB standard behind it is called HID LampArray.
 
-Install the module **HID LampArray (Dynamic Lighting)** and turn on **Experimental drivers**. You have to pick this
+Turn on the module **HID LampArray (Dynamic Lighting)** and **Experimental drivers**. You have to pick this
 module yourself: it would grab devices from every brand, so Candela doesn't suggest it. If Windows keeps changing the
 colours, turn off **Use Dynamic Lighting on my devices** in the Windows settings.
 

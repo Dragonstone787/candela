@@ -318,6 +318,14 @@ describe('keyboard layouts', { skip }, () => {
     await end();
   });
 
+  test('in German the off page names the module as the module list does', async () => {
+    const appearance = /** @type {() => Promise<any>} */ (pretend()['GET /api/appearance']);
+    const { page, end } = await site(windows({ installed: false }), { more: { 'GET /api/appearance': async () => ({ ...(await appearance()), language: 'de' }) } });
+    await says(page, 'Das Modul „Tastaturlayouts“ macht eigene Windows-Layouts');
+    assert.equal(/Keyboard layouts/.test(await page.locator('cd-keyboard-layouts').innerText()), false);
+    await end();
+  });
+
   test('where there are none: on Linux, on another computer, with an older service, and what Windows can’t tell', async () => {
     const status = /** @type {Record<string, unknown>} */ (pretend()['/api/status']);
     const none = { layouts: [], windows: [], languages: [], busy: false, error: null };

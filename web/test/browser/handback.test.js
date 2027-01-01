@@ -178,7 +178,7 @@ describe('hand back and take back', { skip }, () => {
     // Handed back: the state says so (not an error, not turned off), with Take back.
     await until(page, stateIs, 'Handed back');
     assert.deepEqual(calls.filter((c) => c.method === 'POST' && /_back$/.test(c.path)).map((c) => [c.path, c.body]), [[`/api/devices/${encodeURIComponent(HUB.id)}/hand_back`, { confirm: false }]]);
-    assert.match(await page.locator('cd-devices-page [data-part="handed"]').textContent() || '', /^Handed back at \d\d:\d\d, with Hub screen\. Candela opens it again when you take it back\.$/);
+    assert.match(await page.locator('cd-devices-page [data-part="handed"]').textContent() || '', /^Handed back at \d{1,2}:\d\d(?: [AP]M)?, with Hub screen\. Candela opens it again when you take it back\.$/);
     // Take back in the header, where its brightness was, and in the ⋯.
     assert.deepEqual(await moreItems(page), ['Identify', 'Take back', 'Rename']);
     await page.locator(TAKE).click();
@@ -186,7 +186,7 @@ describe('hand back and take back', { skip }, () => {
     assert.equal(await page.locator(TAKE).count(), 0);
     // The button gone, the focus goes to the ⋯ beside it.
     await until(page, () => document.activeElement?.closest('[data-role]')?.getAttribute('data-role') === 'more');
-    assert.deepEqual(await moreItems(page), ['Identify', 'Hand back', 'Rename']);
+    assert.deepEqual(await moreItems(page), ['Identify', 'Hand back', 'Reconnect', 'Rename']);
     assert.equal(fake.state.handed, false);
     assert.deepEqual(real(problems), []);
     await context.close();
@@ -270,6 +270,25 @@ describe('hand back and take back', { skip }, () => {
     assert.deepEqual(real(problems), []);
     await context.close();
   });
+  test('on Linux without read access the capture page shows the one command, with Copy', async () => {
+    const fake = pretend();
+    const command = 'sudo setfacl -m u:1000:r /dev/usbmon*';
+    fake.api['/api/capture/status'] = () => ({
+      installed: true,
+      backend: { ready: false, method: 'usbmon', platform: 'linux', installed: true, rights: false, command, problem: 'capturing needs read access to /dev/usbmonN' },
+      running: null, last: null,
+    });
+    const { page, context, problems } = await h.page({ width: 1440, height: 900, api: fake.api });
+    await page.goto(`${h.url}/#/capture`);
+    const line = page.locator('[data-part="access-command"]');
+    await line.waitFor();
+    assert.equal(await line.locator('code').textContent(), command);
+    assert.equal(await line.locator('button', { hasText: 'Copy' }).count(), 1);
+    assert.equal(await page.locator('button', { hasText: 'Start capture' }).isDisabled(), true);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
   test('a capture that ends by itself says so, then what Candela took back for it', async () => {
     const fake = pretend();
     const { page, context, problems, calls } = await h.page({ width: 1440, height: 900, api: fake.api });
@@ -441,7 +460,7 @@ describe('handing back always, and other lighting programs', { skip }, () => {
     await pick(page, 'Take back');
     await until(page, noBadge);
     assert.equal(fake.state.enabled, true);
-    assert.deepEqual(await moreItems(page), ['Identify', 'Hand back', 'Rename']);
+    assert.deepEqual(await moreItems(page), ['Identify', 'Hand back', 'Reconnect', 'Rename']);
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -495,7 +514,7 @@ describe('handing back always, and other lighting programs', { skip }, () => {
     const { page, context, problems } = await h.page({ width: 1440, height: 900, api: fake.api });
     await page.goto(`${h.url}/#/devices/${encodeURIComponent(KIT.id)}`);
     await until(page, stateIs, 'Handed back');
-    assert.match(await page.locator('cd-devices-page [data-part="handed"]').textContent() || '', /^Handed to iCUE at \d\d:\d\d while it runs\. Candela takes it back when iCUE closes\.$/);
+    assert.match(await page.locator('cd-devices-page [data-part="handed"]').textContent() || '', /^Handed to iCUE at \d{1,2}:\d\d(?: [AP]M)? while it runs\. Candela takes it back when iCUE closes\.$/);
     assert.equal(await page.locator(TAKE).count(), 1);
     assert.deepEqual(real(problems), []);
     await context.close();
@@ -516,6 +535,27 @@ describe('a stick left to another program', { skip }, () => {
     const facts = page.locator('.mem-row [data-part="stick-facts"]');
     await facts.nth(1).waitFor();
     assert.deepEqual(await facts.allTextContents(), ['Zone 1 · 11 LEDs', 'Zone 2 · Left to another program']);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('opened straight away, the slots have the board’s names once its drawing comes', async () => {
+    const fake = pretendKit();
+    const BOARD = 'asus:board';
+    const devices = /** @type {() => any[]} */ (fake.api['/api/devices']);
+    const board = { id: BOARD, name: 'Board', enabled: true, source: 'smbus', paused: false, held: false, info: { id: BOARD, name: 'Board', vendor: 'ASUS', kind: 'motherboard', driver: 'x' }, zones: [], capabilities: {}, fan_channels: [], options: [], status: { state: 'running', health: 'connected' } };
+    fake.api['/api/devices'] = () => [...devices(), board];
+    const slots = ['DIMM_A1', 'DIMM_A2', 'DIMM_B1', 'DIMM_B2'].map((name, i) => ({ kind: 'memory', name, rect_mm: [160 + i * 9.5, 14, 5.5, 134] }));
+    fake.api[`/api/devices/${encodeURIComponent(BOARD)}/drawing`] = async () => {
+      await new Promise((r) => setTimeout(r, 400));
+      return { size_mm: [244, 305], exact: false, leds: [], zones: [], screen: null, slots, paths: [{ role: 'body', lod: 1, d: 'M0 0h244v305h-244Z' }] };
+    };
+    const { page, context, problems } = await h.page({ width: 1440, height: 900, api: fake.api });
+    await page.goto(`${h.url}/#/devices/${encodeURIComponent(KIT.id)}/layout`);
+    const names = page.locator('.mem-slot-name');
+    await names.nth(3).waitFor();
+    await until(page, () => document.querySelector('.mem-slot-name')?.textContent === 'A1');
+    assert.deepEqual(await names.allTextContents(), ['A1', 'A2', 'B1', 'B2']);
     assert.deepEqual(real(problems), []);
     await context.close();
   });

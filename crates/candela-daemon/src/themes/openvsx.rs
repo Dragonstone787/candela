@@ -10,7 +10,9 @@
 //! - only `https://open-vsx.org` addresses are asked (a download may be sent on
 //!   to Open VSX's file storage; the checksum below holds wherever it comes from);
 //! - the search answer at most 512 KB and each extension's details 256 KB, with a
-//!   10 second timeout; at most 16 extensions looked at and 8 offered;
+//!   10 second timeout; at most 16 extensions looked at (32 when fewer than 8 of
+//!   the first 16 can be installed) and 8 offered, each with colour themes in its
+//!   manifest;
 //! - only extensions under the licences in [`LICENCES`];
 //! - the package at most 20 MB, its SHA-256 the one Open VSX publishes, and its
 //!   own manifest naming the same extension, version and licence
@@ -29,6 +31,8 @@ const MAX_DETAILS: u64 = 256 << 10;
 const MAX_CHECKSUM: u64 = 256;
 const LOOKED_AT: usize = 16;
 const OFFERED: usize = 8;
+/// Fewer than this can be installed of a page of the search: the next page is asked too.
+const ASK_MORE: usize = 8;
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// A package of 20 MB over a slow line.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
@@ -47,6 +51,14 @@ pub struct Extension {
     pub downloads: u64,
     /// Its source code or home page (https, no credentials).
     pub source_url: Option<String>,
+}
+
+/// What a search found: the extensions Candela can install, and how many more
+/// it left out because their licence isn't an open one.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
+pub struct Found {
+    pub extensions: Vec<Extension>,
+    pub closed: usize,
 }
 
 /// An extension's details as far as installing needs them.
@@ -160,23 +172,38 @@ fn json(bytes: &[u8]) -> Result<serde_json::Value, String> {
     serde_json::from_slice(bytes).map_err(|_| unreadable())
 }
 
-/// Searches Open VSX's themes for `query`; the most downloaded first, open-licensed
-/// ones only.
-pub fn search(query: &str) -> Result<Vec<Extension>, String> {
-    let q = query.trim();
-    if q.is_empty() {
-        return Ok(Vec::new());
-    }
-    if q.chars().count() > MAX_QUERY {
-        return Err(format!("a search is at most {MAX_QUERY} characters"));
-    }
-    let agent = client(TIMEOUT);
+/// How many colour themes an extension's manifest contributes, as installing
+/// counts them.
+fn colour_themes(manifest: &super::jsonc::J) -> usize {
+    manifest.get("contributes").and_then(|c| c.get("themes")).and_then(|t| t.as_arr()).map_or(0, |t| t.iter().filter(|c| c.as_obj().is_some()).count())
+}
+
+/// Whether the licence a manifest names fits the one Open VSX lists: the same,
+/// or none (the package then has Open VSX's).
+fn same_licence(manifest: &super::jsonc::J, listed: &str) -> bool {
+    let own = manifest.get("license").and_then(|l| l.as_str()).unwrap_or("").trim();
+    own.is_empty() || own.eq_ignore_ascii_case(listed)
+}
+
+/// What one extension of a search came to.
+#[derive(Debug, PartialEq)]
+enum Seen {
+    /// It can be installed.
+    Open(Extension),
+    /// Its licence isn't an open one.
+    Closed,
+    /// No colour themes, or a manifest that names another licence: left out.
+    Unfit,
+}
+
+/// One page of the search: the extensions' names, at most `LOOKED_AT` from `offset`.
+fn search_page(agent: &ureq::Agent, q: &str, offset: usize) -> Result<Vec<(String, String)>, String> {
     let url = format!(
-        "{API}/-/search?query={}&category=Themes&sortBy=downloadCount&sortOrder=desc&size={LOOKED_AT}",
+        "{API}/-/search?query={}&category=Themes&sortBy=downloadCount&sortOrder=desc&size={LOOKED_AT}&offset={offset}",
         encode(q)
     );
-    let found = json(&get(&agent, &url, MAX_SEARCH, "the search")?)?;
-    let ids: Vec<(String, String)> = found
+    let found = json(&get(agent, &url, MAX_SEARCH, "the search")?)?;
+    Ok(found
         .get("extensions")
         .and_then(|e| e.as_array())
         .ok_or_else(unreadable)?
@@ -184,25 +211,70 @@ pub fn search(query: &str) -> Result<Vec<Extension>, String> {
         .filter_map(|e| Some((e.get("namespace")?.as_str()?.to_string(), e.get("name")?.as_str()?.to_string())))
         .filter(|(ns, n)| valid_part(ns) && valid_part(n))
         .take(LOOKED_AT)
-        .collect();
-    // The details of each, side by side: one slow answer doesn't hold up the rest.
-    let results: Vec<Result<Option<Details>, String>> = std::thread::scope(|s| {
-        let handles: Vec<_> = ids
-            .iter()
-            .map(|(ns, n)| {
-                let agent = agent.clone();
-                s.spawn(move || {
-                    let url = format!("{API}/{}/{}", encode(ns), encode(n));
-                    details(&json(&get(&agent, &url, MAX_DETAILS, "an extension's details")?)?)
-                })
-            })
-            .collect();
-        handles.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(unreadable()))).collect()
-    });
-    if !ids.is_empty() && results.iter().all(Result::is_err) {
-        return Err(results.into_iter().find_map(Result::err).unwrap_or_else(unreadable));
+        .collect())
+}
+
+/// Looks at one extension as installing would before the download: its details,
+/// then (for an open licence) its manifest.
+fn look_at(agent: &ureq::Agent, ns: &str, n: &str) -> Result<Seen, String> {
+    let url = format!("{API}/{}/{}", encode(ns), encode(n));
+    let Some(d) = details(&json(&get(agent, &url, MAX_DETAILS, "an extension's details")?)?)? else {
+        return Ok(Seen::Closed);
+    };
+    let text = get(agent, &d.manifest, import::MAX_MANIFEST, "the extension's manifest")?;
+    let manifest = super::jsonc::parse_object(std::str::from_utf8(&text).map_err(|_| unreadable())?)?;
+    Ok(if colour_themes(&manifest) == 0 || !same_licence(&manifest, &d.ext.licence) { Seen::Unfit } else { Seen::Open(d.ext) })
+}
+
+/// What a search's pages came to: the open ones (at most `OFFERED`, in the
+/// search's order) and how many were closed. An error only when every one failed.
+fn sift(seen: Vec<Result<Seen, String>>) -> Result<Found, String> {
+    if !seen.is_empty() && seen.iter().all(Result::is_err) {
+        return Err(seen.into_iter().find_map(Result::err).unwrap_or_else(unreadable));
     }
-    Ok(results.into_iter().filter_map(|r| r.ok().flatten()).map(|d| d.ext).take(OFFERED).collect())
+    let mut out = Found::default();
+    for s in seen.into_iter().flatten() {
+        match s {
+            Seen::Open(e) if out.extensions.len() < OFFERED => out.extensions.push(e),
+            Seen::Closed => out.closed += 1,
+            _ => {}
+        }
+    }
+    Ok(out)
+}
+
+/// Searches Open VSX's themes for `query`; the most downloaded first, only those
+/// Candela can install, and how many it left out for their licence.
+pub fn search(query: &str) -> Result<Found, String> {
+    let q = query.trim();
+    if q.is_empty() {
+        return Ok(Found::default());
+    }
+    if q.chars().count() > MAX_QUERY {
+        return Err(format!("a search is at most {MAX_QUERY} characters"));
+    }
+    let agent = client(TIMEOUT);
+    let mut seen = Vec::new();
+    for offset in [0, LOOKED_AT] {
+        let ids = search_page(&agent, q, offset)?;
+        let full = ids.len() == LOOKED_AT;
+        // Each one side by side: one slow answer doesn't hold up the rest.
+        seen.extend(std::thread::scope(|s| {
+            let handles: Vec<_> = ids
+                .iter()
+                .map(|(ns, n)| {
+                    let agent = agent.clone();
+                    s.spawn(move || look_at(&agent, ns, n))
+                })
+                .collect();
+            handles.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(unreadable()))).collect::<Vec<_>>()
+        }));
+        let open = seen.iter().filter(|s| matches!(s, Ok(Seen::Open(_)))).count();
+        if !full || open >= ASK_MORE {
+            break;
+        }
+    }
+    sift(seen)
 }
 
 /// Downloads extension `namespace.name` at `version`, checks it and reads its
@@ -224,15 +296,14 @@ pub fn install(namespace: &str, name: &str, version: &str) -> Result<Imported, S
         std::str::from_utf8(&get(&agent, &d.manifest, import::MAX_MANIFEST, "the extension's manifest")?)
             .map_err(|_| unreadable())?,
     )?;
-    let themes = manifest.get("contributes").and_then(|c| c.get("themes")).and_then(|t| t.as_arr()).map_or(0, <[_]>::len);
+    let themes = colour_themes(&manifest);
     if themes == 0 {
         return Err("the extension has no colour themes".into());
     }
     if themes > import::MAX_THEMES {
         return Err(format!("the extension has more than {} colour themes", import::MAX_THEMES));
     }
-    let licence = manifest.get("license").and_then(|l| l.as_str()).unwrap_or("").trim();
-    if !licence.eq_ignore_ascii_case(&d.ext.licence) {
+    if !same_licence(&manifest, &d.ext.licence) {
         return Err("the extension's manifest names another licence than Open VSX lists".into());
     }
     let package = get(&client(DOWNLOAD_TIMEOUT), &d.download, import::MAX_IMPORT as u64, "the extension")?;
@@ -311,6 +382,40 @@ mod tests {
         assert_eq!(encode("rosé pine & co/x"), "ros%C3%A9%20pine%20%26%20co%2Fx");
         assert!(install("a/b", "x", "1").is_err());
         assert!(search(&"x".repeat(MAX_QUERY + 1)).is_err());
-        assert_eq!(search("  ").unwrap(), Vec::new());
+        assert_eq!(search("  ").unwrap(), Found::default());
+    }
+
+    fn manifest(text: &str) -> crate::themes::jsonc::J {
+        crate::themes::jsonc::parse_object(text).unwrap()
+    }
+
+    #[test]
+    fn a_search_offers_only_what_installing_takes() {
+        // Icon themes and other packages without colour themes have none to count.
+        assert_eq!(colour_themes(&manifest(r#"{"contributes": {"iconThemes": [{"id": "x", "path": "./i.json"}]}}"#)), 0);
+        assert_eq!(colour_themes(&manifest(r#"{"contributes": {"themes": [{"path": "a.json"}, {"path": "b.json"}]}}"#)), 2);
+        // A manifest without a licence has the one Open VSX lists; another one is refused.
+        assert!(same_licence(&manifest(r#"{"name": "x"}"#), "MIT"));
+        assert!(same_licence(&manifest(r#"{"license": "mit"}"#), "MIT"));
+        assert!(!same_licence(&manifest(r#"{"license": "GPL-3.0"}"#), "MIT"));
+        // The open ones in order, at most eight; the closed ones counted; the unfit ones left out.
+        let ext = |n: &str| Extension {
+            namespace: "x".into(),
+            name: n.into(),
+            display_name: n.into(),
+            description: String::new(),
+            version: "1".into(),
+            licence: "MIT".into(),
+            downloads: 0,
+            source_url: None,
+        };
+        let mut seen: Vec<Result<Seen, String>> = vec![Ok(Seen::Unfit), Ok(Seen::Closed), Err("slow".into()), Ok(Seen::Closed)];
+        seen.extend((0..10).map(|i| Ok(Seen::Open(ext(&format!("t{i}"))))));
+        let found = sift(seen).unwrap();
+        assert_eq!(found.closed, 2);
+        assert_eq!(found.extensions.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7"]);
+        // Only when every one failed is the search an error.
+        assert_eq!(sift(vec![Err("down".into()), Err("down".into())]), Err("down".into()));
+        assert_eq!(sift(Vec::new()), Ok(Found::default()));
     }
 }

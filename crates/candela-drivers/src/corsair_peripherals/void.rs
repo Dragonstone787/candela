@@ -67,8 +67,11 @@ const CHARGING: u8 = 5;
 /// connection lost, searching, not searching.
 const NOT_CONNECTED: [u8; 4] = [0x26, 0x31, 0x33, 0x34];
 /// How much too high the level reads while charging (10.4). As it never reads
-/// above 100, a charging headset shows at most 46 % (question 21).
+/// above 100, a charging headset reads at most 46 % (question 21): at that cap its
+/// level is 46 % or more, and how much more can't be told (see [`while_charging`]).
 const CHARGING_OFFSET: u8 = 54;
+/// The highest level the headset reads (10.4).
+const LEVEL_CAP: u8 = 100;
 
 /// The battery from status report 64 (10.4); `None` when no headset is
 /// connected to the receiver.
@@ -90,6 +93,29 @@ pub(super) fn parse_status(report: &[u8]) -> Option<Battery> {
         percent,
         charging: state == CHARGING,
     })
+}
+
+/// Whether status report 64 is of a charging headset whose level reads at its cap
+/// (10.4): then it is [`CHARGING_OFFSET`] below that cap or higher.
+pub(super) fn charging_at_cap(report: &[u8]) -> bool {
+    report.len() >= 5 && report[0] == STATUS && report[4] == CHARGING && report[2] & 0x7F >= LEVEL_CAP
+}
+
+/// The battery shown for `read`, the one status report 64 gave: while charging at
+/// the cap (`at_cap`), the last level read before the cable (`before`) when that is
+/// higher than what the cap says; without one, charging at a level that can't be
+/// told. Otherwise as read.
+pub(super) fn while_charging(read: Battery, at_cap: bool, before: Option<u8>) -> Battery {
+    if !(read.charging && at_cap) {
+        return read;
+    }
+    match before {
+        Some(level) if level > read.percent => Battery {
+            percent: level,
+            charging: true,
+        },
+        _ => Battery::charging_unknown(),
+    }
 }
 
 /// The boom from status report 64 (headsets 4.1): up (`true`) while byte 2's bit 7
@@ -148,6 +174,9 @@ pub(super) struct VoidDevice<I: HidIo> {
     /// The last frame Candela gave, for a headset that comes back.
     last: Option<Vec<Rgb>>,
     battery: Option<Battery>,
+    /// The last level read while the headset wasn't charging: what it had before
+    /// the cable ([`while_charging`]).
+    before_cable: Option<u8>,
     /// The boom is up, as the last status said; `None` with no headset.
     boom: Option<bool>,
     /// No headset was there when last looked: the last status said so, or the
@@ -179,14 +208,14 @@ impl<I: HidIo> VoidDevice<I> {
         };
         let lit = lens.leds > 0 && model.lights != Lights::None;
         if lit && (lens.c8 < 3 || lens.cb < 2 + 6 * usize::from(lens.leds)) {
-            return Err(format!(
+            return Err(super::left_alone(format!(
                 "its report descriptor has no C8 and CB output reports of the lengths section 4.8 gives \
                  (C8 {} bytes, CB {} bytes)",
                 lens.c8, lens.cb
-            ));
+            )));
         }
         if battery && lens.c9 < 2 {
-            return Err("its report descriptor has no C9 output report (section 4.8)".into());
+            return Err(super::left_alone("its report descriptor has no C9 output report (section 4.8)"));
         }
         let zones = match Lamps::of(
             model.lights,
@@ -212,6 +241,7 @@ impl<I: HidIo> VoidDevice<I> {
             shown: None,
             last: None,
             battery: None,
+            before_cable: None,
             boom: None,
             absent: false,
             firmware_due: false,
@@ -265,7 +295,11 @@ impl<I: HidIo> VoidDevice<I> {
     /// headset connected after one that said none was there (its firmware is
     /// then read again, and its colours go out again).
     fn take_status(&mut self, report: &[u8]) {
-        self.battery = parse_status(report);
+        let read = parse_status(report);
+        if let Some(b) = read.filter(|b| !b.charging) {
+            self.before_cable = Some(b.percent);
+        }
+        self.battery = read.map(|b| while_charging(b, charging_at_cap(report), self.before_cable));
         self.boom = parse_boom(report);
         let there = self.battery.is_some();
         if there && self.absent {

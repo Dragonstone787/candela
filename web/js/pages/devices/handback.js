@@ -1,5 +1,5 @@
 // @ts-check
-// Hand back (docs/design/ui-plan.md 8.2): Candela lets go of a device, or a
+// Hand back (docs/develop/website.md, "The pages"): Candela lets go of a device, or a
 // screen of its own, with everything on the same hardware, until it is taken
 // back, or always: then what goes is turned off too, which is saved (the Use
 // switch is the one saved "left to another program"; Take back turns it on

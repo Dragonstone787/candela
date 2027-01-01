@@ -77,7 +77,7 @@
     "led-off": "#6a6e7f  ← derived",
     "led-rim": "rgb(255 255 255 / 0.16)  ← derived",
     "led-backdrop": "#21222c  ← stage",
-    "tile-temperature": "#ffb86c  ← palette #ffb86c (orange)",
+    "tile-temperature": "#ffafbe  ← palette #ffb86c (orange), turned from warn",
     "tile-load": "#ff79c6  ← accent",
     "tile-fan": "#8be9fd  ← palette #8be9fd (cyan)",
     "tile-power": "#f1fa8c  ← palette #f1fa8c (yellow)",

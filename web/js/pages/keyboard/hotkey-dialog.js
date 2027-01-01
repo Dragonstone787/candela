@@ -32,7 +32,8 @@ import { spareLeft } from './spare-left.js';
  * @typedef {{ id: string, key: string, sign: string | null, device?: string | null, do: Action, name: string, what: string | null, on: boolean, state: string,
  *   types: { text: string, language: string }[], last: { at: number, ok: boolean, text: string } | null }} Hotkey
  * `talk_muted`: hold to talk keeps the microphone muted, and no key for it is connected.
- * @typedef {{ supported: boolean, note: boolean, talk_muted?: boolean, hotkeys: Hotkey[], display: { key: string, sign: string | null, on: boolean, state: string | null } }} Hotkeys
+ * `admin`: whether the service has administrator rights (Windows; null elsewhere).
+ * @typedef {{ supported: boolean, note: boolean, talk_muted?: boolean, admin?: boolean | null, hotkeys: Hotkey[], display: { key: string, sign: string | null, on: boolean, state: string | null } }} Hotkeys
  */
 /**
  * What a new hotkey starts with: what it does; a `key` ("Ctrl+Alt+L"), or `with`, one
@@ -57,6 +58,7 @@ const t = messages('keyboard.hotkey', {
   nothing: 'There is nothing to choose yet.',
   // What goes with an action.
   talk: 'Your microphone is on while you hold the key, and muted while you don’t. That starts when you first press it: until then, nothing is muted.',
+  talkAdmin: 'Candela runs without administrator rights: over a window that has them, Windows hides the key while you hold it, so a press there turns the microphone on and the next one mutes it.',
   held: 'Hold the key and it goes on.',
   presses: 'The key it presses stays down for as long as you hold yours.',
   // What a key costs.
@@ -65,6 +67,7 @@ const t = messages('keyboard.hotkey', {
   types: 'AltGr types {signs} with this key. While the hotkey is on, it no longer does.',
   typesIn: 'AltGr types {signs} with this key on your {language} keyboard. While the hotkey is on, it no longer does.',
   common: 'Many programs use {key} themselves. While the hotkey is on, it no longer reaches them.',
+  numLock: 'Only with Num Lock on: with it off, this key is {twin}, the key for “{name}”.',
   taken: 'Another program has {key} at the moment. Candela tries again every minute, until it is free.',
   shared: 'The program in front gets the click too.',
   seen: 'Games go on seeing this button too.',
@@ -224,7 +227,7 @@ export function editHotkey({ view, offered, hotkey = null, start = {}, onView, o
   /** What to know about the action chosen. */
   const about = () => {
     const to = now();
-    if (to?.id === 'microphone_talk') return t('talk');
+    if (to?.id === 'microphone_talk') return view.admin === false ? `${t('talk')} ${t('talkAdmin')}` : t('talk');
     if (to?.id === 'key_press') return t('presses');
     return to?.repeats ? t('held') : '';
   };
@@ -256,7 +259,8 @@ export function editHotkey({ view, offered, hotkey = null, start = {}, onView, o
     const paid = found?.shared ? html`<cd-note live text=${t(deviceOf(draft.key) ? 'seen' : 'shared')}></cd-note>` : html`
       ${found?.taken || still ? html`<cd-note tone="warn" live text=${t('taken', { key })}></cd-note>` : nothing}
       ${types ? html`<cd-note live text=${types.language ? t('typesIn', types) : t('types', types)}></cd-note>` : nothing}
-      ${found?.common ? html`<cd-note live text=${t('common', { key })}></cd-note>` : nothing}`;
+      ${found?.common ? html`<cd-note live text=${t('common', { key })}></cd-note>` : nothing}
+      ${found?.num_lock ? html`<cd-note live data-role="hk-num-lock" text=${t('numLock', { twin: hotkeyText(found.num_lock.key, null), name: found.num_lock.name })}></cd-note>` : nothing}`;
     // What the key does in a game whose keys were read (Keybinds › Games): the first few, and how many more.
     const games = (found?.games ?? []).map((g) => {
       const first = g.actions.slice(0, IN_GAME);

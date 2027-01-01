@@ -726,3 +726,26 @@ async fn files_of_a_version_that_read_star_citizen_come_in_whole() {
     let (status, _, body) = bytes(&app, LOOPBACK, "POST", "/api/packs/add?screens=0", old("look.candela-pack")).await;
     assert_eq!(status, OK, "{}", String::from_utf8_lossy(&body));
 }
+
+/// An LED count set after the backup goes with the restore at once: the device is
+/// opened again, as at a start, and not only at the next one.
+#[tokio::test]
+async fn a_restore_takes_back_an_led_count_made_since() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let app = TestApp::new("setup-count-since");
+    let id = "virtual:motherboard";
+    app.wait_state(id, "running").await;
+    let before = app.device(id).await["zones"][2]["led_count"].clone();
+    let backup = export(&app, "/api/setup/export").await;
+
+    let (status, v) = app.send("POST", "/api/devices/virtual:motherboard/zones/2", json!({ "led_count": 30 })).await;
+    assert_eq!(status, OK, "{v}");
+    assert_ne!(before, json!(30), "the test needs another count");
+    assert_eq!(app.device(id).await["zones"][2]["led_count"], 30);
+
+    let (status, _, body) = bytes(&app, LOOPBACK, "POST", "/api/setup/import?parts=devices", backup).await;
+    assert_eq!(status, OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(lock(&app.state.config).device(id).zone_sizes.get(&2), None);
+    app.wait_state(id, "running").await;
+    assert_eq!(app.device(id).await["zones"][2]["led_count"], before, "the running board has the backup's count");
+}

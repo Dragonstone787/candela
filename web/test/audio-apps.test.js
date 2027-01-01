@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import {
   activeRow, appsSupported, batteryText, chatmixChoices, chatmixOf, chatmixSource, chatmixState, chatmixWords, healthLine, linkedDevice,
   linkedHref, looseProgramsOf, newRow, outputChoices, peakText, problemsOf, profilesOf, programKey, programOf, programProblem, programsOf,
-  recordingLine, recordingOf, rowName, shares, sharesText, strengthName, strengthsOf, noiseState, profileUndo,
+  recordingLine, recordingOf, rowName, shares, sharesText, strengthName, strengthsOf, noiseState, profileUndo, wherePlays, outputsOf,
 } from '../js/lib/audio-apps.js';
 import { withChange } from '../js/lib/micfx.js';
 
@@ -59,6 +59,22 @@ test('Plays on: the default named first, then the outputs; one chosen that isn�
   assert.deepEqual(outputChoices({ outputs: [] }, null), [{ value: '', label: 'Default output' }]);
 });
 
+test('where a program really plays: its outputs by name, and the one chosen with why when it plays elsewhere', () => {
+  const outs = outputsOf(APPS);
+  const [aces, discord, spotify] = programsOf(APPS);
+  assert.deepEqual(wherePlays(aces, outs), { on: 'Headset Earphone (Arctis Nova 7)', chosen: '', why: '' });
+  assert.equal(wherePlays(discord, outs), null, 'not running');
+  assert.equal(wherePlays(spotify, outs), null, 'nowhere known and nothing chosen');
+  // The default, chosen nothing: the real output all the same.
+  assert.deepEqual(wherePlays({ ...spotify, playsOn: ['spk'] }, outs), { on: 'Speakers (Realtek(R) Audio)', chosen: '', why: '' });
+  // Chosen the headset, playing on the speakers.
+  const away = { ...aces, playsOn: ['spk'] };
+  assert.deepEqual(wherePlays(away, outs), { on: 'Speakers (Realtek(R) Audio)', chosen: 'Headset Earphone (Arctis Nova 7)', why: '' });
+  assert.equal(wherePlays({ ...away, outputSet: true }, outs)?.why, 'restart', 'Windows has it set: it must start again');
+  assert.equal(wherePlays({ ...away, outputConnected: false, outputSet: true }, outs)?.why, 'notConnected');
+  assert.equal(programsOf({ programs: [{ exe: 'a.exe', running: true, playing: true, plays_on: ['x', 3], output_set: true }] })[0].playsOn.length, 1);
+});
+
 test('what ChatMix does to a program, and the programs that play outside the stream mix', () => {
   const ps = programsOf(APPS);
   assert.deepEqual(ps.map(chatmixState), ['ChatMix: at 50 %', '', 'ChatMix leaves it alone: its Me fader is its level']);
@@ -95,7 +111,7 @@ test('the problems: ChatMix’s and the game profiles’ apart, as sentences', (
 test('game profiles: the rows, Everything else, the one that applies, names and new rows', () => {
   const gp = profilesOf({
     enabled: true,
-    rows: [{ program: 'aces.exe', name: 'War Thunder', headphones: 'bass_boost', microphone: null, chatmix: -40, output: 'hs' }, { program: 'firefox.exe' }, { name: 'no program' }],
+    rows: [{ program: 'aces.exe', name: 'War Thunder', headphones: 'bass_boost', microphone: null, chatmix: -40, output: 'hs', output_name: 'Headset Earphone' }, { program: 'firefox.exe' }, { name: 'no program' }],
     everything_else: { program: '', headphones: 'flat', microphone: null, chatmix: 0, output: null },
     active: 'aces', in_front: 'aces.exe', how: 'foreground', effects: true,
     presets: { headphones: [{ id: 'flat', name: 'Flat' }], microphone: [{ id: 'off', name: 'Off' }, 'bad'] },
@@ -103,6 +119,7 @@ test('game profiles: the rows, Everything else, the one that applies, names and 
   assert.ok(gp);
   assert.deepEqual(gp.rows.map((r) => r.program), ['aces.exe', 'firefox.exe']);
   assert.deepEqual(gp.rows[1], { program: 'firefox.exe', headphones: null, microphone: null, chatmix: null, output: null });
+  assert.equal(gp.rows[0].output_name, 'Headset Earphone', 'the output’s name goes back with the row');
   assert.equal(gp.everythingElse?.headphones, 'flat');
   assert.deepEqual(gp.microphone, [{ id: 'off', name: 'Off' }]);
   assert.equal(activeRow(gp), 0);

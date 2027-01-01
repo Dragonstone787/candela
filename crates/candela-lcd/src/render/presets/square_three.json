@@ -1,7 +1,7 @@
 {
   "name": "Three readings",
   "background": { "type": "linear_gradient", "angle": 165,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/53" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" }, { "name": "Cooling" } ],
   "elements": [
     { "type": "rect", "group": "CPU", "rect": [0.03, 0.03, 0.94, 0.295], "fill": "text/4", "corner": 0.035 },

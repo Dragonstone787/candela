@@ -213,6 +213,70 @@ describe('Devices', { skip }, () => {
     await context.close();
   });
 
+  test('Copy diagnostics copies the text the service masked, never the device’s serial number or address', async () => {
+    const lamp = device('virtual:strip', 'Desk lamp', 'strip', { info: { ...device('virtual:strip', 'x', 'strip').info, serial: '7F3A9C21B04E', location: '192.168.1.47' } });
+    /** @type {string[]} */
+    const asked = [];
+    const { api } = service([lamp]);
+    const masked = (/** @type {{ body: any }} */ { body }) => {
+      asked.push(body.text);
+      return { text: String(body.text).replaceAll('7F3A9C21B04E', '[serial 1]').replaceAll('192.168.1.47', '[address 1]') };
+    };
+    const { page, context } = await h.page({ width: 1600, height: 1000, api: { ...api, 'POST /api/report/mask': masked } });
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await liveService(page);
+    await open(page, h.url, `#/devices/${encodeURIComponent(lamp.id)}/about`, 'cd-devices-page cd-device-about');
+    await page.getByRole('button', { name: 'Copy diagnostics' }).click();
+    await page.locator('cd-toast', { hasText: 'Diagnostics copied' }).waitFor();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    assert.ok(asked.length === 1 && asked[0].includes('7F3A9C21B04E'), 'the service gets the text to mask');
+    for (const hidden of ['7F3A9C21B04E', '192.168.1.47']) assert.ok(!copied.includes(hidden), `${hidden}: ${copied}`);
+    assert.match(copied, /\[serial 1\]/);
+    await context.close();
+  });
+
+  test('Reconnect in the device’s menu and the list’s, for a running device too; a running fan controller asks first; not for one that stopped answering', async () => {
+    const silent = device('virtual:strip', 'Desk strip', 'strip', { status: { state: 'error', health: 'not_answering', error: 'no answer', fps_avg: 0 } });
+    const { api } = service([...KINDS.filter((d) => d.id !== 'virtual:strip'), silent]);
+    const asked = (/** @type {string} */ id) => calls.filter((c) => c.method === 'POST' && c.path === `/api/devices/${encodeURIComponent(id)}/reconnect`).length;
+    const { page, context, calls } = await h.page({ width: 1600, height: 1000, api: { ...api, 'POST /api/devices/virtual%3Akeyboard/reconnect': {}, 'POST /api/devices/virtual%3Aaio/reconnect': {} } });
+    await liveService(page);
+    const menu = async () => {
+      await page.locator('cd-page-header [data-role="more"]').click();
+      await page.getByRole('menuitem').first().waitFor();
+      return (await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim().split('\n')[0]);
+    };
+    // A keyboard that runs: at once.
+    await open(page, h.url, '#/devices/virtual%3Akeyboard/about', 'cd-devices-page cd-device-about');
+    assert.ok((await menu()).includes('Reconnect'));
+    await page.getByRole('menuitem', { name: 'Reconnect' }).click();
+    await page.locator('cd-toast', { hasText: 'Q6 HE 8K reconnected' }).waitFor();
+    assert.equal(asked(KEYBOARD), 1);
+    // A cooler whose fans run: asked first; Cancel keeps it as it is.
+    await open(page, h.url, '#/devices/virtual%3Aaio/about', 'cd-devices-page cd-device-about');
+    await menu();
+    await page.getByRole('menuitem', { name: 'Reconnect' }).click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /Reconnect Galahad II\?[\s\S]*fans follow the device’s own control/);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    assert.equal(asked('virtual:aio'), 0);
+    await menu();
+    await page.getByRole('menuitem', { name: 'Reconnect' }).click();
+    await dialog.getByRole('button', { name: 'Reconnect' }).click();
+    await page.locator('cd-toast', { hasText: 'Galahad II reconnected' }).waitFor();
+    assert.equal(asked('virtual:aio'), 1);
+    // The list's right click has it too, except for one that stopped answering.
+    const row = (/** @type {string} */ id) => page.locator(`cd-devices-page cd-item.dv-row[data-device="${id}"]`);
+    await row(KEYBOARD).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Reconnect' }).waitFor();
+    await page.keyboard.press('Escape');
+    await row('virtual:strip').click({ button: 'right' });
+    await page.getByRole('menuitem').first().waitFor();
+    assert.ok(!(await page.getByRole('menuitem').allInnerTexts()).some((t) => t.includes('Reconnect')), 'it needs a reset, not more commands');
+    await context.close();
+  });
+
   test('a device that is turned off says so, with a way to turn it on', async () => {
     const { api } = service();
     const { page, problems, context, calls } = await h.page({ width: 1600, height: 1000, api });
@@ -228,6 +292,25 @@ describe('Devices', { skip }, () => {
     assert.equal(await power.evaluate((el) => /** @type {any} */ (el).checked), false);
     await page.locator('cd-devices-page [data-role="turn-on"]').click();
     await soon(() => calls.some((c) => c.method === 'PATCH' && c.path === '/api/devices/virtual%3Astrip' && c.body?.enabled === true), 'Turn on asks the service');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a Hue bridge whose area changed has Read it again in its note', async () => {
+    const HUE = 'hue:001788fffe23bfc2';
+    const bridge = device(HUE, 'Hue Bridge', 'light', {
+      source: 'network',
+      info: { id: HUE, kind: 'light', name: 'Hue Bridge', driver: 'hue', vendor: 'Philips', location: 'network', firmware: null, serial: null },
+      status: { state: 'error', health: 'failed', error: '"Hue Bridge": the entertainment area "TV area" changed in the Hue app: read it again', fps_avg: 0 },
+    });
+    const { api } = service([...DEVICES, bridge]);
+    api[`POST /api/netlights/${encodeURIComponent(HUE)}/read`] = { light: { id: HUE, name: 'Hue Bridge' }, notes: [] };
+    const { page, problems, context, calls } = await h.page({ width: 1600, height: 1000, api });
+    await liveService(page);
+    await open(page, h.url, `#/devices/${encodeURIComponent(HUE)}`, 'cd-device-detail [data-part="read-again"]');
+    assert.equal(await page.locator('cd-device-detail [data-part="hero"] cd-note [data-part="read-again"]').count(), 1);
+    await page.locator('cd-device-detail [data-part="read-again"]').click();
+    await soon(() => calls.some((c) => c.method === 'POST' && c.path === `/api/netlights/${encodeURIComponent(HUE)}/read`), 'Read it again asks the service');
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -436,15 +519,48 @@ describe('Devices', { skip }, () => {
         about: ['What Candela does with it', 'Driver', 'For a bug report'],
       },
     });
-    // One way to each: the layout from LED layout, diagnostics from About; Identify, Hand back and Rename in ⋯.
+    // One way to each: the layout from LED layout, diagnostics from About; Identify, Hand back, Reconnect and Rename in ⋯.
     await open(page, h.url, '#/devices/virtual%3Akeyboard/layout', 'cd-devices-page [data-part="on-layout"]');
     assert.equal(await page.locator('cd-devices-page a', { hasText: 'Arrange' }).count(), 1);
     assert.equal(await page.locator('cd-devices-page cd-card[data-part="on-layout"], cd-devices-page .minimap').count(), 0, 'no map card');
     await page.locator('cd-page-header [data-role="more"]').click();
     await page.getByRole('menuitem').first().waitFor();
-    assert.deepEqual((await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim().split('\n')[0]), ['Identify', 'Hand back', 'Rename']);
+    assert.deepEqual((await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim().split('\n')[0]), ['Identify', 'Hand back', 'Reconnect', 'Rename']);
     // Running as usual, the header says no state (the list's dot does).
     assert.equal(await page.locator('cd-page-header .dv-state-badge').count(), 0);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('LED layout on a touch screen: the hint says tap, and a tap keeps its mark until the next', async () => {
+    const HUB = 'virtual:hub';
+    const hub = device(HUB, 'Fan hub', 'fan', { zones: [zone('Fan 1', 24), zone('Fan 2', 24)] });
+    const { api } = service([hub, ...DEVICES.filter((x) => x.id !== HUB)]);
+    /** @type {Record<string, unknown>} */ (api)[`/api/devices/${encodeURIComponent(HUB)}/highlight`] = () => ({ ok: true });
+    const { page, problems, context } = await h.page({ width: 390, height: 844, api, touch: true });
+    await liveService(page);
+    await open(page, h.url, `#/devices/${encodeURIComponent(HUB)}/layout`, 'cd-devices-page .zl-row[data-zone="1"]');
+    const pointText = page.locator('cd-devices-page [data-role="point"]');
+    const marking = () => page.locator('cd-devices-page .lay-plate .plate').evaluate((e) => e.classList.contains('marking'));
+    assert.equal(await pointText.innerText(), 'Tap an LED or a zone to find it');
+    // A zone tapped: marked, and still after the finger is gone.
+    await page.locator('cd-devices-page .zl-row[data-zone="1"]').tap();
+    await until(page, () => !!document.querySelector('cd-devices-page .lay-plate .plate.marking'));
+    await page.waitForTimeout(300);
+    assert.equal(await pointText.innerText(), 'Fan 2 · LEDs 25–48');
+    assert.equal(await marking(), true);
+    // An LED tapped on the drawing: its zone, kept.
+    const led = await page.evaluate(() => {
+      const path = /** @type {SVGPathElement} */ ([...document.querySelectorAll('cd-devices-page .lay-plate path.chain:not(.gap)')][0]);
+      path.scrollIntoView({ block: 'center' });
+      const p = path.getPointAtLength(0).matrixTransform(/** @type {DOMMatrix} */ (path.getScreenCTM()));
+      return [p.x, p.y];
+    });
+    await page.touchscreen.tap(led[0], led[1]);
+    await until(page, () => /^LED 1 · Fan 1$/.test(document.querySelector('cd-devices-page [data-role="point"]')?.textContent || ''));
+    await page.waitForTimeout(300);
+    assert.equal(await pointText.innerText(), 'LED 1 · Fan 1');
+    assert.equal(await page.locator('cd-devices-page .zl-row.hot').getAttribute('data-zone'), '0');
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -526,6 +642,30 @@ describe('Devices', { skip }, () => {
     m = await boxes();
     assert.ok(m.side.top >= m.draw.bottom - 1 && Math.abs(m.side.left - m.draw.left) <= 1, `one column, drawing first: ${JSON.stringify(m)}`);
     assert.equal(m.over, 0, 'nothing wider than the phone');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a look for the PC’s sleep, picked in German, is confirmed in German', async () => {
+    const kb = device('virtual:sleepy', 'Tastatur', 'keyboard', {
+      sleep: { supported: true, look: { look: 'keep' }, choices: { off_and_dim: true, effects: [{ id: 'cycle', label: 'Colour cycle' }] } },
+    });
+    const { api } = service([kb]);
+    const at = `/api/devices/${encodeURIComponent(kb.id)}/sleep`;
+    /** @type {any[]} */
+    const sent = [];
+    /** @type {Record<string, unknown>} */ (api)[`PUT ${at}`] = (/** @type {{ body: any }} */ { body }) => { sent.push(body); return { sleep: { ...kb.sleep, look: body } }; };
+    const appearance = /** @type {() => Promise<any>} */ (api['GET /api/appearance']);
+    /** @type {Record<string, unknown>} */ (api)['GET /api/appearance'] = async () => ({ ...(await appearance()), language: 'de' });
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    await liveService(page);
+    await open(page, h.url, `#/devices/${encodeURIComponent(kb.id)}/settings`, 'cd-device-settings select');
+    const sel = page.locator('cd-device-settings select', { has: page.locator('option[value="effect:cycle"]') });
+    assert.equal(await sel.locator('option[value="effect:cycle"]').innerText(), 'Farbwechsel');
+    await sel.selectOption('effect:cycle');
+    await page.locator('cd-toast', { hasText: 'Farbwechsel' }).waitFor({ timeout: 4000 });
+    assert.deepEqual(sent, [{ look: 'effect', effect: 'cycle' }]);
+    assert.equal(await page.locator('cd-toast', { hasText: 'Colour cycle' }).count(), 0);
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -631,6 +771,19 @@ describe('Devices', { skip }, () => {
     await page.keyboard.press('[');
     await until(page, () => location.hash === '#/devices/virtual%3Ahub/about');
     await page.waitForSelector('cd-devices-page cd-device-about', { timeout: 8000 });
+    // On a German keyboard the same two keys say Ü and +; [ there is AltGr+8, which does nothing here.
+    /** @param {{ key: string, code: string, ctrlKey?: boolean, altKey?: boolean }} k */
+    const press = (k) => page.evaluate((x) => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { ...x, bubbles: true, cancelable: true })), k);
+    await press({ key: '+', code: 'BracketRight' });
+    await until(page, () => location.hash === '#/devices/virtual%3Akeyboard/settings');
+    await press({ key: '[', code: 'Digit8', ctrlKey: true, altKey: true });
+    await page.waitForTimeout(200);
+    assert.equal(await page.evaluate(() => location.hash), '#/devices/virtual%3Akeyboard/settings');
+    await press({ key: 'ü', code: 'BracketLeft' });
+    await until(page, () => location.hash === '#/devices/virtual%3Ahub/about');
+    await page.waitForSelector('cd-devices-page cd-device-about', { timeout: 8000 });
+    // The rows' tooltip names them.
+    assert.equal(await page.locator('cd-devices-page .dv-row[data-device="virtual:hub"]').getAttribute('title'), '[ and ] open the device before and after');
     // #/devices opens the device seen last on its tab, also after a reload.
     await page.goto(`${h.url}/#/devices`);
     await shows(page, 'devices');
@@ -802,7 +955,7 @@ describe('Devices', { skip }, () => {
     await context.close();
   });
 
-  test('a right click on a row or a tile shows the device’s menu: open, identify, hand back, turn off or on, rename', async () => {
+  test('a right click on a row or a tile shows the device’s menu: open, identify, hand back, turn off or on, reconnect, rename', async () => {
     const { api } = service();
     const { page, problems, calls, context } = await h.page({ width: 1280, height: 900, api });
     await liveService(page);
@@ -814,7 +967,7 @@ describe('Devices', { skip }, () => {
     });
     await page.click('cd-devices-page cd-item.dv-row[data-device="virtual:hub"]', { button: 'right' });
     await until(page, () => !!document.querySelector('cd-context-menu [role="menu"]:popover-open'));
-    assert.deepEqual(await menu(), ['Menu for Fan hub', 'Open', 'Open in a new window', 'Identify', 'Hand back', 'Turn off', '—', 'Rename…']);
+    assert.deepEqual(await menu(), ['Menu for Fan hub', 'Open', 'Open in a new window', 'Identify', 'Hand back', 'Turn off', 'Reconnect', '—', 'Rename…']);
     // Rename opens the device, its name a field in the header.
     await page.locator('cd-context-menu .kit-menu-item', { hasText: 'Rename' }).click();
     await until(page, () => location.hash.startsWith('#/devices/virtual%3Ahub'));
@@ -833,7 +986,7 @@ describe('Devices', { skip }, () => {
     await page.waitForSelector('cd-devices-page .dv-tile[data-device="virtual:keyboard"][data-actions]', { timeout: 8000 });
     await page.click('cd-devices-page .dv-tile[data-device="virtual:keyboard"] .dv-row-fact', { button: 'right' });
     await until(page, () => !!document.querySelector('cd-context-menu [role="menu"]:popover-open'));
-    assert.deepEqual(await menu(), ['Menu for Q6 HE 8K', 'Open', 'Open in a new window', 'Identify', 'Hand back', 'Turn off', '—', 'Rename…']);
+    assert.deepEqual(await menu(), ['Menu for Q6 HE 8K', 'Open', 'Open in a new window', 'Identify', 'Hand back', 'Turn off', 'Reconnect', '—', 'Rename…']);
     await page.keyboard.press('Escape');
     assert.deepEqual(real(problems), []);
     await context.close();
@@ -1045,13 +1198,17 @@ describe('Devices', { skip }, () => {
     await page.keyboard.press('Escape');
     await page.locator('cd-page-header [data-role="more"]').click();
     await page.getByRole('menuitem').first().waitFor();
-    assert.deepEqual((await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim().split('\n')[0]), ['Hand back', 'Rename']);
+    assert.deepEqual((await page.getByRole('menuitem').allInnerTexts()).map((t) => t.trim().split('\n')[0]), ['Hand back', 'Reconnect', 'Rename']);
     await page.keyboard.press('Escape');
     // LED layout: the drawing and the zones, no walk through the LEDs. Settings: no white to show.
     await open(page, h.url, '#/devices/virtual%3Alamp/layout', 'cd-devices-page [data-part="zones"] .zl-row');
     assert.equal(await page.locator('cd-devices-page .walk').count(), 0);
     await open(page, h.url, '#/devices/virtual%3Alamp/settings', 'cd-devices-page .dv-balance-btn');
     assert.equal(await page.locator('cd-devices-page .dv-balance-tools cd-button').count(), 1);
+    // Its curve counts; smoothing dim colours, which still colours never get, isn't offered.
+    assert.equal(await page.locator('cd-device-settings [data-role="output-curve"]').count(), 1);
+    assert.equal(await page.locator('cd-device-settings [data-role="dither"]').count(), 0);
+    await open(page, h.url, '#/devices/virtual%3Akeyboard/settings', 'cd-device-settings [data-role="dither"]');
     // Another device has them all, and no such line.
     await open(page, h.url, '#/devices/virtual%3Akeyboard/lighting', 'cd-devices-page [data-part="lighting-main"]');
     await until(page, () => document.title.startsWith('Q6'));

@@ -1,5 +1,5 @@
 // @ts-check
-// A profile's look (pages/profiles.js, docs/design/ui-plan.md 8.9): its layers
+// A profile's look (pages/profiles.js, docs/develop/website.md, "The pages"): its layers
 // as bands of their colours (a tile's swatch, the strip of a profile that
 // doesn't run), and while it runs, the devices on the layout lit as they are now
 // (the Lighting page's stage).

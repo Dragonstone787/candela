@@ -1,5 +1,6 @@
 //! Effect parameters that are either constants or bound to a live signal.
 
+use crate::audio::{BeatLimit, is_beat};
 use crate::signals::SignalBus;
 use serde::de::{self, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -360,6 +361,9 @@ pub struct LiveParam {
     held: Option<f32>,
     /// Whether the value given last frame was still on its way.
     gliding: bool,
+    /// What a binding to a beat goes through, so it flashes no faster than a
+    /// pulse on the beat may.
+    beat: Option<BeatLimit>,
 }
 
 /// How near its target a smoothed value counts as arrived: a thousandth, less than
@@ -369,11 +373,20 @@ const ARRIVED: f32 = 1e-3;
 
 impl LiveParam {
     pub fn new(spec: Param) -> Self {
+        let beat = match &spec {
+            Param::Bound(b)
+                if is_beat(&b.signal) || b.combine.as_ref().is_some_and(|c| is_beat(&c.with)) =>
+            {
+                Some(BeatLimit::new())
+            }
+            _ => None,
+        };
         Self {
             spec,
             state: None,
             held: None,
             gliding: false,
+            beat,
         }
     }
 
@@ -388,7 +401,18 @@ impl LiveParam {
         match &self.spec {
             Param::Const(v) => *v,
             Param::Bound(b) => {
-                let input = hold(&mut self.held, b.input_value(signals), b.hysteresis);
+                let mut input = b.input_value(signals);
+                let mut flashing = false;
+                if let Some(limit) = &mut self.beat {
+                    let before = limit.shown();
+                    let v = limit.step(input.unwrap_or(0.0), dt);
+                    flashing = (v - before).abs() > ARRIVED || v > ARRIVED;
+                    // Missing while nothing flashes: the fallback, as for any signal.
+                    if input.is_some() || v > ARRIVED {
+                        input = Some(v);
+                    }
+                }
+                let input = hold(&mut self.held, input, b.hysteresis);
                 let target = input.map_or_else(|| b.fallback_value(), |v| b.map(v));
                 let tau = b.time_constant();
                 let value = match self.state {
@@ -398,7 +422,7 @@ impl LiveParam {
                     }
                     _ => target,
                 };
-                self.gliding = (target - value).abs() > ARRIVED;
+                self.gliding = (target - value).abs() > ARRIVED || flashing;
                 self.state = Some(value);
                 value
             }
@@ -720,5 +744,28 @@ mod tests {
         let fine = r#"{"layers": [{"effect": {"type": "gauge",
             "value": {"signal": "gpu.temp", "curve": [[40, 0], [90, 1]], "hysteresis": 1}}}]}"#;
         assert!(serde_json::from_str::<crate::scene::SceneSpec>(fine).is_ok());
+    }
+
+    #[test]
+    fn a_binding_to_the_beat_flashes_at_most_three_times_a_second() {
+        for signal in ["audio.beat", "audio.src.1f2e3d4c.beat"] {
+            let mut p = live(&format!(r#"{{"signal": "{signal}"}}"#));
+            let mut bus = SignalBus::new();
+            let (mut starts, mut prev, mut rising) = (0, 0.0, false);
+            // Five beats a second for two seconds.
+            for f in 0..120 {
+                bus.set(signal, (-((f % 12) as f32) / 60.0 / 0.15).exp());
+                let v = p.get(&bus, 1.0 / 60.0);
+                let up = v > prev + 0.05;
+                starts += usize::from(up && !rising);
+                (prev, rising) = (v, up);
+            }
+            assert!((5..=7).contains(&starts), "{signal}: {starts} rises");
+        }
+        // Other signals pass as they come.
+        let mut p = live(r#"{"signal": "audio.level"}"#);
+        let mut bus = SignalBus::new();
+        bus.set("audio.level", 1.0);
+        assert_eq!(p.get(&bus, 1.0 / 60.0), 1.0);
     }
 }

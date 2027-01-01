@@ -1907,11 +1907,11 @@ fn the_way_in_is_chosen_by_system_and_driver() {
     }
     assert_eq!(
         way_in(System::Windows, None),
-        Way::LeftAlone("needs Corsair's driver (iCUE installs it) or WinUSB; the System page says how".into())
+        Way::LeftAlone("needs Corsair's driver (iCUE installs it) or WinUSB; see Settings › This PC".into())
     );
     assert_eq!(
         way_in(System::Windows, Some("libusbK")),
-        Way::LeftAlone("its driver (libusbK) is neither Corsair's nor WinUSB; the System page says what to do".into())
+        Way::LeftAlone("its driver (libusbK) is neither Corsair's nor WinUSB; see Settings › This PC".into())
     );
     assert_eq!(
         way_in(System::Other, Some("SIUSBXP")),

@@ -27,6 +27,7 @@ fn action(id: &str, name: &str, group: &str, changed: bool, bindings: Vec<Vec<Pa
         group: Some(group.into()),
         changed,
         bindings: bindings.into_iter().map(|parts| Binding { parts }).collect(),
+        short: None,
     }
 }
 

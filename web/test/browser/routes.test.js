@@ -15,6 +15,24 @@ import { pretend, real, shows } from './site-service.js';
 const skip = await skipReason();
 
 /**
+ * The headings on show that skip a level after the one before them ("h1 → h3: Cooling"):
+ * a screen reader jumps by headings, and a missing level sounds like missing content.
+ * @param {import('playwright-core').Page} page
+ */
+const skippedLevels = (page) => page.evaluate(() => {
+  const shown = [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => !!(/** @type {HTMLElement} */ (h).offsetParent) || h.getClientRects().length > 0);
+  /** @type {string[]} */
+  const out = [];
+  let before = 0;
+  for (const h of shown) {
+    const level = Number(h.tagName[1]);
+    if (before && level > before + 1) out.push(`h${before} → h${level}: ${h.textContent?.replace(/\s+/g, ' ').trim()}`);
+    before = level;
+  }
+  return out;
+});
+
+/**
  * Each route: the address, the router's name of the page it shows, and the
  * address it becomes when it moved (redirects).
  * @type {[string, string, string?][]}
@@ -62,7 +80,7 @@ const ROUTES = [
   ...['general', 'appearance', 'pc', 'connections', 'expert', 'about']
     .map((m) => /** @type {[string, string]} */ ([`#/settings/${m}`, 'settings'])),
   ['#/kit', 'kit'],
-  // Addresses that moved (docs/design/ui-plan.md, 3.4), and older ones.
+  // Addresses that moved (docs/develop/website-frame.md, "How pages load"), and older ones.
   ['#/fans', 'cooling', '#/cooling'],
   ['#/sensors', 'monitor', '#/monitor'],
   ['#/sensors/alerts', 'monitor', '#/monitor/alerts'],
@@ -180,6 +198,7 @@ describe('every route', { skip }, () => {
       assert.match(await page.title(), / – Candela$/, hash);
       assert.deepEqual([...real(problems), ...failed], [], `${hash || 'no address'}`);
       await settled();
+      assert.deepEqual(await skippedLevels(page), [], `${hash || 'no address'}: no heading level skipped`);
     }
     await context.close();
   });

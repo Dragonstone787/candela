@@ -128,6 +128,7 @@ async function record(program) {
       const how = PLAN[r];
       return 'each' in how ? how.each(got).map((/** @type {string} */ id) => take(r.replace(/\{\w+\}/, encodeURIComponent(id)))) : [];
     }));
+    for (const r of routes) { const how = PLAN[r]; if ('made' in how) kept[r] = { is: how.made(got) }; }
 
     const found = [];
     const machine = thisMachine();

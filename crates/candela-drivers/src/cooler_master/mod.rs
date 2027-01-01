@@ -159,34 +159,34 @@ pub const SUPPORTED: &[SupportedDevice] = &[
 /// that this driver never opens them; another driver may, as the monitors'). No
 /// device rule may take them ([`crate::rules::NEVER_OPEN`]), but the monitors'.
 pub(crate) const LEFT_ALONE: &[(u16, &str)] = &[
-    (0x0101, "MM711: whether its colours stay without the save message isn't known (16.1)"),
-    (0x0141, "MM720: as the MM711"),
-    (0x0165, "MM730: as the MM711"),
-    (0x0065, "MM530: as the MM711"),
-    (0x0097, "MM531: no source (16.2)"),
-    (0x0069, "MK850: only the 193-LED frame after messages nobody understands (16.4)"),
-    (0x008F, "MK730: as the MK850"),
-    (0x0159, "SK620 white: as the MK850"),
-    (0x0157, "SK620 black: as the MK850"),
-    (0x014B, "SK622 white: as the MK850"),
-    (0x0149, "SK622 black: as the MK850"),
-    (0x015D, "SK652: as the MK850"),
-    (0x01AB, "SK653: as the MK850"),
-    (0x009F, "CK530: as the MK850"),
-    (0x0147, "CK530 V2: as the MK850"),
-    (0x0145, "CK550 V2: as the MK850"),
-    (0x007F, "CK552: as the MK850"),
-    (0x014F, "CK351: its colours go into a stored profile (16.4)"),
-    (0x016D, "CK721: as the CK351"),
-    (0x0183, "CK721: as the CK351"),
-    (0x01EE, "CK721 Line: as the CK351"),
-    (0x01F2, "CK721 Line: as the CK351"),
-    (0x016F, "MK721: as the CK351"),
-    (0x01C3, "MK721: as the CK351"),
-    (0x004F, "RGB controller: not described"),
+    (0x0101, "MM711: nobody knows whether its colours stay without being saved (section 16.1)"),
+    (0x0141, "MM720: as above"),
+    (0x0165, "MM730: as above"),
+    (0x0065, "MM530: as above"),
+    (0x0097, "MM531: no public driver (section 16.2)"),
+    (0x0069, "MK850: its lighting needs messages nobody understands yet (section 16.4)"),
+    (0x008F, "MK730: as above"),
+    (0x0159, "SK620 white: as above"),
+    (0x0157, "SK620 black: as above"),
+    (0x014B, "SK622 white: as above"),
+    (0x0149, "SK622 black: as above"),
+    (0x015D, "SK652: as above"),
+    (0x01AB, "SK653: as above"),
+    (0x009F, "CK530: as above"),
+    (0x0147, "CK530 V2: as above"),
+    (0x0145, "CK550 V2: as above"),
+    (0x007F, "CK552: as above"),
+    (0x014F, "CK351: its colours go into a profile saved on it (section 16.4)"),
+    (0x016D, "CK721: as above"),
+    (0x0183, "CK721: as above"),
+    (0x01EE, "CK721 Line: as above"),
+    (0x01F2, "CK721 Line: as above"),
+    (0x016F, "MK721: as above"),
+    (0x01C3, "MK721: as above"),
+    (0x004F, "RGB controller: nobody has described how it works"),
     (0x01BB, "monitor: another description's (monitor lighting)"),
     (0x01BF, "monitor: another description's (monitor lighting)"),
-    (0x01A9, "GD160 desk: not described"),
+    (0x01A9, "GD160 desk: nobody has described how it works"),
 ];
 
 fn family(pid: u16) -> Option<Family> {
@@ -220,9 +220,10 @@ fn live_firmware(family: Family, serial: Option<&str>) -> Result<(), String> {
     match date {
         Some(d) if d >= since => Ok(()),
         Some(_) => Err("its firmware has no live colours; update it with MasterPlus".into()),
-        None => Err(format!(
-            "its serial number ({serial:?}) doesn't tell its firmware; Candela sends nothing to it"
-        )),
+        None => {
+            tracing::info!("Cooler Master: serial number {serial:?} doesn't tell the firmware's date");
+            Err("its serial number doesn't tell which firmware it has, so Candela sends nothing to it".into())
+        }
     }
 }
 

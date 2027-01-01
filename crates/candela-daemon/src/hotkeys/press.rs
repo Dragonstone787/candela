@@ -1,8 +1,11 @@
 //! What a pressed key does, away from the thread that waits for the next one. Most
 //! actions go one after the other, in the order the keys were pressed. "GPU to stock",
-//! for when something goes wrong, waits for none of them, and hold to talk goes on as
-//! long as its key is down; each has a thread of its own. So have the monitors' keys
-//! while any wait: a monitor may take seconds to answer.
+//! for when something goes wrong, waits for none of them, and neither do the microphone
+//! switch and "Cancel a shutdown", which must happen at once; hold to talk goes on as
+//! long as its key is down. Each has a thread of its own, and so have the media keys: a
+//! player may never answer, and a press while one still waits for it is dropped. After
+//! some seconds the next press asks again. So have the monitors' keys while any wait: a
+//! monitor may take seconds to answer.
 //!
 //! Of a button of the mouse one press of a hotkey at most waits here, whatever it does,
 //! and one hold to talk runs: the thread that looks at the buttons never waits for an
@@ -20,12 +23,29 @@ use crate::supervise::Guard;
 use candela_core::heard::HeardKey;
 use candela_osd::Hotkey;
 use std::collections::{BTreeSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, SystemTime};
 
 /// How often hold to talk looks whether its key is still down.
 const LOOK: Duration = Duration::from_millis(15);
+/// How long a media key waits for the player before it says that it didn't answer.
+pub(super) const PLAYER_WAIT: Duration = Duration::from_secs(2);
+/// How long after that its late answer still counts; then the next press goes.
+pub(super) const PLAYER_LATE: Duration = Duration::from_secs(15);
+/// How many threads may wait for players that never answer. With so many, a press only
+/// says that the player didn't answer.
+pub(super) const PLAYERS_ASKED: usize = 3;
+
+/// The actions with a thread of their own, one at a time: a press while one runs is
+/// dropped.
+#[derive(Clone, Copy)]
+enum Alone {
+    Stock,
+    Media,
+    Microphone,
+    Cancel,
+}
 
 /// The presses that wait, and whether more may come.
 #[derive(Default)]
@@ -34,26 +54,55 @@ pub(crate) struct Presses {
     more: Condvar,
     /// Those for the monitors, and whether their thread is there.
     monitors: Mutex<(VecDeque<Wanted>, bool)>,
-    /// The graphics cards are on their way back to stock.
-    to_stock: AtomicBool,
+    /// Which of [`Alone`] runs: the graphics cards on their way back to stock, a media
+    /// key waiting for the player, the microphone switch, a countdown being cancelled.
+    alone: [AtomicBool; 4],
     /// The hotkeys on a button of the mouse whose hold to talk runs, and those that hold
     /// other keys down.
     holding: Mutex<BTreeSet<String>>,
+    /// How many threads wait for a player ([`PLAYERS_ASKED`]).
+    players: AtomicUsize,
+    /// The hold to talk hotkeys that work as a switch and have the microphone on: their
+    /// key read up as it was pressed (Windows hides it while a window with more rights is
+    /// in front).
+    switched: Mutex<BTreeSet<String>>,
+    /// That a hold to talk works as a switch was said on the screen.
+    told_switch: AtomicBool,
 }
 
-/// Marks them as on their way until it is dropped, whatever comes in between.
-struct ToStock(Arc<Presses>);
+/// Counts a thread that waits for a player, until it is dropped.
+struct Asking(Arc<Presses>);
 
-impl ToStock {
-    /// `None` while they are already.
-    fn begin(presses: &Arc<Presses>) -> Option<ToStock> {
-        (!presses.to_stock.swap(true, Ordering::SeqCst)).then(|| ToStock(Arc::clone(presses)))
+impl Asking {
+    /// `None` while as many wait already as may.
+    fn begin(presses: &Arc<Presses>) -> Option<Asking> {
+        presses
+            .players
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| (n < PLAYERS_ASKED).then_some(n + 1))
+            .is_ok()
+            .then(|| Asking(Arc::clone(presses)))
     }
 }
 
-impl Drop for ToStock {
+impl Drop for Asking {
     fn drop(&mut self) {
-        self.0.to_stock.store(false, Ordering::SeqCst);
+        self.0.players.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Marks one of [`Alone`] as running until it is dropped, whatever comes in between.
+struct OnItsWay(Arc<Presses>, Alone);
+
+impl OnItsWay {
+    /// `None` while it runs already.
+    fn begin(presses: &Arc<Presses>, what: Alone) -> Option<OnItsWay> {
+        (!presses.alone[what as usize].swap(true, Ordering::SeqCst)).then(|| OnItsWay(Arc::clone(presses), what))
+    }
+}
+
+impl Drop for OnItsWay {
+    fn drop(&mut self) {
+        self.0.alone[self.1 as usize].store(false, Ordering::SeqCst);
     }
 }
 
@@ -141,14 +190,11 @@ type IsDown = fn(&AppState, &Hotkey) -> bool;
 /// A key was pressed; `is_down` says whether it still is.
 pub(crate) fn pressed(state: &Arc<AppState>, presses: &Arc<Presses>, press: Wanted, is_down: IsDown) {
     match press.action {
-        Action::GpuStock => {
-            if let Some(on_its_way) = ToStock::begin(presses) {
-                on_own_thread("hotkey-gpu-stock", state, press, move |state, press| {
-                    let done = quick::run(state, &press.action);
-                    drop(on_its_way);
-                    finish(state, press, done);
-                });
-            }
+        Action::GpuStock => alone("hotkey-gpu-stock", Alone::Stock, state, presses, press),
+        Action::MicrophoneToggle => alone("hotkey-microphone", Alone::Microphone, state, presses, press),
+        Action::CancelShutdown => alone("hotkey-cancel", Alone::Cancel, state, presses, press),
+        Action::MediaPlayPause | Action::MediaNext | Action::MediaPrevious => {
+            media(state, presses, press, quick::run, (PLAYER_WAIT, PLAYER_LATE));
         }
         // One hold to talk at a time on a button of the mouse.
         Action::MicrophoneTalk if press.key.is_mouse() => {
@@ -158,6 +204,17 @@ pub(crate) fn pressed(state: &Arc<AppState>, presses: &Arc<Presses>, press: Want
             once_at_a_time("hotkey-key", state, presses, press, move |state, press| {
                 finish(state, press, send::run(state, press, &|| is_down(state, &press.key)));
             });
+        }
+        // A key's state is asked once, before the microphone opens: read up as it is
+        // pressed, Windows hides it (a window with more rights is in front), and this
+        // press works as a switch.
+        Action::MicrophoneTalk if press.key.heard().is_none() && !is_down(state, &press.key) => {
+            let presses = Arc::clone(presses);
+            on_own_thread("hotkey-talk", state, press, move |state, press| switch(state, &presses, press));
+        }
+        Action::MicrophoneTalk if lock(&presses.switched).contains(&press.id) => {
+            let presses = Arc::clone(presses);
+            on_own_thread("hotkey-talk", state, press, move |state, press| switch(state, &presses, press));
         }
         Action::MicrophoneTalk => {
             on_own_thread("hotkey-talk", state, press, move |state, press| talk(state, press, is_down));
@@ -169,6 +226,60 @@ pub(crate) fn pressed(state: &Arc<AppState>, presses: &Arc<Presses>, press: Want
         }
         _ => presses.push(press),
     }
+}
+
+/// Does what `press` asks for on a thread of its own, unless one of `what` runs already.
+fn alone(name: &str, what: Alone, state: &Arc<AppState>, presses: &Arc<Presses>, press: Wanted) {
+    if let Some(on_its_way) = OnItsWay::begin(presses, what) {
+        on_own_thread(name, state, press, move |state, press| {
+            let done = quick::run(state, &press.action);
+            drop(on_its_way);
+            finish(state, press, done);
+        });
+    }
+}
+
+/// Tells the player on a thread of its own, unless a press still waits for it: then this
+/// one is dropped. After `wait` without an answer it says that the player didn't answer;
+/// the next press can come once it has, or after `late` more.
+pub(super) fn media(
+    state: &Arc<AppState>,
+    presses: &Arc<Presses>,
+    press: Wanted,
+    run: impl FnOnce(&Arc<AppState>, &Action) -> Result<Done, Refused> + Send + 'static,
+    (wait, late): (Duration, Duration),
+) {
+    let Some(on_its_way) = OnItsWay::begin(presses, Alone::Media) else {
+        return;
+    };
+    let Some(asking) = Asking::begin(presses) else {
+        drop(on_its_way);
+        return finish(state, &press, Err(Refused::Unavailable(quick::NO_ANSWER.into())));
+    };
+    on_own_thread("hotkey-media", state, press, move |state, press| {
+        let (answer, answered) = mpsc::channel();
+        let action = press.action.clone();
+        let asked = on_own_thread("hotkey-player", state, press.clone(), move |state, _| {
+            let done = run(state, &action);
+            drop(asking);
+            let _ = answer.send(done);
+        });
+        if !asked {
+            return;
+        }
+        match answered.recv_timeout(wait) {
+            Ok(done) => finish(state, press, done),
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                finish(state, press, Err(Refused::Unavailable(quick::NO_ANSWER.into())));
+                // Late, but what it did.
+                if let Ok(done) = answered.recv_timeout(late) {
+                    remember(state, press, done);
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {}
+        }
+        drop(on_its_way);
+    });
 }
 
 /// Runs `f` on a thread of its own, unless it runs for this hotkey already.
@@ -234,6 +345,34 @@ fn talk(state: &Arc<AppState>, press: &Wanted, is_down: IsDown) {
         }
         Ok(()) => remember(state, press, Ok(Done::Microphone(false))),
         Err(why) => finish(state, press, Err(why)),
+    }
+}
+
+/// Hold to talk as a switch, for a press whose key Windows hides: on at this press,
+/// muted again at the next. Said on the screen the first time.
+fn switch(state: &Arc<AppState>, presses: &Presses, press: &Wanted) {
+    let microphone = match quick::microphone(state) {
+        Ok(m) => m,
+        Err(why) => return finish(state, press, Err(why)),
+    };
+    let mut switched = lock(&presses.switched);
+    // On since its last press, and not let go meanwhile (the hotkey off, the session's end).
+    if switched.remove(&press.id) && microphone.holding() && !microphone.muted_by_hold() {
+        drop(switched);
+        let done = microphone.close().map(|()| Done::Microphone(false));
+        return finish(state, press, done);
+    }
+    if let Err(why) = microphone.open() {
+        return finish(state, press, Err(why));
+    }
+    switched.insert(press.id.clone());
+    drop(switched);
+    tracing::info!("hotkey {}: hold to talk's key reads up as it is pressed (hidden by Windows); this press is a switch", press.key);
+    if presses.told_switch.swap(true, Ordering::SeqCst) {
+        finish(state, press, Ok(Done::Microphone(true)));
+    } else {
+        note(state, words::talk_switch);
+        remember(state, press, Ok(Done::Microphone(true)));
     }
 }
 

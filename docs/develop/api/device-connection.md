@@ -6,8 +6,10 @@ it, and what it shows while the PC sleeps.
 ## Reconnect
 
 `POST /api/devices/{id}/reconnect` and `POST /api/lcds/{id}/reconnect` (from this PC only) close one device or screen
-completely and open it afresh. They're for a device that keeps reconnecting or was given up, and for a screen whose live
-pictures stopped. A look for devices does the same for one in trouble. For the ASUS motherboard panel the
+completely and open it afresh. They're for a device that keeps reconnecting or was given up, for one that runs but looks
+wrong after sleep or a hub's hiccup, and for a screen whose live pictures stopped. The Devices page offers it in each
+device's menu, not for one that stopped answering (that needs a reset), and asks first for a fan controller that runs, as
+its fans follow the device's own control for a moment. A look for devices does the same for one in trouble. For the ASUS motherboard panel the
 count of tries starts over.
 
 404 for an unknown id; 409 while the device or screen is turned off, handed back or being flashed.
@@ -177,10 +179,16 @@ A device may offer nothing but `keep`. Corsair's controllers go back to lighting
 Lian Li's Galahad II any command may be written to its flash.
 
 On Windows the look goes out just before the PC sleeps or hibernates (`PBT_APMSUSPEND`), after the managed fans got
-their exit settings. Both share one deadline of 1.5 s, inside the 2 s Windows allows, and a device that isn't done by
+their exit settings. The service also asks for these notices with `RegisterSuspendResumeNotification`, since a PC with
+Modern Standby sends them only to programs that ask; each sleep and each wake is taken once. Both share one deadline of 1.5 s, inside the 2 s Windows allows, and a device that isn't done by
 then is skipped. When the session ends (signing out, restarting, shutting down: `WM_ENDSESSION`), the look goes out
 after the fans too, within 1 s at most. Those devices are not handed back afterwards, so they keep it. When the PC
 wakes, every device starts afresh.
+
+When Windows wakes the PC by itself (`PBT_APMRESUMEAUTOMATIC` without `PBT_APMRESUMESUSPEND`, for a timer or an
+update) while the display is off, a device that shows a look and has no fans or pumps keeps it. It wakes when the
+display turns on, the PC is unlocked or Windows says a person woke it. If Windows never told the display's state, it
+wakes after one minute. Devices with fans or pumps, LCD screens, alerts and connections start at once as always.
 
 Effects are played from the device's working memory and written nowhere. A `stored` effect is written into the device
 once, when it is chosen, and only switched to before a sleep. No driver has one yet.

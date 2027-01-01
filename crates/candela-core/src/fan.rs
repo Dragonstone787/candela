@@ -63,6 +63,12 @@ pub struct FanChannel {
     /// speed is the only exit setting there is.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub left_at_full: bool,
+    /// Each new speed can be seen on it (Lian Li's wireless fans show the look saved in
+    /// them for a moment): while it follows a curve it keeps its speed until the curve
+    /// asks for another one for good, so a temperature that jumps about doesn't make one
+    /// new speed after the other.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub steady: bool,
     /// How Candela's emergency service can make the channel safe after Candela ended
     /// without letting go of it (a crash, a freeze): set by the driver.
     #[serde(default, skip_serializing_if = "RescueBy::not_known")]
@@ -114,6 +120,7 @@ impl FanChannel {
             keeps_without_power: false,
             only_hands_back: false,
             left_at_full: false,
+            steady: false,
             rescued_by: RescueBy::NotKnown,
         }
     }
@@ -134,6 +141,7 @@ impl FanChannel {
             keeps_without_power: false,
             only_hands_back: false,
             left_at_full: false,
+            steady: false,
             rescued_by: RescueBy::NotKnown,
         }
     }
@@ -176,6 +184,12 @@ impl FanChannel {
     /// Its driver always leaves it at full speed ([`FanChannel::left_at_full`]).
     pub fn always_left_at_full(mut self) -> Self {
         self.left_at_full = true;
+        self
+    }
+
+    /// It keeps its speed while a curve only hovers ([`FanChannel::steady`]).
+    pub fn kept_steady(mut self) -> Self {
+        self.steady = true;
         self
     }
 
@@ -289,6 +303,9 @@ mod tests {
         assert_eq!(serde_json::to_value(&full).unwrap()["left_at_full"], true);
         assert_eq!(serde_json::from_value::<FanChannel>(serde_json::to_value(&full).unwrap()).unwrap(), full);
         assert!(serde_json::to_value(FanChannel::pump("pump", "Pump", 50.0)).unwrap().get("left_at_full").is_none());
+        let steady = FanChannel::fan("fans", "Fans", 3).kept_steady();
+        assert_eq!(serde_json::to_value(&steady).unwrap()["steady"], true);
+        assert!(serde_json::to_value(FanChannel::fan("fans", "Fans", 3)).unwrap().get("steady").is_none());
         let r = serde_json::to_value(FanReading::new("port1", Some(1180), None)).unwrap();
         assert_eq!(
             r,

@@ -1715,7 +1715,7 @@ fn the_way_in_goes_by_system_id_and_driver() {
         assert_eq!(way(Windows, pid, None, None), Way::LeftAlone(NEEDS_DRIVER.into()));
         assert_eq!(
             way(Windows, pid, None, Some("silabser")),
-            Way::LeftAlone("its driver (silabser) is neither Corsair's nor WinUSB; the System page says what to do".into())
+            Way::LeftAlone("its driver (silabser) is neither Corsair's nor WinUSB; see Settings › This PC".into())
         );
         assert_eq!(way(Other, pid, None, None), Way::LeftAlone(ELSEWHERE.into()));
     }
@@ -1805,10 +1805,10 @@ fn the_device_search_opens_each_by_its_way_and_says_why_not() {
     assert_eq!(
         d.notes,
         [
-            "Corsair AX1500i: Silicon Labs' library isn't in iCUE's folders; the System page says what to do",
-            "Corsair AX1600i: Silicon Labs' library isn't in iCUE's folders; the System page says what to do",
+            "Corsair AX1500i: Silicon Labs' library isn't in iCUE's folders; see Settings › This PC",
+            "Corsair AX1600i: Silicon Labs' library isn't in iCUE's folders; see Settings › This PC",
             "Corsair AX1600i: it can't be opened: test",
-            "Corsair AX760i, AX860i or AX1200i: needs Corsair's driver (iCUE installs it) or WinUSB; the System page says how",
+            "Corsair AX760i, AX860i or AX1200i: needs Corsair's driver (iCUE installs it) or WinUSB; see Settings › This PC",
             "Corsair Link USB dongle (1C01): not supported: no public source describes it",
         ]
     );

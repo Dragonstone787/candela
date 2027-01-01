@@ -7,6 +7,8 @@ import {
 // Local times, so the text doesn't depend on the time zone the tests run in.
 const at = new Date(2026, 11, 12, 15, 30);
 const later = new Date(2026, 11, 12, 18, 5);
+// Times as a British browser writes them; a 12-hour clock is tested on its own.
+Object.defineProperty(globalThis, 'navigator', { value: { languages: ['en-GB'] }, configurable: true });
 
 test('a hand-back reads from the device, or is null while Candela drives it', () => {
   assert.equal(handBackOf({ handed_back: null }), null);
@@ -57,6 +59,9 @@ test('the sentence says since when, for what and with what', () => {
   assert.equal(sinceText(at.toISOString(), later), '15:30');
   assert.equal(sinceText(at.toISOString(), new Date(2026, 11, 14)), '12 Dec, 15:30', 'another day names the day');
   assert.equal(sinceText('not a time', later), '');
+  Object.defineProperty(globalThis, 'navigator', { value: { languages: ['en-US'] }, configurable: true });
+  assert.equal(sinceText(at.toISOString(), later), '3:30 PM', 'a 12-hour clock: no leading zero');
+  Object.defineProperty(globalThis, 'navigator', { value: { languages: ['en-GB'] }, configurable: true });
   const hb = { since: at.toISOString(), by: /** @type {const} */ ('capture'), with: membersOf([{ id: 'virtual_lcd:aio', name: 'AIO screen', kind: 'screen' }]) };
   assert.equal(handBackText(hb, later), 'Handed back at 15:30 for a capture, with AIO screen. Candela opens it again when you take it back.');
   assert.equal(handBackText({ since: '', by: 'user', with: [] }, later), 'Handed back. Candela opens it again when you take it back.');

@@ -4,7 +4,7 @@
 // graph, and a crash's last readings for <cd-clock-chart>. The service's answers are in docs/develop/api/gpu-stability-test.md, "GPU stability test".
 
 import { gpuSaid, mhzText, secondsText } from './gpu-words.js';
-import { language, messages } from './i18n.js';
+import { formatTime, messages } from './i18n.js';
 
 const t = messages('performance.test-lib', {
   'state.pass': 'Passed',
@@ -134,10 +134,10 @@ export function crashPoints(readings) {
     .map((r) => ({ at: r.at_ms, clock_mhz: r.clock_mhz, volt_mv: num(r.voltage_mv) ? r.voltage_mv : null, temp_c: num(r.temp_c) ? r.temp_c : null }));
 }
 
-/** A time as the page writes it: "17 Dec, 15:23", in English always with 24 hours. @param {number | null | undefined} ms */
+/** A time as the page writes it: "17 Dec, 15:23", "Dec 17, 3:23 PM" in the US. @param {number | null | undefined} ms */
 export function whenText(ms) {
   if (!num(ms)) return '';
-  return new Date(ms).toLocaleString(language() === 'en' ? 'en-GB' : language(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return formatTime(/** @type {number} */ (ms), { day: 'numeric', month: 'short' });
 }
 
 /** A reading's values in a line: "1,941 MHz · 920 mV · 57 °C · 354 W · 100 %". @param {Record<string, any> | null | undefined} r */

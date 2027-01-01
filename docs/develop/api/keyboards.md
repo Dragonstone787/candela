@@ -98,7 +98,7 @@ computers; changing keys is for this PC only.
 - `copy`: when Candela kept a copy of the keys, before its first change; `null` when it never changed one.
 - `changed`: what is different now from that copy, with the number it had at `first`.
 - `elsewhere`: how many keys differ from how Candela left them. Another program changed them, or a firmware update or a
-  reset put them back.
+  reset put them back. A change of other keys keeps them counted; only `keep` (or putting them back) ends that.
 
 `PATCH /api/keyboards/{id}/keys` with `{"changes": [{"at": {"layer": 2, "cell": "2.6"}, "was": 28, "to": 29}]}` changes
 keys. With `"at": {"layer": 2, "knob": 0, "turn": "left"}` it changes a turn of a knob. `was` is what the page showed
@@ -236,14 +236,20 @@ exported setup.
   - `name`: from the game's description, else the id tidied (`v_toggle_scan_mode` gives "Toggle scan mode").
   - `changed`: the player set it; `false` for a default.
   - `bindings`: each a list of parts held together; `[]` for none.
+  - `short`, where the description has one: a shorter name (8 letters at most, "Gas +") for a drawn key, where a word
+    of `name` would be cut.
 
   An id, a name and the words of a part are 100 characters at most, an error's text 200. Longer ones are cut, ending in
   `…`.
 - A part is one of:
   - `{"key": "<place>"}`, named as browsers name it (`KeyboardEvent.code`, as `keys` above).
   - `{"mouse": "<button>"}`.
-  - `{"other": "<words>"}`: anything else, to show as it is (a stick's or pad's button, "held", or a key name Candela
-    doesn't know). Key names Candela doesn't know are counted in `unknown`.
+  - `{"stick": {"device": "<name>", "button": 3}}`: a stick's or pad's button by its number on the device, 1 first;
+    `device` is `""` where the file names none. War Thunder's sticks come so; the page says them in its own words.
+  - `{"stick_axis": 2}`, `{"mouse_axis": 0}`: an axis by the game's number.
+  - `{"code": 250}`: a key by the game's own number that Candela can't place (counted in `unknown`).
+  - `{"other": "<words>"}`: anything else, to show as it is (another game's stick or pad button, "held", or a key name
+    Candela doesn't know). Key names Candela doesn't know are counted in `unknown`.
 - `mouse` is one of `left`, `right`, `middle`, `back` (the rear side button, Windows' X1), `forward` (the front one,
   X2), `wheel_up` (turned away from you), `wheel_down`, `wheel_left`, `wheel_right`, or `button4` and up.
   - `button4` and up name a button by its number, for one nobody can place. The built-in games don't need `button4` and

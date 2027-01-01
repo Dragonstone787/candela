@@ -158,19 +158,33 @@ Without the token the answer is 401, with `WWW-Authenticate: Bearer realm="Cande
   A script can also read `local-token.txt` itself. It then has to trim the line end.
 - **Browsers** get the cookie `candela_local_<port>` (`HttpOnly`, `SameSite=Strict`, `Path=/`, for 30 days). The
   cookie holds a browser session, never the token. A session is `<id>.<mac>`: an id (32 hex digits, the first 8 are the
-  day it was made, counted from 1970, the rest random), and the HMAC-SHA256 of `candela-local-session:` and the id with
-  the token as the key (64 hex digits). The service keeps no list of sessions. A session lasts across restarts as long
+  day it was made, counted from 1970, the rest random), and the HMAC-SHA256 of `candela-local-session-2:` and the id
+  with the token as the key (64 hex digits). The service keeps no list of sessions. A session lasts across restarts as long
   as the token stays the same, and a new token ends every session. A session made 30 days ago or more is refused like a
   wrong one. When a browser uses a session made on an earlier day, the answer sets the cookie again with a new session of
   today, so only a browser that leaves Candela unused for 30 days has to sign in again. Browsers send the cookie to every
   port of the host, so any other web server on this PC that the browser opens gets the session too.
   Sessions work only in the cookie. As `Authorization: Bearer` they are refused, and nothing gets the token from them.
+- So the cookie is only half. The page that `/local` opens also gets a **key**, `<id>.<mac>` with an id of 24 hex digits
+  and the HMAC-SHA256 of `candela-local-page:` and the id. It keeps the key in `localStorage` (`candela.pageKey`), which
+  browsers keep apart for each port. The page sends it as the header `X-Candela-Key`, as a second WebSocket subprotocol
+  `candela-key.<key>` after `candela` (which the service answers with), and in a download's address as `candela_key`
+  (`GET` only). A key ends with the token, as a session does. A request that carries the cookie without the key gets the
+  web interface's files and the pictures of makers' packages, games and programs (`GET /api/makers/{id}/files/{name}`,
+  `/api/games/icons/…`, `/api/games/art/…`, `/api/programs/icons/…`, `/api/audio/apps/{exe}/icon`), and is refused
+  everywhere else like one without a cookie. The token as `Authorization: Bearer` needs no key, for any route and for
+  `/api/live`.
+- Sessions made before pages had keys (signed with `candela-local-session:`) only trade themselves: `POST /api/local/key`
+  with such a cookie answers `{"key": "…"}` and sets the cookie to a session of today. A page that was open while
+  Candela was updated does this by itself and starts again. With the token, or a session and its key, the answer is a
+  key alone; with a session alone, 401. Nothing makes those older sessions any more, so they end within 30 days.
 - A browser gets its session with a ticket, so that the token is never in an address:
   1. A program that has the token asks `POST /api/local/ticket` for a ticket, with the token or a session. This works
      from this PC only. The answer is `{"ticket": "<32 hex digits>", "link": "/local?ticket=…", "expires_s": 10}`.
   2. The browser opens `GET /local?ticket=…`. This works once and within 10 seconds. The service sets the cookie and
-     answers 303 to `/`, and a `#/route` after the link stays. If the ticket is wrong, used or expired, the answer is
-     303 to `/` without the cookie.
+     answers with a short page (`Cache-Control: no-store`) that keeps the page's key and goes on to `/`, and a
+     `#/route` after the link stays. If the ticket is wrong, used or expired, the answer is 303 to `/` without the
+     cookie.
 
   `candela open` and the tray app do this for you. The tray app signs its window in again whenever the web interface
   says that it isn't signed in, for example after a new token or with a fresh window profile.
@@ -184,8 +198,8 @@ Without the token the answer is 401, with `WWW-Authenticate: Bearer realm="Cande
   Setup and the Stream Deck plugin. They send the token only to the service their instance file names, and only right
   after it proved itself for a fresh nonce (`GET /api/status?nonce=…`, see [Status](status.md#status)). A program that
   took the port after the service ended gets nothing.
-- WebSocket upgrades (`/api/live`) need the token or a session in the same way. The web interface's cookie goes with
-  them.
+- WebSocket upgrades (`/api/live`) need the token, or a session and its key, in the same way. The web interface's
+  cookie goes with them and the key as the subprotocol. A client that asks for no subprotocol gets none back.
 - Tokens and sessions are compared in constant time. The local token never counts from another computer. Requests from
   there need the pairing code ([Network access](#network-access)).
 - These work without a token:
@@ -200,7 +214,7 @@ Without the token the answer is 401, with `WWW-Authenticate: Bearer realm="Cande
 - `GET /api/local` (this PC only) answers `{"open": false, "file": "<path of local-token.txt>"}`.
 - `POST /api/local/rotate` (this PC only) makes a new token. Every browser and script signed in with the old one must
   sign in again, and tickets not used yet are void. The live connections of this PC's pages end within a few seconds. The browser that asked gets a session of the new token
-  (`{"ok": true, "file": "…"}`). The button for it is in Settings › Connections, "Programs on this PC".
+  and its page a key of it (`{"ok": true, "file": "…", "key": "…"}`). The button for it is in Settings › Connections, "Programs on this PC".
 - `--open-local-api` starts the service with the local API open, as it was before the token. It's meant for demo,
   development and test runs, and the service logs a warning at start. `GET /api/local` then says `"open": true`, tickets
   set no cookie, and `POST /api/local/rotate` answers 409. Nothing in the API can switch it.
@@ -318,7 +332,7 @@ this one.
 - **Manufacturers' packages:** `POST /api/makers`, `POST /api/makers/look`, `POST /api/makers/look_at_file`,
   `PUT, DELETE /api/makers/{id}`, `POST /api/makers/{id}/check`, `POST /api/makers/{id}/choice`,
   `POST /api/makers/{id}/install`, `GET /api/makers/{id}/versions`, `POST /api/firmware/choice`,
-  `POST /api/firmware/install`.
+  `POST /api/firmware/install`, `POST /api/firmware/forget`.
 - **LCD screens:** `PATCH /api/lcds/{id}`, `POST /api/lcds/{id}/flash/{slot}`,
   `POST /api/lcds/{id}/flash/{slot}/erase`, `POST /api/lcds/{id}/hand_back`,
   `POST /api/lcds/{id}/reconnect`, `POST /api/lcds/{id}/take_back`, `POST /api/lcd/firmware/check`,
@@ -326,13 +340,14 @@ this one.
   `POST /api/lcd/firmware/flash`, `PUT /api/lcd/layouts`, `POST /api/lcd/pictures`,
   `DELETE /api/lcd/pictures/{id}`, `PUT /api/lcd/themes`, `POST /api/lcd/windows`,
   `PATCH, DELETE /api/lcd/windows/{id}`.
-- **Packs:** `POST /api/packs/export`, `POST /api/packs/read`, `POST /api/packs/add`.
+- **Packs:** `POST /api/packs/export`, `GET /api/packs/common_names`, `POST /api/packs/read`, `POST /api/packs/add`.
 - **Lighting, profiles:** `GET, POST /api/lighting/import`, `DELETE /api/profiles/{name}`,
   `POST /api/profiles/{name}/rename`, `PUT /api/profiles/{name}/settings`,
   `PUT /api/displays/brightness`, `GET /api/triggers`,
   `GET /api/processes`, `GET /api/programs`, `GET /api/programs/icons/steam/{app}`,
   `GET /api/programs/start-menu`.
-- **Fans:** `POST /api/fans/curves`, `PUT, DELETE /api/fans/curves/{id}`,
+- **Fans:** `DELETE /api/fans/{device}`, `POST /api/fans/curves`,
+  `PUT, DELETE /api/fans/curves/{id}`,
   `GET, POST /api/fans/import`, `PUT /api/fans/safety`, `POST /api/fans/test`,
   `POST /api/fans/imported/keep`, `POST /api/fans/test/keep`, `POST /api/fans/test/stop`, `PUT /api/fans/{device}/{channel}`,
   `DELETE /api/fans/{device}/{channel}/measured`.
@@ -350,7 +365,7 @@ this one.
   `POST /api/gpu-tune/results/{id}/dismiss`, `POST /api/gpu-tune/start`,
   `POST /api/gpu-tune/start-note/dismiss`, `POST /api/gpu-tune/stop`.
 - **Sensors, alerts:** `POST /api/sensors/calculated`, `PUT, DELETE /api/sensors/calculated/{id}`,
-  `PUT /api/sensors/cards`, `PUT /api/sensors/parts`, `PUT /api/history/settings`,
+  `PUT /api/sensors/cards`, `PUT /api/sensors/parts`, `POST /api/sensors/look-again`, `PUT /api/history/settings`,
   `POST /api/sessions/start`, `POST /api/sessions/stop`, `DELETE /api/sessions`,
   `DELETE /api/sessions/{id}`, `POST /api/alerts`, `PUT, DELETE /api/alerts/{id}`.
 - **Sound:** `PATCH /api/audio`, `GET /api/media/art`, `GET /api/mixes/programs`, `GET /api/audio/apps`, `PATCH /api/audio/apps/{exe}`,
@@ -387,7 +402,7 @@ this one.
   `POST /api/conflicts/keep-stopped`, `POST /api/conflicts/stop`, `POST /api/update/check`,
   `POST /api/update/choice`, `POST /api/update/install`, `POST /api/update/install_admin`, `POST /api/admin`,
   `POST /api/shutdown`, `GET /api/log`, `POST /api/log/page-error`, `GET /api/report`, `GET /api/local`,
-  `POST /api/local/rotate`, `POST /api/local/ticket`, `GET /api/pairing`,
+  `POST /api/local/rotate`, `POST /api/local/ticket`, `POST /api/local/key`, `GET /api/pairing`,
   `POST /api/pairing/rotate`.
 
 Some of these have an exception, or a reason to know:

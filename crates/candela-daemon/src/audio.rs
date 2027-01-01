@@ -538,11 +538,16 @@ impl AudioService {
     pub fn update(&self, engine: &Engine, signals: &Arc<Mutex<SignalBus>>) {
         let devices = engine.devices();
         let present = |id: &str| devices.iter().any(|d| d.id == id);
-        let (scene, layers) = if engine.is_dark() {
+        let (mut scene, layers) = if engine.is_dark() {
             Default::default()
         } else {
             (engine.drawn_scene().audio_demand_for(present), engine.drawn_scene().audio_sources_for(present))
         };
+        // A reaction on the beat: its threshold needs the sound too.
+        let drawn = engine.drawn_scene();
+        if !engine.is_dark() && !scene.audio && drawn.reactions.iter().any(|r| r.enabled) {
+            scene.audio = drawn.reacts_to_audio(lock(signals).thresholds());
+        }
         let screens = self.texts.demand(SCREEN_USE);
         let demand = AudioDemand {
             audio: scene.audio || screens.audio,
@@ -673,8 +678,13 @@ impl AudioService {
     }
 
     /// The devices and apps there are, with their levels (inputs' only with
-    /// `inputs`); waits a moment for the first look. Blocking.
+    /// `inputs`: all but those on Bluetooth); waits a moment for the first look. Blocking.
     pub fn devices(&self, inputs: bool) -> Option<candela_audio::DeviceSnapshot> {
+        self.devices_measuring(&if inputs { candela_audio::Inputs::all() } else { candela_audio::Inputs::none() })
+    }
+
+    /// The same, with the levels of the inputs `inputs` asks for.
+    pub fn devices_measuring(&self, inputs: &candela_audio::Inputs) -> Option<candela_audio::DeviceSnapshot> {
         self.devices.get(inputs, DEVICES_WAIT)
     }
 
@@ -920,9 +930,13 @@ async fn get_media_art(
 /// `GET /api/audio/devices` options.
 #[derive(Deserialize)]
 struct DevicesQuery {
-    /// Measure the input devices too (opens them while asked; this PC only).
+    /// Measure the input devices too, all but those on Bluetooth (opens them while
+    /// asked; this PC only).
     #[serde(default)]
     inputs: bool,
+    /// Measure this input, Bluetooth or not (this PC only).
+    #[serde(default)]
+    input: Option<String>,
 }
 
 /// `GET /api/audio/devices`: the output and input devices and the apps playing,
@@ -936,9 +950,14 @@ async fn get_devices(
 ) -> ApiResult {
     let here = from_this_pc(peer).is_ok();
     // Opening the microphones is for the person at this PC only.
-    let inputs = q.inputs && here;
+    let mut measured = candela_audio::Inputs::none();
+    if here {
+        measured.all = q.inputs;
+        measured.ids.extend(q.input.filter(|id| !id.is_empty()));
+    }
+    let inputs = measured.any();
     let st = Arc::clone(&s);
-    let snap = blocking(move || st.audio.devices(inputs)).await?;
+    let snap = blocking(move || st.audio.devices_measuring(&measured)).await?;
     let Some(snap) = snap else {
         return Err(ApiError::busy("the sound devices are still being listed; ask again"));
     };
@@ -1202,6 +1221,31 @@ mod tests {
         service.update(&engine, &signals);
         let (_, demand, capture, _) = service.status();
         assert!(demand.audio && !demand.media && capture.active);
+        service.shutdown();
+    }
+
+    #[test]
+    fn a_reaction_on_the_beat_starts_the_sound_without_an_audio_layer() {
+        let service = demo_service();
+        let signals = bus();
+        lock(&signals).set_thresholds(vec![
+            serde_json::from_value(json!({"signal": "audio.beat", "above": 0.5, "hysteresis": 0.3, "event": "on_beat"}))
+                .unwrap(),
+        ]);
+        let mut engine = Engine::new();
+        let mut scene = SceneSpec::default();
+        scene.reactions.push(
+            serde_json::from_value(json!({"event": "on_beat", "effect": {"type": "ripple", "color": "#ffffff"}})).unwrap(),
+        );
+        engine.set_scene(scene.clone()).unwrap();
+        service.update(&engine, &signals);
+        let (_, demand, capture, _) = service.status();
+        assert!(demand.audio && capture.active, "the beat is listened for");
+        // A reaction to something else leaves the sound off.
+        scene.reactions[0].event = "gpu_hot".into();
+        engine.set_scene(scene).unwrap();
+        service.update(&engine, &signals);
+        assert!(!service.status().1.audio);
         service.shutdown();
     }
 

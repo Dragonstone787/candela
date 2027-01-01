@@ -56,6 +56,9 @@ browser and double-click it for full screen.
 - Uploading a wallpaper to that panel writes to its flash memory, so Candela asks you first.
 - Digit displays and MSI's Coreliquid screens can't show dashboards, only numbers in their own style.
 - After Candela has drawn on a HydroShift II, the cooler's own picture only comes back when you cut its power.
+- On an OLED screen, such as the HydroShift II OLED Curve, **Burn-in care** is on: the picture moves by a pixel every few
+  minutes, and a layout that stays the same for 30 minutes is dimmed until you use the PC again. A dashboard window on
+  an OLED monitor can have it too.
 - A Ryujin II may give no coolant temperature or speeds while it shows pictures.
 - Stream Decks can show a dashboard under their keys. Quit Elgato's app first. The keys can then be
   [hotkeys](hotkeys.md#use-a-joystick-a-gamepad-or-a-stream-deck). If you want keys with pictures of

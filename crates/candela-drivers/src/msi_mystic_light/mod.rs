@@ -1037,7 +1037,8 @@ pub fn open(api: &HidApi, info: &hidapi::DeviceInfo, entry: &'static SupportedDe
     match connect(io, board, meta, cfg!(windows), Timing::REAL) {
         // Parts on the ARGB headers: the shared channel setup, each header's LED
         // count set by `set_zone_size` with its limits (nothing else is sent).
-        Ok((device, notes)) => (Ok(WithParts::wrap(Box::new(device), Ports::resizable())), notes),
+        // MSI rates an ARGB header for 3 A (the note on its LED counts above).
+        Ok((device, notes)) => (Ok(WithParts::wrap(Box::new(device), Ports::resizable().rated(3000))), notes),
         Err(e) => fail(e),
     }
 }

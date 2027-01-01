@@ -40,8 +40,8 @@ card by hand](graphics-card-by-hand.md).
 
 ## Keep the values after a restart
 
-A card forgets its values when the PC restarts. To have Candela set them again, turn on **Apply at start** under **Start
-and diagnostics**. If MSI Afterburner, GPU Tweak or AMD Software also sets values at start, the last one wins, so let
+A card forgets its values when the PC restarts. To have Candela set them again, turn on **Apply at start** under
+**Diagnostics**. If MSI Afterburner, GPU Tweak or AMD Software also sets values at start, the last one wins, so let
 only one of them do it.
 
 After a crash, a driver update or a change of card, Candela starts with stock clocks and asks before it applies anything

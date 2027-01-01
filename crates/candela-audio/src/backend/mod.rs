@@ -52,6 +52,37 @@ pub(crate) trait Source {
     }
 }
 
+/// When to try again the sources that couldn't be opened while others were
+/// (several sources on Windows: a microphone another program held for itself
+/// at the start): [`Retry::FIRST`] after opening, then every [`Retry::THEN`].
+/// A device that comes, goes or becomes the default opens them all at once
+/// anyway.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) struct Retry {
+    next: Instant,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Retry {
+    pub(crate) const FIRST: Duration = Duration::from_secs(30);
+    pub(crate) const THEN: Duration = Duration::from_secs(300);
+
+    /// For sources opened at `now`.
+    pub(crate) fn new(now: Instant) -> Self {
+        Self { next: now + Self::FIRST }
+    }
+
+    /// Whether a try is due at `now`; when it is, the next one comes
+    /// [`Retry::THEN`] later.
+    pub(crate) fn due(&mut self, now: Instant) -> bool {
+        if now < self.next {
+            return false;
+        }
+        self.next = now + Self::THEN;
+        true
+    }
+}
+
 /// Whether this platform has a native sound backend.
 pub(crate) const NATIVE_SUPPORTED: bool = cfg!(windows);
 
@@ -114,7 +145,7 @@ fn native_lister() -> Box<dyn Lister> {
 
 #[cfg(not(windows))]
 fn native_lister() -> Box<dyn Lister> {
-    use crate::devices::DeviceList;
+    use crate::devices::{DeviceList, Inputs};
     use std::collections::BTreeMap;
     struct Unsupported;
     impl Lister for Unsupported {
@@ -124,7 +155,7 @@ fn native_lister() -> Box<dyn Lister> {
                 std::env::consts::OS
             ))
         }
-        fn levels(&mut self, _inputs: bool, _out: &mut BTreeMap<String, f32>) {}
+        fn levels(&mut self, _inputs: &Inputs, _out: &mut BTreeMap<String, f32>) {}
     }
     Box::new(Unsupported)
 }
@@ -247,6 +278,18 @@ impl Waker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sources_that_failed_are_tried_after_30_s_then_every_5_minutes() {
+        let start = Instant::now();
+        let mut retry = Retry::new(start);
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert!(!retry.due(at(29)), "not before 30 s");
+        assert!(retry.due(at(30)));
+        assert!(!retry.due(at(31)) && !retry.due(at(329)), "then not for five minutes");
+        assert!(retry.due(at(330)));
+        assert!(!retry.due(at(600)) && retry.due(at(630)));
+    }
 
     #[test]
     fn sample_formats_and_decoding() {

@@ -48,6 +48,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// What a graphics card's fans say once the card is gone.
+pub(crate) const GONE: &str = "the graphics card isn't there any more";
+
 /// The file that lists the GPU fans Candela runs now, next to the configuration.
 pub const FILE: &str = "gpu-fans.json";
 /// No fan-control tick for this long while Candela runs a GPU fan: the fans go
@@ -216,6 +219,7 @@ fn snapshot(card: &Card, paused: bool, error: Option<String>, handed_back: bool)
         battery: None,
         sleep: candela_core::SleepLighting::none("Fans only: no lights."),
         detection: candela_core::Detection::NONE,
+        facts: candela_core::Facts::default(),
         own_effects: Vec::new(),
         count: Vec::new(),
         keeps_keys: false,
@@ -275,7 +279,7 @@ fn add(
             snaps.push(snapshot(
                 card,
                 paused,
-                Some("the graphics card isn't there any more".into()),
+                Some(GONE.into()),
                 false,
             ));
         }
@@ -493,7 +497,7 @@ fn apply(state: &AppState, requests: Vec<FanRequest>) -> Vec<(String, Result<Fan
         let Some(card) = cards.iter().find(|c| c.id == req.device) else {
             replies.push((
                 req.device.clone(),
-                Err("the graphics card isn't there any more".to_string()),
+                Err(GONE.to_string()),
             ));
             continue;
         };

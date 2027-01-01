@@ -1,6 +1,6 @@
 // @ts-check
 // Which machine this window controls, and the other machines linked to it
-// (docs/design/ui-plan.md, 3.2; the roadmap's "This PC just works, other
+// (docs/develop/website-frame.md, "The frame"; the roadmap's "This PC just works, other
 // machines are linked"). The side nav's top row says it when it matters, so
 // nobody changes the fans of the wrong PC: nothing on this PC with nothing
 // linked, the machine's name when the window controls another one, and a

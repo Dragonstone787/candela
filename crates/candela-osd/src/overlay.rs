@@ -34,6 +34,48 @@ pub const TICK: Duration = Duration::from_millis(250);
 /// once either way).
 pub const HIDDEN_TICK: Duration = Duration::from_secs(1);
 
+/// The pauses after a tick that panicked (a bug in drawing or in the source): 1 s,
+/// doubling up to 30 s while they go on, from the start again after a good one.
+#[derive(Debug)]
+#[cfg_attr(not(windows), allow(dead_code))]
+struct Pauses {
+    next: Duration,
+    panics: u32,
+    /// No tick before then.
+    until: Option<std::time::Instant>,
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+impl Pauses {
+    const FIRST: Duration = Duration::from_secs(1);
+    const LONGEST: Duration = Duration::from_secs(30);
+
+    fn new() -> Self {
+        Self { next: Self::FIRST, panics: 0, until: None }
+    }
+
+    /// Whether a tick waits at `now`.
+    fn waits(&self, now: std::time::Instant) -> bool {
+        self.until.is_some_and(|t| now < t)
+    }
+
+    /// A tick went well; whether it was the first after panics.
+    fn ok(&mut self) -> bool {
+        let again = self.panics > 0;
+        *self = Self::new();
+        again
+    }
+
+    /// A tick panicked at `now`: the pause before the next one.
+    fn failed(&mut self, now: std::time::Instant) -> Duration {
+        let wait = self.next;
+        self.panics += 1;
+        self.next = (self.next * 2).min(Self::LONGEST);
+        self.until = Some(now + wait);
+        wait
+    }
+}
+
 /// What the overlay thread tells its source each tick.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Context {
@@ -265,6 +307,18 @@ mod tests {
         ] {
             assert!(v.get(key).is_some(), "{key}");
         }
+    }
+
+    #[test]
+    fn after_a_panic_the_ticks_pause_longer_each_time_and_start_afresh() {
+        let now = std::time::Instant::now();
+        let mut p = Pauses::new();
+        assert!(!p.waits(now) && !p.ok());
+        let waits: Vec<u64> = (0..7).map(|_| p.failed(now).as_secs()).collect();
+        assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30]);
+        assert!(p.waits(now + Duration::from_secs(29)) && !p.waits(now + Duration::from_secs(30)));
+        assert!(p.ok(), "it runs again");
+        assert_eq!(p.failed(now), Duration::from_secs(1));
     }
 
     #[cfg(not(windows))]

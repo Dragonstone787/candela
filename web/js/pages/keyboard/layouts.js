@@ -19,7 +19,9 @@ import '../../kit/list.js';
 import '../../kit/select.js';
 import { altgrLetters, likelyPrinted, likelyShape, readyMade } from '../../lib/keyboard.js';
 import { formatList, messages } from '../../lib/i18n.js';
+import { moduleName } from '../../lib/module-words.js';
 import { enc, isObj } from '../../lib/util.js';
+import { loadArea } from '../../language.js';
 import { onThisPc } from '../../shell.js';
 import { poll } from '../../ui.js';
 import { editLayout } from './layout-editor.js';
@@ -35,7 +37,7 @@ const t = messages('keyboard.layouts', {
   otherPc: 'Keyboard layouts can be made and changed on the PC Candela runs on.',
   notWindows: 'Keyboard layouts are for Windows.',
   off: 'Layouts with the keys where you want them',
-  offText: 'The Keyboard layouts module makes Windows layouts of your own: the US layout for programming on a German keyboard, say, with Y and Z where they are printed.',
+  offText: 'The {module} module makes Windows layouts of your own: the US layout for programming on a German keyboard, say, with Y and Z where they are printed.',
   turnOn: 'Turn on',
   turningOn: 'Turning on…',
   aboutIt: 'About the module',
@@ -116,6 +118,8 @@ class CdKeyboardLayouts extends CdElement {
     this.turningOn = false;
     /** The module is off. */
     this.off = false;
+    /** The module names' words were asked for, while the module is off. */
+    this.namesAsked = false;
   }
 
   connectedCallback() {
@@ -304,7 +308,12 @@ class CdKeyboardLayouts extends CdElement {
     if (!onThisPc()) return html`<cd-note text=${t('otherPc')}></cd-note>`;
     if (e?.missing) return html`<cd-note text=${t('older')}></cd-note>`;
     if (this.off) {
-      return html`<cd-empty heading=${t('off')} text=${t('offText')}
+      // The module's name as the module list says it: its words come once, when needed.
+      if (!this.namesAsked) {
+        this.namesAsked = true;
+        loadArea('catalogue').then(() => this.requestUpdate(), () => {});
+      }
+      return html`<cd-empty heading=${t('off')} text=${t('offText', { module: moduleName('Keyboard layouts') })}
         .actions=${html`<cd-button primary label=${t('turnOn')} busy-label=${t('turningOn')} ?busy=${this.turningOn} @click=${() => this.#turnOn()}></cd-button>
           <cd-button ghost label=${t('aboutIt')} href=${`#/modules/${MODULE}`}></cd-button>`}></cd-empty>`;
     }

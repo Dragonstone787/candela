@@ -1,5 +1,5 @@
 // @ts-check
-// Puts a theme's colour roles on the page (docs/design/ui-plan.md, 6.1 and 6.9):
+// Puts a theme's colour roles on the page (docs/develop/themes.md):
 // on <html> for the whole page, or on one element, such as a theme card's
 // miniature, which then shows that theme inside it. The roles are custom
 // properties set through the CSSOM (the content security policy allows it),

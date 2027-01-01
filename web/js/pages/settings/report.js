@@ -89,7 +89,8 @@ export function reportSheet() {
       <cd-button small primary icon="download" label=${t('save')} ?disabled=${none} @click=${() => r && save(r)}></cd-button>
       <cd-button small icon="copy" label=${t('copy')} ?disabled=${none} @click=${() => r && copy(textOf(r), t('copied'))}></cd-button>
       <cd-button small icon="refresh" label=${t('refresh')} @click=${(/** @type {Event} */ e) => /** @type {any} */ (e.currentTarget).run(() => report.refresh())}></cd-button></div>
-    ${failed ? html`<cd-note tone="bad" live text=${failed === 'missing' ? t('older') : t('couldnt', { why: failed })}></cd-note>` : nothing}
+    ${failed ? report.refused.value ? html`<cd-note live text=${failed}></cd-note>`
+    : html`<cd-note tone="bad" live text=${failed === 'missing' ? t('older') : t('couldnt', { why: failed })}></cd-note>` : nothing}
     ${r ? r.sections.map(section) : failed ? nothing : html`<p class="settings-muted" role="status">${t('making')}</p>`}`;
 }
 

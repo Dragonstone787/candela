@@ -64,7 +64,7 @@ pub use capture::{
     AudioCapture, CaptureConfig, CaptureState, CaptureStatus, Sink, SoundSource, Synthetic,
 };
 pub use devices::{
-    AudioApp, AudioDevice, DeviceList, DeviceMonitor, DeviceSnapshot, DeviceSource, KEEP_LISTING,
+    AudioApp, AudioDevice, DeviceList, DeviceMonitor, DeviceSnapshot, DeviceSource, Inputs, KEEP_LISTING,
     METER_RANGE_DB, demo_list, meter,
 };
 pub use hardware::{Hardware, UsbId, hex_id, usb_device_path, usb_id_in};

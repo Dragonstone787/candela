@@ -6,7 +6,7 @@
 import { messages } from '../lib/i18n.js';
 
 export const t = messages('shell', {
-  // The pages (docs/design/ui-plan.md, 3.1).
+  // The pages (docs/develop/website-frame.md, "The frame").
   'page.home': 'Home',
   'page.devices': 'Devices',
   'page.lighting': 'Lighting',
@@ -79,6 +79,10 @@ export const t = messages('shell', {
   'search.keyClose': 'to close',
   // Ctrl+F while search is open: it closes, and the browser finds in the page.
   'search.keyFind': 'to find in the page',
+  'search.keyCopy': 'to copy the value',
+  'search.copyValue': 'Copy value',
+  'search.copied': 'Copied: {value}',
+  'search.notCopied': 'Couldn’t copy the value',
   // Keyboard keys, as the keyboard writes them.
   'key.enter': 'Enter',
   'key.ctrl': 'Ctrl',
@@ -88,6 +92,7 @@ export const t = messages('shell', {
   'search.group.sensors': 'Sensors',
   'search.group.settings': 'Settings',
   'search.group.actions': 'Actions',
+  'search.group.best': 'Best result',
   'search.lighting.effects': 'Effects',
   'search.lighting.layout': 'Arrange devices',
   'search.monitor.readings': 'Readings',
@@ -133,6 +138,7 @@ export const t = messages('shell', {
   'now.lightingAt': 'Lighting {level}',
   'now.quickAt': '{look} · {level}',
   'now.lightsAreOff': 'Lights off',
+  'now.offExcept': 'Off, except: {names}',
   'now.onlyHere': 'The brightness can only be changed on the PC Candela runs on',
   'now.auto': 'Auto: {why}',
   'now.autoTitle': '“{profile}” is active because {reason}.',
@@ -187,6 +193,8 @@ export const t = messages('shell', {
   'guard.heading': 'Candela’s emergency service isn’t running.',
   'guard.tooOften': 'It stopped {starts} times within an hour. Candela starts it again in {minutes} min.',
   'guard.failed': 'It can’t be started: {error}',
+  'guard.recordsHeading': 'Candela’s emergency service can’t rescue the fans and pumps on USB.',
+  'guard.records': 'Their list can’t be saved: {error}',
   'saving.heading': 'Settings can’t be saved: {error}',
   'saving.text': 'Changes still apply now, but they are lost if Candela stops before it works. Candela keeps trying by itself.',
   // Pairing a browser on another computer (notices.js).

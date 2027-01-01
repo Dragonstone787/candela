@@ -19,6 +19,33 @@ const TAGS = ['cd-stat', 'cd-gauge', 'cd-meter', 'cd-sparkline', 'cd-graph', 'cd
 const READY = `${L} cd-graph .kit-graph-plot`;
 
 /**
+ * How many pixels of a screenshot are near each colour (within 8 per channel), read
+ * in a blank page of the same browser (as appearance-css.test.js counts them).
+ * @param {import('playwright-core').BrowserContext} context @param {Buffer} png @param {string[]} colours  #rrggbb
+ */
+async function countColours(context, png, colours) {
+  const blank = await context.newPage();
+  try {
+    return await blank.evaluate(async ({ b64, colours: want }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const g = /** @type {OffscreenCanvasRenderingContext2D} */ (canvas.getContext('2d'));
+      g.drawImage(bitmap, 0, 0);
+      const d = g.getImageData(0, 0, canvas.width, canvas.height).data;
+      const rgb = want.map((x) => [1, 3, 5].map((i) => Number.parseInt(x.slice(i, i + 2), 16)));
+      const counts = rgb.map(() => 0);
+      for (let i = 0; i < d.length; i += 4) {
+        rgb.forEach(([r, gr, b], k) => { if (Math.abs(d[i] - r) <= 8 && Math.abs(d[i + 1] - gr) <= 8 && Math.abs(d[i + 2] - b) <= 8) counts[k]++; });
+      }
+      return { total: d.length / 4, counts };
+    }, { b64: png.toString('base64'), colours });
+  } finally {
+    await blank.close();
+  }
+}
+
+/**
  * What a canvas shows: how many pixels are drawn at all, how many in a colour
  * (an LED that is lit), how many white, and a digest of every pixel.
  * @param {import('playwright-core').Page} page @param {string} sel
@@ -214,9 +241,11 @@ describe('the kit’s data components', { skip }, () => {
     const focused = () => page.evaluate(() => (document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent || '').replace(/\s+/g, ' ').trim());
     /** The time a graph's cursor reads, in seconds of the day. @param {string | null} text */
     const secs = (text) => {
-      const m = /^(\d\d):(\d\d):(\d\d)/.exec(String(text));
+      // As the reader's clock writes it: 15:04:05, or 3:04:05 PM.
+      const m = /^(\d{1,2}):(\d\d):(\d\d)(?: ([AP])M)?/.exec(String(text));
       assert.ok(m, `a time in ${text}`);
-      return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+      const hour = m[4] ? (Number(m[1]) % 12) + (m[4] === 'P' ? 12 : 0) : Number(m[1]);
+      return hour * 3600 + Number(m[2]) * 60 + Number(m[3]);
     };
     /** How many seconds `text` is before `last`, also across midnight. @param {string | null} last @param {string | null} text */
     const back = (last, text) => (secs(last) - secs(text) + 86400) % 86400;
@@ -229,7 +258,7 @@ describe('the kit’s data components', { skip }, () => {
       await page.focus(plot);
       await page.keyboard.press('End');
       const last = await said();
-      assert.match(String(last), /^\d\d:\d\d:\d\d: CPU package \d+\.\d °C, GPU core \d+\.\d °C, Coolant \d+\.\d °C$/);
+      assert.match(String(last), /^\d{1,2}:\d\d:\d\d(?: [AP]M)?: CPU package \d+\.\d °C, GPU core \d+\.\d °C, Coolant \d+\.\d °C$/);
       // The page's newest readings come by a timer, which skips a second on a busy computer.
       const about = (/** @type {number} */ s, /** @type {number} */ want) => s >= want && s <= want + 3;
       await page.keyboard.press('ArrowLeft');
@@ -275,11 +304,11 @@ describe('the kit’s data components', { skip }, () => {
       const tl = `${L} cd-timeline[label="What happened"]`;
       await page.focus(`${tl} .kit-tl-mark[tabindex="0"]`);
       await page.keyboard.press('Home');
-      assert.match(await focused(), /^Profile: Quiet, \d\d:\d\d:\d\d$/);
+      assert.match(await focused(), /^Profile: Quiet, \d{1,2}:\d\d:\d\d(?: [AP]M)?$/);
       await page.keyboard.press('ArrowRight');
       assert.match(await focused(), /^Game started, /);
       // The graphs of its group show that moment.
-      const at = /, (\d\d:\d\d:\d\d)$/.exec(await focused())?.[1];
+      const at = /, (\d{1,2}:\d\d:\d\d(?: [AP]M)?)$/.exec(await focused())?.[1];
       assert.match(String(await page.getAttribute(`${L} cd-graph[label="Temperatures"] .kit-graph-plot`, 'aria-valuetext')), new RegExp(`^${at}`));
       await page.keyboard.press('End');
       assert.match(await focused(), /^Pump to 70 %, /);
@@ -387,6 +416,38 @@ describe('the kit’s data components', { skip }, () => {
     }, [art('SL-INF fan'), before], 6000);
     assert.equal(await paints(page, 'keys'), 0);
     assert.deepEqual(problems.filter((p) => !p.includes('willReadFrequently')), []);
+    await context.close();
+  });
+
+  test('in forced colours (a Windows contrast theme) the filled part of fan bars, meters and pins is drawn in the text colour', async () => {
+    const { page, problems, context } = await h.page({ width: 1600, height: 1000 });
+    await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(`${h.url}/#/kit`);
+    await page.waitForSelector(READY);
+    await page.waitForSelector('cd-fans .kit-fan-bar > i');
+    const r = await page.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('span'));
+      probe.style.cssText = 'color: CanvasText; background: Canvas';
+      const [ink, canvas] = [getComputedStyle(probe).color, getComputedStyle(probe).backgroundColor];
+      probe.remove();
+      const fills = ['cd-fans .kit-fan-bar > i', 'cd-meter .kit-meter-fill', 'cd-pins .kit-pin-bar > i']
+        .map((sel) => [sel, [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).backgroundColor)]);
+      return { ink, canvas, fills };
+    });
+    assert.notEqual(r.ink, r.canvas);
+    for (const [sel, colours] of r.fills) {
+      assert.ok(colours.length > 0, `${sel}: none on the page`);
+      assert.deepEqual([...new Set(colours)], [r.ink], `${sel}: drawn in the text colour`);
+    }
+    // The picture: the fan bars' filled parts are there in pixels.
+    const bars = page.locator('cd-fans').first();
+    await bars.scrollIntoViewIfNeeded();
+    const png = await bars.screenshot();
+    const hex = `#${(r.ink.match(/\d+/g) ?? []).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+    const { counts } = await countColours(context, png, [hex]);
+    const bar = await page.locator('cd-fans .kit-fan-bar > i').first().boundingBox();
+    assert.ok(bar && counts[0] > bar.width * bar.height, `${counts[0]} pixels in ${hex}`);
+    assert.deepEqual(problems, []);
     await context.close();
   });
 

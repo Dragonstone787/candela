@@ -285,6 +285,9 @@ fn layer_block(state: &Arc<AppState>, cfg: &OsdConfig, layer: &LayerConfig, want
             let sample = sample(state, &items, lang);
             let mut block = build_block(&items, &sample, &cfg.style, lang, |name| unit_of(state, name));
             block.line = layer.line;
+            if matches!(want, Want::Overlay { .. }) {
+                lock(&state.osd.room).keep(&layer.id, &mut block);
+            }
             if block.rows.is_empty() {
                 return picture.then(|| Block {
                     rows: vec![Row::new("", Content::Note(lang.of_text(&words::NOTHING_YET).into()))],
@@ -421,6 +424,9 @@ fn group_scene(cfg: &OsdConfig, g: &GroupConfig, layer: &mut impl FnMut(&LayerCo
 /// names: a preview).
 fn views(state: &Arc<AppState>, cfg: &OsdConfig, force: bool, front: Option<&Foreground>, all: bool) -> Vec<View> {
     let game = !all && in_game(state, cfg, front);
+    if !all {
+        lock(&state.osd.room).over(front.map_or("", |f| f.process.as_str()));
+    }
     let shows = |l: &LayerConfig| l.enabled && (all || layer_shows_over(cfg, l, front, game));
     let mut out = Vec::new();
     let mut groups_done: Vec<&str> = Vec::new();
@@ -625,6 +631,8 @@ pub struct OsdService {
     demo_volume: Mutex<Option<candela_audio::Volume>>,
     /// The program last asked about in [`known_game`], when, and the answer.
     known_game: Mutex<Option<(String, Instant, bool)>>,
+    /// The room each number has needed over each program (see [`block::Room`]).
+    room: Mutex<block::Room>,
     /// The window in front, as tests want it (`Some(None)`: none).
     #[cfg(test)]
     pub(crate) fake_front: Mutex<Option<Option<Foreground>>>,
@@ -1148,19 +1156,24 @@ pub async fn put_osd(
     ApiJson(body): ApiJson<Map<String, Value>>,
 ) -> ApiResult {
     from_this_pc(peer)?;
-    let current = lock(&s.config).osd.clone();
-    let next = patched(&current, body).map_err(ApiError::bad)?;
-    let new_key = next.hotkey != current.hotkey;
-    if new_key {
-        crate::hotkeys::free_for_display(&lock(&s.config), &next.hotkey).map_err(ApiError::bad)?;
-    }
-    // One a layer had before stays, also when it is gone (another is played instead).
-    let had = |sound: &str| current.layers.iter().any(|l| l.sound == sound);
-    if let Some(l) = next.layers.iter().find(|l| !had(&l.sound) && !s.sounds.exists(&l.sound)) {
-        return Err(ApiError::bad(format!("{}: there is no sound {:?}", l.name, l.sound)));
-    }
-    let changed = next != current;
-    lock(&s.config).osd = next;
+    // Read, checked and written under one lock: two changes at the same moment both stay.
+    let (new_key, changed) = {
+        let mut cfg = lock(&s.config);
+        let current = cfg.osd.clone();
+        let next = patched(&current, body).map_err(ApiError::bad)?;
+        let new_key = next.hotkey != current.hotkey;
+        if new_key {
+            crate::hotkeys::free_for_display(&cfg, &next.hotkey).map_err(ApiError::bad)?;
+        }
+        // One a layer had before stays, also when it is gone (another is played instead).
+        let had = |sound: &str| current.layers.iter().any(|l| l.sound == sound);
+        if let Some(l) = next.layers.iter().find(|l| !had(&l.sound) && !s.sounds.exists(&l.sound)) {
+            return Err(ApiError::bad(format!("{}: there is no sound {:?}", l.name, l.sound)));
+        }
+        let changed = next != current;
+        cfg.osd = next;
+        (new_key, changed)
+    };
     if changed {
         s.save_config();
     }

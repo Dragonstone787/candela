@@ -4,7 +4,12 @@
 //!   for some seconds) is moved aside to `config.broken-<time>.json`, and the
 //!   service starts from the last file that loaded cleanly (`config.json.bak`), else
 //!   from defaults. That copy is from the last start, but for who may connect
-//!   ([`ACCESS`]), which follows every change.
+//!   ([`ACCESS`]), which follows every change. A missing file with that copy beside
+//!   it starts from the copy too: only a folder with neither is a first start.
+//! - A file that can't be opened nor moved aside (another program holds it) is
+//!   left as it is: the service runs from the last good copy, saves nothing while
+//!   it does ([`ConfigStore::held`]), and starts again once the file can be read
+//!   ([`watch_held`]).
 //! - One writer ([`ConfigStore`]) saves the file: changes are written about 300 ms
 //!   after the first of them, on a thread of its own, to a temporary file that is
 //!   flushed to disk before it replaces the old one. A failed save is logged, shown
@@ -13,6 +18,7 @@
 //!   file at the next save (the service saves at start) and its last good copy at start.
 
 use super::{Config, lenient};
+use crate::language::{Lang, Text};
 use crate::state::{Live, lock};
 use anyhow::Context;
 use serde::Serialize;
@@ -51,22 +57,34 @@ pub struct Loaded {
     recovered: Option<Recovered>,
     /// The file as read, when it loaded cleanly: the next last good copy.
     clean: Option<Vec<u8>>,
+    /// The file is there but held by another program, and the configuration is the
+    /// last good copy's: nothing may be saved until it can be read.
+    held: bool,
+}
+
+impl Loaded {
+    /// See [`Loaded::held`].
+    pub fn held(&self) -> bool {
+        self.held
+    }
 }
 
 /// Reads the configuration for the service. A file that isn't JSON at all is moved
 /// aside, and the last copy that loaded cleanly (`config.json.bak`) is used, else
 /// defaults; parts this version can't read are set aside (see `lenient.rs`). A file
 /// that can't be opened is tried again for [`READ_WAIT`], then handled the same way.
-/// Fails only when the file can't be moved aside, so a file is never written over
-/// before it has been kept.
+/// A file that can't be opened nor moved aside runs from the last good copy, with
+/// nothing saved ([`Loaded::held`]). Fails only when the file can't be moved aside
+/// otherwise, so a file is never written over before it has been kept.
 pub fn load_for_service(path: &Path) -> anyhow::Result<(Config, Loaded)> {
     load_waiting(path, READ_WAIT)
 }
 
 /// How long a file that is there but can't be opened (another program holds it at
 /// sign-in: a backup, a sync or a virus scan) is tried again before it counts as broken.
-/// On Windows such a program mostly keeps the file from being moved too, so then the start
-/// ends and the tray says so: the copy is older, and nothing is to replace the settings.
+/// On Windows such a program mostly keeps the file from being moved too: then the service
+/// runs from the last good copy without saving, since the copy is older and nothing is to
+/// replace the settings, and the tray says so.
 /// (Shorter than the tray waits for the service: 30 s, at sign-in 45 s.)
 const READ_WAIT: Duration = Duration::from_secs(25);
 /// The pause between two tries.
@@ -75,15 +93,20 @@ const READ_PAUSE: Duration = Duration::from_millis(250);
 /// [`load_for_service`], trying a file that can't be opened again for `wait`.
 fn load_waiting(path: &Path, wait: Duration) -> anyhow::Result<(Config, Loaded)> {
     remove_stale_temporaries(path);
-    drop_removed_from_backup(path);
     let bytes = match read_trying(path, wait) {
         Ok(Some(bytes)) => bytes,
-        Ok(None) => return Ok((Config::default(), Loaded::default())),
+        Ok(None) => {
+            drop_removed_from_backup(path);
+            return Ok(missing(path));
+        }
         Err(e) => {
             tracing::warn!("{} can't be opened ({e}), also after {} s", path.display(), wait.as_secs());
-            return recover(path, &format!("it can't be opened: {e}"));
+            let why = format!("it can't be opened: {e}");
+            return recover(path, &why).or_else(|moving| held(path, &why, moving));
         }
     };
+    // (Not while the file is held: nothing is written then.)
+    drop_removed_from_backup(path);
     match lenient::parse(&bytes) {
         Ok(parsed) => {
             let mut problems = parsed.problems;
@@ -105,6 +128,7 @@ fn load_waiting(path: &Path, wait: Duration) -> anyhow::Result<(Config, Loaded)>
                     recovered,
                     // The next last good copy, without what this version dropped.
                     clean: clean.then(|| without_removed(&bytes).unwrap_or(bytes)),
+                    held: false,
                 },
             ))
         }
@@ -123,6 +147,82 @@ fn read_trying(path: &Path, wait: Duration) -> std::io::Result<Option<Vec<u8>>> 
             Err(e) if Instant::now() >= until => return Err(e),
             Err(_) => std::thread::sleep(READ_PAUSE.min(wait)),
         }
+    }
+}
+
+/// No file at `path`: the last good copy beside it, when there is one that loads, said
+/// in the "recovered" banner (a cleaning tool or a slip in Explorer took the file);
+/// else defaults, a first start.
+fn missing(path: &Path) -> (Config, Loaded) {
+    let backup = backup_path(path);
+    let Ok(bytes) = std::fs::read(&backup) else {
+        return (Config::default(), Loaded::default());
+    };
+    let mut problems = vec![format!("{} was missing", path.display())];
+    let config = match lenient::parse(&bytes) {
+        Ok(parsed) => {
+            problems.push(format!("the last good copy, {}, was used", backup.display()));
+            problems.extend(parsed.problems);
+            parsed.config
+        }
+        Err(e) => {
+            // Not a first start either: the banner says so.
+            problems.push(format!("the last good copy, {}, can't be read either ({e})", backup.display()));
+            problems.push("Candela started with its default settings".into());
+            let recovered = Recovered { from: "defaults", moved_to: None, problems };
+            return (Config::default(), Loaded { recovered: Some(recovered), ..Loaded::default() });
+        }
+    };
+    for p in &problems {
+        tracing::warn!("configuration: {p:?}");
+    }
+    let recovered = Recovered { from: "backup", moved_to: None, problems };
+    (config, Loaded { recovered: Some(recovered), ..Loaded::default() })
+}
+
+/// A file that can't be opened (`why`) nor moved aside (`moving`): another program
+/// holds it. Nothing replaces it: the last good copy is used in memory, and nothing is
+/// saved until the file can be read ([`watch_held`]). Without a copy that loads, the
+/// start fails as before.
+fn held(path: &Path, why: &str, moving: anyhow::Error) -> anyhow::Result<(Config, Loaded)> {
+    let backup = backup_path(path);
+    let bytes = std::fs::read(&backup).map_err(|_| moving)?;
+    let parsed = lenient::parse(&bytes)
+        .map_err(|e| anyhow::anyhow!("{} can't be read ({why}), and the last good copy can't either ({e})", path.display()))?;
+    let mut problems = vec![
+        format!("{} can't be read ({why}) and is left as it is", path.display()),
+        format!(
+            "the last good copy, {}, is used until the file can be read; changes are not saved meanwhile",
+            backup.display()
+        ),
+    ];
+    problems.extend(parsed.problems);
+    for p in &problems {
+        tracing::warn!("configuration: {p:?}");
+    }
+    let recovered = Recovered { from: "backup", moved_to: None, problems };
+    Ok((parsed.config, Loaded { recovered: Some(recovered), clean: None, held: true }))
+}
+
+/// How often a held file is looked at ([`watch_held`]).
+pub const HELD_LOOK: Duration = Duration::from_secs(60);
+
+/// While the file at `path` is held: looks every `every` whether it can be read, and
+/// then calls `readable` once (the service starts again and loads it). A thread
+/// only while it is held.
+pub fn watch_held(path: PathBuf, every: Duration, readable: impl FnOnce() + Send + 'static) {
+    let spawned = std::thread::Builder::new().name("config-held".into()).spawn(move || {
+        loop {
+            std::thread::sleep(every);
+            if std::fs::File::open(&path).is_ok_and(|f| f.metadata().is_ok_and(|m| m.is_file())) {
+                tracing::info!("{} can be read again: Candela starts again to load it", path.display());
+                readable();
+                return;
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::error!("cannot look at the held settings file again: {e}");
     }
 }
 
@@ -182,6 +282,7 @@ fn recover(path: &Path, why: &str) -> anyhow::Result<(Config, Loaded)> {
         Loaded {
             recovered: Some(recovered),
             clean: None,
+            held: false,
         },
     ))
 }
@@ -370,7 +471,23 @@ pub struct ConfigStore {
     /// The file as read at start, when it loaded cleanly, until it is kept as the
     /// last good copy.
     clean: Mutex<Option<Vec<u8>>>,
+    started: Instant,
 }
+
+const HELD_TITLE: Text = [
+    "Candela runs with older settings for now",
+    "Candela läuft vorerst mit älteren Einstellungen",
+    "Candela utilise pour l’instant des réglages plus anciens",
+    "Candela usa por ahora una configuración anterior",
+    "O Candela está usando configurações anteriores por enquanto",
+];
+const HELD_TEXT: Text = [
+    "Another program holds the settings file. Candela uses its last good copy and loads the file as soon as it can.",
+    "Ein anderes Programm hält die Einstellungsdatei fest. Candela nutzt die letzte gute Kopie und lädt die Datei, sobald es geht.",
+    "Un autre programme bloque le fichier de réglages. Candela utilise la dernière copie valide et charge le fichier dès que possible.",
+    "Otro programa tiene bloqueado el archivo de configuración. Candela usa la última copia buena y carga el archivo en cuanto pueda.",
+    "Outro programa está segurando o arquivo de configurações. O Candela usa a última cópia boa e carrega o arquivo assim que puder.",
+];
 
 struct Shared {
     path: PathBuf,
@@ -400,6 +517,9 @@ struct Saves {
     backup: Option<Vec<u8>>,
     /// Why the last write failed.
     error: Option<String>,
+    /// The file is held, and the configuration is the last good copy's: nothing is
+    /// written (see [`Loaded::held`]).
+    held: bool,
     writer: bool,
     closed: bool,
     /// Files written (tests count them).
@@ -434,6 +554,7 @@ impl ConfigStore {
             delay,
             recovered: Mutex::new(None),
             clean: Mutex::new(None),
+            started: Instant::now(),
         }
     }
 
@@ -482,8 +603,27 @@ impl ConfigStore {
     /// What [`load_for_service`] found: shown by [`ConfigStore::status`], and the
     /// file to keep by [`ConfigStore::keep_last_good`].
     pub fn loaded(&self, loaded: Loaded) {
+        lock(&self.shared.state).held = loaded.held;
         *lock(&self.recovered) = loaded.recovered;
         *lock(&self.clean) = loaded.clean;
+    }
+
+    /// Whether the file is held and nothing is saved ([`Loaded::held`]).
+    pub fn held(&self) -> bool {
+        lock(&self.shared.state).held
+    }
+
+    /// The tray's notice while the file is held (`notices` in `/api/status`), in `lang`.
+    pub fn notices(&self, lang: Lang) -> Vec<Value> {
+        if !self.held() {
+            return Vec::new();
+        }
+        vec![json!({
+            "id": "config:held",
+            "title": lang.of_text(&HELD_TITLE),
+            "text": lang.of_text(&HELD_TEXT),
+            "since_s": self.started.elapsed().as_secs(),
+        })]
     }
 
     /// Keeps the file as read at start as `config.json.bak`, the copy the next start
@@ -492,6 +632,9 @@ impl ConfigStore {
         let Some(bytes) = lock(&self.clean).take() else {
             return;
         };
+        if self.held() {
+            return;
+        }
         let mut st = lock(&self.shared.state);
         st.backup = Some(bytes);
         self.start_writer(&mut st);
@@ -592,7 +735,15 @@ fn write_loop(shared: &Shared) {
                 }
             }
             Job::Save(config, number) => {
-                let result = config.save(&shared.path);
+                let held = lock(&shared.state).held;
+                let result = if held {
+                    Err(anyhow::anyhow!(
+                        "another program holds {}; Candela runs from its last good copy until it can read the file",
+                        shared.path.display()
+                    ))
+                } else {
+                    config.save(&shared.path)
+                };
                 if result.is_ok()
                     && let Some(now) = access(&config)
                     && allowed.as_ref() != Some(&now)
@@ -781,6 +932,82 @@ mod tests {
         assert_eq!(recovered.from, "backup");
         assert!(recovered.problems[0].contains("can't be opened"), "{:?}", recovered.problems);
         assert!(PathBuf::from(recovered.moved_to.unwrap()).is_dir() && !path.exists(), "set aside as it was");
+    }
+
+    /// Held so that it can't be moved either: the last good copy runs, neither file is
+    /// written, and once the file can be read the watcher says so.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_held_so_it_cant_be_moved_runs_from_the_copy_and_writes_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = Dir::new("held-fast");
+        let path = dir.0.join("config.json");
+        with_fps(40.0).save(&path).unwrap();
+        with_fps(45.0).save(&backup_path(&path)).unwrap();
+        let mode = |p: &Path, m: u32| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        // Neither opened nor moved (a folder that can't be written to).
+        mode(&path, 0o000);
+        mode(&dir.0, 0o555);
+        if std::fs::read(&path).is_ok() {
+            // Run as root: nothing is refused.
+            mode(&dir.0, 0o755);
+            return;
+        }
+        let result = load_waiting(&path, Duration::from_millis(50));
+        mode(&dir.0, 0o755);
+        let (config, loaded) = result.unwrap();
+        assert!(loaded.held() && config.fps == 45.0, "from the last good copy");
+        let recovered = loaded.recovered.as_ref().unwrap();
+        assert_eq!((recovered.from, recovered.moved_to.as_deref()), ("backup", None));
+        let (live, _keep) = broadcast::channel(8);
+        let store = ConfigStore::with_delay(path.clone(), live, Duration::from_millis(1));
+        store.loaded(loaded);
+        assert!(store.held() && store.notices(Lang::En).len() == 1);
+        store.save(with_fps(60.0));
+        store.keep_last_good();
+        assert!(!store.flush(), "nothing saved");
+        assert!(store.status(0)["save_error"].as_str().unwrap().contains("last good copy"));
+        mode(&path, 0o600);
+        assert_eq!(Config::load(&path).unwrap().fps, 40.0, "the file stays as it was");
+        assert_eq!(Config::load(&backup_path(&path)).unwrap().fps, 45.0, "and so does the copy");
+        assert_eq!(lock(&store.shared.state).writes, 1, "the one try that wrote nothing");
+
+        // Once it can be read: told once.
+        mode(&path, 0o000);
+        let (told, heard) = std::sync::mpsc::channel();
+        watch_held(path.clone(), Duration::from_millis(20), move || told.send(()).unwrap());
+        assert!(heard.recv_timeout(Duration::from_millis(200)).is_err(), "still held");
+        mode(&path, 0o600);
+        assert!(heard.recv_timeout(Duration::from_secs(5)).is_ok());
+
+        // Without a copy the start fails as before.
+        std::fs::remove_file(backup_path(&path)).unwrap();
+        mode(&path, 0o000);
+        mode(&dir.0, 0o555);
+        let result = load_waiting(&path, Duration::from_millis(50));
+        mode(&dir.0, 0o755);
+        mode(&path, 0o600);
+        assert!(result.is_err());
+    }
+
+    /// A missing file beside its last good copy isn't a first start.
+    #[test]
+    fn a_missing_file_starts_from_the_last_good_copy() {
+        let dir = Dir::new("missing");
+        let path = dir.0.join("config.json");
+        let (config, loaded) = load_for_service(&path).unwrap();
+        assert!(config == Config::default() && loaded.recovered.is_none(), "a first start");
+        with_fps(45.0).save(&backup_path(&path)).unwrap();
+        let (config, loaded) = load_for_service(&path).unwrap();
+        assert_eq!(config.fps, 45.0);
+        let recovered = loaded.recovered.unwrap();
+        assert_eq!((recovered.from, recovered.moved_to), ("backup", None));
+        assert!(recovered.problems[0].contains("was missing"), "{:?}", recovered.problems);
+        assert!(loaded.clean.is_none() && !loaded.held, "saved as usual, the copy stays as it is");
+        // A copy that doesn't load: defaults, and the banner says so.
+        std::fs::write(backup_path(&path), "{").unwrap();
+        let (config, loaded) = load_for_service(&path).unwrap();
+        assert!(config == Config::default() && loaded.recovered.unwrap().from == "defaults");
     }
 
     #[test]

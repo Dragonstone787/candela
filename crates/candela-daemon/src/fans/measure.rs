@@ -534,7 +534,7 @@ pub(super) fn duty(state: &AppState, now: Instant, key: &Key, cfg: &Effective, l
     if run.settings.is_none() {
         run.settings = Some((cfg.clone(), lines.to_vec()));
         run.since = now;
-        item.state = ItemState::Running(Probe::new(now, ch, Role::of(ch, cfg.label.as_deref())));
+        item.state = ItemState::Running(Probe::new(now, ch, Role::of(ch, super::measured::says_pump(cfg.label.as_deref(), cfg.connected))));
         tracing::info!("fan test run: {:?} ({:?})", item.name, item.device_name);
     }
     match &item.state {
@@ -691,7 +691,7 @@ pub(super) fn extend_view(
     let id = &snap.info.id;
     let cfg = in_force.get(id).and_then(|m| m.get(&ch.id)).cloned().unwrap_or_default();
     v["measured"] = all.get(id).and_then(|m| m.get(&ch.id)).map_or(Value::Null, |m| {
-        let mut v = measured_view(m, Role::of(ch, cfg.label.as_deref()));
+        let mut v = measured_view(m, Role::of(ch, super::measured::says_pump(cfg.label.as_deref(), cfg.connected)));
         v["fits"] = json!(m.fits(&snap.info, ch));
         v
     });

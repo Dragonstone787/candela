@@ -33,7 +33,7 @@ use crate::laptop_usb::{refused, report_len};
 use crate::read_only::{ReadOnly, Source, answer, describe, drain, report_descriptor, sensor};
 use crate::{Opened, SupportedDevice, device_nodes};
 use candela_core::{
-    Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, SensorKind, SensorReading,
+    Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, SensorKind, SensorReading, Weight,
 };
 use hidapi::HidApi;
 use std::time::Duration;
@@ -361,6 +361,11 @@ impl<I: HidIo> Source for Supply<I> {
         (!found.is_empty()).then(|| found.join(" "))
     }
 
+    fn warning_weight(&self) -> Weight {
+        // More than a pin's or the connector's limit; uneven currents are a hint.
+        if self.connectors.iter().any(|&c| matches!(c, 1 | 3)) { Weight::Danger } else { Weight::Hint }
+    }
+
     fn stop(&mut self) -> DeviceResult<()> {
         self.connectors = [0; 2];
         Ok(())
@@ -506,6 +511,14 @@ mod tests {
         let s = supply(0xAA6F, |m| ts(m, &hex)).unwrap();
         let w = s.warning().unwrap();
         assert!(w.contains("connector 1: one pin") && w.contains("connector 2: it carries"));
+        assert_eq!(s.warning_weight(), Weight::Danger);
+        // Uneven currents alone are a hint.
+        let mut state = packet("51 C1", 64);
+        state[2] = 2;
+        let hex: String = state.iter().map(|b| format!("{b:02X} ")).collect();
+        let s = supply(0xAA6F, |m| ts(m, &hex)).unwrap();
+        assert!(s.warning().is_some());
+        assert_eq!(s.warning_weight(), Weight::Hint);
     }
 
     #[test]

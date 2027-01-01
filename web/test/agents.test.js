@@ -17,6 +17,8 @@ test('Claude Code’s lines start the program itself, with its arguments', () =>
   assert.ok(!hookLines('claude', WINDOWS).includes('ExitPlanMode'));
   // The last ones are waited for: the session ends with them.
   for (const event of ['Interrupt', 'SessionEnd']) assert.equal('async' in hooks[event][0].hooks[0], false, event);
+  // A sub-agent's end ends its own state.
+  assert.deepEqual(hooks.SubagentStop, [{ hooks: [{ type: 'command', command: WINDOWS.program, args: ['agent', 'off', '--name', 'Claude'], async: true }] }]);
 });
 
 test('Codex’s lines are command lines, quoted for the shell that runs them', () => {

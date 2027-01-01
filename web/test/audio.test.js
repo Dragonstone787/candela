@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AUDIO_PANELS, audioHref, audioView, chosenDevice, deviceGroups, deviceHref, deviceRows, effectsState, findRow, isWaveMic, overviewDevices } from '../js/lib/audio.js';
+import { AUDIO_PANELS, audioHref, audioView, chosenDevice, deviceGroups, deviceHref, deviceRows, effectsState, findRow, isWaveMic, levelsQuery, overviewDevices } from '../js/lib/audio.js';
 import { parseHash } from '../js/lib/route.js';
 import { PLACES, SETTINGS, searchSettings } from '../js/pages/settings/search-index.js';
 
@@ -66,6 +66,16 @@ test('without the effects module the devices still show, with no chip', () => {
   }
   assert.deepEqual(deviceRows(null, null, 'output'), [], 'nothing listed yet');
   assert.deepEqual(deviceRows(devices, { missing: true }, 'input').map((r) => r.id), ['demo-in-mic', 'demo-in-headset'], 'an older service without /api/micfx');
+});
+
+test('one microphone is measured by its id, and a Bluetooth one is told apart', () => {
+  assert.equal(levelsQuery(false, ''), '');
+  assert.equal(levelsQuery(false, '{0.0.1}.{a b}'), '?input=%7B0.0.1%7D.%7Ba%20b%7D');
+  assert.equal(levelsQuery(true, ''), '?inputs=true');
+  assert.equal(levelsQuery(true, 'bt'), '?inputs=true&input=bt');
+  const withBt = { ...devices, inputs: [...devices.inputs, { id: 'bt-mic', name: 'Headset (WH-1000XM5)', default: false, bluetooth: true }] };
+  const rows = deviceRows(withBt, { missing: true }, 'input');
+  assert.deepEqual(rows.map((r) => [r.id, r.bluetooth]), [['demo-in-mic', false], ['demo-in-headset', false], ['bt-mic', true]]);
 });
 
 test('the addresses: the overview, a device’s settings open in place, the two side panels and a row of Lighting and screens', () => {

@@ -98,3 +98,27 @@ test('drawings are kept per signature', async () => {
   assert.equal(s.cache.cached('a'), null);
   assert.equal(await s.cache.get('nobody'), null, 'unknown ids are not remembered');
 });
+
+test('a request that failed is asked again at the next look; one the service has no drawing for keeps the plain one', async () => {
+  const answers = { a: 'error', b: 'ok' };
+  const s = setup(answers);
+  s.features.drawing = true;
+  const first = s.cache.get('a');
+  await s.release();
+  assert.deepEqual(await first, { id: 'a', from: 'generic' }, 'the plain drawing meanwhile');
+  assert.equal(s.cache.cached('a'), null, 'not kept as if it were the right one');
+  // The service is back.
+  answers.a = 'ok';
+  const again = s.cache.get('a');
+  await s.release();
+  assert.deepEqual(await again, { id: 'a', from: 'service' });
+  assert.deepEqual(s.asked, ['a', 'a']);
+  // "missing": the plain drawing is the answer, and stays.
+  const m = setup({ c: 'missing' });
+  const pc = m.cache.get('c');
+  await m.release();
+  assert.deepEqual(await pc, { id: 'c', from: 'generic' });
+  assert.deepEqual(m.cache.cached('c'), { id: 'c', from: 'generic' });
+  await m.cache.get('c');
+  assert.deepEqual(m.asked, ['c'], 'asked once');
+});

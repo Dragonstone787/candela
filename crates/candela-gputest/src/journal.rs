@@ -515,6 +515,30 @@ pub struct CrashRecord {
     /// The log's own text.
     #[serde(default)]
     pub text: String,
+    /// How many more times the same event came on the same card, each within a
+    /// minute of the one before: kept as this one record.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub repeats: u64,
+    /// When it came last, once it came again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_ms: Option<i64>,
+}
+
+/// How long after an event the same one is joined to its record, ms.
+pub const JOIN_MS: i64 = 60_000;
+
+impl CrashRecord {
+    /// Joins `next` to this record when it is the same event on the same card,
+    /// within [`JOIN_MS`] of the last time it came. Whether it did.
+    pub fn join(&mut self, next: &CrashRecord) -> bool {
+        let since = next.at_ms - self.last_ms.unwrap_or(self.at_ms);
+        if self.event != next.event || self.card_id != next.card_id || !(0..=JOIN_MS).contains(&since) {
+            return false;
+        }
+        self.repeats = self.repeats.saturating_add(1);
+        self.last_ms = Some(next.at_ms);
+        true
+    }
 }
 
 /// The crash record's one line.

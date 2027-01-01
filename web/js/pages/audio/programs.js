@@ -39,7 +39,7 @@ import { api } from '../../lib/api.js';
 import { isObj } from '../../lib/util.js';
 import { messages } from '../../lib/i18n.js';
 import {
-  TAGS, appsSupported, batteryText, chatmixOf, chatmixSource, chatmixState, linkedHref, looseProgramsOf, outputChoices, outputsOf,
+  TAGS, appsSupported, batteryText, chatmixOf, chatmixSource, chatmixState, linkedHref, looseProgramsOf, outputChoices, outputsOf, wherePlays,
   percent, problemsOf, programOf, programsOf, quietMusicOf, sharesText, tagName,
 } from '../../lib/audio-apps.js';
 import { poll } from '../../ui.js';
@@ -98,6 +98,9 @@ const t = messages('audio.programs', {
   addToStreamOf: 'Add {name} to the stream mix',
   program: 'Program',
   playsOnName: 'On {name}',
+  playsElsewhere: 'Plays on {name}, chosen {chosen}',
+  'elsewhere.notConnected': '{chosen} isn’t connected',
+  'elsewhere.restart': 'start {program} again to move it',
   notRunning: 'Not running',
   kept: 'Its output and tag are kept for its next run.',
   silent: 'Not playing now',
@@ -396,13 +399,19 @@ export class AudioPrograms {
    */
   #row(p, off, add) {
     const canSet = p.running && p.volume !== null;
-    const detail = p.running ? (p.playing ? (p.outputName ? t('playsOnName', { name: p.outputName }) : t('program')) : t('silent')) : t('kept');
+    const where = wherePlays(p, outputsOf(this.apps));
+    const away = !!where?.chosen;
+    let detail = p.running ? (p.playing ? (where ? t('playsOnName', { name: where.on }) : t('program')) : t('silent')) : t('kept');
+    if (where && away) {
+      detail = t('playsElsewhere', { name: where.on, chosen: where.chosen });
+      if (where.why) detail += ` (${t(`elsewhere.${where.why}`, { chosen: where.chosen, program: p.name })})`;
+    }
     const menu = { name: p.name, items: () => this.menuItems(p) };
     return html`<li class=${`au-row${p.running ? '' : ' gone'}`} data-program=${p.exe} ${actions(off ? null : menu)}>
       <div class="au-name">
         ${avatar({ kind: 'app', name: p.name, src: this.iconOf(p.exe) })}
         <span class="au-text"><span class="au-title" title=${p.name === p.exe ? p.name : `${p.name} · ${p.exe}`}>${p.name}</span>
-          <small class="settings-muted" title=${detail}>${detail}</small></span>
+          <small class=${away ? 'au-away' : 'settings-muted'} title=${detail} data-role=${`ap-where-${p.exe}`}>${detail}</small></span>
       </div>
       <div class="au-level">${canSet ? html`<span class="audio-level" data-level=${`app:${p.exe}`} role="meter" aria-label=${t('level', { name: p.name })}
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></span>` : html`<span class="audio-level off" aria-hidden="true"><span></span></span>`}</div>

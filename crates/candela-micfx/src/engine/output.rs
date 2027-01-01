@@ -1,5 +1,5 @@
-//! An output's engine: the equaliser, the compressor, the limiter and the output
-//! gain, run on every channel of an output at once (interleaved frames, 1 to
+//! An output's engine: the gain before the equaliser, the equaliser, the
+//! compressor, the limiter and the output gain, run on every channel of an output at once (interleaved frames, 1 to
 //! [`MAX_CHANNELS`] channels), and the [`OutputHandle`] its settings thread
 //! changes the settings through.
 //!
@@ -24,7 +24,10 @@
 //! boost could take it above full scale). After the output gain comes a guard:
 //! the same limiter, always on, at the limiter's ceiling, or at
 //! [`OutputEngine::GUARD_DB`] while the limiter is off. Below that ceiling it
-//! touches nothing.
+//! touches nothing. While no stage can make the sound louder (no equaliser band
+//! up, no make-up gain, no output gain above 0 dB) and the limiter is off, the
+//! guard is at full scale instead: Flat then gives out exactly what came in, even
+//! music that reaches 0 dBFS.
 
 #![cfg_attr(not(test), deny(clippy::indexing_slicing, clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -42,12 +45,13 @@ use crate::settings::Limiter;
 /// The most channels an output's engine runs on (7.1).
 pub const MAX_CHANNELS: usize = crate::dsp::MAX_CHANNELS;
 
-/// One output's chain: equaliser, compressor, limiter, gain.
+/// One output's chain: gain before the equaliser, equaliser, compressor, limiter, gain.
 pub struct OutputEngine {
     rate: u32,
     channels: usize,
     shared: Arc<Shared<OutputSettings>>,
     settings: OutputSettings,
+    pre_gain: Gain,
     eq: Equaliser,
     compressor: Compressor,
     limiter: PeakLimiter,
@@ -58,10 +62,26 @@ pub struct OutputEngine {
     phase: usize,
 }
 
-/// The guard's limiter for `s`: on, at the limiter's ceiling, or at
-/// [`OutputEngine::GUARD_DB`] while the limiter is off.
+/// The guard's limiter for `s`: on, at the limiter's ceiling, or, while the limiter
+/// is off, at [`OutputEngine::GUARD_DB`] where a stage can make the sound louder and
+/// at full scale where none can.
 fn guard(s: &OutputSettings) -> Limiter {
-    Limiter { on: true, ceiling_db: if s.limiter.on { s.limiter.ceiling_db.min(0.) } else { OutputEngine::GUARD_DB } }
+    let off = if louder(s) { OutputEngine::GUARD_DB } else { 0. };
+    Limiter { on: true, ceiling_db: if s.limiter.on { s.limiter.ceiling_db.min(0.) } else { off } }
+}
+
+/// Whether a stage of `s` can make the sound louder anywhere: an equaliser band up
+/// (or a shelf or a cut whose Q gives it a bump), make-up gain, a gain above 0 dB.
+/// In doubt, it can.
+fn louder(s: &OutputSettings) -> bool {
+    let band = |b: &crate::eq::Band| {
+        let bump = !matches!(b.kind, crate::eq::BandKind::Peak) && b.q > std::f32::consts::FRAC_1_SQRT_2 + 1e-4;
+        b.on && ((b.kind.has_gain() && b.gain_db > 0.) || bump)
+    };
+    (s.eq.on && s.eq.bands.iter().any(band))
+        || (s.compressor.on && s.compressor.makeup_db > 0.)
+        || (s.gain.on && s.gain.db > 0.)
+        || (s.pre_gain.on && s.pre_gain.db > 0.)
 }
 
 /// Changes the settings of a running [`OutputEngine`], from the host's settings
@@ -96,6 +116,7 @@ impl OutputEngine {
             channels,
             shared,
             settings,
+            pre_gain: Gain::new(rate, &settings.pre_gain),
             eq: Equaliser::new(rate, channels, &settings.eq),
             compressor: Compressor::new(rate, &settings.compressor),
             limiter: PeakLimiter::new(rate, &settings.limiter),
@@ -112,6 +133,7 @@ impl OutputEngine {
     /// thread may call it.
     pub fn reset(&mut self) {
         let (rate, s) = (self.rate, self.settings);
+        self.pre_gain = Gain::new(rate, &s.pre_gain);
         self.eq = Equaliser::new(rate, self.channels, &s.eq);
         self.compressor = Compressor::new(rate, &s.compressor);
         self.limiter = PeakLimiter::new(rate, &s.limiter);
@@ -144,6 +166,7 @@ impl OutputEngine {
         self.settings = *taken.update();
         self.shared.retire(taken);
         let s = self.settings;
+        self.pre_gain.set(&s.pre_gain, false);
         self.eq.set(&s.eq, false);
         self.compressor.set(&s.compressor, false);
         self.limiter.set(&s.limiter, false);
@@ -170,6 +193,7 @@ impl OutputEngine {
             for x in chunk.iter_mut() {
                 *x = if x.is_finite() { x.clamp(-INPUT_LIMIT, INPUT_LIMIT) } else { 0. };
             }
+            self.pre_gain.process(chunk, ch);
             self.eq.process(chunk);
             self.compressor.process(chunk, ch);
             self.limiter.process(chunk, ch);
@@ -238,8 +262,71 @@ mod tests {
     }
 
     #[test]
+    fn flat_gives_out_full_scale_music_exactly_as_it_came_in() {
+        for channels in [1, 2, 8] {
+            let (mut e, _) = OutputEngine::new(48000, channels, &OutputPreset::Flat.settings()).unwrap();
+            let mut input = music(9600, channels, 1.0);
+            // Peaks at full scale, as mastered music has.
+            input.iter_mut().step_by(97).for_each(|x| *x = x.signum());
+            let top = input.iter().fold(0f32, |m, x| m.max(x.abs()));
+            assert_eq!(top, 1.0);
+            let mut x = input.clone();
+            for b in x.chunks_mut(441 * channels) {
+                e.process(b);
+            }
+            assert_eq!(x, input, "{channels}");
+        }
+    }
+
+    #[test]
+    fn the_gain_before_the_equaliser_turns_the_boosts_down_before_the_limiter() {
+        // A loud tone, a band up 6 dB at its frequency, the limiter at -1 dBFS.
+        let mut s = OutputSettings::flat();
+        s.eq.on = true;
+        s.eq.bands.as_mut_slice()[1] = Band { kind: BandKind::Peak, on: true, hz: 1000., gain_db: 6., q: 1. };
+        s.limiter = crate::settings::Limiter { on: true, ceiling_db: -1. };
+        let tone = |amp: f32| (0..48000).map(|i| (i as f32 * std::f32::consts::TAU * 1000. / 48000.).sin() * amp).collect::<Vec<f32>>();
+        let peak = |x: &[f32]| x[24000..].iter().fold(0f32, |m, v| m.max(v.abs()));
+        let run = |s: &OutputSettings| {
+            let (mut e, _) = OutputEngine::new(48000, 1, s).unwrap();
+            let mut x = tone(0.5);
+            e.process(&mut x);
+            x
+        };
+        // Turned down after: the limiter has already cut the boosted peaks.
+        let mut after = s;
+        after.gain = crate::settings::Gain { on: true, db: -6. };
+        // Turned down before: the tone reaches the limiter as it is, under its ceiling.
+        let mut before = s;
+        before.pre_gain = crate::settings::Gain { on: true, db: -6. };
+        let (a, b) = (peak(&run(&after)), peak(&run(&before)));
+        assert!((b - 0.5).abs() < 0.02, "{b}");
+        assert!(a < b - 0.05, "{a} {b}");
+    }
+
+    #[test]
+    fn a_stage_that_can_make_it_louder_keeps_the_guard_under_full_scale() {
+        let flat = OutputPreset::Flat.settings();
+        assert_eq!(guard(&flat).ceiling_db, 0.);
+        let mut up = flat;
+        up.gain = crate::settings::Gain { on: true, db: 2. };
+        assert_eq!(guard(&up).ceiling_db, OutputEngine::GUARD_DB);
+        let mut down = flat;
+        down.gain = crate::settings::Gain { on: true, db: -6. };
+        assert_eq!(guard(&down).ceiling_db, 0., "turned down only");
+        for p in [OutputPreset::BassBoost, OutputPreset::ClearVoices, OutputPreset::Night] {
+            assert!(guard(&p.settings()).ceiling_db < 0., "{p:?}");
+        }
+        // Loud music with a boost: nothing over the guard's ceiling.
+        let (mut e, _) = OutputEngine::new(48000, 2, &up).unwrap();
+        let mut x = music(9600, 2, 1.0);
+        e.process(&mut x);
+        assert!(x.iter().all(|v| v.abs() <= db_to_gain(OutputEngine::GUARD_DB) + 1e-6));
+    }
+
+    #[test]
     fn flat_passes_every_channel_untouched_and_on_time() {
-        // Everything under the guard's ceiling (-1 dBFS) comes out as it went in.
+        // Everything under the guard's ceiling comes out as it went in.
         for channels in [1, 2, 6, 8] {
             let (mut e, _) = OutputEngine::new(48000, channels, &OutputPreset::Flat.settings()).unwrap();
             let input = music(4800, channels, 0.85);

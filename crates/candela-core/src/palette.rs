@@ -161,6 +161,39 @@ mod tests {
         assert_eq!(p.sample_wrapped(1.25).to_rgb8(), p.sample(0.25).to_rgb8());
     }
 
+    /// Twenty samples of a few gradients as the engine lights them:
+    /// `web/test/fixtures/palette-samples.json` holds the website's new stops
+    /// (`sampleStops` in `web/js/lib/color.js`) to the same colours.
+    #[test]
+    fn the_websites_samples_are_the_engines() {
+        let gradients: [&[(f32, &str)]; 4] = [
+            &[(0.0, "#ff0000"), (1.0, "#0000ff")],
+            &[(0.0, "#000000"), (1.0, "#ffffff")],
+            &[(0.0, "#ffd700"), (0.4, "#00c8ff"), (1.0, "#7a00ff")],
+            &[(0.2, "#30a46c"), (0.8, "#e5484d")],
+        ];
+        let at = [0.0, 0.1, 0.25, 0.5, 0.9];
+        let mut cases = Vec::new();
+        for g in gradients {
+            let stops: Vec<GradientStop> = g.iter().map(|(pos, c)| GradientStop { pos: *pos, color: Rgb::from_hex(c).unwrap() }).collect();
+            let p = Palette::from_spec(&PaletteSpec::Stops(stops)).unwrap();
+            for t in at {
+                let c = p.sample(t).to_rgb8();
+                // As written, without the noise of an f32 widened.
+                let short = |v: f32| (f64::from(v) * 1000.0).round() / 1000.0;
+                let stops: Vec<serde_json::Value> = g.iter().map(|(pos, c)| serde_json::json!([short(*pos), c])).collect();
+                cases.push(serde_json::json!({ "stops": stops, "at": short(t), "color": format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b) }));
+            }
+        }
+        assert_eq!(cases.len(), 20);
+        let text = serde_json::to_string_pretty(&cases).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/test/fixtures/palette-samples.json");
+        if std::env::var_os("UPDATE_GOLDEN").is_some() {
+            std::fs::write(&path, &text).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), text, "UPDATE_GOLDEN=1 writes it again");
+    }
+
     #[test]
     fn preset_deserialises_from_string() {
         let spec: PaletteSpec = serde_json::from_str("\"fire\"").unwrap();

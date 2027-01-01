@@ -626,13 +626,13 @@ fn search_reply(d: &[u8], from: Ipv4Addr) -> Option<String> {
 }
 
 /// Looks for lights, then asks each what it is.
-pub(crate) fn discover(wait: Duration) -> Search {
-    search(&[(Ipv4Addr::BROADCAST, SEARCH_PORT).into()], PORT, wait)
+pub(crate) fn discover(wait: Duration, from: &[Ipv4Addr]) -> Search {
+    search(&[(Ipv4Addr::BROADCAST, SEARCH_PORT).into()], PORT, wait, from)
 }
 
-fn search(targets: &[SocketAddr], port: u16, wait: Duration) -> Search {
+fn search(targets: &[SocketAddr], port: u16, wait: Duration, from: &[Ipv4Addr]) -> Search {
     let mut out = Search::default();
-    let socket = match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
+    let socket = match crate::senders::Senders::bind(from) {
         Ok(s) => s,
         Err(e) => {
             out.notes
@@ -640,8 +640,8 @@ fn search(targets: &[SocketAddr], port: u16, wait: Duration) -> Search {
             return out;
         }
     };
-    let _ = socket.set_broadcast(true);
-    let _ = socket.set_read_timeout(Some(Duration::from_millis(50)));
+    socket.set_broadcast(true);
+    socket.set_read_timeout(Duration::from_millis(50));
     let mut seen: BTreeMap<Ipv4Addr, String> = BTreeMap::new();
     let started = Instant::now();
     // Three times over about two seconds: datagrams get lost.
@@ -651,7 +651,7 @@ fn search(targets: &[SocketAddr], port: u16, wait: Duration) -> Search {
     while started.elapsed() < wait {
         if rounds < 3 && started.elapsed() >= every * rounds {
             for t in targets {
-                let _ = socket.send_to(SEARCH, t);
+                socket.send_to(SEARCH, *t);
             }
             rounds += 1;
         }
@@ -1697,7 +1697,7 @@ mod tests {
                 light.socket.send_to(&reply, from).unwrap();
             }
         });
-        let s = search(&[to], http.port(), Duration::from_millis(300));
+        let s = search(&[to], http.port(), Duration::from_millis(300), &[]);
         answering.join().unwrap();
         assert_eq!(s.notes, Vec::<String>::new());
         assert_eq!(s.found.len(), 1);

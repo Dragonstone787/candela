@@ -379,6 +379,66 @@ describe('text, numbers and keys', { skip }, () => {
     assert.deepEqual(await page.locator(`${L} cd-keys kbd`).allTextContents(), ['Ctrl', 'Alt', 'Ö']);
   });
 
+  test('number fields, sliders and plain number fields read a comma or a point, in English and German; text that reads two ways says how before it counts', async () => {
+    await page.evaluate(async () => {
+      const w = /** @type {any} */ (window);
+      const { numberInput, fader } = await import('/js/ui.js');
+      const box = document.createElement('div');
+      box.id = 'typed';
+      box.innerHTML = '<cd-field label="Typed" type="number" unit="°C"></cd-field><cd-slider label="Moved" min="0" max="5000" step="0.1" value="0"></cd-slider>';
+      w.got = {};
+      box.append(numberInput({ value: 0, label: 'Plain', onChange: (/** @type {number} */ v) => { w.got.plain = v; } }));
+      box.append(fader({ value: 0, min: 0, max: 5000, step: 0.1, label: 'Fader', onCommit: (/** @type {number} */ v) => { w.got.fader = v; } }).el);
+      document.body.append(box);
+    });
+    const fields = {
+      field: '#typed cd-field input', slider: '#typed cd-slider input.num', plain: '#typed > input[aria-label="Plain"]', fader: '#typed .fader:not(cd-slider *) input.num',
+    };
+    const read = (/** @type {string} */ which) => page.evaluate((k) => {
+      const w = /** @type {any} */ (window);
+      if (k === 'field') return w.document.querySelector('#typed cd-field').value;
+      if (k === 'slider') return w.document.querySelector('#typed cd-slider').value;
+      return w.got[k];
+    }, which);
+    /** @param {string} which @param {string} text @param {boolean} [paste] */
+    const enter = async (which, text, paste = false) => {
+      await page.focus(fields[which]);
+      await page.keyboard.press('Control+A');
+      if (paste) await page.keyboard.insertText(text);
+      else await page.keyboard.type(text);
+    };
+    const note = () => page.evaluate(() => document.querySelector('#typed .num-read')?.textContent?.trim() ?? '');
+    for (const [lang, mark] of [['en', '.'], ['de', ',']]) {
+      await page.evaluate(async (l) => {
+        const words = l === 'en' ? {} : (await import(`/js/i18n/${l}/shell.js`)).default;
+        (await import(/** @type {any} */ ('/js/lib/i18n.js'))).setLanguage(l, words);
+        for (const el of document.querySelectorAll('#typed *')) /** @type {any} */ (el).requestUpdate?.();
+      }, lang);
+      for (const which of Object.keys(fields)) {
+        for (const [text, want] of [['62,5', 62.5], ['62.5', 62.5], ['1.234,5', 1234.5], ['1,234.5', 1234.5]]) {
+          for (const paste of [false, true]) {
+            await enter(which, String(text), paste);
+            assert.equal(await note(), '', `${lang} ${which} ${text}: reads one way`);
+            await page.keyboard.press('Enter');
+            assert.equal(await read(which), want, `${lang} ${which} ${text}${paste ? ' pasted' : ''}`);
+            assert.equal(await page.inputValue(fields[which]), String(want).replace('.', mark), `${lang} ${which}: shown as it counted`);
+          }
+        }
+        // Read two ways: said before it counts.
+        const [text, want, said] = lang === 'en' ? ['1,500', 1500, 'Read as 1500'] : ['1.500', 1.5, 'Verstanden als 1,5'];
+        await enter(which, text);
+        assert.match(await note(), new RegExp(`^${said}( °C)?$`), `${lang} ${which}`);
+        await page.keyboard.press('Enter');
+        assert.equal(await read(which), want, `${lang} ${which} ${text}`);
+        assert.equal(await note(), '', `${lang} ${which}: the note goes once it counts`);
+      }
+    }
+    await page.evaluate(async () => {
+      (await import(/** @type {any} */ ('/js/lib/i18n.js'))).setLanguage('en', {});
+      document.getElementById('typed')?.remove();
+    });
+  });
+
   test('nothing went wrong on the way', () => {
     assert.deepEqual(problems, []);
   });

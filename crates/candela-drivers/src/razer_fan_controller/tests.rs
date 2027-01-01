@@ -42,6 +42,8 @@ struct State {
     gone: bool,
     /// Its coming answers are damaged on the way: a byte the check value covers changes.
     damaged: u32,
+    /// What it says is plugged in, in place of a four-wire fan on port 1 and a three-wire one on port 2.
+    plugged: Option<Vec<u8>>,
 }
 
 /// A controller: a four-wire fan on port 1, a three-wire one on port 2.
@@ -74,10 +76,11 @@ impl HidIo for Fake {
         } else {
             s.statuses.remove(0)
         };
+        let plugged = s.plugged.clone().unwrap_or_else(|| vec![5, 8, 1, 2, 0, 9, 0, 0, 0, 0]);
         let data: &[u8] = match (m[7], m[8]) {
             (0x00, 0x87) => &[1, 1, 0, 0],
             (0x00, 0x82) => b"PM0000000000001 ",
-            (0x00, 0xB5) => &[5, 8, 1, 2, 0, 9, 0, 0, 0, 0],
+            (0x00, 0xB5) => &plugged,
             (0x0D, 0x81) => &[1, 5, 0, 0, 0x04, 0xB0],
             _ => &[],
         };
@@ -524,4 +527,27 @@ fn a_refused_duty_goes_out_again_in_time_and_at_release() {
     give(&mut d).1.unwrap();
     assert_eq!(fake.duties(), [50]);
     assert!(d.paces[0].want.is_none());
+}
+
+/// "Detect connected devices" asks what is plugged in again, the read of the opening,
+/// and sends nothing else; a fan plugged in since then is named, with the advice to
+/// reconnect, and no port changes until then.
+#[test]
+fn detect_reads_the_ports_again_and_says_reconnect_when_they_changed() {
+    let fake = Fake::default();
+    let mut d = fake.open();
+    assert_eq!(d.detection(), Detection::READS);
+    fake.take();
+    let found = d.detect_attached().unwrap();
+    let sent = fake.take();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0][7..9], [0x00, 0xB5]);
+    let kinds: Vec<_> = found.fans.iter().map(|f| (f.name.as_str(), f.found)).collect();
+    assert_eq!(kinds[..3], [("Port 1", FanFound::FourPin), ("Port 2", FanFound::ThreePin), ("Port 3", FanFound::Nothing)]);
+    assert!(found.notes.is_empty(), "{:?}", found.notes);
+    fake.0.lock().unwrap().plugged = Some(vec![5, 8, 1, 2, 1, 9, 0, 0, 0, 0]);
+    let found = d.detect_attached().unwrap();
+    assert_eq!(found.fans[2].found, FanFound::FourPin);
+    assert_eq!(found.notes, [format!("This isn't what it reported when Candela opened it. {}", hid_util::FANS_CHANGED)]);
+    assert_eq!(d.fan_channels().len(), 1, "the channels stay those of the opening");
 }

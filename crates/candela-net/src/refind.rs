@@ -2,19 +2,29 @@
 
 use crate::light::{NetKind, NetLight};
 use crate::{Found, SERVICES, found, govee, lifx, mdns, read, twinkly, wiz, yeelight};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Starts in a row that fail before the network is searched for the light.
 const AFTER: u32 = 5;
+/// After the first search, how long until the next ones; then once an hour.
+const AGAIN: [Duration; 3] = [
+    Duration::from_secs(60),
+    Duration::from_secs(5 * 60),
+    Duration::from_secs(30 * 60),
+];
+const HOURLY: Duration = Duration::from_secs(60 * 60);
 /// How long that search listens.
 const WAIT: Duration = Duration::from_secs(2);
 
 type Search = dyn Fn(NetKind) -> Vec<Found> + Send;
 
-/// Counts a light's failed starts and searches for it once: a light that is just
-/// off isn't searched for again until it has run.
+/// Counts a light's failed starts and searches for it: after [`AFTER`] of them,
+/// then 1, 5 and 30 minutes after that, then once an hour while it stays away.
 pub(crate) struct Refind {
     starts: u32,
+    /// When the first search of this run of failures was, and how many there were.
+    first: Option<Instant>,
+    searches: u32,
     search: Box<Search>,
     /// Where lights of its kind answer that only its token could tell apart.
     maybe: Vec<String>,
@@ -28,18 +38,32 @@ impl Refind {
     pub fn with(search: impl Fn(NetKind) -> Vec<Found> + Send + 'static) -> Self {
         Self {
             starts: 0,
+            first: None,
+            searches: 0,
             search: Box::new(search),
             maybe: Vec::new(),
         }
     }
 
-    /// A start begins. After [`AFTER`] failed ones the light is searched for; true:
-    /// it answers at another address, which `light` has now.
+    /// A start begins. After [`AFTER`] failed ones the light is searched for, and
+    /// again on the schedule; true: it answers at another address, which `light`
+    /// has now (and the settings are told).
     pub fn starting(&mut self, light: &mut NetLight) -> bool {
+        self.starting_at(light, Instant::now())
+    }
+
+    fn starting_at(&mut self, light: &mut NetLight, now: Instant) -> bool {
         self.starts = self.starts.saturating_add(1);
-        if self.starts != AFTER + 1 {
+        if self.starts <= AFTER {
             return false;
         }
+        if let Some(first) = self.first
+            && now.saturating_duration_since(first) < next_after(self.searches)
+        {
+            return false;
+        }
+        self.first.get_or_insert(now);
+        self.searches = self.searches.saturating_add(1);
         let found = (self.search)(light.kind);
         if light.token.is_some() {
             self.maybe = found
@@ -54,12 +78,15 @@ impl Refind {
         tracing::info!("{:?} moved from {:?} to {host:?}", light.name, light.host);
         light.host = host;
         light.port = port;
+        crate::changed::tell(light);
         true
     }
 
     /// The light runs.
     pub fn started(&mut self) {
         self.starts = 0;
+        self.first = None;
+        self.searches = 0;
         self.maybe.clear();
     }
 
@@ -76,18 +103,29 @@ impl Refind {
     }
 }
 
+/// How long after the first search the one after `searches` of them comes.
+fn next_after(searches: u32) -> Duration {
+    match searches {
+        0 => Duration::ZERO,
+        n => match AGAIN.get(n as usize - 1) {
+            Some(d) => *d,
+            None => AGAIN[AGAIN.len() - 1] + HOURLY * (n - AGAIN.len() as u32),
+        },
+    }
+}
+
 /// Lights of `kind` that answer now.
 fn search(kind: NetKind) -> Vec<Found> {
     match SERVICES.iter().find(|(k, _)| *k == kind) {
-        Some((_, service)) => mdns::browse(service, WAIT, mdns::Target::default())
+        Some((_, service)) => mdns::browse(service, WAIT, mdns::Target::default(), &[])
             .iter()
             .map(|i| found(kind, i))
             .collect(),
-        None if kind == NetKind::Lifx => lifx::discover(WAIT).found,
-        None if kind == NetKind::Twinkly => twinkly::discover(WAIT).found,
-        None if kind == NetKind::Yeelight => yeelight::discover(WAIT).found,
-        None if kind == NetKind::Wiz => wiz::discover(WAIT).found,
-        None => govee::discover(WAIT)
+        None if kind == NetKind::Lifx => lifx::discover(WAIT, &[]).found,
+        None if kind == NetKind::Twinkly => twinkly::discover(WAIT, &[]).found,
+        None if kind == NetKind::Yeelight => yeelight::discover(WAIT, &[]).found,
+        None if kind == NetKind::Wiz => wiz::discover(WAIT, &[]).found,
+        None => govee::discover(WAIT, &[])
             .unwrap_or_default()
             .into_iter()
             .map(govee::found)
@@ -159,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn a_light_that_is_off_is_searched_for_once() {
+    fn a_light_that_is_off_is_searched_for_once_at_first() {
         let searches = Arc::new(AtomicU32::new(0));
         let n = Arc::clone(&searches);
         // Another light, and this one still where it was.
@@ -186,6 +224,42 @@ mod tests {
             r.starting(&mut l);
         }
         assert_eq!(searches.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_light_that_stays_away_is_searched_for_after_1_5_and_30_minutes_then_hourly() {
+        let searches = Arc::new(AtomicU32::new(0));
+        let n = Arc::clone(&searches);
+        let mut r = Refind::with(move |_| {
+            n.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        });
+        let mut l = light();
+        let start = Instant::now();
+        let min = |m: u64| start + Duration::from_secs(m * 60);
+        let mut count_by = |at: Instant| {
+            for _ in 0..3 {
+                r.starting_at(&mut l, at);
+            }
+            searches.load(Ordering::SeqCst)
+        };
+        for _ in 0..AFTER {
+            count_by(start);
+        }
+        assert_eq!(searches.load(Ordering::SeqCst), 1);
+        let seen: Vec<u32> = [0, 1, 2, 5, 29, 30, 89, 90, 149, 150, 210]
+            .iter()
+            .map(|m| count_by(min(*m)))
+            .collect();
+        assert_eq!(seen, [1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7]);
+        // It ran again since: a new run starts the schedule over.
+        r.started();
+        for _ in 0..AFTER + 1 {
+            r.starting_at(&mut l, min(211));
+        }
+        assert_eq!(searches.load(Ordering::SeqCst), 8);
+        assert!(!r.starting_at(&mut l, min(211)));
+        assert_eq!(searches.load(Ordering::SeqCst), 8);
     }
 
     #[test]

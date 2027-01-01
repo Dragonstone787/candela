@@ -17,9 +17,13 @@ const DIALOG = 'dialog.dlg:modal, cd-dialog dialog:modal';
 /** Each row as it reads: its name, when, and its values by column. @param {import('playwright-core').Page} page */
 const rows = (page) => page.evaluate(() => [...document.querySelectorAll('cd-mon-games .gs-row')].map((r) => [
   r.querySelector('b')?.textContent, ...[...r.querySelectorAll('.gs-v[data-k]')].map((v) => v.textContent?.replace(/\s+/g, ' ').trim())]));
-/** The figures of a session's table: name, this time, last time, difference. @param {import('playwright-core').Page} page */
+/** The figures of a session's table as one sees them: name, this time, last time, difference. @param {import('playwright-core').Page} page */
 const figures = (page) => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.gs-table tr[data-figure]')].map((r) => [
-  /** @type {HTMLElement} */ (r).dataset.figure, [...r.querySelectorAll('td')].map((d) => d.textContent?.replace(/\s+/g, ' ').trim())])));
+  /** @type {HTMLElement} */ (r).dataset.figure, [...r.querySelectorAll('td')].map((d) => {
+    const seen = /** @type {HTMLElement} */ (d.cloneNode(true));
+    seen.querySelectorAll('.vh').forEach((x) => x.remove());
+    return seen.textContent?.replace(/\s+/g, ' ').trim();
+  })])));
 
 describe('the game sessions', { skip }, () => {
   /** @type {Awaited<ReturnType<typeof start>>} */
@@ -66,6 +70,12 @@ describe('the game sessions', { skip }, () => {
       assert.deepEqual(f.gpu, ['71 °C', '75 °C', '−4 better']);
       assert.deepEqual(f.cpu, ['72 °C', '72 °C', 'same']);
       assert.deepEqual(f.gpuPower, ['241 W', '280 W', '−39'], 'less power is neither');
+      // The sign as words for a screen reader, and against which day it is.
+      const gpu = page.locator('.gs-heads [data-figure="gpu"]');
+      assert.equal(await gpu.locator('dt').textContent(), 'GPU at most');
+      assert.equal(await gpu.locator('.gs-diff .vh').textContent(), '4 °C less');
+      assert.match(String(await gpu.locator('.gs-diff').getAttribute('title')), /^against (?!Today|Yesterday)\S/);
+      assert.match(String(await page.locator('.gs-head .gs-quiet').first().textContent()), /^Compared with (?!Today|Yesterday)\S/);
       assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.gs-graph h3')].map((x) => x.textContent)), ['Frame rate', 'Temperatures', 'Power', 'Load']);
       // What else happened then, in a list of its own; the game's own start and end aren't told again.
       await page.waitForSelector('cd-mon-session cd-mon-events h3');

@@ -232,6 +232,15 @@ pub fn record(s: &Arc<AppState>, ring: &Ring, f: Found) {
         tracing::debug!("GPU test: {} is the driver ending Candela's own test process", f.raw);
         return;
     }
+    // An error the hardware corrected is only counted: some PCs log thousands, and
+    // they would push the real crashes out of the list.
+    if let LogEvent::CorrectedHardwareError { .. } = f.event {
+        if super::enabled(&lock(&s.config)) {
+            Store::of(s).count_corrected(&s.gpu_test, f.at_ms as i64, cards::now_ms());
+        }
+        tracing::debug!("GPU event: {}", f.event.summary());
+        return;
+    }
     let (card, readings) = {
         let r = lock(ring);
         let card = card_of(&r, &f.event);
@@ -297,6 +306,8 @@ fn make(s: &AppState, f: Found, card: Option<(String, Option<String>)>, readings
         game,
         test,
         text: f.raw,
+        repeats: 0,
+        last_ms: None,
     }
 }
 

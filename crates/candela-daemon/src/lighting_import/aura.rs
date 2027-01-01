@@ -79,7 +79,8 @@ fn hint(word: &str, model: Option<&str>) -> Hint {
     let (k, _) = kind(word);
     Hint {
         name: model.filter(|m| !m.is_empty() && *m != "Unkown").map_or_else(|| word.to_string(), |m| format!("{m} ({word})")),
-        vendor: Some("ASUS".into()),
+        // Memory carries the sticks' maker, not ASUS's.
+        vendor: (k != Some(DeviceKind::Memory)).then(|| "ASUS".into()),
         kind: k,
         model: model.map(str::to_string).filter(|m| !m.is_empty() && m != "Unkown"),
         template: true,
@@ -234,7 +235,8 @@ pub(super) fn read(profile: Option<&Node>, script: Option<&Node>, script_problem
             prof.devices.push(dev);
         }
         if root.walk_any("scene", |s| s.attr("key") == Some("Non-S0")) {
-            prof.left_out.push(skip("What Aura shows while the PC sleeps or is off", "not imported (description 6.5)"));
+            // Description 6.5.
+            prof.left_out.push(skip("What Aura shows while the PC sleeps or is off", "Candela doesn’t import this"));
         }
     }
     if use_script {

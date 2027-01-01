@@ -70,13 +70,17 @@ them gone too, together with the backups, logs, history and device captures, whi
 installed for all users, that box is missing. Run `uninstall.exe` in Candela's folder to
 get it.
 
+Other lighting programs that Candela kept from starting with Windows start with it again after the uninstall. If
+one can't be turned back on, the last page names it, and you can switch it on in its own settings or in Task Manager.
+
 ## Without the installer
 
 `candela-windows-x64.zip` holds the same files. Unpack it into a folder your account can write to and double-click
 `candela.exe`. Candela can't have administrator rights this way.
 
 You can also run Setup from a script. `--dir` sets the folder when you install only for yourself, and `--no-start` keeps
-Candela from opening afterwards.
+Candela from opening afterwards. If the new files can't be put in place, Setup starts the version you had again either
+way.
 
 ```
 Candela-Setup.exe --silent [--all-users | --dir FOLDER] [--no-start]

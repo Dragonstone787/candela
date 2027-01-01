@@ -318,9 +318,31 @@ impl AppState {
         tracing::info!("profile {from:?} renamed to {to:?}");
         Ok(())
     }
+
+    /// Copies profile `from` as `to` (already checked: see [`check_new_name`]): its
+    /// scene, and with `settings` its fan, GPU, monitor and device settings, as they
+    /// are saved, whether those devices are plugged in or not. Nothing that switches
+    /// to `from` switches to the copy, and nothing runs anew.
+    pub fn duplicate_profile(&self, from: &str, to: &str, settings: bool) -> Result<(), RenameError> {
+        {
+            let mut cfg = lock(&self.config);
+            if cfg.profiles.contains_key(to) {
+                return Err(RenameError::Taken(to.to_string()));
+            }
+            let scene = cfg.profiles.get(from).cloned().ok_or_else(|| RenameError::Missing(from.to_string()))?;
+            cfg.profiles.insert(to.to_string(), scene);
+            let own = if settings { cfg.profile_settings.get(from).filter(|s| !s.is_empty()).cloned() } else { None };
+            if let Some(own) = own {
+                cfg.profile_settings.insert(to.to_string(), own);
+            }
+        }
+        self.save_config();
+        tracing::info!("profile {from:?} copied as {to:?}");
+        Ok(())
+    }
 }
 
-/// Why a profile couldn't be renamed.
+/// Why a profile couldn't be renamed or copied.
 #[derive(Debug, PartialEq)]
 pub enum RenameError {
     /// No profile of that name.

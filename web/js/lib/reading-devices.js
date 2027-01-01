@@ -30,7 +30,7 @@ import { signalOptions } from './signals.js';
  *   value: string, name: string, title?: string, label?: string, detail?: string, group?: string, unit?: string, kind?: string,
  *   range?: number[], sensor?: boolean, now?: number, most?: number, at?: number, part?: string, hardware?: string,
  *   section?: string, category?: string, text?: boolean, builtin?: string,
- *   twins?: Item[], device?: string, deviceName?: string,
+ *   twins?: Item[], device?: string, deviceName?: string, from?: string[],
  * }} Item
  */
 
@@ -108,6 +108,7 @@ const t = messages('shell.readings', {
   driveHealth: 'Health warning',
   fullest: 'Fullest volume',
   lowestBattery: 'Lowest battery',
+  wholePc: 'Whole PC',
   read: 'Read',
   write: 'Write',
   download: 'Download',
@@ -238,7 +239,7 @@ const COMMON = /** @type {Record<string, Parameters<typeof t>[0]>} */ ({
   'wireview.power': 'cablePower', 'wireview.current': 'cableCurrent', 'wireview.voltage': 'cableVoltage', 'wireview.current_max': 'cablePin',
   'wireview.imbalance': 'imbalance', 'wireview.temp': 'hottest', 'wireview.fault': 'fault',
   'disk.temp': 'hottest', 'disk.temp_load': 'temperatureOfLimit', 'disk.fault': 'driveHealth', 'disk.used': 'fullest',
-  'disk.read': 'read', 'disk.write': 'write', 'net.down': 'download', 'net.up': 'upload', 'battery.lowest': 'lowestBattery',
+  'disk.read': 'read', 'disk.write': 'write', 'net.down': 'download', 'net.up': 'upload', 'battery.lowest': 'lowestBattery', 'pc.power': 'wholePc',
   'aio.coolant_temp': 'coolant', 'aio.pump_rpm': 'pump', 'aio.fan_rpm': 'radiatorFan',
   'audio.level': 'loudness', 'audio.peak': 'peak', 'audio.beat': 'beat', 'audio.bass': 'bass', 'audio.mid': 'mid', 'audio.treble': 'treble',
   'media.playing': 'playing', 'game.fps': 'fps', 'game.frame_time': 'frameTime', 'game.fps_low_1': 'low1', 'game.fps_low_01': 'low01',
@@ -474,8 +475,19 @@ export function readingIndex(list) {
   const absent = [];
   /** @type {Set<Item>} */
   const twins = new Set();
-  /** The sensors a common value is read from and their device. @param {string} name */
-  const source = (name) => {
+  /**
+   * The sensors a common value is read from and their device: as the service says
+   * (`from` of GET /api/signals), else by the rules below.
+   * @param {Item} common
+   */
+  const source = (common) => {
+    const name = common.value;
+    // The hottest drive is now this one, now another: whether it has others to stand beside, the rules say.
+    if (Array.isArray(common.from) && !TOGETHER.test(name)) {
+      const ids = new Set(common.from);
+      const at = [...cards, ...others].map((d) => ({ d, found: d.items.filter((it) => it.sensor && ids.has(it.value)) })).find((x) => x.found.length);
+      return at ? { d: at.d, found: at.found, one: at.found.length === 1 && !NEVER_TWIN.has(name) } : null;
+    }
     for (const x of FROM[name] || []) {
       for (const d of [...cards, ...others]) {
         const found = d.items.filter((it) => it.sensor && fits(x, it));
@@ -508,7 +520,7 @@ export function readingIndex(list) {
       continue;
     }
     const [, key, kind] = place;
-    const from = key === 'aio' ? cooler(it.value) : source(it.value);
+    const from = key === 'aio' ? cooler(it.value) : source(it);
     if (it.now === undefined && !from?.one && !['sound', 'frames'].includes(kind)) {
       absent.push(it);
       continue;

@@ -211,6 +211,9 @@ async fn readings_merge_by_part_and_the_user_can_move_them() {
             .iter()
             .any(|s| s["name"] == "sensor:candela/virtual:mouse/update_rate")
     );
+    // And the sensors each friendly signal is read from, as the service chose them.
+    assert_eq!(signals["from"]["gpu.temp"], json!(["sensor:nvml/pci-1-0-0/temp"]));
+    assert_eq!(signals["from"]["cpu.load"], json!(["sensor:system/cpu/load"]));
 }
 
 /// The history says which reading each common name comes from, and its part.
@@ -317,4 +320,35 @@ async fn two_cards_of_one_model_named_and_ordered() {
         assert!(status == BAD || status.as_u16() == 422, "{bad}: {status}");
     }
     assert_eq!(lock(&app.state.config).graphics_cards.order, ["gpu:pci-2-0-0"], "unchanged by what was refused");
+}
+
+/// Two cards named at the same moment: both names stay (the name waits for a look
+/// at the card first).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn two_cards_named_at_once_keep_both_names() {
+    let app = std::sync::Arc::new(TestApp::new("sensor-parts-at-once"));
+    {
+        let mut table = lock(&app.state.sensors);
+        for r in [
+            SensorReading::new("nvml/pci-1-0-0/temp", "NVIDIA GeForce RTX 3090", K::Temperature, "GPU core", 61.0),
+            SensorReading::new("nvml/pci-2-0-0/temp", "NVIDIA GeForce RTX 3090", K::Temperature, "GPU core", 44.0),
+        ] {
+            let e = SensorEntry::new(r);
+            table.entries.insert(e.reading.id.clone(), (e, 0));
+        }
+    }
+    for round in 0..20 {
+        let mut sent = Vec::new();
+        for card in ["gpu:pci-1-0-0", "gpu:pci-2-0-0"] {
+            let app = std::sync::Arc::clone(&app);
+            let body = json!({ "card": card, "name": format!("{card} {round}") });
+            sent.push(tokio::spawn(async move { app.send("PUT", "/api/sensors/cards", body).await }));
+        }
+        for s in sent {
+            assert_eq!(s.await.unwrap().0, OK);
+        }
+        let names = lock(&app.state.config).graphics_cards.names.clone();
+        assert_eq!(names.len(), 2, "round {round}: {names:?}");
+        assert!(names.values().all(|n| n.name.ends_with(&format!(" {round}"))), "round {round}: {names:?}");
+    }
 }

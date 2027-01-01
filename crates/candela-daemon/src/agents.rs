@@ -10,7 +10,11 @@
 //! else of what the agent hands its hooks is read.
 //!
 //! Several agents run at once, so each session has its own state, and one shows:
-//! waiting before working before done. A session that ended without saying so (it
+//! waiting before working before done. A session's sub-agents (Claude Code's, which
+//! report with the same session and an `agent` of their own) each have a state of their
+//! own too, so one that waits isn't covered by the main agent at work; a session shows
+//! its most urgent one. A sub-agent's `off` ends its state, and the end of the main
+//! agent's turn (`done`) or of the session (`off`) ends all of them. A session that ended without saying so (it
 //! crashed, its terminal was closed) is forgotten after a while without news
 //! ([`Kind::lasts`]). Nothing polls for that: each report sets one timer for the next
 //! session to forget.
@@ -119,6 +123,8 @@ struct Session {
     name: String,
     /// The agent's own id of it, empty when it gave none.
     id: String,
+    /// A sub-agent's id in that session; empty for the main agent.
+    agent: String,
     kind: Kind,
     /// Since when it does this.
     since: Instant,
@@ -156,9 +162,13 @@ struct Sessions {
 }
 
 impl Sessions {
-    /// Takes a report: what the session does now, or that it ended (`None`).
-    fn report(&mut self, name: &str, id: &str, kind: Option<Kind>, now: Instant) {
-        let at = self.list.iter().position(|s| s.name == name && s.id == id);
+    /// Takes a report: what the session (or its sub-agent `agent`) does now, or that it
+    /// ended (`None`). The main agent done or ended ends its sub-agents too.
+    fn report(&mut self, name: &str, id: &str, agent: &str, kind: Option<Kind>, now: Instant) {
+        if agent.is_empty() && matches!(kind, None | Some(Kind::Done)) {
+            self.list.retain(|s| s.agent.is_empty() || s.name != name || s.id != id);
+        }
+        let at = self.list.iter().position(|s| s.name == name && s.id == id && s.agent == agent);
         match (at, kind) {
             (Some(i), None) => {
                 self.list.remove(i);
@@ -178,7 +188,7 @@ impl Sessions {
                 {
                     self.list.remove(i);
                 }
-                self.list.push(Session { name: name.into(), id: id.into(), kind, since: now, seen: now });
+                self.list.push(Session { name: name.into(), id: id.into(), agent: agent.into(), kind, since: now, seen: now });
             }
         }
     }
@@ -191,6 +201,19 @@ impl Sessions {
     /// The session that shows: of those that ask for most, the one that did first.
     fn winner(&self) -> Option<&Session> {
         self.list.iter().min_by_key(|s| (std::cmp::Reverse(s.kind), s.since))
+    }
+
+    /// Each session once, with its most urgent state (its main agent's or a sub-agent's).
+    fn by_session(&self) -> Vec<&Session> {
+        let mut out: Vec<&Session> = Vec::new();
+        for s in &self.list {
+            match out.iter_mut().find(|o| o.name == s.name && o.id == s.id) {
+                Some(o) if (std::cmp::Reverse(s.kind), s.since) < (std::cmp::Reverse(o.kind), o.since) => *o = s,
+                Some(_) => {}
+                None => out.push(s),
+            }
+        }
+        out
     }
 
     /// When the next session is forgotten.
@@ -339,6 +362,9 @@ struct Report {
     name: String,
     #[serde(default)]
     session: String,
+    /// A sub-agent's id in the session (Claude Code's `agent_id`); none for the main agent.
+    #[serde(default)]
+    agent: String,
     state: Reported,
 }
 
@@ -352,8 +378,8 @@ enum Reported {
     Off,
 }
 
-/// `POST /api/agents` `{"state": "waiting", "name": "Claude", "session": "…"}`: what an
-/// agent does now. Paired computers too, for an agent that runs on another one, unless
+/// `POST /api/agents` `{"state": "waiting", "name": "Claude", "session": "…", "agent": "…"}`:
+/// what an agent (or a sub-agent of its session) does now. Paired computers too, for an agent that runs on another one, unless
 /// an alert that may turn this PC off watches these signals (as `POST /api/signals`).
 async fn report(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Report>) -> ApiResult {
     check_on(&s)?;
@@ -367,7 +393,7 @@ async fn report(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Report>
         Reported::Off => None,
     };
     let name = Some(clean(&body.name, MAX_NAME)).filter(|n| !n.is_empty()).unwrap_or_else(|| NAMELESS.into());
-    lock(&s.agents.0).report(&name, &clean(&body.session, MAX_SESSION), kind, Instant::now());
+    lock(&s.agents.0).report(&name, &clean(&body.session, MAX_SESSION), &clean(&body.agent, MAX_SESSION), kind, Instant::now());
     refresh(&s);
     Ok(Json(json!({ "state": lock(&s.agents.0).shown })))
 }
@@ -381,8 +407,8 @@ async fn view(State(s): St, peer: Option<Peer>) -> ApiResult {
         let mut agents = lock(&s.agents.0);
         agents.forget(now);
         let list: Vec<Value> = agents
-            .list
-            .iter()
+            .by_session()
+            .into_iter()
             .map(|a| json!({ "name": a.name, "state": a.kind, "for_s": now.duration_since(a.since).as_secs() }))
             .collect();
         (agents.winner().map(|w| w.kind), list)
@@ -519,39 +545,66 @@ mod tests {
         let mut a = Sessions::default();
         let shows = |a: &Sessions| a.winner().map(|w| (w.name.clone(), w.kind));
         assert_eq!(shows(&a), None);
-        a.report("Claude", "1", Some(Kind::Done), t);
-        a.report("Codex", "x", Some(Kind::Working), t);
+        a.report("Claude", "1", "", Some(Kind::Done), t);
+        a.report("Codex", "x", "", Some(Kind::Working), t);
         assert_eq!(shows(&a), Some(("Codex".into(), Kind::Working)));
         // Another run of the same agent is one of its own.
-        a.report("Claude", "2", Some(Kind::Waiting), at(t, 1));
+        a.report("Claude", "2", "", Some(Kind::Waiting), at(t, 1));
         assert_eq!((a.list.len(), shows(&a)), (3, Some(("Claude".into(), Kind::Waiting))));
         // Answered: back to who works longest; ended: what is left.
-        a.report("Claude", "2", Some(Kind::Working), at(t, 2));
+        a.report("Claude", "2", "", Some(Kind::Working), at(t, 2));
         assert_eq!(shows(&a), Some(("Codex".into(), Kind::Working)));
-        a.report("Codex", "x", None, at(t, 2));
-        a.report("Claude", "2", None, at(t, 2));
+        a.report("Codex", "x", "", None, at(t, 2));
+        a.report("Claude", "2", "", None, at(t, 2));
         assert_eq!(shows(&a), Some(("Claude".into(), Kind::Done)));
         // An end of a session nobody knows is nothing.
-        a.report("Claude", "9", None, at(t, 2));
-        a.report("Claude", "1", None, at(t, 2));
+        a.report("Claude", "9", "", None, at(t, 2));
+        a.report("Claude", "1", "", None, at(t, 2));
         assert_eq!((a.list.len(), shows(&a)), (0, None));
+    }
+
+    #[test]
+    fn a_sub_agent_has_a_state_of_its_own_until_it_or_its_main_agent_ends() {
+        let t = Instant::now();
+        let mut a = Sessions::default();
+        let shows = |a: &Sessions| a.winner().map(|w| w.kind);
+        a.report("Claude", "1", "", Some(Kind::Working), t);
+        // A sub-agent asks; the main agent works on: the question shows all the same.
+        a.report("Claude", "1", "sub-a", Some(Kind::Waiting), at(t, 1));
+        a.report("Claude", "1", "", Some(Kind::Working), at(t, 2));
+        assert_eq!(shows(&a), Some(Kind::Waiting));
+        // The session is listed once, with its most urgent state.
+        assert_eq!(a.by_session().iter().map(|s| s.kind).collect::<Vec<_>>(), [Kind::Waiting]);
+        // Its stop ends its state alone.
+        a.report("Claude", "1", "sub-b", Some(Kind::Working), at(t, 3));
+        a.report("Claude", "1", "sub-a", None, at(t, 4));
+        assert_eq!((a.list.len(), shows(&a)), (2, Some(Kind::Working)));
+        // The main agent's turn ends: so do its sub-agents.
+        a.report("Claude", "1", "sub-a", Some(Kind::Waiting), at(t, 5));
+        a.report("Claude", "1", "", Some(Kind::Done), at(t, 6));
+        assert_eq!((a.list.len(), shows(&a)), (1, Some(Kind::Done)));
+        // And the session's end, all of them; another session's stay.
+        a.report("Claude", "1", "sub-c", Some(Kind::Working), at(t, 7));
+        a.report("Claude", "2", "sub-c", Some(Kind::Waiting), at(t, 7));
+        a.report("Claude", "1", "", None, at(t, 8));
+        assert_eq!((a.list.len(), shows(&a)), (1, Some(Kind::Waiting)));
     }
 
     #[test]
     fn a_session_without_news_is_forgotten_and_the_others_show() {
         let t = Instant::now();
         let mut a = Sessions::default();
-        a.report("Claude", "crashed", Some(Kind::Waiting), t);
-        a.report("Codex", "1", Some(Kind::Working), at(t, 50));
+        a.report("Claude", "crashed", "", Some(Kind::Waiting), t);
+        a.report("Codex", "1", "", Some(Kind::Working), at(t, 50));
         a.forget(at(t, 59));
         assert_eq!(a.winner().unwrap().kind, Kind::Waiting);
         assert_eq!(a.next_end(), Some(at(t, 60)));
         a.forget(at(t, 60));
         assert_eq!((a.list.len(), a.winner().unwrap().kind), (1, Kind::Working));
         // News of the same state keep it, and it began when it began.
-        a.report("Codex", "1", Some(Kind::Working), at(t, 70));
+        a.report("Codex", "1", "", Some(Kind::Working), at(t, 70));
         assert_eq!((a.next_end(), a.list[0].since), (Some(at(t, 100)), at(t, 50)));
-        a.report("Codex", "1", Some(Kind::Done), at(t, 71));
+        a.report("Codex", "1", "", Some(Kind::Done), at(t, 71));
         a.forget(at(t, 76));
         assert!(a.list.is_empty() && a.next_end().is_none());
     }
@@ -561,7 +614,7 @@ mod tests {
         let t = Instant::now();
         let mut a = Sessions::default();
         for i in 0..200u64 {
-            a.report("Claude", &i.to_string(), Some(Kind::Working), t + Duration::from_secs(i));
+            a.report("Claude", &i.to_string(), "", Some(Kind::Working), t + Duration::from_secs(i));
         }
         assert_eq!((a.list.len(), a.list[0].id.as_str()), (MAX_SESSIONS, "136"));
     }

@@ -3,7 +3,8 @@
 Candela warns you from the start when a fan or pump stops, when something gets critically hot, or when it can't reach a
 fan any more. Critically hot means the processor, the graphics card or the coolant reaches its level under **Cooling ›
 Safety**, whether Candela runs a fan or not. It also warns about hot or failing drives, a mouse or headset with an empty
-battery, and the pins of the power plug on graphics cards that measure them. The whole list is under **Monitor ›
+battery, the pins of the power plug on graphics cards that measure them, and a device that warns of danger itself,
+such as a power supply with too much current in a pin or a cooler that reports a pump fault. The whole list is under **Monitor ›
 Alerts**. Only the warning for a full drive is off at first.
 
 On Windows a warning is a normal notification, and for a stopped fan, a hot part or a power pin it says what to do now.
@@ -20,7 +21,9 @@ Candela's pages, and **Settings › General** says so. Candela plays no sounds o
 ## Set an alert of your own
 
 1. Open **Monitor › Alerts** and click **New alert**.
-2. Choose what to watch under **When**, such as **A sensor goes above a limit**, and set the limit.
+2. Choose what to watch under **When**, such as **A sensor goes above a limit**, and set the limit. Candela suggests
+   one first: the sensor's own limit where it has one, else a bit above its highest of the last day. A temperature
+   limit can be at most 150 °C.
 3. Choose what the alert does. It can show a notice, play a sound, switch to another [profile](profiles.md), or shut the
    PC down.
 4. Click **Create**.
@@ -39,8 +42,12 @@ close without saving, since a program that asks would keep the PC on. One wrong 
 because the problem has to last at least 5 seconds. In the first 2 minutes after Candela starts, nothing shuts down.
 Unless you set this up, Candela never shuts the PC down.
 
+On a Windows PC that can't sleep, many laptops with Modern Standby among them, **Sleep** hibernates the PC, or shuts it
+down when hibernation is off. The alert's **Power** says so when you choose it.
+
 While a screen's memory is being written, the shutdown waits until that is done, up to 5 minutes. If the PC is still on
-2 minutes after the shutdown, **What happened** on the Alerts page says so.
+2 minutes after the shutdown, **What happened** on the Alerts page says so. After the PC starts again, that list
+still shows the alert that shut it down.
 
 ### On Linux
 

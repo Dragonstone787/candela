@@ -227,6 +227,8 @@ const t = messages('screens', {
   lightsBehind: 'Background',
   lightsBehindLabel: 'The lights behind the dashboard',
   lightsBehindHelp: 'The lights, blurred and dimmed, behind the dashboard. A layout with a picture as its background keeps the picture.',
+  burnIn: 'Burn-in care',
+  burnInHelp: 'Against burn-in on OLED panels: the picture moves by a pixel every few minutes, and a layout that stays the same for 30 minutes is dimmed until the layout changes, the PC’s screen turns on or the PC is unlocked.',
   values: 'Values on the screen',
   draftNote: 'The layout editor below has changes that are not applied yet. Apply or revert them first.',
   valuesFailed: 'Couldn\'t change the values on {name}',
@@ -1063,6 +1065,11 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
     f.range.dataset.role = 'fps';
     append(form, formRow(t('fps'), f.el, t('fpsHelp', { fps: fmtNum(live.default_fps, 1) })));
     append(form, sizeRows());
+    if (l.oled || l.source === 'window') {
+      const care = switchInput({ checked: !!s.burn_in, label: t('burnIn'), onChange: (on) => save({ burn_in: on }).catch(() => {}) });
+      care.dataset.role = 'burn-in';
+      append(form, formRow(t('burnIn'), care, t('burnInHelp')));
+    }
     layoutEdit = editTarget();
     part(designSection());
     const values = valuesSection();

@@ -26,12 +26,14 @@ pub const MAX_IMPORT: usize = 20 << 20;
 pub const MAX_MANIFEST: u64 = 256 << 10;
 /// The largest theme or token-colour file.
 pub const MAX_THEME_FILE: u64 = 256 << 10;
-/// The most themes one extension may contribute.
-pub const MAX_THEMES: usize = 40;
+/// The most themes one extension may contribute. Of a package with many, the
+/// user ticks the ones to keep before anything is saved.
+pub const MAX_THEMES: usize = 100;
 /// How deep `include` is followed.
 pub const MAX_INCLUDE_DEPTH: usize = 8;
-/// The most theme and token-colour files read for one package.
-pub const MAX_FILES: usize = MAX_THEMES * MAX_INCLUDE_DEPTH;
+/// The most theme and token-colour files read for one package: as many as 40
+/// themes with the deepest `include` chains need, however many themes it has.
+pub const MAX_FILES: usize = 40 * MAX_INCLUDE_DEPTH;
 /// The most token-colour rules read from one file.
 pub const MAX_TOKEN_RULES: usize = 2_000;
 
@@ -499,10 +501,15 @@ pub fn from_package(bytes: Vec<u8>, expected: Option<&Expected>) -> Result<Impor
         if !publisher.eq_ignore_ascii_case(&x.publisher) || !name.eq_ignore_ascii_case(&x.name) || version != x.version {
             return Err("the package is not the extension Open VSX lists".into());
         }
-        if !licence.eq_ignore_ascii_case(x.licence.trim()) {
+        // A package whose own manifest names no licence has the one Open VSX lists.
+        if !licence.is_empty() && !licence.eq_ignore_ascii_case(x.licence.trim()) {
             return Err("the package's licence is not the one Open VSX lists".into());
         }
     }
+    let licence = match expected {
+        Some(x) if licence.is_empty() => x.licence.trim().to_string(),
+        _ => licence,
+    };
     let contributions: Vec<&J> = manifest
         .get("contributes")
         .and_then(|c| c.get("themes"))
@@ -855,9 +862,21 @@ pub(crate) mod tests {
         assert!(from_package(pkg(), Some(&expected("someone", "1.2.3", "Apache-2.0"))).unwrap_err().contains("licence"));
         let none = zip_of(&[("extension/package.json", br#"{"name": "x", "contributes": {}}"#)]);
         assert!(from_package(none, None).unwrap_err().contains("no colour themes"));
-        let many: Vec<String> = (0..41).map(|i| format!(r#"{{"label": "T{i}", "path": "a.json"}}"#)).collect();
+        // A manifest without a licence has the one Open VSX lists, and its themes say it.
+        let unnamed = zip_of(&[
+            ("extension/package.json", manifest(r#"{"label": "A", "path": "a.json"}"#, "").as_bytes()),
+            ("extension/a.json", br##"{"colors": {"editor.background": "#000"}}"##),
+        ]);
+        let got = from_package(unnamed, Some(&expected("someone", "1.2.3", "MIT"))).unwrap();
+        assert_eq!(got.themes[0].theme.licence.as_deref(), Some("MIT"));
+        // A package with many themes comes in (the user ticks the ones to keep); one with more than a hundred doesn't.
+        let some: Vec<String> = (0..49).map(|i| format!(r#"{{"label": "T{i}", "path": "a.json"}}"#)).collect();
+        let files = [("extension/a.json", &br##"{"colors": {"editor.background": "#000"}}"##[..])];
+        let fourty_nine = zip_of(&[("extension/package.json", manifest(&some.join(","), "MIT").as_bytes()), files[0]]);
+        assert_eq!(from_package(fourty_nine, None).unwrap().themes.len(), 49);
+        let many: Vec<String> = (0..101).map(|i| format!(r#"{{"label": "T{i}", "path": "a.json"}}"#)).collect();
         let too_many = zip_of(&[("extension/package.json", manifest(&many.join(","), "MIT").as_bytes())]);
-        assert!(from_package(too_many, None).unwrap_err().contains("more than 40"));
+        assert!(from_package(too_many, None).unwrap_err().contains("more than 100"));
     }
 
     #[test]

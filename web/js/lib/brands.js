@@ -96,8 +96,30 @@ export const isWaiting = (m) => !m.installed && m.found > 0 && !isExternal(m);
 
 /**
  * A brand's tile.
- * @typedef {{ name: string, slug: string, modules: any[], on: number, here: boolean, waiting: number, devices: number, kinds: string[] }} Brand
+ * @typedef {{ name: string, slug: string, modules: any[], on: number, here: boolean, waiting: number, devices: number, many: boolean, kinds: string[] }} Brand
  */
+
+/** How a device's name says how it is connected, which makes no other model: "(receiver)", "(wired)". */
+const LINK = /\s*\((?:receiver|wired|wireless|cable|usb cable|xbox receiver|second id|bluetooth|dongle)\)\s*$/i;
+
+/**
+ * A supported device that stands for a whole family, not one model: any product of
+ * a maker (a USB vendor id without a product id: Keychron's QMK keyboards) or any
+ * maker's (VIA keyboards, LampArray devices).
+ * @param {any} d
+ */
+export const isFamily = (d) => (!!d?.vid && !d.pid) || String(d?.vendor || '') === 'Any maker';
+
+/**
+ * How many models `devices` are: different names, the cable and the receiver of one
+ * mouse one model, a block of USB ids of one controller one model; `many` when one of
+ * them is a whole family.
+ * @param {any[]} devices @returns {{ n: number, many: boolean }}
+ */
+export function modelCount(devices) {
+  const names = new Set(devices.map((d) => String(d?.name || '').replace(LINK, '').trim().toLowerCase()).filter(Boolean));
+  return { n: names.size, many: devices.some(isFamily) };
+}
 
 /**
  * The brands, those with something on this PC first, then by name; "Any brand"
@@ -122,7 +144,7 @@ export function brandList(modules) {
     on: mods.filter((m) => m.installed).length,
     here: mods.some(isHere),
     waiting: mods.filter(isWaiting).length,
-    devices: mods.reduce((n, m) => n + devicesOf(m, name).length, 0),
+    ...(() => { const c = modelCount(mods.flatMap((m) => devicesOf(m, name))); return { devices: c.n, many: c.many }; })(),
     kinds: [...new Set(mods.map((m) => String(m.category || '')))],
   })).sort((a, b) => last(a.name) - last(b.name) || Number(b.here) - Number(a.here) || a.name.localeCompare(b.name));
 }

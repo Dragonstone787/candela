@@ -13,7 +13,7 @@ const OURS = 'candela.';
 /**
  * The demo's settings. A change is saved at once.
  * @typedef {object} State
- * @property {{ [name: string]: { scene: any, fans: any, gpu: any } }} profiles
+ * @property {{ [name: string]: { scene: any, fans: any, gpu: any, displays?: any, devices?: any } }} profiles  Each with the monitors (`displays`) and mice (`devices`) it sets.
  * @property {string} selected
  * @property {any} quick  The quick lighting over the profile, or null.
  * @property {any} library  Saved looks and palettes.
@@ -34,6 +34,7 @@ const OURS = 'candela.';
  * @property {{ values: { [id: string]: any }, presets: { [id: string]: any[] }, at_start: boolean, after_sleep: boolean }} gpu  What is set on each graphics card, and its presets.
  * @property {{ [id: string]: number }} monitors  Each monitor's brightness, in percent.
  * @property {{ own: any[], areas: any[] }} animations  The visitor's own animations and areas.
+ * @property {any[]} [themes]  The visitor's own themes, as `GET /api/themes` lists them, with their custom CSS (`css_text`).
  */
 
 /** A short name for the recorded data, so changes to another version's data aren't taken for this one's. @param {string} text */

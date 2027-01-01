@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { automatic, available, contentHigh, findCard, freeId, moveCard, overview, packRows, placeCards, sectionRows, sizesFor, slug, stepCard, tidyBoards, tracksFor, SUB, SIZES, TYPES } from '../js/pages/home/model.js';
-import { FRIENDLY, MAX_QUICK, findHardware, quickNames } from '../js/pages/home/hardware.js';
+import { FRIENDLY, MAX_QUICK, findHardware, quickNames, wholePcDraw } from '../js/pages/home/hardware.js';
 
 /** @param {Partial<import('../js/pages/home/model.js').Hardware>} [o] */
 const hw = (o = {}) => ({
@@ -65,6 +65,16 @@ test('the free columns are shared evenly: four tiles in six columns are one and 
   const dev = (/** @type {string} */ id) => ({ id, type: /** @type {const} */ ('device'), w: 2, h: 2 });
   const g = placeCards([{ id: 'e', type: 'effect', w: 2, h: 2 }, dev('a'), dev('b'), dev('c')], 6, true, SUB).places;
   assert.deepEqual(g.map((x) => `${x.col / SUB},${x.row} ${x.w / SUB}×${x.h}`), ['0,0 2×2', '2,0 2×2', '4,0 2×2', '0,2 2×2'], 'the last tile stays one size');
+});
+
+test('six tiles in four columns are three and three, each as wide as the others; five stay as they were', () => {
+  const c = (/** @type {any} */ type = 'stat') => ({ id: Math.random().toString(), type, w: 1, h: 2 });
+  const six = placeCards([c('gauge'), c(), c('gauge'), c(), c('meter'), c()], 4, true, SUB);
+  assert.deepEqual(six.places.map((x) => `${x.col},${x.row} ${x.w}`), ['0,0 8', '8,0 8', '16,0 8', '0,2 8', '8,2 8', '16,2 8']);
+  assert.equal(six.rows, 4);
+  const five = placeCards([c(), c(), c(), c(), c()], 4, true, SUB).places;
+  assert.equal(five.length, 5);
+  assert.notDeepEqual(five.map((x) => x.w), [8, 8, 8, 8, 8]);
 });
 
 test('tracks: one on a phone, two at 1280, four at 1920, twelve at 5120 (plan, 4.2)', () => {
@@ -159,10 +169,29 @@ test('the sensors: the CPU temperature’s source, the graphics card gpu.temp re
   assert.ok(names.length <= MAX_QUICK && names.includes('sensor:wireview/A1/pin6_current'));
 });
 
-test('without those sensors Home finds nothing, and asks only for the friendly signals', () => {
+test('without those sensors Home finds nothing, and asks only for the friendly signals and the whole PC\'s power', () => {
   const f = findHardware([], {});
   assert.deepEqual(f, { cpuTemp: null, gpu: null, gpuMemClock: null, gpuPowerLimit: null, gpuFans: [], memUsed: null, memFree: null, pins: null });
-  assert.deepEqual(quickNames(f), [...FRIENDLY]);
+  assert.deepEqual(quickNames(f), [...FRIENDLY, 'pc.power', 'pc.power_measured']);
+});
+
+test('the whole PC is the service\'s figure: with every card, the rest added only while no power supply measures it', () => {
+  const of = (/** @type {Record<string, number>} */ v) => wholePcDraw((n) => v[n] ?? null, 50);
+  // Two cards, counted from the parts: both, as Monitor counts them.
+  assert.deepEqual(of({ 'cpu.power': 72, 'gpu.power': 473, 'pc.power': 745, 'pc.power_measured': 0 }),
+    { total: 795, measured: false, cpu: 72, gpu: 673, rest: 50 });
+  // No processor power on this PC: the parts are the cards, all of them.
+  assert.deepEqual(of({ 'gpu.power': 444, 'pc.power': 713, 'pc.power_measured': 0 }),
+    { total: 763, measured: false, cpu: null, gpu: 713, rest: 50 });
+  // Only the processor reports its power: the graphics card's is unknown, not 0.
+  assert.deepEqual(of({ 'cpu.power': 72, 'pc.power': 72, 'pc.power_measured': 0 }),
+    { total: 122, measured: false, cpu: 72, gpu: null, rest: 50 });
+  // A power supply measures it: nothing added.
+  assert.deepEqual(of({ 'cpu.power': 72, 'gpu.power': 473, 'pc.power': 640, 'pc.power_measured': 1 }),
+    { total: 640, measured: true, cpu: 72, gpu: 473, rest: 0 });
+  // An older service: the processor and the first card.
+  assert.deepEqual(of({ 'cpu.power': 72, 'gpu.power': 473 }), { total: 595, measured: false, cpu: 72, gpu: 473, rest: 50 });
+  assert.equal(of({ 'cpu.power': 72 }), null);
 });
 
 test('saved dashboards are tidied: the Overview first, unknown card types left out, sizes the grid holds', () => {
