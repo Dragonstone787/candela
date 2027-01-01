@@ -1265,3 +1265,190 @@ fn a_repeated_error_is_logged_once() {
     assert_eq!(log.matches("brightness write failed").count(), 1, "{log}");
     assert!(r.w.warned.is_some());
 }
+
+/* ───────────── The lighting's colours ───────────── */
+
+/// An engine with one device of 8 LEDs, lit by `effect`.
+fn lit_engine(effect: serde_json::Value) -> candela_core::Engine {
+    use candela_core::{Calibration, DeviceKind, EngineDevice, OutputMode, Placement, ZoneInfo, ZoneLayout};
+    let mut e = candela_core::Engine::new();
+    e.set_devices(vec![EngineDevice {
+        id: "cooler".into(),
+        kind: DeviceKind::Cooler,
+        zones: vec![ZoneInfo::new("Ring", 8, ZoneLayout::Linear)],
+        placement: Placement::default(),
+        parts: Vec::new(),
+        output: OutputMode::Live { max_fps: 60.0 },
+        calibration: Calibration::default(),
+        reactions: true,
+    }]);
+    e.set_scene(serde_json::from_value(json!({ "layers": [{ "effect": effect }] })).unwrap()).unwrap();
+    e
+}
+
+/// The render loop's part at `at` ms: a frame of `e`, and the lights taken for the
+/// screens that want them, if due. (The worker's clock starts a moment after the
+/// rig's, so the tests tick in the middle of a frame: 150 ms for the one due at 100.)
+fn lights_at(r: &Rig, e: &mut candela_core::Engine, at: u64) {
+    e.render(at as f64 / 1000.0, 0.01, &Default::default());
+    let now = r.t0 + ms(at);
+    if r.env.lighting.due(now) {
+        r.env.lighting.take(e, &|_| None, &[], now);
+    }
+}
+
+/// A bar filled all the way, in the accent, over the whole middle of the screen.
+fn lit_bar(from: &str) -> LcdSettings {
+    LcdSettings {
+        mode: Some(LcdModeName::Dashboard),
+        layout: Some(json!({ "smoothing_ms": 0, "background": { "type": "solid", "color": "#0b0f17" },
+            "elements": [ { "type": "bar", "value": "v", "rect": [0, 0.3, 1, 0.4], "rounding": 0 } ] })),
+        lighting: Some(super::super::lighting::LcdLighting { from: from.into(), background: false }),
+        ..Default::default()
+    }
+}
+
+fn middle(r: &Rig) -> [u8; 3] {
+    r.shared.preview.frame().unwrap().pixel(32, 32).unwrap()
+}
+
+#[test]
+fn a_dashboard_takes_its_colours_from_its_devices_lights() {
+    let dev = FakeLcd::aio("a");
+    let mut r = Rig::new(Box::new(dev), lit_bar("own"));
+    r.env.lighting.set_owners([(r.w.info.id.clone(), "cooler".to_string())]);
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#ff0000" }));
+    r.tick(0);
+    let own = middle(&r);
+    assert!(own[2] > own[0], "the layout's own accent before the lights came: {own:?}");
+    lights_at(&r, &mut e, 10);
+    r.tick(150);
+    let red = middle(&r);
+    assert!(red[0] > 200 && red[1] < 120 && red[2] < 120, "red: {red:?}");
+    let status = r.status().lighting.expect("the status says it");
+    assert_eq!(status.from, "cooler");
+    assert_eq!(status.amount, 1.0);
+    // A sudden change of colour shows at the next picture.
+    e.set_scene(serde_json::from_value(json!({ "layers": [{ "effect": { "type": "solid", "color": "#0000ff" } }] })).unwrap()).unwrap();
+    lights_at(&r, &mut e, 200);
+    r.tick(250);
+    let blue = middle(&r);
+    assert!(blue[2] > blue[0] + 80, "blue: {blue:?}");
+}
+
+#[test]
+fn still_lights_draw_nothing_more_and_moving_ones_no_faster_than_the_screen() {
+    let dev = FakeLcd::aio("a");
+    let h = dev.handle.clone();
+    let mut r = Rig::new(Box::new(dev), LcdSettings { fps: Some(10.0), ..lit_bar("all") });
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#00ff00" }));
+    for at in (0..=1000).step_by(10) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let still = h.frames();
+    for at in (1010..=3000).step_by(10) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    assert_eq!(h.frames(), still, "still lights: nothing drawn");
+    e.set_scene(serde_json::from_value(json!({ "layers": [{ "effect": { "type": "rainbow_wave" } }] })).unwrap()).unwrap();
+    for at in (3010..=5000).step_by(10) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let moving = h.frames() - still;
+    assert!(moving >= 10, "a rainbow moves the colours: {moving} pictures in 2 s");
+    assert!(moving <= 21, "at most the screen's 10 a second: {moving} in 2 s");
+}
+
+#[test]
+fn a_fast_screen_takes_new_colours_at_most_every_second_picture() {
+    let dev = FakeLcd::aio("a");
+    let h = dev.handle.clone();
+    let mut r = Rig::new(Box::new(dev), LcdSettings { fps: Some(30.0), ..lit_bar("all") });
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "rainbow_wave" }));
+    for at in (0..=1000).step_by(5) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let before = h.frames();
+    for at in (1005..=3000).step_by(5) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    let moving = h.frames() - before;
+    assert!((20..=33).contains(&moving), "{moving} pictures in 2 s, for colours alone");
+}
+
+#[test]
+fn without_the_setting_no_lights_are_asked_for() {
+    let dev = FakeLcd::aio("a");
+    let mut r = Rig::new(Box::new(dev), LcdSettings { lighting: None, ..lit_bar("all") });
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#00ff00" }));
+    for at in (0..=500).step_by(50) {
+        lights_at(&r, &mut e, at);
+        r.tick(at);
+    }
+    assert!(!r.env.lighting.due(r.t0 + ms(600)), "nobody wants them");
+    assert!(r.status().lighting.is_none());
+}
+
+#[test]
+fn turning_it_off_brings_the_layouts_colours_back_and_stops_asking() {
+    let dev = FakeLcd::aio("a");
+    let mut r = Rig::new(Box::new(dev), lit_bar("all"));
+    r.signal("v", 100.0);
+    r.tick(0);
+    let own = middle(&r);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#ff8000" }));
+    lights_at(&r, &mut e, 10);
+    r.tick(150);
+    assert_ne!(middle(&r), own);
+    r.settings(160, |s| s.lighting = None);
+    r.tick(260);
+    assert_eq!(middle(&r), own);
+    assert_eq!(r.env.lighting.asking(), 0);
+}
+
+#[test]
+fn the_lights_can_be_the_background() {
+    let dev = FakeLcd::aio("a");
+    let settings = LcdSettings {
+        lighting: Some(super::super::lighting::LcdLighting { from: "all".into(), background: true }),
+        ..lit_bar("all")
+    };
+    let mut r = Rig::new(Box::new(dev), settings);
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#ff0000" }));
+    r.tick(0);
+    lights_at(&r, &mut e, 10);
+    r.tick(150);
+    let corner = r.shared.preview.frame().unwrap().pixel(2, 2).unwrap();
+    assert!(corner[0] > corner[2] + 15, "a dim red behind: {corner:?}");
+    assert!(r.status().lighting.unwrap().backdrop.is_some());
+}
+
+#[test]
+fn still_lights_become_the_background_when_it_is_turned_on() {
+    let dev = FakeLcd::aio("a");
+    let mut r = Rig::new(Box::new(dev), lit_bar("all"));
+    r.signal("v", 100.0);
+    let mut e = lit_engine(json!({ "type": "solid", "color": "#ff0000" }));
+    r.tick(0);
+    lights_at(&r, &mut e, 10);
+    r.tick(150);
+    assert!(r.status().lighting.unwrap().backdrop.is_none());
+    r.settings(160, |s| s.lighting.as_mut().unwrap().background = true);
+    lights_at(&r, &mut e, 200);
+    r.tick(260);
+    let corner = r.shared.preview.frame().unwrap().pixel(2, 2).unwrap();
+    assert!(corner[0] > corner[2] + 15, "a dim red behind: {corner:?}");
+    r.settings(300, |s| s.lighting.as_mut().unwrap().background = false);
+    r.tick(460);
+    assert!(r.status().lighting.unwrap().backdrop.is_none());
+}

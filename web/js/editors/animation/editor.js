@@ -166,7 +166,7 @@ export class CdAnimationEditor extends CdElement {
   showTime(ms) {
     this.timeline?.setTime(ms);
     const out = this.querySelector('.anim-time');
-    if (out) out.textContent = t('time', { at: twoPlaces(ms), all: twoPlaces(durationOf(this.animation)) });
+    if (out) out.textContent = t('time', { at: twoPlaces(Math.max(0, ms)), all: twoPlaces(durationOf(this.animation)) });
   }
 
   render() {

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  addLevel, barRange, cleanEffect, effectsOf, levelAt, levelStrip, moveEffect, removeLevel, splitLevel, valueNow, withBorder, withEffect,
+  addLevel, barRange, cleanEffect, effectsOf, levelAt, levelStrip, moveEffect, removeLevel, splitLevel, valueNow, wholesOf, withBorder, withEffect,
 } from '../js/lib/game-effects.js';
 import { emptyStart, startsFor } from '../js/lib/game-effect-starts.js';
 import { MOTIONS } from '../js/lib/animation.js';
@@ -48,12 +48,42 @@ test('a level splits at the middle of what it covers, with a copy of its look; t
 test('the level bar spans the signal, a change its span, a count of events ten', () => {
   const signals = [{ name: 'g.money', unit: '$', range: /** @type {[number, number]} */ ([0, 16000]) }];
   assert.deepEqual(barRange({ when: { type: 'value', signal: 'g.money' } }, signals), [0, 16000]);
-  assert.deepEqual(barRange({ when: { type: 'value', signal: 'g.money', of: 800 } }, signals), [0, 100]);
+  assert.deepEqual(barRange({ when: { type: 'value', signal: 'g.money', of: 'g.money_max' } }, signals), [0, 100]);
   assert.deepEqual(barRange({ when: { type: 'change', signal: 'g.money', way: 'up' } }, signals), [0, 16000]);
   assert.deepEqual(barRange({ when: { type: 'event', event: 'g.kill', count_ms: 10000 } }, signals), [0, 10]);
   assert.deepEqual(barRange({ when: { type: 'value', signal: 'g.unknown' } }, signals), [0, 1]);
-  assert.equal(valueNow({ when: { type: 'value', signal: 'g.money', of: 800 } }, { 'g.money': 400 }), 50);
   assert.equal(valueNow({ when: { type: 'value', signal: 'g.money' } }, {}), null);
+});
+
+test('a value as a share of another signal: shown in per cent, kept by its name, offered where the game has one', () => {
+  const signals = [
+    { name: 'forza.rpm', unit: 'rpm' }, { name: 'forza.max_rpm', unit: 'rpm' }, { name: 'forza.idle_rpm', unit: 'rpm' },
+    { name: 'forza.speed', unit: 'km/h' }, { name: 'forza.power', unit: '' },
+  ];
+  const when = { type: 'value', signal: 'forza.rpm', of: 'forza.max_rpm' };
+  assert.equal(valueNow({ when }, { 'forza.rpm': 4000, 'forza.max_rpm': 8000 }), 50);
+  assert.equal(valueNow({ when }, { 'forza.rpm': 4000 }), null, 'nothing without the whole, as in the service');
+  assert.equal(valueNow({ when }, { 'forza.rpm': 4000, 'forza.max_rpm': 0 }), null);
+  assert.deepEqual(cleanEffect({ id: 'a', name: 'Revs', game: 'forza', when, levels: [{ from: 0 }] }).when, when);
+  assert.deepEqual(wholesOf(signals[0], signals).map((s) => s.name), ['forza.max_rpm']);
+  assert.deepEqual(wholesOf(signals[3], signals), []);
+  assert.deepEqual(wholesOf(signals[3], signals, 'forza.power').map((s) => s.name), ['forza.power'], 'the one chosen already stays');
+});
+
+test('rev lights go by the car\'s own highest revs where the game sends them', () => {
+  const rpm = { name: 'forza.rpm', unit: 'rpm', range: /** @type {[number, number]} */ ([0, 10000]) };
+  const max = { name: 'forza.max_rpm', unit: 'rpm', range: /** @type {[number, number]} */ ([0, 10000]) };
+  const rev = (/** @type {any[]} */ signals) => startsFor('forza', signals).find((s) => s.id === 'rev')?.effect;
+  assert.deepEqual(rev([max, rpm]).when, { type: 'value', signal: 'forza.rpm', of: 'forza.max_rpm' });
+  assert.deepEqual(rev([max, rpm]).levels.map((/** @type {any} */ l) => l.from), [0, 60, 85, 95]);
+  assert.deepEqual(rev([max, rpm]).bar, { from: 0, to: 100 });
+  assert.equal(rev([rpm]).when.of, undefined);
+  assert.deepEqual(rev([rpm]).levels.map((/** @type {any} */ l) => l.from), [0, 6000, 8500, 9500]);
+});
+
+test('a bar that starts where it ends gets a width', () => {
+  const { bar } = cleanEffect({ id: 'a', name: 'B', game: 'cs2', when: { type: 'value', signal: 'cs2.health' }, levels: [{ from: 0 }], bar: { from: 40, to: 40 } });
+  assert.deepEqual(bar, { from: 40, to: 41 });
 });
 
 test('an effect is kept without its defaults, its levels in order and each from once', () => {

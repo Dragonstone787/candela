@@ -223,6 +223,7 @@ mod scene_limits;
 mod game_hold;
 mod companions;
 mod game_lighting;
+mod maker_games;
 mod sleep;
 mod still_shows;
 mod screen_pick;

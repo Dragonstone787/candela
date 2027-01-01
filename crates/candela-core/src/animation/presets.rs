@@ -1,5 +1,6 @@
 //! The program's own animations, offered in the editor's library: `presets.json`, read
-//! once. The website's demo has the same file (`web/demo/data/animations.json`).
+//! once. The website's demo has them too, in its recording of the service's answers
+//! (`web/demo/data/api.json`, `GET /api/lighting/animations`).
 
 use super::Animation;
 use serde::{Deserialize, Serialize};
@@ -62,9 +63,10 @@ mod tests {
 
     #[test]
     fn the_demo_offers_the_same_presets_as_the_program() {
-        let demo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/animations.json");
-        let demo = std::fs::read_to_string(demo).expect("the demo's copy is there");
-        assert!(demo == JSON, "web/demo/data/animations.json differs from presets.json: copy it over");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/animations.json");
+        let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let demo: Vec<Preset> = serde_json::from_str(&text).expect("the demo has the presets");
+        assert!(demo == presets(), "the demo's presets differ: copy presets.json over web/demo/data/animations.json");
     }
 
     /// Light as the eye takes it, 0 to 1, of an sRGB colour covering black by `cover`.

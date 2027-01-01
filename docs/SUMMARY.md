@@ -37,6 +37,7 @@
 # Games and everyday use
 
 - [Games](guide/games.md)
+  - [Make your own game effects](guide/game-effects.md)
 - [Profiles](guide/profiles.md)
 - [Hotkeys and quick control](guide/hotkeys.md)
 - [Phones and other computers](guide/other-computers.md)

@@ -474,3 +474,15 @@ async fn a_game_animation_or_area_this_version_cant_use_is_said_and_the_rest_rea
         assert!(status == BAD && json_of(&body)["error"].as_str().unwrap().contains(says), "{says}: {}", String::from_utf8_lossy(&body));
     }
 }
+
+#[tokio::test]
+async fn a_pack_no_candela_could_open_isnt_made() {
+    let app = TestApp::new("pack-too-big");
+    let keys = json!({ "keys": vec!["KeyW"; 250] });
+    let track = json!({ "motion": "still", "area": [keys, keys] });
+    let animation = json!({ "name": "A", "animation": { "duration_ms": 500, "tracks": vec![track; 8] } });
+    // Small enough to send, and too large once written with its line breaks.
+    let (status, _, body) = export(&app, &json!({ "name": "Big", "animations": vec![animation; 64] })).await;
+    assert_eq!(status, BAD);
+    assert!(json_of(&body)["error"].as_str().unwrap().contains("too much for one pack"), "{}", String::from_utf8_lossy(&body));
+}

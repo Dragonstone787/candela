@@ -6,7 +6,7 @@
   { "id": "heavy_hit", "group": "hits", "name": "Heavy hit",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "still", "colors": ["#300000"], "fade_out_ms": 1100},
-      {"motion": "ring", "colors": ["#ff3000", "#800000"], "size": 0.4, "length_ms": 900},
+      {"motion": "ring", "colors": ["#ff3000", "#800000"], "length_ms": 900, "size": 0.4},
       {"motion": "flash", "colors": ["#ffffff"], "length_ms": 400, "opacity": 0.5} ] } },
   { "id": "blood_splatter", "group": "hits", "name": "Blood splatter",
     "animation": { "duration_ms": 2600, "tracks": [
@@ -24,7 +24,7 @@
     "animation": { "duration_ms": 2400, "tracks": [
       {"motion": "flash", "colors": ["#fff0c0"], "length_ms": 400, "opacity": 0.9},
       {"motion": "burst"},
-      {"motion": "ring", "colors": ["#ffa000", "#ff3000"], "size": 0.5, "length_ms": 1000} ] } },
+      {"motion": "ring", "colors": ["#ffa000", "#ff3000"], "length_ms": 1000, "size": 0.5} ] } },
   { "id": "shield_hit", "group": "hits", "name": "Shield hit",
     "animation": { "duration_ms": 1000, "tracks": [
       {"motion": "flash", "colors": ["#00a0ff"], "length_ms": 500, "opacity": 0.6},
@@ -38,6 +38,9 @@
     "animation": { "duration_ms": 500, "tracks": [
       {"motion": "recoil", "colors": ["#ff7000"]},
       {"motion": "flash", "colors": ["#ffe8b0"], "length_ms": 340, "opacity": 0.8} ] } },
+  { "id": "crosshair", "group": "hits", "name": "Crosshair",
+    "animation": { "duration_ms": 1000, "tracks": [
+      {"motion": "pattern", "colors": ["#ff2b2b", "#ffffff"], "pattern": {"frames": [[".....1.....", "..111.111..", ".1.......1.", "11...1...11", ".1.......1.", "..111.111..", ".....1....."], ["...........", ".....1.....", "...11.11...", "..1..1..1..", "...11.11...", ".....1.....", "..........."], ["...........", "...........", ".....1.....", "....121....", ".....1.....", "...........", "..........."], ["...........", "...........", ".....1.....", "....121....", ".....1.....", "...........", "..........."]], "fade": 0.4}} ] } },
   { "id": "alarm", "group": "alerts", "name": "Alarm",
     "animation": { "duration_ms": 1600, "tracks": [
       {"motion": "still", "colors": ["#200000"]},
@@ -51,7 +54,7 @@
   { "id": "incoming", "group": "alerts", "name": "Incoming",
     "animation": { "duration_ms": 1900, "tracks": [
       {"motion": "still", "colors": ["#200600"]},
-      {"motion": "ring_in", "colors": ["#ff6a00"], "size": 0.3, "runs": 2} ] } },
+      {"motion": "ring_in", "colors": ["#ff6a00"], "runs": 2, "size": 0.3} ] } },
   { "id": "spotted", "group": "alerts", "name": "Spotted",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "pulse", "colors": ["#ffc400"]},
@@ -80,36 +83,45 @@
     "animation": { "duration_ms": 4000, "tracks": [
       {"motion": "burst", "colors": ["#ffffff", "#ffe070", "#ffb000", "#a05000"], "length_ms": 1500},
       {"motion": "still", "colors": ["#1a1000"], "start_ms": 900, "fade_in_ms": 400, "fade_out_ms": 800},
-      {"motion": "confetti", "size": 0.6, "start_ms": 900, "fade_in_ms": 400, "fade_out_ms": 800} ] } },
+      {"motion": "confetti", "start_ms": 900, "fade_in_ms": 400, "fade_out_ms": 800, "size": 0.6} ] } },
   { "id": "enemy_down", "group": "wins", "name": "Enemy down",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "cross", "colors": ["#ff2020"]},
       {"motion": "flash", "colors": ["#ffffff"], "length_ms": 350, "opacity": 0.4} ] } },
   { "id": "achievement", "group": "wins", "name": "Achievement",
     "animation": { "duration_ms": 2400, "tracks": [
-      {"motion": "ring", "colors": ["#ffe070", "#ffa000"], "size": 0.35, "length_ms": 1000},
+      {"motion": "ring", "colors": ["#ffe070", "#ffa000"], "length_ms": 1000, "size": 0.35},
       {"motion": "stars", "colors": ["#ffd000", "#ffffff"], "start_ms": 300} ] } },
   { "id": "loot", "group": "wins", "name": "Loot",
     "animation": { "duration_ms": 1800, "tracks": [
-      {"motion": "ring_in", "colors": ["#ffd040"], "size": 0.3, "length_ms": 900},
+      {"motion": "ring_in", "colors": ["#ffd040"], "length_ms": 900, "size": 0.3},
       {"motion": "sparkle", "colors": ["#ffffff", "#ffe060", "#ffb000", "#ff8000"], "start_ms": 300, "fade_out_ms": 600} ] } },
   { "id": "checkpoint", "group": "wins", "name": "Checkpoint",
     "animation": { "duration_ms": 1200, "tracks": [
       {"motion": "wipe", "colors": ["#40ff80", "#00c040"], "fade_out_ms": 400} ] } },
   { "id": "mission_complete", "group": "wins", "name": "Mission complete",
     "animation": { "duration_ms": 4000, "tracks": [
-      {"motion": "wave", "colors": ["#ffffff", "#00ff60"], "size": 0.5, "length_ms": 1200},
+      {"motion": "wave", "colors": ["#ffffff", "#00ff60"], "length_ms": 1200, "size": 0.5},
       {"motion": "wipe", "colors": ["#00ff60", "#00c040"], "start_ms": 600},
       {"motion": "sparkle", "colors": ["#ffffff", "#a0ffc0", "#00ff60", "#00a040"], "start_ms": 2200, "fade_in_ms": 400, "opacity": 0.7} ] } },
   { "id": "fireworks", "group": "wins", "name": "Fireworks",
     "animation": { "duration_ms": 3600, "tracks": [
-      {"motion": "burst", "colors": ["#ffffff", "#ff6080", "#ff0040", "#400010"], "origin": [0.2, 0.35], "length_ms": 2000},
-      {"motion": "burst", "colors": ["#ffffff", "#80c0ff", "#0060ff", "#001040"], "origin": [0.75, 0.3], "start_ms": 700, "length_ms": 2000},
-      {"motion": "burst", "colors": ["#ffffff", "#ffe070", "#ffa000", "#402000"], "origin": [0.5, 0.7], "start_ms": 1400, "length_ms": 2000} ] } },
+      {"motion": "burst", "colors": ["#ffffff", "#ff6080", "#ff0040", "#400010"], "length_ms": 2000, "origin": [0.2, 0.35]},
+      {"motion": "burst", "colors": ["#ffffff", "#80c0ff", "#0060ff", "#001040"], "start_ms": 700, "length_ms": 2000, "origin": [0.75, 0.3]},
+      {"motion": "burst", "colors": ["#ffffff", "#ffe070", "#ffa000", "#402000"], "start_ms": 1400, "length_ms": 2000, "origin": [0.5, 0.7]} ] } },
   { "id": "kill_streak", "group": "wins", "name": "Kill streak",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "still", "colors": ["#140000"]},
-      {"motion": "wave", "colors": ["#ffe080", "#ff2000"], "size": 0.3, "runs": 2} ] } },
+      {"motion": "wave", "colors": ["#ffe080", "#ff2000"], "runs": 2, "size": 0.3} ] } },
+  { "id": "gg", "group": "wins", "name": "GG",
+    "animation": { "duration_ms": 1200, "tracks": [
+      {"motion": "pattern", "colors": ["#ffc400", "#fff3c4"], "pattern": {"frames": [[".........", "..21..11.", ".1...1...", ".1.1.1.1.", ".1.1.1.1.", "..11..11.", "........."]], "move": "beat"}} ] } },
+  { "id": "tick", "group": "wins", "name": "Tick",
+    "animation": { "duration_ms": 1600, "tracks": [
+      {"motion": "pattern", "colors": ["#1de87a"], "pattern": {"frames": [[".......", ".......", "1......", "1......", ".......", "......."], [".......", ".......", "1......", "11.....", ".1.....", "......."], [".......", ".......", "1......", "11.....", ".11....", "..1...."], [".......", ".......", "1......", "11.1...", ".111...", "..1...."], [".......", ".......", "1...1..", "11.11..", ".111...", "..1...."], [".......", ".....1.", "1...11.", "11.11..", ".111...", "..1...."], ["......1", ".....11", "1...11.", "11.11..", ".111...", "..1...."], ["......1", ".....11", "1...11.", "11.11..", ".111...", "..1...."]], "fade": 0.2}} ] } },
+  { "id": "spinning_star", "group": "wins", "name": "Spinning star",
+    "animation": { "duration_ms": 2000, "tracks": [
+      {"motion": "pattern", "colors": ["#ffd21a", "#fff8d0"], "pattern": {"frames": [["...1...", "...1...", "..111..", "1112111", ".11111.", ".11.11.", "11...11"]], "move": "turn"}} ] } },
   { "id": "low_health", "group": "status", "name": "Low health",
     "animation": { "duration_ms": 1200, "tracks": [
       {"motion": "still", "colors": ["#280000"]},
@@ -156,10 +168,16 @@
     "animation": { "duration_ms": 1600, "tracks": [
       {"motion": "ring_in", "colors": ["#40ffd0"], "length_ms": 900},
       {"motion": "still", "colors": ["#00c090"], "start_ms": 800, "fade_in_ms": 200, "opacity": 0.6} ] } },
+  { "id": "beating_heart", "group": "status", "name": "Beating heart",
+    "animation": { "duration_ms": 1000, "tracks": [
+      {"motion": "pattern", "colors": ["#ff1744", "#ffc4d0"], "pattern": {"frames": [[".......", "..1.1..", ".11111.", "..111..", "...1...", "......."], [".11.11.", "1211111", "1111111", ".11111.", "..111..", "...1..."]], "fade": 0.35}} ] } },
+  { "id": "skull", "group": "status", "name": "Skull",
+    "animation": { "duration_ms": 2400, "tracks": [
+      {"motion": "pattern", "colors": ["#f2f2f2", "#ff1a1a"], "pattern": {"frames": [["..11111..", ".1111111.", ".1221221.", ".1111111.", "..11.11..", "..1.1.1.."]], "move": "breathe"}} ] } },
   { "id": "rev_limiter", "group": "racing", "name": "Rev limiter",
     "animation": { "duration_ms": 1200, "tracks": [
       {"motion": "still", "colors": ["#300000"]},
-      {"motion": "blink", "colors": ["#ff0000"], "softness": 0.1, "runs": 2.5} ] } },
+      {"motion": "blink", "colors": ["#ff0000"], "runs": 2.5, "softness": 0.1} ] } },
   { "id": "shift_lights", "group": "racing", "name": "Shift lights",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "still", "colors": ["#00ff00"], "area": [{"box": [0, 0, 0.34, 1]}], "fade_out_ms": 200},
@@ -168,7 +186,7 @@
   { "id": "nitro_boost", "group": "racing", "name": "Nitro boost",
     "animation": { "duration_ms": 1500, "tracks": [
       {"motion": "flames", "colors": ["#000510", "#002080", "#0060ff", "#a0e0ff"], "angle": 180},
-      {"motion": "chase", "colors": ["#ffffff", "#00a0ff"], "size": 0.4, "runs": 3, "opacity": 0.8} ] } },
+      {"motion": "chase", "colors": ["#ffffff", "#00a0ff"], "runs": 3, "size": 0.4, "opacity": 0.8} ] } },
   { "id": "chequered_flag", "group": "racing", "name": "Chequered flag",
     "animation": { "duration_ms": 2000, "tracks": [
       {"motion": "checker", "colors": ["#ffffff", "#000000"], "size": 0.2, "softness": 0},
@@ -194,11 +212,17 @@
       {"motion": "pulse", "colors": ["#ff3000"], "opacity": 0.8} ] } },
   { "id": "top_speed", "group": "racing", "name": "Top speed",
     "animation": { "duration_ms": 2000, "tracks": [
-      {"motion": "stripes", "colors": ["#c0e8ff", "#000000"], "size": 0.2, "softness": 0.7, "runs": 1.5} ] } },
+      {"motion": "stripes", "colors": ["#c0e8ff", "#000000"], "runs": 1.5, "size": 0.2, "softness": 0.7} ] } },
   { "id": "overheating", "group": "racing", "name": "Overheating",
     "animation": { "duration_ms": 2000, "tracks": [
       {"motion": "noise", "colors": ["#200000", "#601000", "#c03000", "#ff6000"]},
       {"motion": "breathe", "colors": ["#ff2000"], "opacity": 0.6} ] } },
+  { "id": "finish_flag", "group": "racing", "name": "Finish flag",
+    "animation": { "duration_ms": 1600, "tracks": [
+      {"motion": "pattern", "colors": ["#ffffff"], "pattern": {"frames": [["1.1.1.1.1.1.", ".1.1.1.1.1.1", "1.1.1.1.1.1.", ".1.1.1.1.1.1", "1.1.1.1.1.1.", ".1.1.1.1.1.1"]], "move": "sway", "repeat": true}} ] } },
+  { "id": "arrows", "group": "racing", "name": "Arrows",
+    "animation": { "duration_ms": 1200, "tracks": [
+      {"motion": "pattern", "colors": ["#ffae00"], "pattern": {"frames": [["...1.......1.......1....", "...11......11......11...", "1111111.1111111.1111111.", "1111111.1111111.1111111.", "...11......11......11...", "...1.......1.......1...."]], "move": "slide", "repeat": true}} ] } },
   { "id": "lightning", "group": "nature", "name": "Lightning",
     "animation": { "duration_ms": 2000, "tracks": [
       {"motion": "still", "colors": ["#02060f"]},
@@ -252,7 +276,7 @@
   { "id": "ripple", "group": "motion", "name": "Ripple",
     "animation": { "duration_ms": 1900, "tracks": [
       {"motion": "still", "colors": ["#000a14"]},
-      {"motion": "ring", "colors": ["#00ffff", "#006eff"], "size": 0.25, "runs": 2} ] } },
+      {"motion": "ring", "colors": ["#00ffff", "#006eff"], "runs": 2, "size": 0.25} ] } },
   { "id": "colour_cycle", "group": "motion", "name": "Colour cycle",
     "animation": { "duration_ms": 3000, "tracks": [
       {"motion": "cycle"} ] } },
@@ -276,6 +300,15 @@
   { "id": "colour_drift", "group": "motion", "name": "Colour drift",
     "animation": { "duration_ms": 3000, "tracks": [
       {"motion": "drift"} ] } },
+  { "id": "chevrons", "group": "motion", "name": "Chevrons",
+    "animation": { "duration_ms": 1600, "tracks": [
+      {"motion": "pattern", "colors": ["#00e5ff"], "pattern": {"frames": [["11......11......11......", ".11......11......11.....", "..11......11......11....", "..11......11......11....", ".11......11......11.....", "11......11......11......"]], "move": "slide", "repeat": true}} ] } },
+  { "id": "equaliser", "group": "motion", "name": "Equaliser",
+    "animation": { "duration_ms": 1600, "tracks": [
+      {"motion": "pattern", "colors": ["#20e060", "#ffd000", "#ff3030"], "pattern": {"frames": [["............", ".....2..2.2.", "..2..2..2.2.", "1.1..1.11.1.", "111..1.11.11", "111111111111"], ["........3.3.", "..2.....2.2.", "..2..2.22.2.", "..1..1.11.1.", "1.11.1.11.1.", "111111111111"], ["............", ".....2..2.2.", "..2..2..2.2.", "..11.1.11.1.", ".11111.1111.", "111111111111"], ["..........3.", "..2..2....2.", "..2..2..2.2.", "..1.11..111.", "1.111111111.", "111111111111"], ["..3.......3.", "..2.....2.2.", "..2.22..222.", "..1.111.111.", "1.1.111.111.", "111111111111"], ["..3.......3.", "..2......22.", "..2.2...222.", "1.1.11..111.", "111.111.1111", "111111111111"], ["..3.......3.", "..2.2...2.2.", "2.2.2...222.", "1.1.1...111.", "111.11.1111.", "111111111111"], ["....3.....3.", "2.2.2...222.", "2.2.2...222.", "111.11..111.", "111.11.11111", "111111111111"]], "fade": 0.5}} ] } },
+  { "id": "falling_blocks", "group": "motion", "name": "Falling blocks",
+    "animation": { "duration_ms": 3720, "tracks": [
+      {"motion": "pattern", "colors": ["#00e5ff", "#ff40c0", "#ffd000", "#40ff70"], "pattern": {"frames": [["....11......", "....11......", "............", "............", "............", "............"], ["............", "....11......", "....11......", "............", "............", "............"], ["............", "............", "....11......", "....11......", "............", "............"], ["............", "............", "............", "....11......", "....11......", "............"], ["............", "............", "............", "............", "....11......", "....11......"], ["........22..", "........22..", "............", "............", "....11......", "....11......"], ["............", "........22..", "........22..", "............", "....11......", "....11......"], ["............", "............", "........22..", "........22..", "....11......", "....11......"], ["............", "............", "............", "........22..", "....11..22..", "....11......"], ["............", "............", "............", "............", "....11..22..", "....11..22.."], ["33..........", "33..........", "............", "............", "....11..22..", "....11..22.."], ["............", "33..........", "33..........", "............", "....11..22..", "....11..22.."], ["............", "............", "33..........", "33..........", "....11..22..", "....11..22.."], ["............", "............", "............", "33..........", "33..11..22..", "....11..22.."], ["............", "............", "............", "............", "33..11..22..", "33..11..22.."], ["..........44", "..........44", "............", "............", "33..11..22..", "33..11..22.."], ["............", "..........44", "..........44", "............", "33..11..22..", "33..11..22.."], ["............", "............", "..........44", "..........44", "33..11..22..", "33..11..22.."], ["............", "............", "............", "..........44", "33..11..2244", "33..11..22.."], ["............", "............", "............", "............", "33..11..2244", "33..11..2244"], ["..11........", "..11........", "............", "............", "33..11..2244", "33..11..2244"], ["............", "..11........", "..11........", "............", "33..11..2244", "33..11..2244"], ["............", "............", "..11........", "..11........", "33..11..2244", "33..11..2244"], ["............", "............", "............", "..11........", "331111..2244", "33..11..2244"], ["............", "............", "............", "............", "331111..2244", "331111..2244"], ["......22....", "......22....", "............", "............", "331111..2244", "331111..2244"], ["............", "......22....", "......22....", "............", "331111..2244", "331111..2244"], ["............", "............", "......22....", "......22....", "331111..2244", "331111..2244"], ["............", "............", "............", "......22....", "331111222244", "331111..2244"], ["............", "............", "............", "............", "331111222244", "331111222244"], ["............", "............", "............", "............", "............", "............"]]}} ] } },
   { "id": "breathing", "group": "calm", "name": "Breathing",
     "animation": { "duration_ms": 4000, "tracks": [
       {"motion": "breathe", "runs": 0.75} ] } },
@@ -287,7 +320,7 @@
       {"motion": "halo", "colors": ["#ffd090", "#ff8020", "#802000", "#1a0400"], "origin": [0.5, 0.6]} ] } },
   { "id": "deep_sea", "group": "calm", "name": "Deep sea",
     "animation": { "duration_ms": 6000, "tracks": [
-      {"motion": "water", "colors": ["#000818", "#002a60", "#2080c0"], "size": 0.8, "runs": 0.5} ] } },
+      {"motion": "water", "colors": ["#000818", "#002a60", "#2080c0"], "runs": 0.5, "size": 0.8} ] } },
   { "id": "lavender", "group": "calm", "name": "Lavender",
     "animation": { "duration_ms": 3000, "tracks": [
       {"motion": "span", "colors": ["#3010a0", "#7030e0", "#c050d0", "#ff70b0"]} ] } },
@@ -304,5 +337,8 @@
   { "id": "blue_sky", "group": "calm", "name": "Blue sky",
     "animation": { "duration_ms": 3000, "tracks": [
       {"motion": "sky"},
-      {"motion": "clouds", "colors": ["#ffffff"]} ] } }
+      {"motion": "clouds", "colors": ["#ffffff"]} ] } },
+  { "id": "music_notes", "group": "calm", "name": "Music notes",
+    "animation": { "duration_ms": 6000, "tracks": [
+      {"motion": "pattern", "colors": ["#b388ff", "#80d8ff"], "angle": 180, "pattern": {"frames": [[".....111.........222....", ".....1.1.........2.2....", ".....1.1.........2.2....", ".....1...........2......", "...111.........222......", "...111.........222......"]], "move": "slide", "repeat": true}} ] } }
 ]

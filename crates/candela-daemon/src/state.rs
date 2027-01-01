@@ -1001,6 +1001,7 @@ impl AppState {
         let none = std::collections::BTreeSet::new();
         let new = if let ScanKind::Auto { new } = kind { new } else { &none };
         notes.extend(self.lcds.rescan_new(&cfg, &self.overrides, &self.lcd_env(), &off, user, new));
+        self.screen_devices();
         self.save_moved_screens();
         crate::handback::after_scan(self);
         notes
@@ -1043,6 +1044,7 @@ impl AppState {
         let notes = self
             .lcds
             .rescan_with(&cfg, &self.overrides, &self.lcd_env(), &off, true);
+        self.screen_devices();
         self.save_moved_screens();
         crate::handback::after_scan(self);
         notes
@@ -1118,6 +1120,8 @@ impl AppState {
                 out.entry(lcd.clone()).or_insert_with(|| (d.info.id.clone(), name, settings.enabled));
             }
         }
+        // Screens in the colours of their own device's lighting look it up here.
+        self.lcds.lighting.set_owners(out.iter().map(|(lcd, d)| (lcd.clone(), d.0.clone())));
         out
     }
 
@@ -1143,6 +1147,7 @@ impl AppState {
                 let processes = Arc::clone(&self.game_ctx.processes);
                 Arc::new(move |name: &str| processes.is_running(name))
             },
+            lighting: Arc::clone(&self.lcds.lighting),
         }
     }
 }

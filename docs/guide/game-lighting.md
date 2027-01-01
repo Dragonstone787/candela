@@ -33,6 +33,10 @@ SteelSeries games work in a similar way. Some send colours along with their even
 keyboard, with health on the F keys and ammunition below it, and short effects for what happens. ASUS has 19 finished
 effects that games can ask for by name, "Scene_snow" for example, and Candela draws its own for each.
 
+Each Corsair, SteelSeries and ASUS game has a page of its own in **Games**. It lists what the game says, and you can try
+each one, switch it off or give it a look of your own. See [Make your own game
+effects](game-effects.md#games-that-light-their-own-devices).
+
 Only Razer Chroma has been tried with real games, the others with test programs.
 
 Many Chroma games since 2019 and some Logitech games only accept the maker's signed library, and Candela can't light

@@ -7,6 +7,7 @@
 
 import { drawAnimation } from '../js/lib/animation.js';
 import { inArea } from '../js/lib/areas.js';
+import { valueNow } from '../js/lib/game-effects.js';
 import { MAKER_GAMES, fullName } from './match.js';
 
 /** @typedef {import('../js/lib/animation.js').Light} Cell */
@@ -83,11 +84,7 @@ export class Effects {
 
   /** The value an effect looks at. @param {any} e @param {Signals} s */
   valueOf(e, s) {
-    const w = e.when ?? {};
-    const v = s[w.signal];
-    if (typeof v !== 'number') return null;
-    if (typeof w.of === 'number') return w.of ? (v / w.of) * 100 : null;
-    return v;
+    return valueNow(e, s);
   }
 
   /** Moves the effects on. @param {any[]} effects @param {Signals} s @param {number} time */

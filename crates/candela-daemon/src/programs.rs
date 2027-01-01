@@ -209,6 +209,13 @@ pub(crate) fn is_no_game(no_games: &BTreeSet<String>, process: &str) -> bool {
     NEVER_A_GAME.contains(&name.as_str()) || no_games.contains(&name)
 }
 
+/// The installed games as the last look found them, at once (none before it; the first
+/// look starts in the background).
+pub(crate) fn installed_games() -> Vec<InstalledGame> {
+    no_games();
+    installed_of(&SCAN).into_iter().map(|s| s.game).collect()
+}
+
 /// The installed games as the last look found them; none before it.
 fn installed_of(scan: &Mutex<Option<Scan>>) -> Vec<Scanned> {
     lock(scan).as_ref().map(|(_, games)| games.clone()).unwrap_or_default()

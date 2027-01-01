@@ -15,14 +15,16 @@
 pub mod defaults;
 mod fallback;
 pub mod layout;
+pub mod lighting;
 pub mod text;
 pub mod time;
 
 pub use layout::{
     Background, Bar, CircleShape, ClockHands, Color, Corners, Element, Group, ImageElement, LabelPos,
-    Layout, Particles, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
+    Layout, LitColours, Particles, Plate, RectShape, Rgba8, Ring, Role, Shadow, Sparkline, Stop, Text, Theme,
     Threshold, ValueText, When, color_at, threshold_color,
 };
+pub use lighting::Lighting;
 pub use text::{Align, FontStyle};
 pub use time::LocalTime;
 
@@ -35,7 +37,7 @@ use std::time::{Duration, Instant};
 use text::Font;
 use tiny_skia::{
     FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint,
-    Path, PathBuilder, Pattern, Pixmap, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke,
+    Path, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke,
     SweepGradient, Transform,
 };
 
@@ -290,6 +292,55 @@ fn value_color(v: &ValueText, value: Option<f64>) -> Rgba8 {
         let f = value.map_or(0.0, |x| ((x as f32 - v.min) / span).clamp(0.0, 1.0));
         color_at(&v.colors, f, v.color.rgba())
     }
+}
+
+/// `cells` (opaque) stretched smooth over `width` × `height`, in two passes of a cubic
+/// B-spline, which softens a little as it goes: the cells of the lights' picture don't
+/// show. Done by hand, as a pattern fill of the whole screen costs several times more.
+fn stretch(cells: &Pixmap, width: u32, height: u32) -> Option<Pixmap> {
+    let (cw, ch) = (cells.width() as usize, cells.height() as usize);
+    let (w, h) = (width as usize, height as usize);
+    // For each place along a side, the four cells around it and how much each counts.
+    let taps = |out: usize, cells: usize| -> Vec<([usize; 4], [f32; 4])> {
+        (0..out)
+            .map(|o| {
+                let x = (o as f32 + 0.5) * cells as f32 / out as f32 - 0.5;
+                let (i, t) = (x.floor(), x - x.floor());
+                let at = [-1.0, 0.0, 1.0, 2.0].map(|d: f32| (i + d).clamp(0.0, cells as f32 - 1.0) as usize);
+                let weights = [
+                    (1.0 - t).powi(3) / 6.0,
+                    (3.0 * t.powi(3) - 6.0 * t * t + 4.0) / 6.0,
+                    (-3.0 * t.powi(3) + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
+                    t.powi(3) / 6.0,
+                ];
+                (at, weights)
+            })
+            .collect()
+    };
+    let (across, down) = (taps(w, cw), taps(h, ch));
+    let src = cells.data();
+    // Each row of cells stretched across first.
+    let mut rows = vec![0f32; ch * w * 3];
+    for r in 0..ch {
+        for (x, (at, k)) in across.iter().enumerate() {
+            for c in 0..3 {
+                rows[(r * w + x) * 3 + c] = (0..4).map(|i| f32::from(src[(r * cw + at[i]) * 4 + c]) * k[i]).sum();
+            }
+        }
+    }
+    let mut out = Pixmap::new(width, height)?;
+    let data = out.data_mut();
+    for (y, (at, k)) in down.iter().enumerate() {
+        for x in 0..w {
+            let px = &mut data[(y * w + x) * 4..(y * w + x) * 4 + 4];
+            for c in 0..3 {
+                let v: f32 = (0..4).map(|i| rows[(at[i] * w + x) * 3 + c] * k[i]).sum();
+                px[c] = v.round().clamp(0.0, 255.0) as u8;
+            }
+            px[3] = 255;
+        }
+    }
+    Some(out)
 }
 
 fn read_value(values: &dyn Values, name: &str) -> Option<f64> {
@@ -595,7 +646,17 @@ pub struct Renderer {
     width: u32,
     height: u32,
     shape: LcdShape,
+    /// The layout as given, and as drawn ([`Layout::resolved`], or
+    /// [`Layout::resolved_lit`] in the lighting's colours).
+    source: Layout,
     layout: Layout,
+    /// The lighting's colours, as last set ([`Renderer::set_lighting`]), and the lights
+    /// as the background, ready to draw, with how much of them shows.
+    lighting: Option<Lighting>,
+    backdrop: Option<(Pixmap, f32)>,
+    /// That background stretched over the screen, by the cells it was made of: made once
+    /// for each new picture of the lights, as stretching it at every frame costs a lot.
+    backdrop_full: Option<(Vec<u8>, Pixmap)>,
     font: Font,
     images: HashMap<String, Slot>,
     /// The time of the frame being drawn (animated pictures show its frame).
@@ -631,6 +692,10 @@ impl Renderer {
             height,
             shape,
             layout: layout.resolved(),
+            source: layout,
+            lighting: None,
+            backdrop: None,
+            backdrop_full: None,
             font,
             images: HashMap::new(),
             clock: Duration::ZERO,
@@ -658,7 +723,8 @@ impl Renderer {
     pub fn set_layout(&mut self, layout: Layout) -> Result<(), String> {
         layout.validate()?;
         self.font.set_style(layout.theme.as_ref().map(|t| t.font).unwrap_or_default());
-        self.layout = layout.resolved();
+        self.source = layout;
+        self.apply_lighting();
         self.base = None;
         self.previous = None;
         self.drawn = None;
@@ -666,6 +732,63 @@ impl Renderer {
         self.history.clear();
         self.orbits.clear();
         Ok(())
+    }
+
+    /// Draws the layout in the colours of the lighting from now on (`None`: in its
+    /// own). Whether that changes the picture: lighting that looks the same as before
+    /// ([`Lighting::looks_like`]) changes nothing, so nothing needs drawing. Gauges
+    /// keep gliding and graphs their history.
+    pub fn set_lighting(&mut self, lighting: Option<Lighting>) -> bool {
+        let same = match (&self.lighting, &lighting) {
+            (None, None) => true,
+            (Some(a), Some(b)) => a.looks_like(b),
+            _ => false,
+        };
+        if same {
+            return false;
+        }
+        self.lighting = lighting;
+        self.apply_lighting();
+        self.base = None;
+        self.drawn = None;
+        true
+    }
+
+    /// The lighting's colours drawn now, readable on the layout's background, if any.
+    pub fn lit_colours(&self) -> Option<LitColours> {
+        let l = self.lighting.as_ref()?;
+        Some(lighting::lit_colours(&self.source, l, self.backdrop.as_ref().map(|(p, _)| p.data())))
+    }
+
+    /// Resolves the layout in the lighting's colours (see [`Renderer::set_lighting`])
+    /// and gets its background ready.
+    fn apply_lighting(&mut self) {
+        let Some(l) = &self.lighting else {
+            self.layout = self.source.resolved();
+            self.backdrop = None;
+            return;
+        };
+        // A picture the layout has as its background stays.
+        let pictured = matches!(self.source.background, Background::Image { .. });
+        self.backdrop = match &l.backdrop {
+            Some(b) if !pictured && l.amount > 0.0 => {
+                let rgb = lighting::backdrop_for(&self.source, &b.rgb);
+                Pixmap::new(b.cols, b.rows).map(|mut p| {
+                    for (px, c) in p.data_mut().chunks_exact_mut(4).zip(rgb.chunks_exact(3)) {
+                        px.copy_from_slice(&[c[0], c[1], c[2], 255]);
+                    }
+                    (p, l.amount)
+                })
+            }
+            _ => None,
+        };
+        self.backdrop_full = match (&self.backdrop, self.backdrop_full.take()) {
+            (Some((cells, _)), Some((made_of, full))) if made_of == cells.data() => Some((made_of, full)),
+            (Some((cells, _)), _) => stretch(cells, self.width, self.height).map(|full| (cells.data().to_vec(), full)),
+            (None, _) => None,
+        };
+        let lit = lighting::lit_colours(&self.source, l, self.backdrop.as_ref().map(|(p, _)| p.data()));
+        self.layout = self.source.resolved_lit(Some(lit));
     }
 
     /// Whether the layout has a graph, which needs its values also while it isn't shown.
@@ -1103,6 +1226,11 @@ impl Renderer {
                         .fill_rect(full, &solid(shade), Transform::identity(), None);
                 }
             }
+        }
+        // The lights over the layout's own background, as far as they show.
+        if let (Some((_, amount)), Some((_, lights))) = (&self.backdrop, &self.backdrop_full) {
+            let paint = PixmapPaint { opacity: amount.clamp(0.0, 1.0), ..Default::default() };
+            self.pixmap.draw_pixmap(0, 0, lights.as_ref(), &paint, Transform::identity(), None);
         }
     }
 

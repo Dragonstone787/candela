@@ -19,6 +19,7 @@ import { round } from './pc.js';
 import { Readings, inWords, movePower, soundAt } from './readings.js';
 import { ROUTES } from './routes.js';
 import { drawLayout, monitorLayout } from './screens.js';
+import { demoLights, lightingNow } from '../js/lib/lcd-lighting.js';
 import { Sessions } from './sessions.js';
 import { Store, stampOf } from './state.js';
 import { cardsOf, reset } from './tuning.js';
@@ -459,9 +460,17 @@ export class DemoService {
     const slots = settings.mode === 'hardware_monitor' ? (settings.hw_monitor?.slots ?? []) : [];
     return {
       ...lcd, settings, mode_now: settings.mode,
-      status: { ...lcd.status, mode: settings.mode, readings: lcd.device?.id === 'virtual:aio' ? Object.fromEntries(['aio.coolant_temp', 'aio.fan_rpm', 'aio.pump_rpm'].map((n) => [n, signals[n]])) : {},
+      status: { ...lcd.status, mode: settings.mode, lighting: this.litNow(lcd, settings), readings: lcd.device?.id === 'virtual:aio' ? Object.fromEntries(['aio.coolant_temp', 'aio.fan_rpm', 'aio.pump_rpm'].map((n) => [n, signals[n]])) : {},
         slots: slots.map((/** @type {any} */ s) => ({ ...s, value: s.value.replace(/\{([^{}:]+)(?::(\d))?\}/g, (/** @type {string} */ _, /** @type {string} */ n, /** @type {string} */ d) => signals[n]?.toFixed(Number(d ?? 0)) ?? '--') })) },
     };
+  }
+
+  /** What a dashboard shows of the lighting now (lib/lcd-lighting.js), or null. @param {any} lcd @param {any} settings @param {any} [layout] */
+  litNow(lcd, settings, layout) {
+    const set = settings.mode === 'dashboard' && isObj(settings.lighting) ? settings.lighting : null;
+    if (!set) return null;
+    layout ??= typeof settings.layout === 'string' ? this.recorded['/api/lcd/presets']?.is?.presets?.find((/** @type {any} */ p) => p.id === settings.layout)?.layout : settings.layout;
+    return lightingNow(layout ?? {}, demoLights(this.lights, String(set.from ?? 'own'), lcd.device?.id), set, { width: lcd.info.width, height: lcd.info.height });
   }
 
   /** @param {string} id */
@@ -473,13 +482,13 @@ export class DemoService {
 
   /** The picture on a screen. @param {string} id @returns {Promise<Answer>} */
   async picture(id) {
-    const { info, settings } = this.lcd(id), t = this.now(), size = { width: info.width, height: info.height, round: info.shape === 'round' };
+    const { info, settings, device } = this.lcd(id), t = this.now(), size = { width: info.width, height: info.height, round: info.shape === 'round' };
     let layout = settings.layout;
     if (settings.mode === 'hardware_monitor') layout = monitorLayout(settings.hw_monitor, size);
     else if (typeof layout === 'string') layout = (await this.file('/api/lcd/presets')).presets.find((/** @type {any} */ p) => p.id === layout)?.layout;
     if (settings.mode === 'off' || settings.mode === 'idle') layout = { background: { type: 'solid', color: '#000000' }, elements: [] };
     if (!layout) throw this.refuse(404);
-    return { status: 200, type: 'image/svg+xml', headers: { ETag: `"${Math.floor(t * 30)}-${JSON.stringify(settings).length}"` }, body: drawLayout(layout, size, this.readings.drawn(t), new Date(t * 1000)) };
+    return { status: 200, type: 'image/svg+xml', headers: { ETag: `"${Math.floor(t * 30)}-${JSON.stringify(settings).length}"` }, body: drawLayout(layout, size, this.readings.drawn(t), new Date(t * 1000), this.litNow({ info, device }, settings, layout)) };
   }
 
   /* ─── On-screen display ─── */

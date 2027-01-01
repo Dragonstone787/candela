@@ -8,6 +8,7 @@ use candela_games::aura::{Aura, MAX_BODY, PORT};
 use candela_games::chroma::ChromaHub;
 use candela_games::chroma::served::{Reply, Sender};
 use candela_games::files;
+use candela_games::maker_games::MakerGames;
 use candela_lcd::picture::{self, Limits};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
@@ -36,8 +37,10 @@ pub(super) struct Asus {
 }
 
 impl Asus {
-    pub(super) fn new(hub: &Arc<ChromaHub>) -> Self {
-        Self::on_port(hub, PORT)
+    pub(super) fn new(hub: &Arc<ChromaHub>, makers: &Arc<MakerGames>) -> Self {
+        let mut asus = Self::on_port(hub, PORT);
+        asus.games = asus.games.with_register(Arc::clone(makers));
+        asus
     }
 
     fn on_port(hub: &Arc<ChromaHub>, port: u16) -> Self {

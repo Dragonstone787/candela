@@ -376,6 +376,7 @@ const PAIRED_COMPUTERS_MAY: &[(&str, &str)] = &[
     // Carries its adapter's own token.
     ("POST", "/api/adapters/{id}/push"),
     // Game lighting.
+    ("POST", "/api/games/{id}/names/try"),
     ("PUT", "/api/games/wt/overg-warning"),
     ("PUT", "/api/games/wt/overspeed-warning"),
     // What the pages show: thresholds, dashboards, min and max, where a card's sensors are drawn.
@@ -1395,6 +1396,7 @@ const READS: &[(&str, Reads)] = &[
     ("/api/games/icons/{id}", Paired),
     ("/api/games/keys", Paired),
     ("/api/games/keys/{id}", Paired),
+    ("/api/games/{id}/names", Paired),
     ("/api/games/wt/overg-warning", Paired),
     ("/api/games/wt/overspeed-warning", Paired),
     ("/api/gpu", Paired),

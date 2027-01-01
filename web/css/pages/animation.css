@@ -245,7 +245,7 @@ cd-pattern-pad { display: block; min-width: 0; }
 .pat-text cd-input { flex: 0 1 140px; }
 
 /* The frames: small pictures that wrap onto more lines, so that a finger drags them. */
-.pat-frames { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-8); min-width: 0; --pat-thumb-off: color-mix(in srgb, var(--text) 9%, transparent); }
+.pat-frames { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--sp-8); min-width: 0; --pat-thumb-off: var(--line); }
 .pat-thumbs { display: flex; flex-wrap: wrap; gap: var(--sp-8); min-width: 0; flex: 0 1 auto; padding: 2px; }
 .pat-thumb { position: relative; display: grid; justify-items: center; gap: var(--sp-2); cursor: pointer; touch-action: none; border-radius: var(--r-6); }
 .pat-thumb:focus { outline: none; }

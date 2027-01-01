@@ -87,7 +87,18 @@ control: any program on this PC could claim another's name, just as it can chang
 
 The game's lighting replaces the scene on every device with `reactions` on, mapped by where the device's keys and zones
 are (see [Lighting that comes from games](../games/lighting-from-games.md)). Game reactions and highlights still draw
-over it.
+over it, and reactions and game effects with `under` beneath it, where it leaves the lights dark.
+
+## Games of their own
+
+What a game says through Corsair's, SteelSeries' or ASUS' SDK also makes it a game of its own, as the integrations
+are: `GET /api/games` lists it with `source: "maker"`, and its names are events and signals such as
+`icue_farcry6.fc6_spotted` (see [Games that light through a maker's program](games.md#games-that-light-through-a-makers-program)).
+A blocked game and the games of a source that is switched off send nothing onto the bus.
+
+The running profile can change how a name looks. A reaction or game effect on exactly that name takes the place of
+Candela's look for it: the game's stage leaves the name out, and so do SteelSeries' bars and ASUS' health bar and presets. The game then counts as showing light only for what is left. The service looks at the profile's rules again
+whenever its scene changes.
 
 ## Asking and testing
 

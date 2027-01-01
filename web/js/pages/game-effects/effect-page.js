@@ -15,7 +15,7 @@ import { messages } from '../../lib/i18n.js';
 import { editHistory } from '../../lib/edit-history.js';
 import { newAnimation } from '../../lib/animations.js';
 import {
-  addLevel, barRange, isShare, levelAt, MOST_LEVELS, MOST_ONLY, newEffectId, onStep, rangeOf, removeLevel, splitLevel, stepOf, withBorder, withEffect,
+  addLevel, barRange, isShare, levelAt, MOST_LEVELS, MOST_ONLY, newEffectId, onStep, rangeOf, removeLevel, splitLevel, stepOf, valueNow, wholesOf, withBorder, withEffect,
 } from '../../lib/game-effects.js';
 import { loadCatalog } from '../game-settings.js';
 import { askName } from '../../editors/ask-name.js';
@@ -48,6 +48,9 @@ const t = messages('games.effects.page', {
   change: 'Change',
   often: 'How often',
   what: 'What it follows',
+  of: 'Share of',
+  ofNothing: 'As it is',
+  ofWhat: '% of {name}',
   up: 'Up',
   down: 'Down',
   any: 'Any way',
@@ -227,11 +230,7 @@ export class CdGameEffectPage extends CdElement {
 
   /** The value now as the effect sees it (null: none). @param {any} [e] */
   liveValue(e = this._effect) {
-    const w = e?.when;
-    if (!this._values || w?.type !== 'value') return null;
-    const v = this._values[w.signal];
-    if (typeof v !== 'number') return null;
-    return w.of ? (v / w.of) * 100 : v;
+    return valueNow(e, this._values);
   }
 
   get signals() { return this._game?.signals ?? []; }
@@ -244,7 +243,7 @@ export class CdGameEffectPage extends CdElement {
   get scale() { return this._effect?.when?.type !== 'event' && !this._effect?.when?.of && isShare(this.signal) ? 100 : 1; }
 
   /** The unit of the fields. */
-  get unit() { return this.scale === 100 ? '%' : this._effect?.when?.type === 'event' ? '' : this.signal?.unit ?? ''; }
+  get unit() { return this.scale === 100 || this._effect?.when?.of ? '%' : this._effect?.when?.type === 'event' ? '' : this.signal?.unit ?? ''; }
 
   /** @param {number} v */
   fmt(v) { return valueText(v, this.signal, this._effect?.when); }
@@ -276,7 +275,13 @@ export class CdGameEffectPage extends CdElement {
     const next = { ...this._effect, when: { ...this._effect.when, ...fields } };
     const now = barRange(next, this.signals);
     next.levels = rescale(next.levels, was, now);
-    if (next.when.type !== 'value') { delete next.blend; delete next.bar; delete next.margin; }
+    if (next.when.type !== 'value') { delete next.blend; delete next.bar; delete next.margin; } else if (was[0] !== now[0] || was[1] !== now[1]) {
+      // The bar and the margin keep their share of the new range.
+      const k = (now[1] - now[0]) / Math.max(1e-9, was[1] - was[0]), step = stepOf(now);
+      const to = (/** @type {number} */ v) => onStep(now[0] + (v - was[0]) * k, step);
+      if (next.bar) next.bar = { ...next.bar, from: to(num(next.bar.from, was[0])), to: to(num(next.bar.to, was[1])) };
+      if (num(next.margin, 0) > 0) next.margin = onStep(num(next.margin) * k, step);
+    }
     this._test = clamp(this._test ?? now[0], now[0], now[1]);
     this.change(next);
   }
@@ -417,20 +422,24 @@ export class CdGameEffectPage extends CdElement {
     const values = g.signals.map((s) => ({ value: s.name, label: signalName(s) }));
     const events = g.events.map((ev) => ({ value: ev.name, label: eventName(ev, g.id) }));
     const value = w.type === 'value';
+    const wholes = value ? wholesOf(this.signal, g.signals, w.of) : [];
     const chip = (/** @type {string} */ label, /** @type {boolean} */ on, /** @type {() => void} */ run, /** @type {string} */ title, /** @type {string} */ role) => html`<button type="button"
       class=${`anim-chip${on ? ' is-on' : ''}`} aria-pressed=${String(on)} title=${title} data-role=${role} @click=${run}>${label}</button>`;
     return html`<div class="gfe-when-row">
       <span class="gfe-label">${t('when')}</span>
       <cd-select small hide-label label=${t('what')} class="gfe-what" .value=${w.type === 'event' ? w.event : w.signal}
         .options=${w.type === 'event' ? events : values}
-        @change=${(/** @type {any} */ ev) => this.setWhen(w.type === 'event' ? { event: ev.currentTarget.value } : { signal: ev.currentTarget.value })}></cd-select>
+        @change=${(/** @type {any} */ ev) => this.setWhen(w.type === 'event' ? { event: ev.currentTarget.value } : { signal: ev.currentTarget.value, of: undefined })}></cd-select>
       <cd-segmented small label=${t('when')} hide-label .value=${w.type}
         .options=${[{ value: 'value', label: t('value'), disabled: !values.length }, { value: 'change', label: t('change'), disabled: !values.length }, { value: 'event', label: t('often'), disabled: !events.length }]}
         @change=${(/** @type {any} */ ev) => this.setType(ev.currentTarget.value)}></cd-segmented>
+      ${wholes.length ? html`<cd-select small hide-label class="gfe-of" label=${t('of')} .value=${w.of ?? ''} data-role="of"
+          .options=${[{ value: '', label: t('ofNothing') }, ...wholes.map((s) => ({ value: s.name, label: t('ofWhat', { name: signalName(s) }) }))]}
+          @change=${(/** @type {any} */ ev) => this.setWhen({ of: ev.currentTarget.value || undefined })}></cd-select>` : nothing}
       ${w.type === 'change' ? html`<cd-segmented small label=${t('change')} hide-label .value=${w.way ?? 'any'}
           .options=${[{ value: 'up', label: t('up') }, { value: 'down', label: t('down') }, { value: 'any', label: t('any') }]}
           @change=${(/** @type {any} */ ev) => this.setWhen({ way: ev.currentTarget.value })}></cd-segmented>
-        <cd-number size="s" layout="row" label=${t('within')} unit="s" min="0.1" max="60" step="0.1" .value=${num(w.within_ms, 1000) / 1000}
+        <cd-number size="s" layout="row" label=${t('within')} unit="s" min="0.1" max="600" step="0.1" .value=${num(w.within_ms, 1000) / 1000}
           @change=${(/** @type {any} */ ev) => this.setWhen({ within_ms: Math.round(num(ev.currentTarget.value, 1) * 1000) })}></cd-number>` : nothing}
       ${w.type === 'event' ? html`<cd-segmented small label=${t('often')} hide-label .value=${w.count_ms ? 'count' : 'each'}
           .options=${[{ value: 'each', label: t('each') }, { value: 'count', label: t('counted') }]}
@@ -556,7 +565,7 @@ export class CdGameEffectPage extends CdElement {
       <cd-button ghost icon-only icon="undo" label=${t('undo')} data-role="undo" ?disabled=${!this.history.canUndo} @click=${() => this.undo()}></cd-button>
       <cd-button ghost icon-only icon="redo" label=${t('redo')} data-role="redo" ?disabled=${!this.history.canRedo} @click=${() => this.redo()}></cd-button>
       <cd-switch .checked=${e.enabled !== false} text=${t('enabled')} data-role="enabled" @change=${(/** @type {any} */ ev) => this.set({ enabled: ev.currentTarget.checked })}></cd-switch>
-      <cd-switch .checked=${this._trying} text=${t('onLights')} title=${t('onLightsHelp')} data-role="on-lights" @change=${(/** @type {any} */ ev) => this.setTrying(ev.currentTarget.checked)}></cd-switch>
+      <span class="gfe-head-last"><cd-switch .checked=${this._trying} text=${t('onLights')} title=${t('onLightsHelp')} data-role="on-lights" @change=${(/** @type {any} */ ev) => this.setTrying(ev.currentTarget.checked)}></cd-switch>
       <cd-menu placement="bottom-end" label=${t('more', { name: e.name })} .items=${[
         { label: t('rename'), icon: 'edit', run: () => this.rename() },
         { label: t('duplicate'), icon: 'dup', run: () => this.duplicate() },
@@ -565,7 +574,7 @@ export class CdGameEffectPage extends CdElement {
         ...(isMakerId(this._game?.id ?? '') || e.under ? [{ separator: /** @type {const} */ (true) }, { label: t('beneath'), checked: !!e.under, run: () => this.set({ under: !e.under || undefined }) }] : []),
         { separator: true },
         { label: t('delete'), icon: 'trash', danger: true, run: () => this.deleteEffect() },
-      ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu>`;
+      ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu></span>`;
     return html`<cd-page heading=${e.name} .crumbs=${crumbs} .actions=${actions}>
       <div class="gfe">
         <section class="gfe-when panel" aria-label=${t('when')}>

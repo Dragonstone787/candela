@@ -74,6 +74,7 @@ mod sources;
 pub mod installed;
 pub mod keys;
 pub mod library;
+pub mod maker_games;
 mod templates;
 mod tokens;
 mod wt;

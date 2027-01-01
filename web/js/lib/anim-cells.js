@@ -5,6 +5,7 @@
 // Each is a "piece": its size in millimetres, its body, its lights and the cells
 // js/lib/animation.js draws. No DOM.
 
+import { lightSeed } from './animation.js';
 import { isObj, num } from './util.js';
 import { capLabel, placeOf } from './key-places.js';
 import { boardOf } from './board.js';
@@ -59,7 +60,7 @@ export function piecesOf({ devices, layout, drawings }) {
       const keyName = typeof names[i] === 'string' ? names[i] : '';
       const key = kind === 'keyboard' && keyName ? placeOf(keyName) : null;
       lights.push({ x: l ? num(l.x) : x * W, y: l ? num(l.y) : y * H, w: l ? num(l.w) : 0, h: l ? num(l.h) : 0, shape: l?.shape === 'key' ? 'key' : l?.shape === 'rect' ? 'rect' : 'dot', key, label: kind === 'keyboard' ? (key ? capLabel(key) : keyName) : undefined });
-      cells.push({ x, y, cx: num(at[0], x), cy: num(at[1], y), device: d.id, kind, led: i, key, few: kind !== 'keyboard' });
+      cells.push({ x, y, cx: num(at[0], x), cy: num(at[1], y), seed: lightSeed(String(d.id), i), device: d.id, kind, led: i, key, few: kind !== 'keyboard' });
     }
     const paths = Array.isArray(dr?.paths) ? dr.paths.filter(isObj) : [];
     const joined = (/** @type {(p: any) => boolean} */ which) => paths.filter(which).map((p) => String(p.d ?? '')).join(' ') || null;
@@ -92,7 +93,7 @@ export function plainPieces() {
   /** @param {string} id @param {string} kind @param {number} w @param {number} h @param {Light[]} lights @param {string | null} body */
   const piece = (id, kind, w, h, lights, body, round = false) => ({
     id, kind, name: id, keys: kind === 'keyboard', w, h, body, round, lights,
-    cells: lights.map((l, i) => ({ x: l.x / w, y: l.y / h, cx: l.x / w, cy: l.y / h, device: id, kind, led: i, key: l.key, few: kind !== 'keyboard' })),
+    cells: lights.map((l, i) => ({ x: l.x / w, y: l.y / h, cx: l.x / w, cy: l.y / h, seed: lightSeed(id, i), device: id, kind, led: i, key: l.key, few: kind !== 'keyboard' })),
   });
   return [
     piece('plain:keyboard', 'keyboard', kw, kh, keys, `M6 0H${kw - 6}A6 6 0 0 1 ${kw} 6V${kh - 6}A6 6 0 0 1 ${kw - 6} ${kh}H6A6 6 0 0 1 0 ${kh - 6}V6A6 6 0 0 1 6 0Z`),

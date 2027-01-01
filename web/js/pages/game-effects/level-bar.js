@@ -109,9 +109,17 @@ export class CdLevelBar extends CdElement {
     const first = levels.length ? num(levels[0].from) : hi;
     const live = typeof this.live === 'number' && Number.isFinite(this.live) ? this.live : null;
     const test = typeof this.test === 'number' && Number.isFinite(this.test) ? this.test : null;
-    // The numbers under the bar: its ends and each border, those too close to the one before left out.
+    // The numbers under the bar: its ends and each border, those too close to another left out.
     const marks = [lo, ...levels.map((l) => num(l.from)).filter((v) => v > lo && v < hi), hi];
-    const shown = marks.filter((v, i) => i === 0 || this.at(v) - this.at(marks[i - 1]) > 0.05 || i === marks.length - 1);
+    // (A number takes about 44 pixels; the last one stands left of its end.)
+    const room = Math.max(0.05, 44 / (this.clientWidth || 880));
+    let last = 0;
+    const shown = marks.filter((v, i) => {
+      if (i === 0 || i === marks.length - 1) return true;
+      if (this.at(v) - last <= room || 1 - this.at(v) <= room * 1.4) return false;
+      last = this.at(v);
+      return true;
+    });
     return html`<div class="lvb">
       <div class="lvb-track" role="group" aria-label=${t('levels')}>
         ${first > lo ? html`<span class="lvb-none" .style=${`--l: 0; --r: ${this.at(first)}`}><span class="lvb-name">${t('nothing')}</span></span>` : nothing}

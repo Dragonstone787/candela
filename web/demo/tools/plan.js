@@ -79,6 +79,7 @@ export const PLAN = {
   '/api/games/icons/{id}': none('icons come from a PC’s own games'),
   '/api/games/keys': keep,
   '/api/games/keys/{id}': each((get) => get('/api/games/keys').games.map((/** @type {any} */ g) => g.id)),
+  '/api/games/{id}/names': live,
   '/api/games/wt/overg-warning': keep,
   '/api/games/wt/overspeed-warning': keep,
   '/api/gpu': keep,

@@ -55,8 +55,14 @@ function arrangeLead(pieces, width, gap, tall, pad) {
   const room = inner - w - gap;
   const beside = room >= inner / 3;
   const others = arrangeAt(rest, beside ? room : inner, Math.max(8, gap * 0.8), tall * (beside ? 0.6 : 0.5), 0);
-  const first = { x: pad + (beside ? 0 : (inner - w) / 2), y: pad + (beside ? Math.max(0, (others.height - h) / 2) : 0), k, piece: lead, dot: dotOf(lead) };
-  const dx = beside ? pad + w + gap : pad, dy = beside ? pad + Math.max(0, (h - others.height) / 2) : pad + h + gap;
+  // Beside it, the others stay next to the keyboard and the two are centred together: on a
+  // very wide window they'd otherwise float in the middle of all the room that is left.
+  const placed = others.boxes.filter(Boolean);
+  const left = placed.length ? Math.min(...placed.map((b) => b.x)) : 0;
+  const used = placed.length ? Math.max(...placed.map((b) => b.x + b.piece.w * b.k)) - left : 0;
+  const start = beside ? pad + Math.max(0, (inner - w - gap - used) / 2) : 0;
+  const first = { x: beside ? start : pad + (inner - w) / 2, y: pad + (beside ? Math.max(0, (others.height - h) / 2) : 0), k, piece: lead, dot: dotOf(lead) };
+  const dx = beside ? start + w + gap - left : pad, dy = beside ? pad + Math.max(0, (h - others.height) / 2) : pad + h + gap;
   const boxes = [first, ...others.boxes.map((b) => b && { ...b, x: b.x + dx, y: b.y + dy })];
   const height = beside ? pad + Math.max(h, others.height) + pad : dy + others.height + pad;
   return { width, height, boxes };

@@ -6111,6 +6111,7 @@
      "fps":30,
      "hw_monitor":null,
      "layout":"square_gauges",
+     "lighting":null,
      "mode":"dashboard",
      "rules":[],
      "text_size":100,
@@ -6225,6 +6226,7 @@
       "theme":1
      },
      "layout":null,
+     "lighting":null,
      "mode":"hardware_monitor",
      "rules":[],
      "text_size":null,
@@ -6306,6 +6308,7 @@
     "fps":30,
     "hw_monitor":null,
     "layout":"square_gauges",
+    "lighting":null,
     "mode":"dashboard",
     "rules":[],
     "text_size":100,
@@ -6458,6 +6461,7 @@
      "theme":1
     },
     "layout":null,
+    "lighting":null,
     "mode":"hardware_monitor",
     "rules":[],
     "text_size":null,

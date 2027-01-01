@@ -39,7 +39,9 @@ graphics card gets warmer, for example.
 3. Choose **Subtle**, **Recommended** or **Intense**.
 
 To change a single moment, click it in the list. The switch next to the game's name turns all
-of its reactions off.
+of its reactions off. A moment can also play an animation of your own: choose **Animation** and click **Edit the
+animation**. For lights that follow a game's values, such as a health bar, see [Make your own game
+effects](game-effects.md).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../images/guide/reactions-dark.webp"><img alt="The reactions of War Thunder: the pack at the top, then each moment with its animation" src="../images/guide/reactions-light.webp"></picture>
 

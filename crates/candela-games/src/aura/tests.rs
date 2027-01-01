@@ -244,3 +244,53 @@ fn games_that_end_are_forgotten() {
     pc.server.clear();
     assert!(pc.frame().is_none());
 }
+
+#[test]
+fn what_a_game_says_becomes_a_game_of_its_own_named_after_its_program() {
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = Aura::new(Arc::clone(&hub), Box::new(|_: &str| None)).with_register(Arc::clone(&makers));
+    let now = Instant::now();
+    let sender = Sender { pid: Some(7), exe: "Game.exe".into() };
+    let send = |path: &str, body: Value| server.request("POST", path, body.to_string().as_bytes(), &sender, now).status;
+    for event in ["Menu_Idle", "Attacked", "Game_Idle"] {
+        assert_eq!(send("/AuraSDK/Event", json!({ "event": event })), 200);
+    }
+    assert_eq!(send("/AuraSDK/Event", json!({ "event": "Health", "health_data": "medium" })), 200);
+    let out = makers.take(&|_, app| app == "Game.exe");
+    let events: Vec<_> = out.events.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(events, ["aura_game.menu_idle", "aura_game.attacked", "aura_game.game_idle"]);
+    // One loop at a time: the menu's is over.
+    assert!(out.values.contains(&("aura_game.menu_idle".into(), 0.0)));
+    assert!(out.values.contains(&("aura_game.game_idle".into(), 1.0)));
+    assert!(out.values.contains(&("aura_game.health".into(), 58.0)));
+    let names = makers.names("aura_game").unwrap();
+    assert!(names.names.iter().find(|n| n.name == "Game_Idle").is_some_and(|n| n.kind == crate::maker_games::Kind::State && n.look.is_some()));
+    server.clear();
+    assert_eq!(makers.take(&|_, _| true).gone, ["aura_game."]);
+}
+
+#[test]
+fn health_or_a_preset_the_profile_takes_over_isnt_drawn() {
+    use candela_core::game::NamesTaken;
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = Aura::new(Arc::clone(&hub), Box::new(|_: &str| None)).with_register(Arc::clone(&makers));
+    let now = Instant::now();
+    let sender = Sender { pid: Some(7), exe: "Game.exe".into() };
+    let send = |path: &str, body: Value| server.request("POST", path, body.to_string().as_bytes(), &sender, now).status;
+    let shows = |at: Instant| hub.current_at(at, None, &|_| false).is_some();
+    assert_eq!(send("/AuraSDK/Event", json!({ "event": "Health", "health_data": "high" })), 200);
+    assert!(shows(now));
+    let take = |names: &[&str]| NamesTaken { taken: names.iter().map(|n| n.to_string()).collect(), ..NamesTaken::default() };
+    assert!(makers.take_over(&take(&["aura_game.health"])));
+    assert!(!shows(now), "the health bar is the profile's: the PC's own lighting shows");
+    // A loop the same way.
+    assert_eq!(send("/AuraSDK/Event", json!({ "event": "Game_Idle" })), 200);
+    assert!(shows(now));
+    assert!(makers.take_over(&take(&["aura_game.health", "aura_game.game_idle"])));
+    assert!(!shows(now + Duration::from_millis(100)));
+    // Given back, Candela's look again.
+    assert!(makers.take_over(&NamesTaken::default()));
+    assert!(shows(now + Duration::from_millis(200)));
+}

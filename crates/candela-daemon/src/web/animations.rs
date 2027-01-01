@@ -118,18 +118,20 @@ pub(super) struct PutBody {
 
 /// `PUT /api/lighting/animations`: replaces the own animations, the own areas or both.
 pub(super) async fn put(State(s): St, ApiJson(body): ApiJson<PutBody>) -> ApiResult {
-    let kept = lock(&s.config).animation_library.clone();
-    let mut lib = kept.clone();
-    if let Some(own) = body.own {
-        lib.own = own;
+    {
+        // Held from reading to writing: of two pages saving at once, each keeps what the
+        // other sent.
+        let mut config = lock(&s.config);
+        let kept = &config.animation_library;
+        let lib = AnimationLibrary {
+            own: body.own.unwrap_or_else(|| kept.own.clone()),
+            areas: body.areas.unwrap_or_else(|| kept.areas.clone()),
+        };
+        if let Some(why) = library_problem(&lib, kept) {
+            return Err(ApiError::bad(why));
+        }
+        config.animation_library = lib;
     }
-    if let Some(areas) = body.areas {
-        lib.areas = areas;
-    }
-    if let Some(why) = library_problem(&lib, &kept) {
-        return Err(ApiError::bad(why));
-    }
-    lock(&s.config).animation_library = lib;
     s.save_config();
     Ok(Json(json!({ "ok": true })))
 }

@@ -48,6 +48,7 @@ mod demo;
 pub mod firmware;
 pub mod firmware_download;
 pub mod firmware_patch;
+pub mod lighting;
 pub mod pairing;
 pub mod panel;
 pub mod pictures;
@@ -151,6 +152,9 @@ pub struct LcdStatus {
     /// The ASUS motherboard panel's tries while it has no picture (see [`panel`]);
     /// filled in by [`LcdManager::snapshot`].
     pub tries: Option<panel::TriesView>,
+    /// The lighting's colours the dashboard shows now, while it takes them (see
+    /// [`lighting`]).
+    pub lighting: Option<lighting::LitNow>,
     /// When it last began to run, to tell a screen that runs well from one that
     /// fails again soon after each start.
     #[serde(skip)]
@@ -197,6 +201,7 @@ impl LcdStatus {
             gave_up: false,
             live_stopped: false,
             tries: None,
+            lighting: None,
             running_since: None,
         }
     }
@@ -342,6 +347,8 @@ pub struct LcdEnv {
     /// layout shown only while some run, and other layouts for some programs.
     /// Asked only about programs a screen's settings name.
     pub running: Arc<dyn Fn(&str) -> bool + Send + Sync>,
+    /// The lights, for dashboards in the lighting's colours (see [`lighting`]).
+    pub lighting: Arc<lighting::LightingTap>,
 }
 
 impl LcdEnv {
@@ -841,6 +848,8 @@ pub struct Effective {
     /// Dashboard zoom and text size as factors (1 = as designed), within range.
     pub zoom: f32,
     pub text_scale: f32,
+    /// The lighting's colours for the dashboard, as [`LcdSettings::lighting`] (dashboards only).
+    pub lighting: Option<lighting::LcdLighting>,
     pub brightness: Option<u8>,
     pub wallpaper: u8,
     pub animation: u8,
@@ -939,6 +948,7 @@ pub fn effective(s: &LcdSettings, info: &LcdInfo, caps: &LcdCapabilities) -> Eff
         fps,
         zoom: percent_factor(s.zoom, ZOOM_RANGE),
         text_scale: percent_factor(s.text_size, TEXT_SCALE_RANGE),
+        lighting: s.lighting.clone().filter(|_| caps.live.is_some()),
         brightness: s.brightness.filter(|_| caps.brightness).map(|b| b.min(100)),
         wallpaper: in_range(s.wallpaper, caps.builtin_wallpapers),
         animation: in_range(s.animation, caps.builtin_animations),
@@ -983,13 +993,14 @@ pub fn slot_bindings(slots: &[SlotTemplate]) -> Vec<String> {
 /* ───────────────────────── Changing settings ───────────────────────── */
 
 /// Fields `PATCH /api/lcds/{id}` takes.
-pub const PATCH_FIELDS: [&str; 14] = [
+pub const PATCH_FIELDS: [&str; 15] = [
     "enabled",
     "mode",
     "layout",
     "fps",
     "zoom",
     "text_size",
+    "lighting",
     "brightness",
     "wallpaper",
     "animation",
@@ -1207,6 +1218,7 @@ pub fn apply_patch(cur: &LcdSettings, patch: &Map<String, Value>) -> Result<LcdS
                     Some(percent_in("text_size", v, TEXT_SCALE_RANGE)?)
                 }
             }
+            "lighting" => s.lighting = lighting::parse(v)?,
             "brightness" => {
                 s.brightness = if null {
                     None
@@ -1248,6 +1260,7 @@ pub fn check_change(saved: &LcdSettings, next: &mut LcdSettings, info: &LcdInfo,
         fps: changed(&next.fps, &saved.fps, None),
         zoom: changed(&next.zoom, &saved.zoom, None),
         text_size: changed(&next.text_size, &saved.text_size, None),
+        lighting: changed(&next.lighting, &saved.lighting, None),
         brightness: changed(&next.brightness, &saved.brightness, None),
         wallpaper: changed(&next.wallpaper, &saved.wallpaper, 0),
         animation: changed(&next.animation, &saved.animation, 0),
@@ -1294,9 +1307,16 @@ pub fn check_settings(s: &mut LcdSettings, info: &LcdInfo, caps: &LcdCapabilitie
                 s.fps = Some(f.clamp(1.0, live.max_fps.max(1.0)));
             }
         }
-        None if s.layout.is_some() || s.fps.is_some() || s.zoom.is_some() || s.text_size.is_some() || !s.rules.is_empty() || s.turn.is_some() => {
+        None if s.layout.is_some()
+            || s.fps.is_some()
+            || s.zoom.is_some()
+            || s.text_size.is_some()
+            || s.lighting.is_some()
+            || !s.rules.is_empty()
+            || s.turn.is_some() =>
+        {
             return Err(format!(
-                "{name} can't show dashboards, so it has no layout, frame rate, zoom or text size"
+                "{name} can't show dashboards, so it has no layout, frame rate, zoom, text size or colours from the lighting"
             ));
         }
         None => {}
@@ -1640,6 +1660,8 @@ pub struct LcdManager {
     /// Firmware updates of the X870E Extreme's panel; while one runs, rescans
     /// leave the ASUS panels closed.
     pub firmware: firmware::FirmwareJobs,
+    /// The lights for the screens in the lighting's colours (see [`lighting`]).
+    pub lighting: Arc<lighting::LightingTap>,
     /// What manufacturers' packages have, for the next search.
     packages: Mutex<Packages>,
     /// The panel firmware dialogs' downloads (ASUS's 0109, the community's tools).

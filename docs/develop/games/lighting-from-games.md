@@ -64,8 +64,8 @@ Many names aren't. Nobody can guess the colours of `FRFR_World03` from its words
 with their motion, speed, colours and rank, nearly all of them from one game only. A name in that list skips the word
 table. The list has to stay sorted by name.
 
-The colours and times are near to what iCUE 4.33 sends to a keyboard, to strips and to fans for the same names. We
-watched that from outside, with devices that only exist in software, and drew looks of our own from it.
+The colours and times are near to what iCUE 4.33 sends to a keyboard, to strips and to fans for the same names. The
+looks themselves are Candela's own drawing.
 
 `corsair/stage.rs` keeps the states and events that count and draws them over each other. The rank decides what is on
 top: time of day, place, weather, signs, alerts, injuries, death, victory or defeat, menus. A state without a known word
@@ -99,6 +99,37 @@ everything that isn't a keyboard.
 
 Where a game lights only some keys, the user's own lighting stays on the others. A `ChromaGrid` has a cover for each cell
 for that.
+
+## Games of their own
+
+What these games say also goes to `candela-games/src/maker_games/`, the register. Each game becomes a game of its own
+(`icue_farcry6`, `steelseries_<game>`, `aura_<program>`), and each name an event, a state or a value on the bus
+(`icue_farcry6.fc6_spotted`). The API is in [Games and events](../api/games.md#games-that-light-through-a-makers-program).
+
+- The three servers tell the register what they hear (`MakerGames::hear` with a `Said`) and when a game goes
+  (`leave`). They never wait for it: the register only keeps what it heard, under its lock.
+- `candela-daemon/src/chroma/makers.rs` runs a thread of its own. It wakes when something was heard, at the latest
+  every second, and puts what waits onto the bus (`sync`), lists the games in `state.games` with the kind `maker`, and
+  writes `maker-games.json` at most every 30 seconds. So every page and command that walks over the games sees these
+  too.
+- `maker_games/known.rs` lists the games with Corsair's game state SDK that `corsair/own.rs` has names for, with their
+  titles and Steam apps as the Steam store gives them, and the marks their names start with. A game we haven't looked
+  up gets no Steam app rather than a guess.
+- `maker_games/words.rs` checks everything a game sends before it's kept or logged: control characters out, at most 64
+  bytes for a name and 48 for a game, and ids of small letters, digits and `_`.
+- `view.rs` answers the API, with each name's look as an `Animation` (`Look::animation()` for Corsair's names,
+  `gamesense::animation_of` and `aura::animation_of` for the others' bars and presets).
+
+When the scene changes, the thread asks `candela_core::game::names_taken` which names the profile's reactions and game
+effects name exactly, and hands them to the register (`MakerGames::take_over`). The register shares them as `Taken`
+with the hub and the servers, and each game's `Stage` gets a `Skip` that leaves those names out of what it draws and of
+whether it lights anything. A taken surrounding, or any switched-on rule drawn beneath the games (`under`, what
+`Engine::draws_under` says), makes the stage draw as `draw_over` does, so the lights it has nothing for stay as they
+are. SteelSeries' bars and ASUS' health bar and films go by the same `Skip`.
+The hub keys its kept frame on how often the taken names changed, so a change shows at once.
+
+`--demo` has two of these games, as if they had run: Far Cry 6 with a few of its names, and a made-up racing game that
+told SteelSeries GG its health and boost.
 
 ## Which game's colours you see
 

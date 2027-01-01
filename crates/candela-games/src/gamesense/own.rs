@@ -7,6 +7,7 @@ use super::zones::keys;
 use crate::chroma::canvas::{Spot, Surface};
 use crate::corsair::{Look, Stage, blend, rgb, scaled};
 use crate::signs;
+use candela_core::animation::{Animation, AreaPart, Motion, Track};
 use candela_core::{ChromaDevice, Rgb};
 use std::time::Instant;
 
@@ -84,6 +85,19 @@ pub struct Bar {
 impl Bar {
     pub fn is_health(&self) -> bool {
         self.colors == HEALTH
+    }
+
+    /// The nearest animation to it: a fill along its row of keys, health on the first
+    /// row and the others on the next, as most games have them.
+    pub fn animation(&self) -> Animation {
+        let row = ROWS[if self.is_health() { 0 } else { 1 }];
+        let keys = row.iter().filter_map(|k| candela_core::keys::place_of(k)).map(str::to_string).collect();
+        let track = Track {
+            colors: vec![self.colors.0, self.colors.1],
+            area: Some(vec![AreaPart { keys: Some(keys), ..AreaPart::default() }]),
+            ..Track::new(Motion::Wipe)
+        };
+        Animation::of(2000, track)
     }
 
     /// The bar at `value` in the row of keys number `row`; `None` when the rows are all

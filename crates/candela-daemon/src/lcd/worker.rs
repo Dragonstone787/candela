@@ -330,6 +330,8 @@ pub(super) struct Worker {
     /// The last warning logged and when, so the same one isn't logged again and
     /// again (see [`LOG_REMINDER`]).
     warned: Option<(String, Instant)>,
+    /// How the dashboard follows the lighting's colours, when it does.
+    lit: super::lighting::ScreenLighting,
 }
 
 /// The pause before the live mode is tried again after `failures` failures.
@@ -492,6 +494,7 @@ impl Worker {
             warned: None,
             away: None,
             black_at: None,
+            lit: Default::default(),
         }
     }
 
@@ -755,6 +758,7 @@ impl Worker {
             }
         }
         lock(&self.shared.readings).clear();
+        self.env.lighting.unwant(&self.info.id);
         if !self.self_preview {
             self.shared.preview.set(None);
         }
@@ -1278,11 +1282,24 @@ impl Worker {
                 d.renderer.sample(&self.env.values(&d.bindings), t);
             }
         }
+        // The lighting's colours as they are at this frame (none: the layout's own).
+        let lighting = self.lit.at(&self.env, &self.info.id, self.eff.lighting.as_ref(), size, now, t);
         let Some(d) = &mut self.dash else {
             return Ok(());
         };
         if d.supply_pictures(&self.env) {
             d.stable = false;
+        }
+        let changed = d.renderer.set_lighting(lighting.clone());
+        if changed {
+            d.stable = false;
+        }
+        if changed | self.lit.moved() {
+            let view = self.lit.view(&d.renderer, lighting.as_ref());
+            let mut s = lock(&self.shared.status);
+            if s.lighting != view {
+                s.lighting = view;
+            }
         }
         // The picture has stood for long: the same one again, should the screen have
         // left its live mode unnoticed.

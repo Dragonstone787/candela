@@ -66,6 +66,63 @@ and its own values:
 Devices without keys (fans, strips, mice, memory) show the shapes that need a keyboard, such as the cross or claws, as a
 whole, with `fit` device or area. With `canvas` every light shows its own place in the picture.
 
+## Patterns
+
+A track of the motion `pattern` shows a picture the user drew, in frames, and can move it as a whole. The picture is in
+the track's `pattern`:
+
+```json
+{ "motion": "pattern", "colors": ["#ff1744", "#ffc4d0"], "pattern": {
+  "frames": [[".......", "..1.1..", ".11111.", "..111..", "...1...", "......."],
+             [".11.11.", "1211111", "1111111", ".11111.", "..111..", "...1..."]],
+  "order": "round", "fade": 0.35, "move": "beat", "repeat": false } }
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `frames` | needed | 1 to 32 frames. A frame is a list of rows, every row of every frame as long as the first. A cell is `.` for nothing or `1` to `8` for the track's colour of that number (past the last colour, the last) |
+| `order` | `"round"` | `round`: the frames in turn. `back`: in turn and back again, without showing the ends twice |
+| `fade` | 0 | 0 to 1: how much of each frame's time blends into the next |
+| `move` | `"none"` | `none`, `slide`, `sway`, `turn`, `grow`, `shrink`, `beat` or `breathe` |
+| `repeat` | false | the picture lies next to itself over and over instead of once |
+
+A pattern has at most 48 columns and 24 rows, and at most 12288 cells in all its frames together. A wrong one is refused
+with 400, for example `track 1 (pattern): its pattern: frame 2 has 5 rows, the first 6`.
+
+The track's own fields work as for the other motions:
+
+- `runs`: one run shows every frame once, in equal steps. With `back` a run has as many steps as there are frames, so
+  there and back takes nearly two runs.
+- `size`, 1 by default: the picture covers each device (or the area, or the desk, as `fit` says). At 0.5 it covers half
+  of it, round `origin`.
+- `softness`, 0 by default: cells blend into their neighbours toward their edges.
+- `angle`: the way `slide` and `sway` go, 0 left to right and 90 top to bottom.
+
+The movements, each once a run:
+
+- `slide` moves the picture across: from out of sight on one side to out of sight on the other, or with `repeat` by
+  its own width (or height), so that it runs on without a seam.
+- `sway` moves it to and fro along `angle`, an eighth of its width (or height) each way.
+- `turn` turns it once round `origin`, clockwise.
+- `grow` takes it from nothing to its size, `shrink` from its size to nothing. They start again each run, as a flash
+  does.
+- `beat` makes it 15 % larger and smaller. `breathe` fades it in and out.
+
+A pattern is drawn in its cells: each light shows the cell under it. A device with few lights, such as a strip or a
+mouse, shows what it stands for. Each light of a strip shows the columns between it and its neighbours, all rows mixed.
+A device of up to four lights that don't make a line shows the part of the picture nearest to each. A fan's ring shows
+the cells under its lights. A picture that fills its grid shows on all of them.
+
+A pattern counts its own flashes. When a quarter of its cells or more light up at once, that is a flash, and a run
+takes at least 334 ms for each one. A pattern that never flashes runs at most four times a second.
+
+A typical pattern, a keyboard's 24 × 6 cells in two to eight frames, is 0.5 to 2 kB of JSON. The
+largest possible (32 frames of 16 × 24 cells) is about 15 kB as the service writes it and 31 kB in a pack's `pack.json`,
+which is written with line breaks. A `pack.json` may be 4 MiB: it holds 64 animations (a pack's most) with one such
+track each, or 16 animations of eight such tracks. A request may be 2 MB, which is about 17 animations of eight such
+tracks. Drawing eight pattern tracks of 32 frames over 1000 lights takes about 0.5 ms a frame on a Ryzen 9 7950X3D,
+against 0.3 ms for eight waves. Working out a pattern's flashes takes about 3 ms, once, when the animation is laid out.
+
 ## Areas
 
 An area is a list of 1 to 16 parts. A light belongs to it when it is in any of them. Within a part, everything given
@@ -167,7 +224,7 @@ profile:
 ```
 
 The presets come in the groups `hits`, `alerts`, `wins`, `status`, `racing`, `nature`, `motion` and `calm`. The
-website's demo has the same list in `web/demo/data/animations.json`.
+website's demo answers with the same list from its recording (`web/demo/data/api.json`).
 
 `PUT /api/lighting/animations` with `{"own", "areas"}` replaces those lists, and one left out stays as it is. There can
 be at most 128 of each, with ids and names of 1 to 64 characters and no id twice. Each must be an animation or an area
