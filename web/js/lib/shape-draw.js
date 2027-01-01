@@ -841,7 +841,7 @@ function trailSamples(stage, fig, now, colors, past, trail) {
       + 2 * Math.abs(prev.opacity - pose.opacity);
     prev = pose;
   }
-  return change < 1e-9 ? 0 : clamp(Math.ceil(change / 0.75), 1, 8);
+  return change < 1e-9 ? 0 : clamp(Math.ceil(change / 0.75), 1, 16);
 }
 
 /**

@@ -144,7 +144,8 @@ impl Stage {
     }
 
     /// How many earlier moments the trail is drawn from: about one for each three
-    /// quarters of a key the shape moved, grew or turned over the trail's time, at most 8.
+    /// quarters of a key the shape moved, grew or turned over the trail's time, at most 16.
+    /// Moments further apart leave keys between them dark: a fast shape's trail with holes.
     fn trail_samples(&self, figure: &Figure, now: &Pose, colors: &Colors, past: &dyn Fn(f64) -> Option<f64>, trail: f64) -> usize {
         let k = self.groups.first().map_or([1.0 / KEYS_HIGH; 2], |g| g.k);
         let mut prev = *now;
@@ -162,7 +163,7 @@ impl Stage {
                 + 2.0 * (prev.opacity - pose.opacity).abs();
             prev = pose;
         }
-        if change < 1e-9 { 0 } else { ((change / 0.75).ceil() as usize).clamp(1, 8) }
+        if change < 1e-9 { 0 } else { ((change / 0.75).ceil() as usize).clamp(1, 16) }
     }
 
     /// Lights what `pose` lights, `weight` as strong, where nothing brighter is.
