@@ -87,7 +87,7 @@ export const MAKER_GAMES = [
       { name: 'Rain', label: 'Rain', kind: 'state', heard: 0, under: true, animation: { duration_ms: 2000, tracks: [{ motion: 'fall', colors: ['#2b6bff', '#6aa0ff'], size: 0.12 }] } },
       { name: 'Spotted', label: 'Spotted', kind: 'event', heard: 14, every: 17, animation: { duration_ms: 900, tracks: [{ motion: 'wave', colors: ['#3a2600', '#ffae00'] }] } },
       { name: 'Explosion', label: 'Explosion', kind: 'event', heard: 9, every: 23, animation: { duration_ms: 1000, tracks: [{ motion: 'burst', colors: ['#ffb020', '#ff3b00'] }] } },
-      { name: 'BloodSplatter', label: 'Blood splatter', kind: 'event', heard: 22, every: 13, animation: flash('#c00000', 700) },
+      { name: 'BloodSplatter', label: 'Blood splatter', kind: 'event', heard: 22, every: 13, animation: { duration_ms: 900, tracks: [{ motion: 'splatter', colors: ['#e60000', '#780000'] }] } },
       { name: 'Injured', label: 'Injured', kind: 'state', heard: 6, every: 41, lasts: 6, animation: { duration_ms: 1200, tracks: [{ motion: 'heartbeat', colors: ['#ff1a1a', '#600000'] }] } },
       { name: 'Reload', label: 'Reload', kind: 'event', heard: 31, every: 11, animation: { duration_ms: 600, tracks: [{ motion: 'wipe', colors: ['#ffffff'], area: [{ keys: ['KeyR'] }] }] } },
       { name: 'LowAmmo', label: 'Low ammunition', kind: 'state', heard: 2, animation: { duration_ms: 1000, tracks: [{ motion: 'breathe', colors: ['#ff8a00'], area: [{ keys: ['KeyR'] }] }] } },

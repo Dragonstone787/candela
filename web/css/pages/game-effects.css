@@ -11,7 +11,7 @@ cd-game-effects { display: block; min-width: 0; container-type: inline-size; }
 /* New effect and its menu stay together when the head wraps. */
 .gfx-head-acts { display: flex; align-items: center; gap: var(--sp-4); margin-inline-start: auto; }
 /* On a phone the header wraps: the ⋯ goes along with the switch before it, never alone. */
-.gfe-head-last { display: inline-flex; align-items: center; gap: 8px; }
+.gfe-head-last { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: var(--sp-12); }
 .gfx-profile { color: var(--text-2); font: var(--type-caption); }
 .gfx-gap { flex: 1 1 0; }
 .gfx-sub { margin: 0; font: var(--type-label); color: var(--text-2); }

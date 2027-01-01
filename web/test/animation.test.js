@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MOTIONS, drawAnimation, isMotion, placeLights } from '../js/lib/animation.js';
+import { MOTIONS, drawAnimation, isMotion, lightSeed, placeLights } from '../js/lib/animation.js';
 
 /** @type {{ lights: any[], motions: any[], cases: { name: string, animation: any, held: boolean, ms: number[], out: number[][][] }[] }} */
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/animation.json', import.meta.url), 'utf8'));
@@ -39,6 +39,13 @@ test('every animation draws what the service draws, at most 2 of 255 apart', () 
     });
   }
   assert.ok(worst <= 2, `${worst}`);
+});
+
+test('a light\'s own number is the service\'s: FNV-1a of its device, and its place in it', () => {
+  assert.equal(lightSeed('', 0), 0x811c9dc5);
+  assert.equal(lightSeed('a', 0), 0xe40c292c);
+  assert.equal(lightSeed('foobar', 0), 0xbf9cf968);
+  assert.equal(lightSeed('foobar', 1), (0xbf9cf968 ^ 0x9e3779b9) >>> 0);
 });
 
 test('an area and a fit put the lights in their picture once', () => {

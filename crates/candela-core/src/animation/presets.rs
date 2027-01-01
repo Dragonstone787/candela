@@ -63,19 +63,10 @@ mod tests {
 
     #[test]
     fn the_demo_offers_the_same_presets_as_the_program() {
-        // The demo's recorder keeps a long answer in a file of its own, a short one in api.json.
-        let data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/");
-        let read = |file: &str| -> serde_json::Value {
-            let text = std::fs::read_to_string(format!("{data}{file}")).unwrap_or_else(|e| panic!("{file}: {e}"));
-            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"))
-        };
-        let recorded = read("api.json")["/api/lighting/animations"].clone();
-        let answer = match recorded["file"].as_str() {
-            Some(file) => read(file),
-            None => recorded["is"].clone(),
-        };
-        let demo: Vec<Preset> = serde_json::from_value(answer["presets"].clone()).expect("the demo has the presets");
-        assert!(demo == presets(), "the demo's presets differ from presets.json: record the demo again (scripts/record-demo.sh)");
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/animations.json");
+        let text = std::fs::read_to_string(file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let demo: Vec<Preset> = serde_json::from_str(&text).expect("the demo has the presets");
+        assert!(demo == presets(), "the demo's presets differ: copy presets.json over web/demo/data/animations.json");
     }
 
     /// Light as the eye takes it, 0 to 1, of an sRGB colour covering black by `cover`.

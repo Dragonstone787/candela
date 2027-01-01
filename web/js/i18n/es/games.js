@@ -774,6 +774,8 @@ export default {
     change: 'Cambio',
     often: 'Con qué frecuencia',
     what: 'Qué sigue',
+    of: 'Parte de',
+    ofNothing: 'Nada',
     up: 'Sube',
     down: 'Baja',
     any: 'En cualquier sentido',

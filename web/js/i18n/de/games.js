@@ -774,6 +774,8 @@ export default {
     change: 'Änderung',
     often: 'Wie oft',
     what: 'Was er verfolgt',
+    of: 'Anteil an',
+    ofNothing: 'Nichts',
     up: 'Hoch',
     down: 'Runter',
     any: 'Beide Richtungen',
