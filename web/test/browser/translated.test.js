@@ -6,6 +6,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { availableParallelism } from 'node:os';
+import { MAKER_GAMES } from '../../demo/match.js';
 import { answer, PAGES } from './demo-pages.js';
 import { startDemo } from './demo-site.js';
 import { firstWait, skipReason, until } from './harness.js';
@@ -43,6 +44,8 @@ const NAMES = [
   ...named('/api/fans', 'label'), ...answer('/api/fans').curves.map((/** @type {any} */ c) => c.name),
   ...named('/api/audio/devices', 'name', 'exe'), ...named('/api/displays', 'name'), ...named('/api/osd', 'name'),
   ...named('/api/games', 'name', 'exe'), ...named('/api/games/catalog', 'name', 'exe'), ...named('/api/programs', 'name', 'exe'),
+  // (The demo's games that light through a maker's program, which it makes up rather than records.)
+  ...MAKER_GAMES.map((g) => g.name),
   // (A game's own names of its actions and keys, as its file has them.)
   ...named('/api/games/keys', 'name'), ...answer('/api/games/keys').games.flatMap((/** @type {any} */ g) => named(`/api/games/keys/${g.id}`, 'name', 'other', 'from')),
   ...answer('/api/profiles').profiles, ...answer('/api/profiles').profiles.flatMap((/** @type {string} */ p) => named(`/api/profiles/${p}`, 'name')),
@@ -103,6 +106,7 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
   async function look(page, where, found) {
     for (const { text, at } of await page.evaluate(textsOnPage)) {
       if (/dz-stage > text$/.test(at)) continue; // (The designer draws what the screen does, and that writes days and months in English.)
+      if (/log-scroll > table\.table > div\.ev$/.test(at)) continue; // (An event's id as the game sends it, the same in every language.)
       if (/^aside\.demo-(?:bar|maker)|demo-app/.test(at) || /settings-translation|glib-chip|rx-badge|mx-avatar|pp-icon|game-ico|colour-sample|st-credits/.test(at) || (/st-legal/.test(at) && text.includes(' · ')) || text.includes('Nicht in der Demo')) continue; // (The demo's own words, a sentence for who reads only English, a program's initials, “Aa”, other projects' names and licences.)
       const rest = left(text);
       if (/\p{L}{2,}/u.test(rest) && !found.has(rest)) found.set(rest, `${where}, ${at}: “${text.trim().slice(0, 160)}”`);
