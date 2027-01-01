@@ -7,7 +7,9 @@
 //! the website waiting. So what a picture takes is counted beforehand, in lights drawn:
 //! [`Load`]. When everything that shows takes more than [`MOST`], trails are drawn from
 //! fewer earlier moments; when it is too much even without them, the lowest ones are left
-//! out until the rest fits. What the editor's presets take is a hundredth of it.
+//! out until the rest fits, and an animation too heavy on its own goes without its lowest
+//! tracks. None of the editor's presets takes more than a seventh of it over a thousand
+//! lights.
 //!
 //! It is counted, not timed: the same scene looks the same on every PC, and nothing
 //! flickers because something else kept the processor busy.
@@ -70,7 +72,8 @@ impl Room {
     }
 
     /// Whether something taking `load` is drawn, and from how many earlier moments its
-    /// trails are at most. The topmost always is, whatever it takes.
+    /// trails are at most. The topmost always is, whatever it takes: an animation has left
+    /// out what is too much on its own before (see [`super::Placed::new`]).
     pub fn take(&mut self, load: Load) -> Option<usize> {
         self.left = self.left.saturating_sub(load.plain);
         if self.excess > 0 && load.plain > 0 && self.left > 0 {

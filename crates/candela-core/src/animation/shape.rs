@@ -742,18 +742,25 @@ impl Figure {
         (pose.color, (cover * pose.opacity) as f32)
     }
 
-    /// How far from its middle it reaches on the way from keyframe `a` to `b`, in keys, and
-    /// what measuring one light takes then (see [`crate::animation::Room`]).
-    fn size_between(&self, a: usize, b: usize) -> (f64, u64) {
+    /// At the beginning and the end of the way from keyframe `a` to `b`: how far from its
+    /// middle it reaches, in keys, and what measuring one light takes then (see
+    /// [`crate::animation::Room`]).
+    fn sizes_between(&self, a: usize, b: usize) -> [(f64, f64); 2] {
         let read = &*self.keyframes.0;
         let (ka, kb) = (&read.given[a], &read.given[b]);
         // A curve that swings over goes up to as far again beyond the larger one.
         let swings = matches!(ka.ease, Ease::Curve([_, y1, _, y2]) if !(0.0..=1.0).contains(&y1) || !(0.0..=1.0).contains(&y2));
-        let most = |p: f64, q: f64| p.max(q) + if swings { (p - q).abs() } else { 0.0 };
-        let (w, h) = (most(ka.w, kb.w), most(ka.h, kb.h));
-        let (fa, fb) = (read.forms[a].weight(), read.forms[b].weight());
-        let weight = if a == b || read.same[a] == read.same[b] { fa.max(fb) } else { fa + fb };
-        ((w * w + h * h).sqrt() / 2.0, weight)
+        let beyond = |p: f64, q: f64| if swings { (p - q).abs() } else { 0.0 };
+        let (fa, fb) = (&read.forms[a], &read.forms[b]);
+        let same = read.same[a] == read.same[b];
+        // Between two forms both are looked up each time.
+        let cost = if same { fa.cost() } else { fa.cost() + fb.cost() };
+        [ka, kb].map(|k| {
+            let (w, h) = (k.w / 2.0, k.h / 2.0);
+            let looks = (fa.looks(w, h) + fb.looks(w, h)) / 2.0;
+            let (w, h) = (w + beyond(ka.w, kb.w), h + beyond(ka.h, kb.h));
+            ((w * w + h * h).sqrt(), cost * looks)
+        })
     }
 
     /// The pose laid into a picture where one key is `k` of it each way.

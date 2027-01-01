@@ -1134,6 +1134,12 @@ impl Engine {
         Ok(())
     }
 
+    /// Whether `effect` is what a trial shows now: to show it with another value there is
+    /// nothing to work out.
+    pub fn tries(&self, effect: &crate::game_effects::GameEffect) -> bool {
+        self.effects.tries(effect)
+    }
+
     /// Shows game effect `effect` from `now` as if its value were `value` (see
     /// [`GameEffects::try_effect`]): for [`crate::game_effects::TRIAL_S`] after the
     /// last call.

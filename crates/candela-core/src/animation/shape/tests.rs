@@ -966,9 +966,55 @@ fn what_a_shape_takes_to_draw_grows_with_its_size_its_form_and_its_trail() {
     };
     let (small, large) = (load("star", 1.0, 0), load("star", 40.0, 0));
     assert!(small.plain * 8 < large.plain, "{small:?}, {large:?}");
-    assert_eq!(large, crate::animation::Load { plain: 18_000, moment: 0 }, "every light");
+    assert_eq!(large, crate::animation::Load { plain: 26_049, moment: 0 }, "every light");
     assert!(load("circle", 40.0, 0).plain * 4 < large.plain);
-    assert_eq!(load("star", 40.0, 700), crate::animation::Load { plain: 18_000, moment: 9000 });
+    assert_eq!(load("star", 40.0, 700), crate::animation::Load { plain: 26_049, moment: 8683 });
+}
+
+#[test]
+fn a_fine_drawing_takes_more_to_draw_than_a_plain_one() {
+    let lights = thousand();
+    let l = Lights::new(&lights);
+    let load = |cells: Vec<String>, size: f64| {
+        let kf = |at: f64, x: f64| json!({ "at": at, "form": "drawing", "cells": cells, "x": x, "y": 0.5, "w": size, "h": size });
+        let t: Track = serde_json::from_value(json!({ "motion": "shape", "shape": { "keyframes": [kf(0.0, 0.1), kf(1.0, 0.9)] } })).unwrap();
+        crate::animation::Placed::new(&Animation::of(1000, t), &l, |_| true).load().plain
+    };
+    let checker = || (0..24).map(|r| (0..48).map(|c| if (r + c) % 2 == 0 { '1' } else { '.' }).collect()).collect();
+    let full = || vec!["1".repeat(48); 24];
+    // An edge near every light, against edges only around it.
+    assert!(load(checker(), 20.0) > 5 * load(full(), 20.0) / 2, "{} {}", load(checker(), 20.0), load(full(), 20.0));
+}
+
+#[test]
+fn every_preset_takes_little_of_a_pictures_room() {
+    let lights = thousand();
+    let l = Lights::new(&lights);
+    for p in crate::animation::presets::presets() {
+        let load = crate::animation::Placed::new(&p.animation, &l, |_| true).load();
+        let whole = load.plain + crate::animation::room::TRAIL as u64 * load.moment;
+        assert!(whole * 7 <= crate::animation::room::MOST, "{}: {whole}", p.id);
+    }
+}
+
+#[test]
+fn an_animation_too_heavy_for_a_picture_goes_without_its_lowest_tracks() {
+    let lights = thousand();
+    let l = Lights::new(&lights);
+    let kf = |at: f64, x: f64| json!({ "at": at, "form": "star", "x": x, "y": 0.5, "w": 40, "h": 40 });
+    let star = |color: &str| -> Track {
+        serde_json::from_value(json!({ "motion": "shape", "colors": [color], "shape": { "keyframes": [kf(0.0, 0.1), kf(1.0, 0.9)] } })).unwrap()
+    };
+    let mut a = Animation::of(1000, star("#ff0000"));
+    a.tracks = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ffffff", "#00ffff"].map(star).to_vec();
+    let drawn = |a: &Animation| {
+        let placed = crate::animation::Placed::new(a, &l, |_| true);
+        (placed.stages.iter().filter(|s| s.is_some()).count(), placed.stages.iter().rposition(Option::is_none), placed.load().plain)
+    };
+    // Three stars of 26,049 fit into 100,000; what it would take is still told.
+    assert_eq!(drawn(&a), (3, Some(2), 6 * 26_049));
+    a.tracks.truncate(3);
+    assert_eq!(drawn(&a), (3, None, 3 * 26_049));
 }
 
 #[test]
@@ -985,4 +1031,20 @@ fn a_shape_with_less_room_has_a_trail_of_fewer_moments() {
         n
     };
     assert!(lit(0) < lit(4) && lit(4) <= lit(16), "{} {} {}", lit(0), lit(4), lit(16));
+}
+
+#[test]
+fn what_is_prepared_isnt_worked_out_again_when_it_is_laid() {
+    let lights = thousand();
+    let l = Lights::new(&lights);
+    let mut t = Track::new(Motion::Shape);
+    t.figure = Some(Figure { trail_ms: 900, ..travelling() });
+    let a = Animation::of(1000, t);
+    let worked_out = || a.tracks[0].figure.as_ref().unwrap().keyframes.0.runs.lock().unwrap().len();
+    assert_eq!(worked_out(), 0);
+    a.prepare();
+    assert_eq!(worked_out(), 1);
+    // A clone, as the engine gets one of a scene's.
+    crate::animation::Placed::new(&a.clone(), &l, |_| true);
+    assert_eq!(worked_out(), 1);
 }

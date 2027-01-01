@@ -131,13 +131,19 @@ impl GameEffects {
         self.trial = Some(Trial { running, value: None, until: now });
     }
 
+    /// Whether a trial shows `effect` now (see [`GameEffects::try_effect`]).
+    pub fn tries(&self, effect: &GameEffect) -> bool {
+        let shown = self.trial.as_ref().map(|t| &t.running.spec);
+        shown.is_some_and(|s| *s == GameEffect { enabled: true, only: None, ..effect.clone() })
+    }
+
     /// Shows `effect` at `now` as if its value were `value`, whatever other values say,
     /// for [`TRIAL_S`]: a value for as long as that, an event or a change as one more
     /// of them, playing the level of `value`. Calling it again with the same effect
     /// goes on with it. Returns whether it must be laid ([`GameEffects::resolve`]).
     pub fn try_effect(&mut self, effect: GameEffect, value: f32, now: f64) -> bool {
+        let fresh = !self.tries(&effect);
         let spec = GameEffect { enabled: true, only: None, ..effect };
-        let fresh = self.trial.as_ref().is_none_or(|t| t.running.spec != spec);
         if fresh {
             self.trial = Some(Trial { running: Running::new(spec), value: None, until: now });
         }

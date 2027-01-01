@@ -293,6 +293,12 @@ impl GameEffect {
         signal.into_iter().chain(of).chain(only)
     }
 
+    /// Works out what takes a while in its animations (see
+    /// [`crate::animation::Animation::prepare`]).
+    pub fn prepare(&self) {
+        self.levels.iter().filter_map(|l| l.animation.as_ref()).for_each(crate::animation::Animation::prepare);
+    }
+
     /// Checks it against the limits; the error says what is wrong in words.
     pub fn validate(&self) -> Result<(), String> {
         let text = |s: &str, what: &str| {

@@ -36,6 +36,12 @@ const DOWN_SAMPLES: f64 = 4.0;
 const BUCKET: f64 = 2.0;
 /// Points across and down a small device's picture, shared out among its lights.
 const SHARE_GRID: usize = 12;
+/// So many points of a share take as long to look at as one key, most of whose points
+/// need no look of their own.
+const SHARE_POINTS: f64 = 32.0;
+/// A strip's light takes at most as long as this many keys: in a large shape most of its
+/// height is far from an edge, and looked at once.
+const MOST_KEYS: f64 = 5.0;
 /// A device of at most this many lights, not in a line, shows the shape by shares.
 const FEW: usize = 4;
 
@@ -198,21 +204,21 @@ impl Stage {
         }
     }
 
-    /// What drawing `figure` once takes (see [`crate::animation::Room`]): the lights
-    /// near it where it is largest, each as much as its form takes to measure. Between
-    /// two forms both are.
+    /// What drawing `figure` once takes at most (see [`crate::animation::Room`]): the
+    /// lights near it at each of its keyframes, each as much as its form takes to measure
+    /// at that size.
     pub fn load(&self, figure: &Figure) -> Load {
         let n = figure.keyframes.len();
         let mut most = 0u64;
         for a in 0..n {
             // The last one goes on into the first at the end of a round.
-            let b = (a + 1) % n;
-            let (reach, weight) = figure.size_between(a, b);
-            let lights: usize = self.groups.iter().map(|g| g.within(reach)).sum();
-            most = most.max(lights as u64 * weight);
+            for (reach, weight) in figure.sizes_between(a, (a + 1) % n) {
+                let keys: f64 = self.groups.iter().map(|g| g.within(reach) as f64 * g.keys_each(reach)).sum();
+                most = most.max((keys * weight).ceil() as u64);
+            }
         }
-        // Of an earlier moment, half is as bright already.
-        Load { plain: most, moment: if figure.trail_ms > 0 && n > 1 { most.div_ceil(2) } else { 0 } }
+        // Most of what an earlier moment lights is as bright already, and not measured.
+        Load { plain: most, moment: if figure.trail_ms > 0 && n > 1 { most.div_ceil(3) } else { 0 } }
     }
 
     /// How long one key is in each group's picture, in the order of their first lights.
@@ -485,6 +491,21 @@ impl Group {
         let part = |n: usize| (side / n as f64).min(1.0);
         let share = part(self.across) * part(self.down);
         ((self.feet.len() as f64 * share).ceil() as usize).clamp(1, self.feet.len().max(1))
+    }
+
+    /// As how many keys each of its lights counts beside a shape that reaches `reach` keys
+    /// from its middle: one, but a strip's light is looked at from the shape's top to its
+    /// bottom, and a small device's at every point of its share.
+    fn keys_each(&self, reach: f64) -> f64 {
+        let (mut keys, n) = (0.0, self.feet.len().max(1));
+        for f in &self.feet {
+            keys += match &f.kind {
+                Kind::Rects(_) => 1.0,
+                Kind::Column(x0, x1) => ((x1 - x0) * 2.0 * reach * DOWN_SAMPLES / SAMPLES).clamp(1.0, MOST_KEYS),
+                Kind::Points(points, _) => (points.len() as f64 / SHARE_POINTS).max(1.0),
+            };
+        }
+        keys / n as f64
     }
 
     /// The feet whose bounds meet `b`, by their number.

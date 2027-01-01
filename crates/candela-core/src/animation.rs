@@ -491,6 +491,12 @@ impl Animation {
         self.tracks.iter().map(|t| t.plan_in(self.round_ms())).collect()
     }
 
+    /// Works out how often its shapes flash, which takes a while for a long one and stays
+    /// with them: to be done before it gets to the engine, whose lock the lights wait for.
+    pub fn prepare(&self) {
+        self.plans();
+    }
+
     /// Where each track is at `ms`: `None` for one that shows nothing then. `plans` are
     /// the tracks' ([`Animation::plans`]).
     pub fn times(&self, plans: &[Plan], ms: f64, held: bool) -> Vec<Option<TrackTime>> {
@@ -781,7 +787,7 @@ impl Placed {
         let mut taken = Vec::new();
         let mut shares = Vec::with_capacity(animation.tracks.len());
         let mut stages = Vec::with_capacity(animation.tracks.len());
-        let tracks: Vec<Vec<(u32, Cell)>> = animation
+        let mut tracks: Vec<Vec<(u32, Cell)>> = animation
             .tracks
             .iter()
             .map(|t| {
@@ -806,7 +812,7 @@ impl Placed {
                     .collect()
             })
             .collect();
-        let load = animation.tracks.iter().zip(&tracks).zip(shares.iter().zip(&stages)).map(|((t, cells), (shares, stage))| {
+        let loads = animation.tracks.iter().zip(&tracks).zip(shares.iter().zip(&stages)).map(|((t, cells), (shares, stage))| {
             match (&t.figure, stage) {
                 (Some(figure), Some(stage)) => stage.load(figure),
                 _ => {
@@ -815,7 +821,17 @@ impl Placed {
                 }
             }
         });
-        let load = load.sum();
+        let loads: Vec<Load> = loads.collect();
+        // The topmost animation is drawn whatever it takes, so one that alone is too much
+        // for a picture goes without its lowest tracks.
+        let mut room = Room::of(loads.iter().copied());
+        for (n, load) in loads.iter().enumerate() {
+            if room.take(*load).is_none() {
+                tracks[n].clear();
+                stages[n] = None;
+            }
+        }
+        let load = loads.into_iter().sum();
         Placed { lights: taken, tracks, plans: animation.plans(), shares, stages, load }
     }
 

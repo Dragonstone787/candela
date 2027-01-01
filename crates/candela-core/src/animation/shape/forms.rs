@@ -111,18 +111,31 @@ impl Distance {
         if matches!(self, Distance::Grid(_)) { GRID_STEEP } else { 1.0 }
     }
 
-    /// What measuring one light with it takes, in lights a plain motion draws (see
+    /// What looking up its distance once takes, in lights a plain motion draws (see
     /// [`crate::animation::Room`]), as measured: a polygon looks at each of its sides.
-    pub fn weight(&self) -> u64 {
+    pub fn cost(&self) -> f64 {
         match self {
-            Distance::Circle | Distance::Square | Distance::Nothing => 4,
-            Distance::Heart | Distance::Cross => 6,
-            Distance::Triangle | Distance::Diamond => 9,
-            Distance::Arrow => 15,
-            Distance::Star => 18,
-            // Its distance leans up to two and a half times, so more points are counted.
-            Distance::Grid(_) => 34,
+            Distance::Circle | Distance::Square | Distance::Nothing => 0.25,
+            Distance::Heart | Distance::Cross => 0.4,
+            Distance::Triangle | Distance::Diamond => 0.55,
+            Distance::Arrow => 0.95,
+            Distance::Star => 1.1,
+            Distance::Grid(_) => 0.5,
         }
+    }
+
+    /// How often it is looked up to measure one light, stretched over a box of `a` × `b`
+    /// keys on either side of its middle: the nearer the form's edges are to the light,
+    /// the more of its points are counted one by one. Few for the forms known exactly,
+    /// whose edges most lights are far from; a drawing's edges may be everywhere.
+    pub fn looks(&self, a: f64, b: f64) -> f64 {
+        /// Every point of a key, and the blocks they are first looked at in.
+        const ALL: f64 = 242.0;
+        let Distance::Grid(g) = self else { return 16.0 };
+        let keys = 1.0 / (g.half[0] / a).max(g.half[1] / b);
+        // A block is counted whole once its edge is nearer to its middle than the form's.
+        let at = |near: &f64| (1.0 + (GRID_STEEP / (near * keys).max(1e-6)).powi(2)).min(ALL);
+        (30.0 + g.near.iter().map(at).sum::<f64>() / g.near.len() as f64).min(ALL)
     }
 
     /// Whether it is read from a grid, where a shape's area can't be told from its box.
@@ -216,6 +229,9 @@ pub struct Grid {
     d: Vec<f64>,
     /// How much of its box it fills.
     fill: f64,
+    /// How far places in it are from its edges, in or out, in its own measure: sixteen of
+    /// them, evenly from the nearest to the furthest.
+    near: [f64; 16],
 }
 
 /// A key's quarter: every standard key's edge lies on one.
@@ -317,7 +333,12 @@ impl Grid {
             }
         }
         let fill = filled.iter().filter(|f| **f).count() as f64 / (cw * ch).max(1) as f64;
-        Grid { half: [cw as f64 * cell / 2.0, ch as f64 * cell / 2.0], step: cell / split as f64, nx, ny, d, fill }
+        // In the middle between its points, as on an edge itself hardly any light is.
+        let between = |i: usize, j: usize| (d[j * nx + i] + d[j * nx + i + 1] + d[(j + 1) * nx + i] + d[(j + 1) * nx + i + 1]) / 4.0;
+        let mut away: Vec<f64> = (0..ny - 1).flat_map(|j| (0..nx - 1).map(move |i| (i, j))).map(|(i, j)| between(i, j).abs()).collect();
+        away.sort_unstable_by(f64::total_cmp);
+        let near = std::array::from_fn(|i| away[(2 * i + 1) * away.len() / 32]);
+        Grid { half: [cw as f64 * cell / 2.0, ch as f64 * cell / 2.0], step: cell / split as f64, nx, ny, d, fill, near }
     }
 
     /// How much of its box it fills.

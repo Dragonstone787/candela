@@ -208,6 +208,8 @@ impl AppState {
             .cloned()
             .ok_or_else(|| format!("no profile {name:?}"))?;
         let fade = self.profile_fade();
+        // (Done already, unless the profile comes from the file and hasn't run yet.)
+        scene.prepare();
         lock(&self.engine).set_scene_faded(scene.clone(), fade)?;
         ps.active = name.to_string();
         crate::agents::lights_again(self, &scene);
@@ -230,6 +232,9 @@ impl AppState {
     }
 
     fn choose_profile(&self, name: &str, lighting_only: bool) -> Result<(), NotSwitched> {
+        // Before any lock: a large one that hasn't run yet takes a while.
+        let scene = lock(&self.config).profiles.get(name).cloned();
+        scene.iter().for_each(candela_core::SceneSpec::prepare);
         let changed = {
             let mut ps = lock(&self.profile);
             // Looked at under the profile's lock: nothing else switches in between.

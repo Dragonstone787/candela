@@ -152,8 +152,8 @@ the previous scene keeps running.
 | characters in a reaction's `event`, a binding's `signal` and `combine.with` | 256 |
 | items in any other list | 4096 |
 
-`PUT /api/scene` checks only what it was sent. Device and group effects that it keeps are not counted again. A saved
-scene over the limits, from an older version or a file edited by hand, still loads and runs as it is. To change it,
+`PUT /api/scene` checks what it was sent. Game effects that it keeps are counted together with the reactions it was sent;
+device and group effects that it keeps are not counted again. A saved scene over the limits, from an older version or a file edited by hand, still loads and runs as it is. To change it,
 remove layers (or stops, ...) until it fits.
 
 Editing the running scene keeps its animations going. A layer left as it was keeps running wherever it moved. A layer

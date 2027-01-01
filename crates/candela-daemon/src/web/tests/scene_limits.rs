@@ -133,3 +133,86 @@ async fn a_saved_scene_over_the_limits_still_loads() {
     let (cfg, _) = load_for_service(&app.dir.join("config.json")).unwrap();
     assert_eq!(cfg.profiles["Huge"].layers.len(), 100);
 }
+
+/// `n` shapes, as eight tracks an animation: each stands still, so nothing of it has to be
+/// worked out.
+fn shapes(n: usize) -> Vec<Value> {
+    let track = json!({ "motion": "shape", "shape": { "keyframes": [{ "at": 0, "form": "circle", "x": 0.5, "y": 0.5, "w": 1, "h": 1 }] } });
+    vec![json!({ "duration_ms": 1000, "tracks": vec![track; 8] }); n / 8]
+}
+
+fn effects(n: usize) -> Value {
+    let levels = |some: &[Value]| -> Vec<Value> { some.iter().enumerate().map(|(i, a)| json!({ "from": i, "animation": a })).collect() };
+    let effect = |(i, some): (usize, &[Value])| json!({ "id": format!("e{i}"), "when": { "type": "value", "signal": "mem.load" }, "levels": levels(some) });
+    shapes(n).chunks(10).enumerate().map(effect).collect()
+}
+
+/// What is sent and what is kept count together, or the scene couldn't be saved again.
+#[tokio::test]
+async fn game_effects_that_are_kept_count_with_the_reactions_sent() {
+    let app = TestApp::new("scene-limits-kept");
+    let reactions = |n: usize| -> Vec<Value> {
+        let rule = |mut a: Value| {
+            a["type"] = json!("animation");
+            json!({ "event": "hit", "effect": a })
+        };
+        shapes(n).into_iter().map(rule).collect()
+    };
+    let (status, v) = app.send("PUT", "/api/scene", json!({ "layers": [], "game_effects": effects(160) })).await;
+    assert_eq!(status, OK, "{v}");
+    let before = app.get("/api/scene").await;
+    let (status, v) = app.send("PUT", "/api/scene", json!({ "layers": [], "reactions": reactions(160) })).await;
+    assert_eq!(status, BAD, "{v}");
+    assert_eq!(v["error"], "too many shapes in its animations together: 320 (at most 256)");
+    assert_eq!(app.get("/api/scene").await, before, "nothing changed");
+    let (status, v) = app.send("PUT", "/api/scene", json!({ "layers": [], "reactions": reactions(96) })).await;
+    assert_eq!(status, OK, "{v}");
+    let (status, v) = app.send("PUT", "/api/scene", app.get("/api/scene").await).await;
+    assert_eq!(status, OK, "as it was read: {v}");
+}
+
+/// What may take seconds to read and work out waits for its turn away from the web
+/// server's own threads, which answer meanwhile.
+#[tokio::test]
+async fn whole_scenes_are_read_one_at_a_time_while_everything_else_is_answered() {
+    let app = TestApp::new("scene-turn");
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let (began, begins) = tokio::sync::oneshot::channel();
+    let here = std::thread::current().id();
+    let first = tokio::spawn(crate::web::one_at_a_time(move || {
+        let _ = began.send(());
+        let _ = wait.recv();
+        Ok(std::thread::current().id())
+    }));
+    begins.await.unwrap();
+    let file = json!({ "kind": "candela-profile", "format": 1, "name": "Shared", "scene": scene(1, 0) });
+    let sent = [
+        ("PUT", "/api/scene", scene(1, 0)),
+        ("PUT", "/api/profiles/Big", scene(1, 0)),
+        ("POST", "/api/profiles/import", file),
+        ("PUT", "/api/lighting/animations", json!({ "own": [] })),
+        ("PUT", "/api/lighting/library", json!({ "looks": [], "palettes": [] })),
+        ("POST", "/api/lighting/animations/try", json!({ "animation": { "duration_ms": 400, "tracks": [{ "motion": "flash" }] } })),
+    ];
+    let app = Arc::new(app);
+    let others: Vec<_> = sent
+        .into_iter()
+        .map(|(method, uri, body)| {
+            let app = Arc::clone(&app);
+            (uri, tokio::spawn(async move { app.send(method, uri, body).await }))
+        })
+        .collect();
+    for _ in 0..20 {
+        assert!(app.get("/api/scene").await["layers"].is_array(), "answered");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    for (uri, waits) in &others {
+        assert!(!waits.is_finished(), "{uri} didn't wait for its turn");
+    }
+    go.send(()).unwrap();
+    assert_ne!(first.await.unwrap().unwrap(), here, "on a thread of its own");
+    for (uri, done) in others {
+        let (status, v) = done.await.unwrap();
+        assert_eq!(status, OK, "{uri}: {v}");
+    }
+}

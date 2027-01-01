@@ -135,12 +135,15 @@ pub(crate) fn library_problem(lib: &LightingLibrary) -> Option<String> {
 
 /// `PUT /api/lighting/library`: replaces the looks and the palettes.
 pub(super) async fn library_put(State(s): St, ApiJson(lib): ApiJson<LightingLibrary>) -> ApiResult {
-    if let Some(why) = library_problem(&lib) {
-        return Err(ApiError::bad(why));
-    }
-    lock(&s.config).lighting_library = lib;
-    s.save_config();
-    Ok(Json(json!({ "ok": true })))
+    super::one_at_a_time(move || {
+        if let Some(why) = library_problem(&lib) {
+            return Err(ApiError::bad(why));
+        }
+        lock(&s.config).lighting_library = lib;
+        s.save_config();
+        Ok(Json(json!({ "ok": true })))
+    })
+    .await
 }
 
 #[cfg(test)]

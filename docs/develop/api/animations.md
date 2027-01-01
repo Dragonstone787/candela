@@ -192,8 +192,10 @@ of 48 × 24 cells, is about 45 kB. Drawing eight shape tracks over 1000 lights t
 
 A frame has room for about 7 ms of game effects and reactions on that PC. The engine counts beforehand what those that
 show will take, from the lights they cover, their motion and the size of their shapes. When it's too much, trails get
-shorter first. If that isn't enough, the lowest ones are left out until the rest fits, and the topmost always shows. The
-service writes a line to its log when that starts. The presets stay far below it: the heaviest takes about 0.5 ms.
+shorter first. If that isn't enough, the lowest ones are left out until the rest fits, and the topmost always shows. An
+animation that is too much on its own goes without its lowest tracks. Fine drawings take the most, because every key and
+light is near one of their edges. The service writes a line to its log when something gets shorter or is left out. The
+presets stay far below the limit: the heaviest takes about a seventh of it with its trail.
 
 ## Areas
 

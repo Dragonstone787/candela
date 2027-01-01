@@ -374,6 +374,19 @@ impl SceneSpec {
         limits::scene(self)
     }
 
+    /// The part of [`SceneSpec::check_limits`] that counts its game effects and reactions
+    /// together: for a scene put together from one checked already and one sent.
+    pub fn check_animations(&self) -> Result<(), String> {
+        limits::animations(self)
+    }
+
+    /// Works out what takes a while and stays with the scene and its clones (see
+    /// [`crate::animation::Animation::prepare`]): up to some seconds for the largest scene
+    /// there can be. Before it gets to an engine others wait for.
+    pub fn prepare(&self) {
+        limits::all_animations(self).for_each(crate::animation::Animation::prepare);
+    }
+
     /// Brings default War Thunder reactions that still have the first, shorter
     /// timings up to today's (reactions the user changed are left alone). Returns
     /// how many it changed.

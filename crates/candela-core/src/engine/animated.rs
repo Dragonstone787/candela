@@ -252,13 +252,19 @@ mod tests {
             "motion": "shape", "colors": ["#0000ff"], "runs": 50,
             "shape": { "keyframes": (0..8).map(at).collect::<Vec<_>>(), "trail_ms": 3000 },
         });
-        let when = serde_json::json!({ "type": "value", "signal": "mem.load" });
-        let effect = |id: String, tracks: Vec<serde_json::Value>| {
-            serde_json::json!({ "id": id, "when": when, "levels": [{ "from": 0, "animation": { "duration_ms": 20_000, "tracks": tracks } }] })
+        let effect = |tracks: Vec<serde_json::Value>| -> GameEffect {
+            let when = serde_json::json!({ "type": "value", "signal": "mem.load" });
+            let level = serde_json::json!({ "from": 0, "animation": { "duration_ms": 20_000, "tracks": tracks } });
+            serde_json::from_value(serde_json::json!({ "id": "e", "when": when, "levels": [level] })).unwrap()
         };
-        let mut all: Vec<_> = (0..effects).map(|i| effect(format!("e{i}"), vec![star.clone(); tracks])).collect();
-        all.push(effect("top".into(), vec![serde_json::json!({ "motion": "still", "colors": ["#ff0000"] })]));
-        serde_json::from_value(serde_json::json!({ "game_effects": all })).unwrap()
+        // Clones of one star, so that its flashes are counted once.
+        let mut stars = effect(vec![star]);
+        let animation = stars.levels[0].animation.as_mut().unwrap();
+        animation.tracks = vec![animation.tracks[0].clone(); tracks];
+        let named = |(i, e): (usize, GameEffect)| GameEffect { id: format!("e{i}"), ..e };
+        let top = effect(vec![serde_json::json!({ "motion": "still", "colors": ["#ff0000"] })]);
+        let all = vec![stars; effects].into_iter().chain([top]).enumerate().map(named);
+        SceneSpec { game_effects: all.collect(), ..Default::default() }
     }
 
     #[test]
@@ -274,7 +280,11 @@ mod tests {
             (1..6).for_each(|i| e.render(f64::from(i), 0.016, &signals));
             start.elapsed() / 5
         };
-        e.set_scene(heavy(1, 2)).unwrap();
+        let mut two = heavy(1, 2);
+        for t in &mut two.game_effects[0].levels[0].animation.as_mut().unwrap().tracks {
+            t.figure.as_mut().unwrap().trail_ms = 0;
+        }
+        e.set_scene(two).unwrap();
         frames(&mut e);
         assert!(!e.is_crowded(), "two stars fit");
         // 62 effects of 4 stars: 17 seconds a picture once. It takes 7 ms in a release

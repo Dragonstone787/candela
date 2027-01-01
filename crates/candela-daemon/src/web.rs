@@ -511,6 +511,22 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(ApiError::internal)
 }
 
+/// [`blocking`] for what reads or works out a whole scene or its animations. The largest
+/// take seconds, so they are kept off the web server's own threads (there are two, and
+/// every page waits for them), and one is done after the other, however many are sent.
+pub(crate) async fn one_at_a_time<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let turn = TURN.acquire().await.map_err(ApiError::internal)?;
+    blocking(move || {
+        // Held until it is done, also when whoever asked has gone.
+        let _turn = turn;
+        f()
+    })
+    .await?
+}
+
 /// Linux: whether a desktop shows alerts' notifications ([`crate::desktop_notify`]).
 fn desktop_notifications() -> Option<bool> {
     #[cfg(target_os = "linux")]
@@ -3490,15 +3506,20 @@ async fn put_scene(
     headers: HeaderMap,
     ApiJson(body): ApiJson<Map<String, Value>>,
 ) -> Result<Response, ApiError> {
+    one_at_a_time(move || save_scene(&s, &headers, body)).await
+}
+
+fn save_scene(s: &AppState, headers: &HeaderMap, body: Map<String, Value>) -> Result<Response, ApiError> {
     let keep_devices = !body.contains_key("devices");
     let keep_groups = !body.contains_key("groups");
     let keep_effects = !body.contains_key("game_effects");
     let mut new: SceneSpec = parse_checked(Value::Object(body))?;
     // What was sent: kept device and group scenes are saved already.
     new.check_limits().map_err(ApiError::bad)?;
+    new.prepare();
     let tag = scene_tags::linked(&new);
-    try_update_scene(&s, |scene| {
-        scene_tags::check(&headers, &scene_tags::linked(scene))?;
+    try_update_scene(s, |scene| {
+        scene_tags::check(headers, &scene_tags::linked(scene))?;
         if keep_devices {
             new.devices = std::mem::take(&mut scene.devices);
         }
@@ -3507,6 +3528,8 @@ async fn put_scene(
         }
         if keep_effects {
             new.game_effects = std::mem::take(&mut scene.game_effects);
+            // Counted together with the reactions sent, or it couldn't be saved again.
+            new.check_animations().map_err(ApiError::bad)?;
         }
         *scene = new;
         Ok(true)
@@ -3688,8 +3711,13 @@ async fn get_profile(State(s): St, Path(name): Path<String>) -> Result<Json<Scen
 }
 
 async fn put_profile(State(s): St, Path(name): Path<String>, ApiJson(body): ApiJson<Value>) -> ApiResult {
+    one_at_a_time(move || save_profile(&s, &name, body)).await
+}
+
+fn save_profile(s: &AppState, name: &str, body: Value) -> ApiResult {
     let scene: SceneSpec = parse_checked(body)?;
     scene.check_limits().map_err(ApiError::bad)?;
+    scene.prepare();
     let name = name.trim().to_string();
     if name.is_empty() || name.chars().count() > 64 {
         return Err(ApiError::bad("profile names must be 1 to 64 characters"));
@@ -3739,15 +3767,20 @@ async fn delete_profile(State(s): St, peer: Option<Peer>, Path(name): Path<Strin
 }
 
 async fn activate_profile(State(s): St, peer: Option<Peer>, Path(name): Path<String>) -> ApiResult {
+    let this_pc = from_this_pc(peer).is_ok();
+    blocking(move || activate(&s, this_pc, name)).await?
+}
+
+fn activate(s: &Arc<AppState>, this_pc: bool, name: String) -> ApiResult {
     if !lock(&s.config).profiles.contains_key(&name) {
         return Err(ApiError::not_found(format!("no profile {name}")));
     }
     // Paired computers switch the lighting; fans and graphics cards stay with this PC.
-    if from_this_pc(peer).is_ok() {
+    if this_pc {
         s.activate_profile(&name).map_err(ApiError::bad)?;
     } else {
         let switch = crate::quick::Action::Profile { name };
-        crate::quick::run_lighting(&s, &switch).map_err(crate::quick::Refused::api)?;
+        crate::quick::run_lighting(s, &switch).map_err(crate::quick::Refused::api)?;
     }
     Ok(Json(json!({ "ok": true })))
 }

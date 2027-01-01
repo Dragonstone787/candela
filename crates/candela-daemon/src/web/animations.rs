@@ -10,7 +10,8 @@
 //!   ends by itself ten seconds after the last call, so a page closed in the middle
 //!   leaves nothing behind. Nothing of it is saved.
 
-use super::{ApiError, ApiJson, ApiResult, St, lock, parse_checked};
+use super::{ApiError, ApiJson, ApiResult, St, lock, one_at_a_time, parse_checked};
+use crate::state::AppState;
 use axum::Json;
 use axum::extract::State;
 use candela_core::animation::{Animation, area};
@@ -118,6 +119,10 @@ pub(super) struct PutBody {
 
 /// `PUT /api/lighting/animations`: replaces the own animations, the own areas or both.
 pub(super) async fn put(State(s): St, ApiJson(body): ApiJson<PutBody>) -> ApiResult {
+    one_at_a_time(move || save(&s, body)).await
+}
+
+fn save(s: &AppState, body: PutBody) -> ApiResult {
     {
         // Held from reading to writing: of two pages saving at once, each keeps what the
         // other sent.
@@ -138,6 +143,10 @@ pub(super) async fn put(State(s): St, ApiJson(body): ApiJson<PutBody>) -> ApiRes
 
 /// `POST /api/lighting/animations/try`.
 pub(super) async fn try_one(State(s): St, ApiJson(body): ApiJson<serde_json::Map<String, Value>>) -> ApiResult {
+    one_at_a_time(move || trial(&s, &body)).await
+}
+
+fn trial(s: &AppState, body: &serde_json::Map<String, Value>) -> ApiResult {
     let now = s.now_s();
     if body.get("stop").and_then(Value::as_bool) == Some(true) {
         lock(&s.engine).stop_trial(now);
@@ -145,6 +154,9 @@ pub(super) async fn try_one(State(s): St, ApiJson(body): ApiJson<serde_json::Map
     }
     if let Some(animation) = body.get("animation") {
         let animation: Animation = parse_checked(animation.clone())?;
+        animation.validate().map_err(ApiError::bad)?;
+        // Before the engine's lock, which the lights wait for.
+        animation.prepare();
         lock(&s.engine).try_animation(animation, now).map_err(ApiError::bad)?;
         return Ok(Json(json!({ "ok": true })));
     }
@@ -153,6 +165,12 @@ pub(super) async fn try_one(State(s): St, ApiJson(body): ApiJson<serde_json::Map
         let Some(value) = body.get("value").and_then(Value::as_f64) else {
             return Err(ApiError::bad("a game effect is tried with a value: {\"game_effect\", \"value\"}"));
         };
+        effect.validate().map_err(ApiError::bad)?;
+        // (A slider sends the same effect with one value after another.)
+        let shown = lock(&s.engine).tries(&effect);
+        if !shown {
+            effect.prepare();
+        }
         lock(&s.engine).try_game_effect(effect, value as f32, now).map_err(ApiError::bad)?;
         let lasts = candela_core::game_effects::TRIAL_S;
         return Ok(Json(json!({ "ok": true, "lasts_s": lasts })));
