@@ -37,7 +37,7 @@ use std::time::{Duration, Instant};
 use text::Font;
 use tiny_skia::{
     FillRule, FilterQuality, GradientStop, LineCap, LineJoin, LinearGradient, Mask, Paint,
-    Path, PathBuilder, Pattern, Pixmap, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke,
+    Path, PathBuilder, Pattern, Pixmap, PixmapPaint, Point, RadialGradient, Rect, Shader, SpreadMode, Stroke,
     SweepGradient, Transform,
 };
 
@@ -292,6 +292,22 @@ fn value_color(v: &ValueText, value: Option<f64>) -> Rgba8 {
         let f = value.map_or(0.0, |x| ((x as f32 - v.min) / span).clamp(0.0, 1.0));
         color_at(&v.colors, f, v.color.rgba())
     }
+}
+
+/// `cells` stretched smooth over `width` × `height`: bicubic to a quarter of the size,
+/// then bilinear the rest of the way, which looks the same for a picture this soft and
+/// costs a fraction.
+fn stretch(cells: &Pixmap, width: u32, height: u32) -> Option<Pixmap> {
+    let step = |from: &Pixmap, w: u32, h: u32, quality: FilterQuality| -> Option<Pixmap> {
+        let mut to = Pixmap::new(w, h)?;
+        let t = Transform::from_scale(w as f32 / from.width() as f32, h as f32 / from.height() as f32);
+        let shader = Pattern::new(from.as_ref(), SpreadMode::Pad, quality, 1.0, t);
+        let paint = Paint { shader, anti_alias: false, ..Default::default() };
+        to.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32)?, &paint, Transform::identity(), None);
+        Some(to)
+    };
+    let middle = step(cells, (width / 4).max(cells.width()), (height / 4).max(cells.height()), FilterQuality::Bicubic)?;
+    step(&middle, width, height, FilterQuality::Bilinear)
 }
 
 fn read_value(values: &dyn Values, name: &str) -> Option<f64> {
@@ -605,6 +621,9 @@ pub struct Renderer {
     /// as the background, ready to draw, with how much of them shows.
     lighting: Option<Lighting>,
     backdrop: Option<(Pixmap, f32)>,
+    /// That background stretched over the screen, by the cells it was made of: made once
+    /// for each new picture of the lights, as stretching it at every frame costs a lot.
+    backdrop_full: Option<(Vec<u8>, Pixmap)>,
     font: Font,
     images: HashMap<String, Slot>,
     /// The time of the frame being drawn (animated pictures show its frame).
@@ -643,6 +662,7 @@ impl Renderer {
             source: layout,
             lighting: None,
             backdrop: None,
+            backdrop_full: None,
             font,
             images: HashMap::new(),
             clock: Duration::ZERO,
@@ -728,6 +748,11 @@ impl Renderer {
                 })
             }
             _ => None,
+        };
+        self.backdrop_full = match (&self.backdrop, self.backdrop_full.take()) {
+            (Some((cells, _)), Some((made_of, full))) if made_of == cells.data() => Some((made_of, full)),
+            (Some((cells, _)), _) => stretch(cells, self.width, self.height).map(|full| (cells.data().to_vec(), full)),
+            (None, _) => None,
         };
         let lit = lighting::lit_colours(&self.source, l, self.backdrop.as_ref().map(|(p, _)| p.data()));
         self.layout = self.source.resolved_lit(Some(lit));
@@ -1170,11 +1195,9 @@ impl Renderer {
             }
         }
         // The lights over the layout's own background, as far as they show.
-        if let Some((cells, amount)) = &self.backdrop {
-            let t = Transform::from_scale(w / cells.width() as f32, h / cells.height() as f32);
-            let shader = Pattern::new(cells.as_ref(), SpreadMode::Pad, FilterQuality::Bicubic, amount.clamp(0.0, 1.0), t);
-            let paint = Paint { shader, anti_alias: false, ..Default::default() };
-            self.pixmap.fill_rect(full, &paint, Transform::identity(), None);
+        if let (Some((_, amount)), Some((_, lights))) = (&self.backdrop, &self.backdrop_full) {
+            let paint = PixmapPaint { opacity: amount.clamp(0.0, 1.0), ..Default::default() };
+            self.pixmap.draw_pixmap(0, 0, lights.as_ref(), &paint, Transform::identity(), None);
         }
     }
 
