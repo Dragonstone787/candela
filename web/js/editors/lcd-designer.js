@@ -18,6 +18,7 @@ import {
   ZOOM_RANGE,
 } from '../lib/lcd-design.js';
 import { availability, bindDefaults, dataItems } from '../lib/lcd-data.js';
+import { backdropRects, litLayout } from '../lib/lcd-lighting.js';
 import { dataBrowser } from './lcd-data-browser.js';
 import { addPack, exportPack, isPack, PACK_FILES } from './pack.js';
 import { api, btn, fill, h, icon, iconBtn, on, reportError, storage, toast } from '../core.js';
@@ -153,6 +154,7 @@ const t = messages('screens.designer', {
   hiddenNow: 'Not on the screen now',
   themes: 'Themes',
   themesHelp: 'A theme colours the whole layout: elements take its colours unless you give them their own. Choosing one changes this layout only.',
+  litTheme: 'This screen takes its accent and secondary colour from the lighting (Colours, under Layout), so the drawing shows the lights’ colours in their place. The other colours are the theme’s.',
   useTheme: 'Use the theme {name}',
   yours: 'Yours',
   removeTheme: 'Delete your theme {name}',
@@ -481,7 +483,7 @@ export function lcdDesigner(o) {
     return { z: clamp(num(k.zoom, 1), ZOOM_RANGE[0], ZOOM_RANGE[1]), t: clamp(num(k.text, 1), TEXT_RANGE[0], TEXT_RANGE[1]) };
   };
   /** The elements as the screen shows them: zoomed, with their text grown. Drawing and boxes use these; changes go to els(). */
-  const shown = () => { const { z, t: tz } = zoom(); return els().map((e) => scaledElement(e, z, tz)); };
+  const shown = (list = els()) => { const { z, t: tz } = zoom(); return list.map((e) => scaledElement(e, z, tz)); };
   /** A point of the stage (fractions) in the layout as designed. @param {number} x @param {number} y */
   const designed = (x, y) => { const { z } = zoom(); return [0.5 + (x - 0.5) / z, 0.5 + (y - 0.5) / z]; };
   forgetKept();
@@ -490,7 +492,7 @@ export function lcdDesigner(o) {
   const sec = h('section', { class: 'lcd-sec stack lcd-designer', dataset: { role: 'designer' } }, h('h3', { class: 'sec-title' }, t('title')));
   if (o.blocked) {
     sec.append(note(t('draftNote'), 'warn'));
-    return { el: sec, refresh() {}, hold() {} };
+    return { el: sec, refresh() {}, recolour() {}, hold() {} };
   }
   // The history is the screen's for as long as the page is open. A layout changed
   // elsewhere since (another one chosen, the JSON applied) is a step of its own.
@@ -797,8 +799,11 @@ export function lcdDesigner(o) {
     svg.style.visibility = live.el.hidden ? '' : 'hidden';
   }
 
-  /** The website's impression of the screen, as SVG. */
+  /** The website's impression of the screen, as SVG: in the lighting's colours when the screen takes them. */
   function drawArt(theme) {
+    const lit = o.lighting?.()?.now ?? null;
+    const look = litLayout(work, lit);
+    if (look !== work) theme = themeOf(look);
     const col = (c, fb = 'transparent') => colorCss(c, theme, fb);
     const now = new Date();
     const values = { ...timeValues(now), ...(o.values() || {}) };
@@ -813,7 +818,7 @@ export function lcdDesigner(o) {
       defs.append(s('linearGradient', { id, x1, y1, x2, y2, gradientUnits: user ? 'userSpaceOnUse' : null }, stops.map((st2) => s('stop', { offset: clamp(num(st2.pos), 0, 1), 'stop-color': col(st2.color) }))));
       return `url(#${id})`;
     };
-    const bg = work.background;
+    const bg = look.background;
     if (isObj(bg) && bg.type === 'image' && bg.image) {
       art.push(s('rect', { width: W, height: H, fill: '#000' }), s('image', { href: `/api/lcd/pictures/${encodeURIComponent(bg.image)}`, width: W, height: H, preserveAspectRatio: bg.fit === 'contain' ? 'xMidYMid meet' : bg.fit === 'stretch' ? 'none' : 'xMidYMid slice' }));
       if (num(bg.dim) > 0) art.push(s('rect', { width: W, height: H, fill: `rgba(0,0,0,${num(bg.dim)})` }));
@@ -830,6 +835,13 @@ export function lcdDesigner(o) {
       art.push(s('rect', { width: W, height: H, fill: '#000' }), s('rect', { width: W, height: H, fill: `url(#${id})` }));
     } else {
       art.push(s('rect', { width: W, height: H, fill: col(isObj(bg) ? bg.color : '#000000', '#000') }));
+    }
+    // The lights behind, blurred, as the screen draws them.
+    const behind = backdropRects(look, lit?.backdrop, W, H, num(lit?.amount));
+    if (behind) {
+      const id = `dzb${uid('')}${gid++}`;
+      defs.append(s('filter', { id, x: '-10%', y: '-10%', width: '120%', height: '120%' }, s('feGaussianBlur', { stdDeviation: behind.blur.toFixed(1) })));
+      art.push(s('g', { filter: `url(#${id})`, opacity: behind.opacity }, behind.rects.map((r) => s('rect', r))));
     }
     // Where a value stands on its scale; one this PC hasn't yet stands at 62 %, to show the look.
     const frac = (e, v) => {
@@ -848,7 +860,7 @@ export function lcdDesigner(o) {
     // A gauge's colour stops as CSS colours (the theme's when it has none of its own).
     const stopsOf = (e) => (Array.isArray(e.colors) && e.colors.length ? e.colors : e.gradient ? [{ pos: 0, color: 'accent' }, { pos: 1, color: 'secondary' }] : [{ pos: 0, color: 'accent' }])
       .filter(isObj).map((x) => ({ pos: num(x.pos), color: col(x.color, '#2fd1ff') }));
-    for (const e of shown()) {
+    for (const e of shown(Array.isArray(look.elements) ? look.elements : [])) {
       if (!isObj(e)) continue;
       const v = values[e.value];
       switch (e.type) {
@@ -1692,7 +1704,7 @@ export function lcdDesigner(o) {
       } catch (e) { reportError(e, t('saveThemeFailed')); }
     }, { sm: true, icon: 'palette' });
     save.dataset.role = 'dz-save-theme';
-    box.append(h('p', { class: 'help' }, t('themesHelp')), list, h('h4', { class: 'dz-what' }, t('thisTheme')), form, h('div', { class: 'inline' }, save),
+    box.append(h('p', { class: 'help' }, t('themesHelp')), o.lighting?.() ? note(t('litTheme')) : null, list, h('h4', { class: 'dz-what' }, t('thisTheme')), form, h('div', { class: 'inline' }, save),
       h('h4', { class: 'dz-what' }, t('background')), backgroundEditor());
     return box;
   }
@@ -1732,6 +1744,8 @@ export function lcdDesigner(o) {
     el: sec,
     /** Draws again after another part of the card changed the layout (a value, a picture): a step of its own in the history. */
     refresh() { seen(); draw(); if (!sec.contains(document.activeElement) || !side.contains(document.activeElement)) panel(); },
+    /** The lighting's colours changed: only the drawing. */
+    recolour() { draw(); },
     /** Held (true) while the layout as JSON has changes not applied, or free again. @param {boolean} on */
     hold(on) {
       heldNote.hidden = !on;

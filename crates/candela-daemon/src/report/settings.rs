@@ -137,6 +137,7 @@ const TEXTS: &[(&str, Show)] = &[
     ("/lcds/*/hw_monitor/layout", Word),
     ("/lcds/*/hw_monitor/slots", Count),
     ("/lcds/*/layout", Count),
+    ("/lcds/*/lighting/from", Id),
     ("/lcds/*/mode", Word),
     ("/lcds/*/options/*", Word),
     ("/lcds/*/rules", Count),

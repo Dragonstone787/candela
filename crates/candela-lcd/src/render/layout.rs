@@ -321,6 +321,16 @@ impl Theme {
     }
 }
 
+/// The lighting's colours as a layout is drawn in them ([`Layout::resolved_lit`]):
+/// made readable on its background already, and how much of them shows (0: the
+/// layout's own colours, 1: the lighting's).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LitColours {
+    pub accent: Rgba8,
+    pub secondary: Rgba8,
+    pub amount: f32,
+}
+
 /// Over which programs a group of elements shows, as the on-screen display's
 /// groups say it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1242,8 +1252,76 @@ impl Layout {
     /// theme a layout looks as it always did. The same layout gives the same
     /// result, so drawing stays deterministic.
     pub fn resolved(&self) -> Layout {
+        self.resolved_in(&self.theme.clone().unwrap_or_default())
+    }
+
+    /// The layout as drawn in the colours of the lighting (`lit`, see
+    /// [`crate::render::lighting`]): its theme's accent and secondary colour become
+    /// the lighting's, as far as `lit.amount` says (0: the layout's own). Rings, bars,
+    /// dots and graphs that use the good, warn or critical colour as decoration (their
+    /// `colors`) follow too, as do those that take the accent without a theme; their
+    /// thresholds, numbers' colours by value, texts and labels keep their own, and so
+    /// do fixed `#rrggbb` colours. Without `lit` it is [`Layout::resolved`].
+    pub fn resolved_lit(&self, lit: Option<LitColours>) -> Layout {
+        let Some(lit) = lit.filter(|l| l.amount > 0.0) else {
+            return self.resolved();
+        };
+        let own = self.theme.clone().unwrap_or_default();
+        let k = lit.amount.clamp(0.0, 1.0);
+        let theme = Theme {
+            accent: own.accent.lerp(lit.accent, k),
+            secondary: own.secondary.lerp(lit.secondary, k),
+            ..own.clone()
+        };
+        let mid = lit.accent.lerp(lit.secondary, 0.5);
+        let decoration = |role: Role| match role {
+            Role::Good => Some(own.good.lerp(lit.accent, k)),
+            Role::Warn => Some(own.warn.lerp(mid, k)),
+            Role::Critical => Some(own.critical.lerp(lit.secondary, k)),
+            _ => None,
+        };
+        let follow = |c: &mut Color| match *c {
+            Color::Theme(role) => {
+                if let Some(v) = decoration(role) {
+                    *c = Color::Fixed(v);
+                }
+            }
+            Color::Faded(role, percent) => {
+                if let Some(v) = decoration(role) {
+                    *c = Color::Fixed(faded(v, percent));
+                }
+            }
+            Color::Fixed(_) => {}
+        };
+        let themed = self.theme.is_some();
+        // Without a theme a gauge without colours takes the accent (as drawn).
+        let accent = || vec![Stop { pos: 0.0, color: Color::Theme(Role::Accent) }];
+        let mut src = self.clone();
+        for e in &mut src.elements {
+            let stops = match e {
+                Element::Ring(r) => &mut r.colors,
+                Element::Bar(b) => &mut b.colors,
+                Element::Particles(p) => &mut p.colors,
+                Element::Sparkline(s) => {
+                    follow(&mut s.color);
+                    s.fill.iter_mut().for_each(follow);
+                    continue;
+                }
+                _ => continue,
+            };
+            if stops.is_empty() && !themed {
+                *stops = accent();
+            }
+            stops.iter_mut().for_each(|s| follow(&mut s.color));
+        }
+        src.resolved_in(&theme)
+    }
+
+    /// [`Layout::resolved`] with the colours of `theme`; what elements leave unset
+    /// comes from it only when the layout has a theme of its own.
+    fn resolved_in(&self, theme: &Theme) -> Layout {
         let mut out = self.clone();
-        let theme = self.theme.clone().unwrap_or_default();
+        let theme = theme.clone();
         let fix = |c: &mut Color| *c = Color::Fixed(c.in_theme(&theme));
         match &mut out.background {
             Background::Solid { color } => fix(color),

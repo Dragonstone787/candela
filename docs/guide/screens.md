@@ -17,6 +17,16 @@ spare monitor.
 To swap a value for another, click it under **Values on the screen** and type what you want, such as "hot spot" or
 "coolant". If the text is too small, raise **Text size**. If a frame hides the edges of the picture, change **Zoom**.
 
+## Colours from your lighting
+
+Next to **Colours**, choose **Lighting** and the dashboard takes its colours from your lights as they are now. A red
+cooler gives a red dashboard, and a rainbow moves through the screen as it moves through the fans. Under **From**, pick
+whose lights count: the cooler's own, all your devices or one of the others. Turn on **Background** to see the lights
+themselves behind the dashboard, blurred and dimmed.
+
+Candela makes the colours bright enough to read. Texts and warnings keep their own colours, and so do colours that a
+layout sets as fixed codes like `#ff0000`. When the lights are off, the layout's own colours come back.
+
 ## Show your own picture
 
 Under **Pictures** you can use a PNG, a JPEG or an animated GIF, as background or on the dashboard. Uploading works only
