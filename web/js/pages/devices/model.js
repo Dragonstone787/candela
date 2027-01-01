@@ -1,6 +1,6 @@
 // @ts-check
 // What the Devices page says about a device, worked out from the API's fields
-// without the DOM (docs/design/ui-plan.md 8.2): its group in the list, its kind,
+// without the DOM (docs/develop/website.md, "The pages"): its group in the list, its kind,
 // connection and state in plain words, the one fact its row shows, the facts and
 // live readings of its header, its tabs and their counts, how its lighting
 // reaches it, what Candela does and never does with it, and its layer stack
@@ -79,8 +79,10 @@ const t = messages('devices.model', {
   'rate.live': '{fps} updates a second, live.',
   'rate.liveMax': '{fps} updates a second, live, at most {max} on this device.',
   'count.fans': { one: '{n} fan', other: '{n} fans' },
+  'count.still': { one: '{n} of {total} stands still', other: '{n} of {total} stand still' },
   'count.keys': { one: '{n} key', other: '{n} keys' },
   'count.leds': { one: '{n} LED', other: '{n} LEDs' },
+  'count.zones': { one: '{n} zone', other: '{n} zones' },
   'mode.linked': 'Linked',
   'mode.own': 'This device only',
   'mode.builtin': 'Built-in',
@@ -109,7 +111,7 @@ const t = messages('devices.model', {
   'does.upload': 'Uploads animations it plays by itself.',
   'does.effects': 'Switches between the effects it has built in.',
   'does.fans': 'Reads its fan and pump speeds, and sets them only when you choose a mode on its Fans tab or on Cooling.',
-  'does.coolant': 'Reads its coolant temperature and pump speed.',
+  'does.coolant': 'Reads its coolant temperature.',
   'does.keepalive': 'Sends it a sign of life every {ms} ms, as it needs, so it doesn’t fall back to its own lighting.',
   'does.mouse': 'Changes the settings the mouse keeps only when you change them on its Mouse tab.',
   'never.flash': 'Never writes its lighting into the device’s memory: each colour it sends is gone when the device loses power.',
@@ -273,17 +275,21 @@ export function radioPlayback(st) {
 }
 
 /**
- * Whether it talks over a radio: wireless fans (their status has `playback`,
- * the loop or live uploads over the radio) or a product called wireless.
+ * Whether it talks over a radio: its driver says it hangs on its own receiver, or
+ * wireless fans (their status has `playback`, the loop or live uploads over the
+ * radio). A product's name says nothing of it: an "Aerox 3 Wireless" may be on
+ * its cable.
  * @param {Device} d
  */
 export function isWireless(d) {
-  return !!radioPlayback(d.status) || /wireless/i.test(`${d.info?.product || ''} ${d.info?.name || ''}`);
+  return d.facts?.link === 'receiver' || !!radioPlayback(d.status);
 }
 
 /** How it is connected, in a word or two ("USB", "Wireless", "Network"). @param {Device} d */
 export function connectionText(d) {
   if (isWireless(d)) return t('conn.wireless');
+  if (d.facts?.link === 'bluetooth') return 'Bluetooth';
+  if (d.facts?.link === 'network') return t('conn.network');
   switch (d.source) {
     case 'hid': case 'usb': return 'USB';
     case 'serial': return t('conn.serial');
@@ -399,8 +405,11 @@ export function liveReadings(d, { chans = [], live = () => null, readings = {} }
   const pump = chans.find((c) => c.kind === 'pump');
   const pumpRpm = pump ? rpmOf(pump) : (typeof readings['aio.pump_rpm'] === 'number' ? /** @type {number} */ (readings['aio.pump_rpm']) : null);
   if (pumpRpm !== null) out.push({ key: 'pump', label: t('pump'), value: fmtRpm(pumpRpm) });
-  const fans = chans.filter((c) => c.kind !== 'pump').map(rpmOf).filter((r) => r !== null && r > 0);
-  if (fans.length) out.push({ key: 'fans', label: fanTotal(d, chans) > 1 ? t('fans') : t('fan'), value: fmtRpm(fans.reduce((a, b) => a + /** @type {number} */ (b), 0) / fans.length) });
+  const fans = /** @type {number[]} */ (chans.filter((c) => c.kind !== 'pump').map(rpmOf).filter((r) => r !== null && r > 0));
+  // Speeds far apart show as their range, so one slow fan isn't hidden in an average.
+  const [low, high] = [Math.min(...fans), Math.max(...fans)];
+  const speeds = fans.length > 1 && high > low * 1.25 ? `${fmtNum(low, 0)}–${fmtRpm(high)}` : fmtRpm(fans.reduce((a, b) => a + b, 0) / fans.length);
+  if (fans.length) out.push({ key: 'fans', label: fanTotal(d, chans) > 1 ? t('fans') : t('fan'), value: speeds });
   // Without fan channels, the fans its screen reads (an AIO's).
   else if (!chans.some((c) => c.kind !== 'pump') && typeof readings['aio.fan_rpm'] === 'number' && readings['aio.fan_rpm'] > 0) {
     out.push({ key: 'fans', label: t('fans'), value: fmtRpm(/** @type {number} */ (readings['aio.fan_rpm'])) });
@@ -464,9 +473,25 @@ export function rowFact(d, { mode = null, chans = [], lcd = null } = {}) {
   if (d.held) return s.label;
   const fans = fanTotal(d, chans);
   const n = ledCount(d);
-  const parts = [fans ? t('count.fans', { n: fans }) : d.info?.kind === 'keyboard' && n ? t('count.keys', { n }) : n ? t('count.leds', { n }) : ''];
+  const parts = [fans ? t('count.fans', { n: fans }) : d.info?.kind === 'keyboard' && n ? keyboardCount(d, n) : n ? t('count.leds', { n }) : ''];
+  // Fan control's own check: 0 rpm for some seconds while it should turn (one that
+  // may stop on purpose doesn't count). The stall alert stays the alarm.
+  const still = chans.filter((c) => c.kind !== 'pump' && c.state === 'stalled').reduce((m, c) => m + Math.max(1, num(c.fans, 1)), 0);
+  if (fans && still) parts.push(t('count.still', { n: still, total: fans }));
   if (mode && mode !== 'linked') parts.push(MODE_WORDS[mode] || humanize(mode));
   return parts.filter(Boolean).join(' · ') || kindText(d);
+}
+
+/**
+ * How many a keyboard lights: its keys, the LEDs that have a key's name; else its
+ * zones when each is one light (a keyboard lit in four zones); else its LEDs.
+ * @param {Device} d @param {number} n  Its LEDs.
+ */
+function keyboardCount(d, n) {
+  const zones = Array.isArray(d.zones) ? d.zones : [];
+  const keys = zones.reduce((m, z) => m + (Array.isArray(z?.led_names) ? z.led_names.slice(0, num(z.led_count)).filter((x) => typeof x === 'string' && x.trim()).length : 0), 0);
+  if (keys) return t('count.keys', { n: keys });
+  return zones.length > 1 && n === zones.length ? t('count.zones', { n }) : t('count.leds', { n });
 }
 
 /** The value at the end of a row: a fan's speed, else the coolant. @param {Device} d @param {{ chans?: any[], live?: (k: string) => any, readings?: Record<string, unknown> }} ctx */
@@ -486,9 +511,14 @@ export const MODE_TEXT = /** @type {Record<string, [string, string]>} */ (Object
 /** The lighting modes in words (data.js's MODE_LABEL). */
 export const MODE_WORDS = wordsOf(['linked', 'own', 'builtin', 'off'], 'mode');
 
-/** The battery's level, when the device reports one. @param {Device} d */
+/**
+ * The battery's level, when the device reports one; `percent` null while it charges
+ * at a level that can't be told.
+ * @param {Device} d @returns {{ percent: number | null, charging: boolean } | null}
+ */
 export function batteryOf(d) {
   const b = d.battery;
+  if (isObj(b) && b.percent === null && b.charging === true) return { percent: null, charging: true };
   return isObj(b) && typeof b.percent === 'number' ? { percent: b.percent, charging: !!b.charging } : null;
 }
 
@@ -615,17 +645,15 @@ export function promises(d) {
   } else if (out.type === 'loop_upload') does.push(t('does.upload'));
   else if (out.type === 'effects_only') does.push(t('does.effects'));
   if (channelsOf(d).length) does.push(t('does.fans'));
-  if (d.info?.kind === 'cooler' || (d.zones || []).some((/** @type {any} */ z) => /pump/i.test(z?.name || ''))) does.push(t('does.coolant'));
+  // Only what its driver states (`facts`): where it states nothing, nothing is said.
+  const facts = d.facts || {};
+  if (facts.coolant) does.push(t('does.coolant'));
   // (One that keeps its lighting by itself is only asked whether it is still there.)
   if (typeof d.capabilities?.keepalive_ms === 'number' && !stillOnly(d)) does.push(t('does.keepalive', { ms: d.capabilities.keepalive_ms }));
   if (Array.isArray(d.options) && d.options.some((/** @type {any} */ o) => o.group === 'mouse')) does.push(t('does.mouse'));
   // What it never does.
-  const sleepNote = String(d.sleep?.choices?.note || '');
-  if (!stillOnly(d)) {
-    if (/flash/i.test(sleepNote)) never.push(t('never.flash'));
-    else if (d.source !== 'network') never.push(t('never.memory'));
-  }
-  never.push(t('never.firmware'));
+  if (facts.memory === 'never' && !stillOnly(d)) never.push(t('never.memory'));
+  if (facts.firmware === 'never') never.push(t('never.firmware'));
   if (d.source === 'virtual') never.push(t('never.virtual'));
   if (!channelsOf(d).length && d.info?.kind !== 'cooler') never.push(t('never.fans'));
   return { does, never };

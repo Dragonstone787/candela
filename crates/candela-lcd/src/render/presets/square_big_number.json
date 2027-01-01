@@ -1,19 +1,20 @@
 {
   "name": "Big number",
   "background": { "type": "linear_gradient", "angle": 180,
-    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background/47" } ] },
+    "stops": [ { "pos": 0, "color": "background" }, { "pos": 1, "color": "background_end" } ] },
+  "groups": [ { "name": "GPU" } ],
   "elements": [
-    { "type": "value", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.5, 0.33], "size": 0.3, "unit": "°C",
+    { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.5, 0.33], "size": 0.3, "unit": "°C",
       "label": "GPU", "label_color": "label", "min": 30, "max": 90,
       "colors": [ { "pos": 0, "color": "good" }, { "pos": 0.6, "color": "warn" },
                   { "pos": 1, "color": "critical" } ] },
-    { "type": "sparkline", "value": "gpu.temp", "rect": [0.08, 0.53, 0.84, 0.2],
+    { "type": "sparkline", "group": "GPU", "value": "gpu.temp", "rect": [0.08, 0.53, 0.84, 0.2],
       "samples": 90, "interval_ms": 1000, "color": "good", "fill": "good/20" },
-    { "type": "text", "text": "LOAD {gpu.load}%", "pos": [0.08, 0.81], "size": 0.045,
+    { "type": "text", "group": "GPU", "text": "LOAD {gpu.load}%", "pos": [0.08, 0.81], "size": 0.045,
       "align": "left", "color": "label" },
-    { "type": "text", "text": "{gpu.power} W", "pos": [0.92, 0.81], "size": 0.045,
+    { "type": "text", "group": "GPU", "text": "{gpu.power} W", "pos": [0.92, 0.81], "size": 0.045,
       "align": "right", "color": "label" },
-    { "type": "bar", "value": "gpu.load", "rect": [0.08, 0.86, 0.84, 0.035],
+    { "type": "bar", "group": "GPU", "value": "gpu.load", "rect": [0.08, 0.86, 0.84, 0.035],
       "colors": [ { "pos": 0, "color": "good" } ] }
   ]
 }

@@ -1,5 +1,5 @@
 // @ts-check
-// The Now block's state (docs/design/ui-plan.md, 3.2): the profile running and
+// The Now block's state (docs/develop/website-frame.md, "The frame"): the profile running and
 // the quick lighting over it, the master brightness, the lights on or off, and
 // the connection to the service,
 // followed from the start; and what changes them. The block itself
@@ -25,6 +25,8 @@ export const now = signal({
   /** Quick lighting covering the profile's lighting: `{ name, effect, accent }`, or null (shell/quick-lighting.js). */
   quick: /** @type {{ name: string, effect: any, accent?: boolean } | null} */ (null),
   brightness: 1,
+  /** With the lights off, the devices that stay lit (`lit_anyway` of `GET /api/status`). */
+  litAnyway: /** @type {string[]} */ ([]),
   here: true,
   conn: live.state,
 });
@@ -40,7 +42,10 @@ on('profile', () => {
     active: active || '', selected: selected || '', auto: isObj(auto) ? auto : null, quick: isObj(quick) ? /** @type {any} */ (quick) : null,
   });
 });
-on('status', (/** @type {any} */ s) => patch({ here: s?.this_pc !== false }));
+on('status', (/** @type {any} */ s) => patch({
+  here: s?.this_pc !== false,
+  litAnyway: Array.isArray(s?.lit_anyway) ? s.lit_anyway.filter((/** @type {unknown} */ n) => typeof n === 'string') : [],
+}));
 
 /** Until when the brightness the user set wins over what the status says (it may be older). */
 let setUntil = 0;

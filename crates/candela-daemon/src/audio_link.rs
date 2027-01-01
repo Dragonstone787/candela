@@ -175,7 +175,7 @@ pub fn view(hw: &Hardware, owners: &[Owner]) -> Value {
 
 /// A sound device as the lists show it, with its link (`linked`).
 pub fn device_view(d: &candela_audio::AudioDevice, owners: &[Owner]) -> Value {
-    json!({ "id": d.id, "name": d.name, "default": d.default, "linked": view(&d.hardware, owners) })
+    json!({ "id": d.id, "name": d.name, "default": d.default, "bluetooth": d.hardware.bluetooth, "linked": view(&d.hardware, owners) })
 }
 
 #[cfg(test)]

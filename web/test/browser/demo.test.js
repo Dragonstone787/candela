@@ -7,9 +7,18 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PAGES } from './demo-pages.js';
 import { startDemo } from './demo-site.js';
-import { firstWait, skipReason, until } from './harness.js';
+import { firstWait, sameNamedButtons, skipReason, until } from './harness.js';
 
 const skip = await skipReason();
+
+/**
+ * Buttons that may share a name: − and + beside a number field (out of the Tab
+ * order: the field steps with the arrow keys), the keys of a keyboard's picture
+ * that are there twice (left and right, the number pad's Enter), and one action
+ * offered twice (a profile's Run in the list and in its head; New in a card's head
+ * and in its empty state).
+ */
+const SAME_NAME_OK = /^(?:Less|More|Alt|Ctrl|Enter|Shift|Win|Run .+|New calculated sensor)$/;
 
 describe('the demo', { skip, concurrency: 4 }, () => {
   /** @type {Awaited<ReturnType<typeof startDemo>>} */
@@ -54,6 +63,8 @@ describe('the demo', { skip, concurrency: 4 }, () => {
         // The kit's page shows its own.
         const asked = await unknown(page), toasts = hash === 'kit' ? [] : await page.locator('cd-toast').allInnerTexts();
         wrong.push(...[...problems.splice(0), ...asked.map((/** @type {string} */ a) => `not answered: ${a}`), ...toasts.map((t) => `toast: ${t}`)].map((w) => `#/${hash}: ${w}`));
+        // Two buttons with one name: a screen reader can't tell which is which (the kit's page shows each part many times).
+        if (hash !== 'kit') wrong.push(...Object.entries(await sameNamedButtons(page)).filter(([name]) => !SAME_NAME_OK.test(name)).map(([name, n]) => `#/${hash}: ${n} buttons named “${name}”`));
       }
       assert.deepEqual(await context.cookies(), []);
       await context.close();

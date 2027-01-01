@@ -7,6 +7,8 @@ import { messages, said } from './i18n.js';
 
 messages('games.diagnostics', {
   waiting: 'waiting for {process} to run',
+  waitingUdp: 'waiting for {process} to run, then listening on {address}',
+  udpTaken: 'another program listens on {address}: only one of the two gets the game\'s data, and it has to pass it on to the other (retrying)',
   ignoring: 'ignoring pushed data: {process} is not running',
   noPush: 'no data within {n} s: is the game set up to send to {path}?',
   noUdp: 'no datagrams on {address} within {n} s',

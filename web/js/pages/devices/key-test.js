@@ -1,5 +1,5 @@
 // @ts-check
-// A keyboard's Key test (`#/devices/<id>/keytest`; docs/design/ui-plan.md 8.2), only on
+// A keyboard's Key test (`#/devices/<id>/keytest`; docs/develop/website.md, "The pages"), only on
 // the PC Candela runs on: the keyboard drawn as the Keybinds page draws it
 // (keyboard/board-pick.js; what it doesn't tell of itself the user says there or here),
 // and the keys pressed light up on it, so that the owner sees the right key arrive and

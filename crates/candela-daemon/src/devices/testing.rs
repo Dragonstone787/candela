@@ -661,6 +661,13 @@ pub const FAST: Timing = Timing {
 };
 
 impl DeviceManager {
+    /// Makes the OpenRGB servers that haven't answered look asked `ago`.
+    pub(crate) fn openrgb_asked_ago(&self, ago: Duration) {
+        for at in crate::state::lock(&self.openrgb_unanswered).values_mut() {
+            *at = at.checked_sub(ago).unwrap_or(*at);
+        }
+    }
+
     /// Posts a frame all `color` to the device `id`.
     pub(crate) fn post_color(&self, id: &str, color: Rgb) {
         let snap = self.snapshot();
@@ -751,6 +758,8 @@ pub struct FakeOpenRgb {
     made: Arc<Mutex<HashMap<String, Vec<SharedLog>>>>,
     /// The servers scans asked, as `host:port`, in order.
     pub asked: Arc<Mutex<Vec<String>>>,
+    /// Not running yet: asking it fails.
+    pub down: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl FakeOpenRgb {
@@ -764,7 +773,13 @@ impl FakeOpenRgb {
     pub fn manager(&self) -> DeviceManager {
         let server = self.clone();
         DeviceManager {
-            openrgb_connect: Arc::new(move |opts| Ok(server.connect(opts))),
+            openrgb_connect: Arc::new(move |opts| {
+                if server.down.load(std::sync::atomic::Ordering::SeqCst) {
+                    server.asked.lock().unwrap().push(format!("{}:{} (down)", opts.host, opts.port));
+                    anyhow::bail!("connection refused");
+                }
+                Ok(server.connect(opts))
+            }),
             ..DeviceManager::with_timing(FAST)
         }
     }

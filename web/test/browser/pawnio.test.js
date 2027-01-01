@@ -4,7 +4,7 @@
 // steps and says when PawnIO is installed.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { skipReason, start, until } from './harness.js';
+import { reply, skipReason, start, until } from './harness.js';
 
 const skip = await skipReason();
 
@@ -63,10 +63,11 @@ describe('PawnIO notice', { skip }, () => {
     /** @type {any} */
     let job = null;
     let installed = false;
+    let down = false;
     const { page, problems, context, calls } = await h.page({
       api: {
         ...AFTER,
-        '/api/system/pawnio': () => (installed
+        '/api/system/pawnio': () => (down ? reply(503, { error: 'restarting' }) : installed
           ? { show: false, reasons: [], dependency: { ...DEP, state: 'ok', job } }
           : { show: true, reasons: REASONS, dependency: { ...DEP, job } }),
         'POST /api/system/install': () => {
@@ -99,13 +100,17 @@ describe('PawnIO notice', { skip }, () => {
     assert.equal(await aio.getByRole('progressbar').getAttribute('aria-valuenow'), '25');
     assert.match(await aio.locator('.install-message').innerText(), /^Downloading PawnIO 2\.0\.0/);
 
+    // A look that fails meanwhile (the service restarting) doesn't end the looking.
+    down = true;
+    await page.waitForTimeout(1800);
+    down = false;
     // Done: the next look (every 1.5 s while it installs) says so in a toast, and the notice goes.
     job = { state: 'done', step: null, method: 'direct', message: 'PawnIO 2.0.0 is installed.' };
     installed = true;
     await until(page, () => document.getElementById('aio')?.hidden === true, undefined, 6000);
     await page.locator('cd-toast', { hasText: 'PawnIO 2.0.0 is installed.' }).waitFor();
     assert.deepEqual(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`), ['POST /api/system/install {"id":"pawnio"}']);
-    assert.deepEqual(problems, []);
+    assert.deepEqual(problems.filter((p) => !/503/.test(String(p))), []);
     await context.close();
   });
 });

@@ -21,10 +21,11 @@ import { html } from '../base/lit.js';
 import { openDialog } from '../kit/dialog.js';
 import { pickRow } from '../kit/list.js';
 import {
-  badge, confirmDialog, emptyState, infoTip, kitRow, needsNewer, note, openMenu, pageHead, panel, poll, textInput,
+  badge, confirmDialog, copyBtn, emptyState, infoTip, kitRow, needsNewer, note, openMenu, pageHead, panel, poll, textInput,
 } from '../ui.js';
 import { adminButton } from './performance.js';
 import { messages } from '../lib/i18n.js';
+import { keyed } from '../lib/page-key.js';
 
 const tr = messages('devices.capture', {
   sub: 'Records what a maker’s app sends to a device while you change its settings, one labelled step at a time, and shows which bytes each step changed.',
@@ -73,6 +74,7 @@ const tr = messages('devices.capture', {
   openModules: 'Open Modules',
   'usbmon.load': 'Load usbmon with ',
   'usbmon.root': ', and run Candela as root while capturing.',
+  'usbmon.access': 'Or give Candela read access until the PC restarts:',
   cantNow: 'Capturing isn’t possible right now.',
   notReady: 'The capture backend isn’t ready.',
   stillImport: 'You can still import captures made with Wireshark, and open, export and send the ones here.',
@@ -82,6 +84,8 @@ const tr = messages('devices.capture', {
   supported: 'Supported by Candela',
   keyboardMouse: 'Keyboard or mouse',
   inputTitle: 'Keys and mouse movements are left out',
+  reader: 'Card reader or scanner',
+  readerTitle: 'What it reads is left out',
   driven: 'Candela drives it',
   handed: 'Handed back',
   handedTitle: 'Candela lets go of it until it is taken back',
@@ -283,7 +287,7 @@ function toastNotes(r) {
 
 /** Starts the download of an export (the service names the file). */
 function download(url, name) {
-  const a = h('a', { href: url, download: name, hidden: true });
+  const a = h('a', { href: keyed(url), download: name, hidden: true });
   document.body.append(a);
   a.click();
   a.remove();
@@ -353,7 +357,7 @@ function captureHome(root, signal) {
   const endStepBtn = btn(tr('endStep'), () => endStep(), { sm: true, ghost: true });
   const counters = h('dl', { class: 'cap-counters' });
   const runMsg = h('div', { class: 'stack' });
-  const stopBtn = btn(tr('stop'), () => stop(), { primary: true, icon: 'pause' });
+  const stopBtn = btn(tr('stop'), () => stop(), { primary: true, icon: 'stop' });
   // What Candela handed back for this capture, and whether it takes it back when it
   // ends (stopped here or by itself): the service keeps the choice.
   const handedText = h('p', { class: 'help' });
@@ -451,6 +455,11 @@ function captureHome(root, signal) {
       const adminMsg = h('div');
       if (b.platform === 'linux' && b.method === 'usbmon') {
         advice.push(h('p', {}, tr('usbmon.load'), h('code', {}, 'sudo modprobe usbmon'), tr('usbmon.root')));
+        const command = typeof b.command === 'string' ? b.command : '';
+        if (command) {
+          advice.push(h('p', {}, tr('usbmon.access')),
+            h('div', { class: 'inline', 'data-part': 'access-command' }, h('code', {}, command), copyBtn(command)));
+        }
       }
       const links = (Array.isArray(b.links) ? b.links : []).filter((l) => isObj(l) && /^https:\/\//.test(String(l.url)));
       const admin = b.rights === false ? adminButton(adminMsg) : null;
@@ -499,7 +508,7 @@ function captureHome(root, signal) {
       const handed = !driven && d.handed_back === true;
       const badges = [
         d.known ? badge(tr('supported'), 'ok') : null,
-        d.private_input === true ? badge(tr('keyboardMouse'), '', { title: tr('inputTitle') }) : null,
+        d.private_input === true ? (d.reader === true ? badge(tr('reader'), '', { title: tr('readerTitle') }) : badge(tr('keyboardMouse'), '', { title: tr('inputTitle') })) : null,
         driven ? badge(tr('driven'), 'warn') : null,
         handed ? badge(tr('handed'), '', { title: tr('handedTitle') }) : null,
       ];
@@ -513,7 +522,7 @@ function captureHome(root, signal) {
             [d.vendor || d.manufacturer, usbIds(d), d.location ? tr('port', { location: d.location }) : null].filter(Boolean).join(' · '),
             driven ? h('span', { class: 'warn-text' }, ` · ${tr('drivenHint')}`) : null,
             handed ? ` · ${tr('handedHint')}` : null,
-            d.keyboard === true ? ` · ${tr('keysHint')}` : d.private_input === true ? ` · ${tr('inputHint')}` : null),
+            d.keyboard === true ? ` · ${tr('keysHint')}` : d.private_input === true && d.reader !== true ? ` · ${tr('inputHint')}` : null),
           action ? h('span', { class: 'inline' }, action) : null)));
     }
     renderStartState();
@@ -720,7 +729,7 @@ function captureHome(root, signal) {
       checked: picked.has(d.key),
       heading: d.name || usbIds(d),
       description: [d.vendor, d.vid ? usbIds(d) : tr('noDescriptors'), tr('busAddress', { bus: d.bus, address: d.address }), tr('transfers', { n: num(d.transfers) }), (d.interfaces || []).join(', ')].filter(Boolean).join(' · '),
-      end: d.private_input === true ? badge(tr('keyboardMouse')) : null,
+      end: d.private_input === true ? badge(tr(d.reader === true ? 'reader' : 'keyboardMouse')) : null,
       onChange: (on) => { if (on) picked.add(d.key); else picked.delete(d.key); go.disabled = !picked.size; },
     }));
     const go = btn(tr('import'), null, { primary: true, type: 'submit', disabled: !picked.size });

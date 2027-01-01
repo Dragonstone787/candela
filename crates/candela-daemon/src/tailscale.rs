@@ -45,6 +45,12 @@ pub fn find() -> Found {
     decide(program, &adapters)
 }
 
+/// This PC's network adapters, for the searches for lights that go out from each
+/// of them (`netlights`). Nothing goes over the network.
+pub fn adapters() -> Vec<Adapter> {
+    imp::read().1
+}
+
 /// `program`: its service (Windows) or program (Linux) is there.
 pub fn decide(program: bool, adapters: &[Adapter]) -> Found {
     let own: Vec<&Adapter> = adapters.iter().filter(|a| is_tailscales(a)).collect();

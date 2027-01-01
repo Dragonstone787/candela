@@ -2,7 +2,8 @@
 //! says offline), tells Home Assistant what there is, sends what changed about
 //! once a second, and carries out Home Assistant's commands through quick control
 //! and the permissions. When the broker is slow or gone only this thread waits;
-//! it connects again after a pause that grows to a minute.
+//! it connects again after a pause that grows to a minute, and that a connection
+//! sets back only once it lasted a minute.
 
 use super::conn::{Conn, Tls};
 use super::ha::{Ha, Outbox, World};
@@ -27,6 +28,40 @@ const CONNACK_WAIT: Duration = Duration::from_secs(10);
 const ROUND: Duration = Duration::from_secs(1);
 /// Home Assistant (re)started: its discovery messages after this pause.
 const AFTER_BIRTH: Duration = Duration::from_secs(1);
+/// A connection that lasted this long sets the pause between tries back.
+const STEADY: Duration = Duration::from_secs(60);
+/// Short connections in a row that mean another PC uses this device id.
+const SHORT_IN_A_ROW: u32 = 5;
+/// What the setting says then.
+pub(super) const SAME_ID: &str = "Another PC uses this device id: the broker ends one PC's connection when the other connects. Give each PC its own";
+
+/// The pause between tries, by how long the connections last: one that was accepted
+/// doesn't set it back until it lasted a minute, so two PCs with one device id don't
+/// throw each other out about once a second.
+pub(super) struct Pace {
+    backoff: Backoff,
+    short: u32,
+}
+
+impl Pace {
+    pub(super) fn new() -> Self {
+        Self { backoff: Backoff::new(Duration::from_secs(1), Duration::from_secs(60)), short: 0 }
+    }
+
+    /// A session ended after it was connected for `connected` (`None`: it never
+    /// was): the pause before the next, and whether another PC seems to use the id.
+    pub(super) fn ended(&mut self, connected: Option<Duration>) -> (Duration, bool) {
+        match connected {
+            Some(d) if d >= STEADY => {
+                self.backoff.reset();
+                self.short = 0;
+            }
+            Some(_) => self.short = self.short.saturating_add(1),
+            None => self.short = 0,
+        }
+        (self.backoff.next(), self.short >= SHORT_IN_A_ROW)
+    }
+}
 
 fn alive(state: &AppState, generation: u64) -> bool {
     !state.shutdown.load(Ordering::Relaxed) && state.mqtt.generation.load(Ordering::SeqCst) == generation
@@ -41,21 +76,23 @@ fn set(state: &AppState, generation: u64, f: impl FnOnce(&mut LinkState)) {
 
 /// Runs the link until the settings change or the service stops.
 pub(super) fn run(state: &Arc<AppState>, generation: u64, cfg: &MqttConfig) {
-    let mut backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+    let mut pace = Pace::new();
     let mut said: Option<String> = None;
     while alive(state, generation) {
         set(state, generation, |s| {
             s.state = "connecting";
         });
-        match session(state, generation, cfg, &mut backoff) {
+        let mut connected = None;
+        match session(state, generation, cfg, &mut connected) {
             Ok(()) => break,
             Err(e) => {
+                let (wait, same_id) = pace.ended(connected.map(|t: Instant| t.elapsed()));
+                let e = if same_id { format!("{SAME_ID} ({e})") } else { e };
                 // Logged once, not every minute while the broker is away.
                 if said.as_ref() != Some(&e) {
                     tracing::warn!("Home Assistant: {e}");
                     said = Some(e.clone());
                 }
-                let wait = backoff.next();
                 set(state, generation, |s| {
                     s.state = "error";
                     s.error = Some(e);
@@ -111,7 +148,8 @@ pub(super) fn client_id(node: &str) -> String {
 }
 
 /// One connection, until it breaks (`Err`) or the link stops (`Ok`).
-fn session(state: &Arc<AppState>, generation: u64, cfg: &MqttConfig, backoff: &mut Backoff) -> Result<(), String> {
+/// `connected`: when the broker accepted it.
+fn session(state: &Arc<AppState>, generation: u64, cfg: &MqttConfig, connected: &mut Option<Instant>) -> Result<(), String> {
     let node = cfg.node();
     let ha = Ha::new(cfg, &node, &cfg.device_name());
     let availability = ha.topics.availability();
@@ -143,7 +181,7 @@ fn session(state: &Arc<AppState>, generation: u64, cfg: &MqttConfig, backoff: &m
             return Err("the broker didn't answer".into());
         }
     }
-    backoff.reset();
+    *connected = Some(Instant::now());
     conn.send(&packet::subscribe(1, &ha.subscriptions(&cfg.control)))?;
     conn.send(&packet::publish(&availability, b"online", true))?;
     tracing::info!("Home Assistant: connected to {:?}, port {}", cfg.host.trim(), cfg.port);

@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 /// Poll interval while the game does not answer.
 const BACKOFF: Duration = Duration::from_secs(2);
+/// Missed answers in a row before a game that answered counts as gone: one late
+/// answer doesn't make the lights drop out.
+const GONE_AFTER: u32 = 3;
 
 /// Polls a game's local HTTP API.
 pub(crate) struct HttpPollSource {
@@ -17,6 +20,8 @@ pub(crate) struct HttpPollSource {
     agent: ureq::Agent,
     urls: Urls,
     interval: Duration,
+    /// Missed answers in a row since the last one.
+    misses: u32,
 }
 
 impl HttpPollSource {
@@ -26,6 +31,7 @@ impl HttpPollSource {
             agent: http::agent(timeout),
             urls,
             interval,
+            misses: GONE_AFTER,
         }
     }
 
@@ -126,10 +132,14 @@ impl GameSource for HttpPollSource {
         }
         match self.fetch() {
             Some(doc) => {
+                self.misses = 0;
                 self.core.document(&doc, Instant::now());
                 self.core.update(true)
             }
-            None => self.core.update(false),
+            None => {
+                self.misses = self.misses.saturating_add(1);
+                self.core.update(self.misses < GONE_AFTER)
+            }
         }
     }
 
@@ -212,6 +222,22 @@ mod tests {
         let d = s.diagnostics();
         assert!(d.last_error.unwrap().contains("connection refused"));
         assert!(d.log.is_empty(), "no log spam for a game that is not running");
+    }
+
+    #[test]
+    fn a_game_that_answered_counts_as_gone_after_three_misses() {
+        let answer = Arc::new(AtomicU32::new(1));
+        let a = Arc::clone(&answer);
+        let server = TestServer::start(move |_| if a.load(Ordering::SeqCst) == 1 { (200, "{}".into()) } else { (503, "{}".into()) });
+        let mut s = source(json!({}), Urls::One(server.url("/")));
+        assert!(s.poll().status.running);
+        answer.store(0, Ordering::SeqCst);
+        let running: Vec<bool> = (0..4).map(|_| s.poll().status.running).collect();
+        assert_eq!(running, [true, true, false, false]);
+        let gone = s.poll().status;
+        assert_eq!(s.poll_interval(&gone), BACKOFF);
+        answer.store(1, Ordering::SeqCst);
+        assert!(s.poll().status.running, "back at once");
     }
 
     #[test]

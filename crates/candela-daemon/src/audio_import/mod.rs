@@ -491,7 +491,8 @@ fn parse(f: &Found, here: &Here, pause: Duration) -> Result<Read, String> {
         }
         Kind::Solaar => {
             if ends(&f.path, ".json") {
-                return Err("Solaar’s older config.json, whose layout isn’t known (14)".into());
+                // Description 14.
+                return Err("Solaar’s older config.json, whose layout isn’t known".into());
             }
             let (version, items, refused) = solaar::read(&text(&f.path)?)?;
             let notes = refused.into_iter().map(|r| format!("Not read: {r}.")).collect();

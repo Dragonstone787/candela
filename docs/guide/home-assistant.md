@@ -11,7 +11,9 @@ dims the PC too. You need Home Assistant's MQTT integration and a broker, such a
 
 You get one light with a brightness for all your lighting, a list to choose the profile, and the temperatures and loads
 of the CPU and the graphics card. Under **Shared sensors** you can add other readings, up to 32. Candela sends them
-every 10 seconds unless you change **Sensor updates**.
+every 10 seconds unless you change **Sensor updates**. A shared sensor carries the name of its part, so two drives
+are told apart. When its part is away, for example a drive that is unplugged, the sensor keeps its name and unit in
+Home Assistant. A new sensor appears there once it has its first reading.
 
 ## What Home Assistant may change
 
@@ -47,7 +49,8 @@ file (PEM). Client certificates aren't supported.
 If Candela can't connect, check the address, the port and the login. Candela keeps trying by itself.
 
 If Candela is connected but Home Assistant shows nothing, the MQTT integration is missing there, or its discovery prefix
-isn't `homeassistant`. If you have two PCs and only one of them shows up, change the **Device id** of one.
+isn't `homeassistant`. If you have two PCs and only one of them shows up, change the **Device id** of one. When two PCs use the same one, the
+setting says "Another PC uses this device id".
 
 Other MQTT programs can read the values too, under topics that start with `candela/`. For your own scripts there is
 [the HTTP API](../develop/api/README.md).

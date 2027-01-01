@@ -366,6 +366,24 @@ fn the_file_keeps_200_results_and_a_run_the_pc_went_down_in() {
     std::fs::write(&file, r#"{"v":2,"results":[]}"#).unwrap();
     assert!(store.add(&app.s, one(9)).is_err());
     assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"v":2,"results":[]}"#);
+    assert_eq!(lock(&app.s.gpu_bench.unread).as_ref().map(|u| u.kind), Some("newer"));
+}
+
+#[test]
+fn a_damaged_file_is_set_aside_and_a_new_one_begun_and_the_page_is_told() {
+    let app = App::new("damaged");
+    let store = Store::Disk(app.dir.join("gpu-bench"));
+    let file = app.dir.join("gpu-bench/results.json");
+    std::fs::create_dir_all(app.dir.join("gpu-bench")).unwrap();
+    std::fs::write(&file, "{\"v\":1,\"results\":[").unwrap();
+    assert!(store.all(&app.s).is_empty());
+    assert_eq!(std::fs::read_to_string(app.dir.join("gpu-bench/results.json.bad")).unwrap(), "{\"v\":1,\"results\":[");
+    let told = || view(&app.s)["results_unread"].clone();
+    assert_eq!(told()["kind"], "set_aside", "{}", told());
+    let one = Outcome { id: "20261225-000001".into(), at: 1, score: Some(1.0), ..Outcome::default() };
+    store.add(&app.s, one).unwrap();
+    assert_eq!(store.all(&app.s).len(), 1, "new results are kept again");
+    assert_eq!(told()["kind"], "set_aside", "and the page still says where the old ones are");
 }
 
 #[test]

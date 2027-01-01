@@ -57,7 +57,7 @@ Save this as `~/.config/systemd/user/candela.service`:
 
 ```ini
 [Unit]
-Description=Candela RGB lighting
+Description=Candela controls the lights, fans and screens in your PC, whichever brands they come from.
 
 [Service]
 ExecStart=%h/.local/bin/candela --background

@@ -100,6 +100,8 @@ pub struct GpuBenchService {
     pub running: Mutex<Option<Running>>,
     /// The demo's results; held while the file is changed, too.
     pub results: Mutex<Option<Vec<Outcome>>>,
+    /// Why the saved results aren't shown, if they aren't.
+    pub unread: Mutex<Option<results::Unread>>,
     /// The frames of the program that is recorded.
     pub frames: record::Counter,
     found: Mutex<Option<(Instant, Vec<Found>)>>,
@@ -203,6 +205,7 @@ fn view(s: &Arc<AppState>) -> Value {
         "running": *lock(&s.gpu_bench.running),
         "programs": programs,
         "results": Store::of(s).all(s),
+        "results_unread": lock(&s.gpu_bench.unread).clone(),
     })
 }
 

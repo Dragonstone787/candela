@@ -47,7 +47,7 @@ export const agentsSource = () => ({
  * Claude Code asks in three ways: for a permission, with a question of its own, and
  * with a notification (an MCP server's form, a network request of its sandbox).
  * Nothing tells that a permission was given: the next step that ends does.
- * @type {readonly { id: 'claude' | 'codex', label: string, name: string, file: string, docs: string, exec: boolean, hooks: readonly Hook[] }[]}
+ * @type {readonly { id: 'claude' | 'codex', label: string, name: string, file: string, docs: string, exec: boolean, hooks: readonly Hook[], changed?: string }[]}
  */
 export const AGENTS = Object.freeze([
   {
@@ -60,9 +60,13 @@ export const AGENTS = Object.freeze([
       { event: 'Notification', matcher: 'permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', state: 'waiting' },
       { event: 'Stop', state: 'done' },
       { event: 'StopFailure', state: 'done' },
+      // A sub-agent's end: its own state ends (its input has its `agent_id`).
+      { event: 'SubagentStop', state: 'off' },
       { event: 'Interrupt', state: 'off', wait: true },
       { event: 'SessionEnd', state: 'off', wait: true },
     ],
+    // The day the lines last changed: lines pasted before then are to be pasted again.
+    changed: '2026-12-31',
   },
   {
     id: 'codex', label: 'Codex', name: 'Codex', file: '~/.codex/hooks.json', docs: 'https://learn.chatgpt.com/docs/hooks', exec: false,

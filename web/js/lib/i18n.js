@@ -293,17 +293,18 @@ export const formatList = (items, type = 'conjunction') => new Intl.ListFormat(l
 export const inSentence = (label) => (lang === 'de' ? label : label.toLowerCase());
 
 /**
- * A number written the way the language on show writes it.
+ * A number written the way the language on show writes it, in the browser's region:
+ * 12,345.6 in Spanish in Mexico, 12’345.6 in German in Switzerland.
  * @param {number} n
  * @param {Intl.NumberFormatOptions} [options]
  */
-export const formatNumber = (n, options) => new Intl.NumberFormat(lang, options).format(n);
+export const formatNumber = (n, options) => new Intl.NumberFormat(regional(), options).format(n);
 
 /**
  * The language on show with the browser's region, if it has it: dates in English
  * are 24 Dec in Britain and Dec 24 in the US.
  */
-const regional = () => {
+export const regional = () => {
   const of = (/** @type {string} */ tag) => tag.toLowerCase().split('-')[0];
   return (globalThis.navigator?.languages ?? []).map(writable).find((l) => l && of(l) === of(lang)) ?? lang;
 };
@@ -329,6 +330,28 @@ export function writable(tag) {
  * @param {Intl.DateTimeFormatOptions} [options]
  */
 export const formatDate = (date, options) => new Intl.DateTimeFormat(regional(), options).format(date);
+
+/** Formats of a time of day by region and what they show: an axis asks for the same at every drawing. @type {Map<string, Intl.DateTimeFormat>} */
+const clocks = new Map();
+
+/**
+ * A time of day as the reader's clock writes it, in the browser's region: "20:15"
+ * on a 24-hour clock, "8:15 PM" on a 12-hour one (no leading zero); with
+ * `seconds`, the seconds too. `more` adds other parts, such as the day and month.
+ * @param {Date | number} time
+ * @param {{ seconds?: boolean } & Intl.DateTimeFormatOptions} [opts]
+ */
+export function formatTime(time, { seconds = false, ...more } = {}) {
+  const where = regional();
+  const key = `${where} ${seconds} ${JSON.stringify(more)}`;
+  let f = clocks.get(key);
+  if (!f) {
+    const twelve = new Intl.DateTimeFormat(where, { hour: 'numeric' }).resolvedOptions().hour12;
+    f = new Intl.DateTimeFormat(where, { ...more, hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}) });
+    clocks.set(key, f);
+  }
+  return f.format(time);
+}
 
 /**
  * Every English message, by scope: what a translation starts from.

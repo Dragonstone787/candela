@@ -24,6 +24,25 @@ export async function assets() {
   return paths;
 }
 
+/** The version in the workspace's Cargo.toml, which Candela is built as. */
+export async function cargoVersion() {
+  const toml = await readFile(join(WEB, '../Cargo.toml'), 'utf8');
+  const v = /\[workspace\.package\][^[]*?\nversion = "([^"]+)"/.exec(toml)?.[1];
+  if (!v) throw new Error('Cargo.toml: no version under [workspace.package]');
+  return v;
+}
+
+/**
+ * The recorded answers (api.json, as text) with the version they were recorded with,
+ * the status's, replaced everywhere by `version`.
+ * @param {string} text @param {string} version
+ */
+export function asVersion(text, version) {
+  const was = JSON.parse(text)['/api/status']?.is?.version;
+  if (typeof was !== 'string' || !was) throw new Error('api.json: the status has no version');
+  return text.replaceAll(JSON.stringify(was), JSON.stringify(version));
+}
+
 /** index.html for the demo. @param {string} page @param {string[]} modules  What js/main.js and the demo's entry import as they start. */
 export function demoPage(page, modules) {
   /** @param {string} from @param {string} to */
@@ -58,9 +77,13 @@ export async function build(out) {
   await cp(join(WEB, 'demo'), join(out, 'demo'), { recursive: true, filter: (from) => !relative(join(WEB, 'demo'), from).startsWith('tools') });
   // The screens' font, which the screen designer draws with: the service has it from the screens' own code.
   await cp(join(WEB, '../crates/candela-lcd/assets/Barlow-SemiBold.ttf'), join(out, 'fonts/barlow-semibold.ttf'));
-  // The recorded data lies in lines in the repository, for its diffs.
-  const data = join(out, 'demo/data');
-  for (const f of await readdir(data)) await writeFile(join(data, f), JSON.stringify(JSON.parse(await readFile(join(data, f), 'utf8'))));
+  // The recorded data lies in lines in the repository, for its diffs. The demo calls itself the version being built,
+  // not the one it was recorded with.
+  const data = join(out, 'demo/data'), version = await cargoVersion();
+  for (const f of await readdir(data)) {
+    const text = JSON.stringify(JSON.parse(await readFile(join(data, f), 'utf8')));
+    await writeFile(join(data, f), f === 'api.json' ? asVersion(text, version) : text);
+  }
   const demo = (await startModules(WEB, '/demo/demo.js')).map((m) => m.slice(1)), main = (await startModules(WEB, '/js/main.js')).map((m) => m.slice(1));
   const first = [...new Set([...demo, ...main])];
   await writeFile(join(out, 'app.css'), await joinSheets(await readFile(join(WEB, 'app.css'), 'utf8'), (p) => readFile(join(WEB, p), 'utf8')));

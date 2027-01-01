@@ -83,6 +83,7 @@ use limits::{Aircraft, Table, Wing};
 use phrases::Phrases;
 use regex::Regex;
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -156,12 +157,12 @@ fn signal_rules() -> Value {
         s("flaps", "Flaps (0 retracted, 1 fully down)", "", [0.0, 1.0]),
         s("airbrake", "Air brake (0 closed, 1 open)", "", [0.0, 1.0]),
         s("oil_temp", "Oil temperature", "°C", [0.0, 150.0]),
-        s("water_temp", "Water (coolant) temperature", "°C", [0.0, 150.0]),
+        s("water_temp", "Engine temperature", "°C", [0.0, 150.0]),
         s("crew", "Tank crew left, as a fraction", "", [0.0, 1.0]),
         s("tank_gear", "Tank gear (0 neutral, negative reverse)", "", [-2.0, 8.0]),
         s("in_vehicle", "1 while you control a vehicle", "", [0.0, 1.0]),
         s("in_match", "1 while a battle is loaded", "", [0.0, 1.0]),
-        s("kills", "Your kills in this battle (needs player_name)", "", [0.0, 10.0]),
+        s("kills", "Your kills in this battle (needs your in-game name)", "", [0.0, 10.0]),
         s("overspeed_margin", "How close your aircraft is to its nearer speed limit, airspeed or Mach (1 at \
            the limit; 0 when its limits are unknown)", "", [0.0, 1.0]),
         s("overspeed", "1 while your aircraft flies too fast for its airframe", "", [0.0, 1.0]),
@@ -185,8 +186,9 @@ fn event_rules() -> Value {
         { "name": "crew_lost", "path": "/derived/crew_current", "on": "decrease",
           "key": "/derived/vehicle", "when": in_vehicle,
           "description": "Tank crew members were knocked out; the value is how many" },
+        // Only where the vehicle reports its fuel: a tank's is 0 for want of it.
         { "name": "low_fuel", "path": "/derived/fuel", "on": "below", "threshold": LOW_FUEL,
-          "key": "/derived/vehicle", "when": in_vehicle, "cooldown_ms": 60000,
+          "key": "/derived/vehicle", "when": { "path": "/derived/fuel_known" }, "cooldown_ms": 60000,
           "description": "Fuel dropped below 10%" },
         { "name": "mission_success", "path": "/mission/status", "on": "match", "pattern": "(?i)^succ",
           "when": in_match, "description": "The mission was won" },
@@ -288,7 +290,15 @@ pub(crate) struct WarThunderSource {
     /// The player was destroyed (a HUD message said so): no overspeed until the
     /// next vehicle, whatever the telemetry shows meanwhile.
     destroyed: bool,
+    /// The vehicle the ranges below follow, and the top of each range that grew
+    /// past the usual one in it ([`GROWING`]): a jet's engine turns faster and runs
+    /// hotter than a propeller plane's.
+    grown: (Option<String>, BTreeMap<&'static str, f32>),
 }
+
+/// The signals whose range grows with the highest value seen in a vehicle, and the
+/// step it grows by.
+const GROWING: [(&str, f32); 2] = [("wt.rpm", 1000.0), ("wt.water_temp", 50.0)];
 
 /// What a file was when it was read last (its length and time), `None` when it wasn't
 /// there: read again when this changes.
@@ -368,6 +378,7 @@ impl WarThunderSource {
             limits_file: None,
             limits_stamp: None,
             offer_changed: false,
+            grown: (None, BTreeMap::new()),
             overspeed_warning,
             overspeed: false,
             flight: None,
@@ -842,6 +853,32 @@ impl WarThunderSource {
         })
     }
 
+    /// Lets the ranges of [`GROWING`] follow the vehicle: the highest value seen in it,
+    /// rounded up to the step, where that lies above the usual range; the usual one
+    /// again in the next vehicle. The lists are sent again when a range changes.
+    fn grow_ranges(&mut self, values: &[(String, f32)]) {
+        let vehicle = vehicle_type(&self.indicators);
+        if vehicle != self.grown.0 {
+            self.offer_changed |= !self.grown.1.is_empty();
+            self.grown = (vehicle, BTreeMap::new());
+        }
+        if self.grown.0.is_none() {
+            return;
+        }
+        let usual: Vec<SignalDesc> = self.core.signal_descs();
+        for (name, step) in GROWING {
+            let Some(v) = values.iter().find(|(n, _)| n == name).map(|(_, v)| *v).filter(|v| v.is_finite()) else {
+                continue;
+            };
+            let Some(top) = usual.iter().find(|d| d.name == name).map(|d| d.range[1]) else { continue };
+            let now = self.grown.1.get(name).copied().unwrap_or(top);
+            if v > now {
+                self.grown.1.insert(name, (v / step).ceil() * step);
+                self.offer_changed = true;
+            }
+        }
+    }
+
     /// What the War Thunder page shows besides the values: the aircraft flown
     /// with its limits, speeds, G-load and margins (`aircraft`, while the player
     /// controls one), the overspeed and over-G warnings' margins and where the
@@ -918,6 +955,11 @@ impl GameSource for WarThunderSource {
     fn signals(&self) -> Vec<SignalDesc> {
         let mut list = self.core.signal_descs();
         list.retain(|s| self.offers(&s.name));
+        for s in &mut list {
+            if let Some(top) = self.grown.1.get(s.name.as_str()) {
+                s.range[1] = *top;
+            }
+        }
         list
     }
 
@@ -938,6 +980,7 @@ impl GameSource for WarThunderSource {
     fn poll(&mut self) -> GameUpdate {
         let mut update = self.poll_once();
         update.signals.retain(|(name, _)| self.offers(name));
+        self.grow_ranges(&update.signals);
         update.status.info = Some(self.info());
         update
     }
@@ -1235,7 +1278,9 @@ fn derive(state: &Value, indicators: &Value) -> Map<String, Value> {
         put("water_temp", num(state, "water temp 1, C"));
         let fuel = num(state, "Mfuel, kg");
         let full = num(state, "Mfuel0, kg").filter(|f| *f > 0.0);
-        put("fuel", fuel.zip(full).map(|(f, t)| (f / t).clamp(0.0, 1.0)));
+        let fraction = fuel.zip(full).map(|(f, t)| (f / t).clamp(0.0, 1.0));
+        put("fuel", fraction);
+        put("fuel_known", fraction.map(|_| 1.0));
         // Engines are numbered: "throttle 1, %", "RPM 2", ...; use the highest.
         let mut throttle: Option<f64> = None;
         let mut rpm: Option<f64> = None;
@@ -1591,6 +1636,45 @@ mod tests {
         assert!(fuel(&mut s, 100).is_empty());
         assert_eq!(fuel(&mut s, 29), vec!["wt.low_fuel"]);
         assert!(fuel(&mut s, 20).is_empty());
+    }
+
+    #[test]
+    fn the_ranges_of_rpm_and_engine_temperature_follow_a_jet() {
+        let mut s = source(Some("x"), Vec::new());
+        let range = |s: &WarThunderSource, n: &str| s.signals().into_iter().find(|d| d.name == n).unwrap().range;
+        assert_eq!((range(&s, "wt.rpm"), range(&s, "wt.water_temp")), ([0.0, 3000.0], [0.0, 150.0]));
+        s.indicators = json!({ "valid": true, "army": "air", "type": "mig-21_bis" });
+        s.grow_ranges(&[("wt.rpm".into(), 2800.0), ("wt.water_temp".into(), 90.0)]);
+        assert!(!s.lists_changed(), "within the usual ranges");
+        s.grow_ranges(&[("wt.rpm".into(), 8920.0), ("wt.water_temp".into(), 560.0)]);
+        assert!(s.lists_changed());
+        assert_eq!((range(&s, "wt.rpm"), range(&s, "wt.water_temp")), ([0.0, 9000.0], [0.0, 600.0]));
+        s.grow_ranges(&[("wt.rpm".into(), 8500.0), ("wt.water_temp".into(), 610.0)]);
+        assert_eq!(range(&s, "wt.water_temp"), [0.0, 650.0], "the highest seen");
+        assert_eq!(range(&s, "wt.rpm"), [0.0, 9000.0]);
+        // The next vehicle starts with the usual ranges.
+        s.lists_changed();
+        s.indicators = json!({ "valid": true, "army": "air", "type": "p-51d-5" });
+        s.grow_ranges(&[("wt.rpm".into(), 2700.0)]);
+        assert!(s.lists_changed());
+        assert_eq!((range(&s, "wt.rpm"), range(&s, "wt.water_temp")), ([0.0, 3000.0], [0.0, 150.0]));
+        let kills = s.signals().into_iter().find(|d| d.name == "wt.kills").unwrap();
+        assert_eq!(kills.description, "Your kills in this battle (needs your in-game name)");
+    }
+
+    #[test]
+    fn a_tank_has_no_low_fuel() {
+        let mut s = source(Some("x"), Vec::new());
+        let t = Instant::now();
+        s.phase = Phase::Match;
+        s.indicators = indicators_tank(5);
+        for _ in 0..3 {
+            let doc = s.document();
+            s.core.document(&doc, t);
+            assert!(s.core.update(true).events.iter().all(|e| e.name != "wt.low_fuel"));
+        }
+        let low = s.core.update(true).signals.into_iter().find(|(n, _)| n == "wt.low_fuel").map(|(_, v)| v);
+        assert_eq!(low, Some(0.0), "its state is off for the whole battle");
     }
 
     #[test]

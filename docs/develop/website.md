@@ -141,6 +141,65 @@ Use `registerSearchProvider({ id, group, items })` from `js/shell/search.js`.
 The service sends a [drawing](devices/led-layouts-and-drawings.md) in millimetres, and `cd-device-art` shows it with
 live LEDs.
 
+## Why the pages are as they are
+
+These are the ideas behind the website. Comments in the code point here when they say why something is built the way it
+is. The frame, search and context menus are in [Pages, frame and Settings](website-frame.md), layout, density and colours
+in [Kit, layout and themes](website-kit.md), and how a theme becomes colours in [Themes](themes.md).
+
+### Principles
+
+- **Use the whole window.** Grids add columns as the window grows, and content starts at the left edge, never in a
+  centred column. Only text has a maximum width.
+- **Components everywhere.** A page is built from the kit, and each component lays itself out for its own width.
+- **Calm frame, colourful content.** The frame is neutral with one accent. Colour belongs to the LEDs, readings, charts
+  and drawings, and the lighting never colours the frame unless you turn that on.
+- **One site for every screen.** The app window, a browser on another computer and a phone get the same pages.
+- **Plain words.** "Coolant" and "Fans and pumps", not sensor ids. Help is behind the "?", not in paragraphs above the
+  controls.
+- **Never in a game's way.** A hidden window does no work: no polling for pages that don't show, no animation that
+  nobody sees.
+- **No shop, no account, no promotions,** and no tiles that only move around.
+- **Accessible from the start.** Keyboard first, visible focus, names for screen readers, readable contrast in every
+  theme, and Windows' contrast themes work too.
+
+### Home
+
+Home is a list of dashboards, shown as tabs. A dashboard has sections, and a section has cards: a reading, a gauge, a
+meter, a graph, the fans, the alerts, a device, the effect, a preset, and more. The profile, the lights and the
+brightness are in the Now block of the navigation, never on Home, so that nothing shows twice. Each kind of reading
+has a colour of its own (temperature, load, fan, power, clock, game), which the theme picks.
+
+The grid has tracks of at least 360 px. A section spans 2 or 4 tracks, and inside it each track has two columns. Cards
+are as tall as what they show, nothing grows only to fill the window, and cards never jump to fill a hole elsewhere,
+so they stay where you expect them.
+
+Edit mode has Undo and Redo, adding and removing sections and cards, and moving a card with the mouse or the keyboard
+(Enter picks it up, the arrow keys move it, Enter puts it down, Escape cancels). The service keeps the dashboards in
+`GET` and `PUT /api/dashboards`.
+
+### The pages
+
+- **Devices**: the list of devices in groups beside the open device, each row with the device's drawing in its live
+  colours. The open device has its tabs, such as Lighting, Settings and About, and Key test for a keyboard. Hand
+  back lets go of a device so that another program can use it.
+- **Lighting**: one canvas with two modes, effects and arrange, with the layers on one side and the selected layer's
+  settings on the other.
+- **Cooling**: a board with a row for each fan and pump, sorted by device, that opens in place, and the curves as a
+  list beside the open curve.
+- **Performance**: one card for each graphics card. The page explains nothing in its text: the "?"s do.
+- **Profiles**: tiles of the same size; the open profile is in a side sheet with its own address.
+- **Modules**: the hardware on this PC first, then the brands, each with its modules in a side sheet.
+- **Settings**: seven tabs, each a board of cards with one line for each setting.
+- **Audio**: the PC's sound on one overview page, a row for each device and program, with its details in named places of
+  the page.
+
+### Speed
+
+A page may not make the window slower than the one it replaced. `npm run bench:<page>` (for example `bench:sensors`)
+measures it in headless Chromium, the engine of WebView2: the time each live update takes on the main thread, the
+memory after garbage collection, the time to open the page, and the bytes loaded at start.
+
 ## Talk to the service
 
 ```js

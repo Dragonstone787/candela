@@ -4,7 +4,7 @@
 // narrow screens), each input's and channel's "Re-arm" choice and its all on / all
 // off. Pure helpers, so the tests can check them without a page.
 
-import { formatDate, messages } from './i18n.js';
+import { formatTime, messages } from './i18n.js';
 import { isObj } from './util.js';
 
 /** The words of the card's lines and its effects, in one place for translations. */
@@ -201,7 +201,7 @@ export function whenText(atMs, nowMs) {
   if (ago >= 0 && ago < 1.5) return t('justNow');
   if (ago >= 0 && ago < 60) return t('secondsAgo', { n: Math.round(ago) });
   if (ago >= 0 && ago < 3600) return t('minutesAgo', { n: Math.round(ago / 60) });
-  return formatDate(atMs, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return formatTime(atMs, { day: 'numeric', month: 'short' });
 }
 
 /**

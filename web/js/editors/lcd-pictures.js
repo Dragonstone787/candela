@@ -19,6 +19,7 @@ import '../kit/layout.js';
 import { confirmDialog, fader, segmented, selectInput } from '../ui.js';
 import { onThisPc } from '../shell.js';
 import { messages } from '../lib/i18n.js';
+import { keyed } from '../lib/page-key.js';
 
 const tr = messages('screens.pictures', {
   'fit.cover': 'Fill',
@@ -61,6 +62,7 @@ const tr = messages('screens.pictures', {
   addTo: 'Add a picture to {name}',
   help: 'Pictures draw under the values. Animated GIFs play at their own speed, as smoothly as the frame rate above allows. To place one exactly, move it in Design above.',
   gone: 'A picture that was deleted',
+  missing: 'Missing',
   picture: 'Picture',
   nowPlaying: 'Now: {song}',
   ofSongWhile: 'Of the song playing, while a player shares one',
@@ -113,10 +115,29 @@ function loadPictures(force = false) {
 function thumb(id, cls) {
   if (id === ALBUM_ART) return h('span', { class: ['pic-thumb', 'art', cls], 'aria-hidden': 'true' }, icon('music'));
   const wrap = h('span', { class: ['pic-thumb', cls], 'aria-hidden': 'true' });
-  const img = h('img', { src: fileUrl(id), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
+  const img = h('img', { src: keyed(fileUrl(id)), alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
   img.onerror = () => { wrap.classList.add('missing'); fill(wrap, icon('image')); };
   wrap.append(img);
   return wrap;
+}
+
+/**
+ * A button that shows which picture `id` is: a small thumbnail and the file's
+ * name ("Song cover" for the song's, "Missing" once deleted), or `empty` without one.
+ * @param {{ id?: string | null, empty: string, onClick: () => void }} o
+ */
+export function pictureButton({ id, empty, onClick }) {
+  const name = h('span', { class: 'pic-btn-name' }, id ? (id === ALBUM_ART ? artName() : tr('picture')) : empty);
+  const b = h('button', { type: 'button', class: 'btn sm pic-btn', onclick: onClick },
+    id ? thumb(id, 'small') : icon('image'), name);
+  if (id && id !== ALBUM_ART) {
+    loadPictures().then((r) => {
+      const p = (Array.isArray(r?.pictures) ? r.pictures : []).find((x) => x?.id === id);
+      name.textContent = p?.name || tr('missing');
+      b.title = name.textContent;
+    }).catch(() => {});
+  }
+  return b;
 }
 
 /** Opens a picture the browser reads (WebP, BMP, SVG…) and draws it as a PNG. */

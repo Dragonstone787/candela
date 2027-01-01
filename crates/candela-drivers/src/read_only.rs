@@ -10,7 +10,7 @@ use candela_core::device::Battery;
 use candela_core::{
     Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, FanChannel,
     FanReading, FanSet, OutputMode, Resend, Rgb, SensorKind, SensorReading, SleepLighting,
-    ZoneInfo,
+    Weight, ZoneInfo,
 };
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -75,11 +75,19 @@ pub(crate) trait Source: Send {
     fn read(&mut self) -> DeviceResult<()>;
     /// What the last round read.
     fn sensors(&self) -> Vec<SensorReading>;
+    /// See [`Device::facts`].
+    fn facts(&self) -> candela_core::Facts {
+        candela_core::Facts::default()
+    }
     fn battery(&self) -> Option<Battery> {
         None
     }
     fn warning(&self) -> Option<String> {
         None
+    }
+    /// See [`Device::warning_weight`].
+    fn warning_weight(&self) -> Weight {
+        Weight::Hint
     }
     /// The device is let go of.
     fn stop(&mut self) -> DeviceResult<()> {
@@ -237,8 +245,16 @@ impl<S: Source> Device for ReadOnly<S> {
         self.source.battery()
     }
 
+    fn facts(&self) -> candela_core::Facts {
+        self.source.facts()
+    }
+
     fn warning(&self) -> Option<String> {
         self.source.warning()
+    }
+
+    fn warning_weight(&self) -> Weight {
+        self.source.warning_weight()
     }
 
     fn sleep_lighting(&self) -> SleepLighting {

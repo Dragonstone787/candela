@@ -205,7 +205,7 @@ fn alpha2_open_reads_link_battery_and_block() {
     assert_eq!(sensor(&mut r.dev, "headset_connected"), Some(1.0));
     assert_eq!(sensor(&mut r.dev, "battery_temperature"), Some(23.0));
     assert_eq!(sensor(&mut r.dev, "battery_voltage"), Some(3.912));
-    assert_eq!(sensor(&mut r.dev, "chat_mix"), Some(-2.0));
+    assert_eq!(sensor(&mut r.dev, "chat_dial"), Some(-2.0));
     assert_eq!(sensor(&mut r.dev, "eq_preset"), Some(2.0));
     // The microphone mute (block byte 0) is left out (question 2).
     assert_eq!(sensor(&mut r.dev, "mic_muted"), None);
@@ -1211,7 +1211,7 @@ fn a_device_a_rule_opens_gets_no_settings() {
     r.dev.keepalive().unwrap();
     assert!(r.sent().iter().all(|p| p[..2] != [0x60, 0x01]), "no block written");
     assert_eq!(r.dev.battery(), Some(Battery { percent: 64, charging: false }));
-    assert_eq!(sensor(&mut r.dev, "chat_mix"), Some(-2.0));
+    assert_eq!(sensor(&mut r.dev, "chat_dial"), Some(-2.0));
     let colors = vec![Rgb::new(0xC0, 0x40, 0x00); 21];
     r.dev.write_frame(&colors).unwrap();
     assert_eq!(r.sent(), ring_frame(&colors).to_vec());

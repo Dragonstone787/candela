@@ -35,6 +35,13 @@ messages! {
         "Temperatura crítica",
     ];
     WIREVIEW = ["WireView fault", "WireView-Fehler", "Défaut du WireView", "Fallo del WireView", "Falha do WireView"];
+    DANGER = [
+        "A device warns of danger",
+        "Ein Gerät warnt vor Gefahr",
+        "Un appareil signale un danger",
+        "Un dispositivo avisa de un peligro",
+        "Um dispositivo avisa de perigo",
+    ];
     CONTROL_LOST = [
         "Fan control lost",
         "Lüftersteuerung verloren",
@@ -319,6 +326,24 @@ messages! {
     BATTERY_AT = ["{name} at {value}", "{name}: {value}", "{name} : {value}", "{name}: {value}", "{name}: {value}"];
     A_BATTERY = ["a battery", "ein Akku", "une batterie", "una batería", "uma bateria"];
 
+    /* ─── What an alert's reading is now, in the list of alerts ─── */
+    NAMED_VALUE = ["{name}, {value}", "{name}, {value}", "{name}, {value}", "{name}, {value}", "{name}, {value}"];
+    VALUE_OF_LIMIT = [
+        "{name}, {value} of {limit}",
+        "{name}, {value} von {limit}",
+        "{name}, {value} sur {limit}",
+        "{name}, {value} de {limit}",
+        "{name}, {value} de {limit}",
+    ];
+    ALL_DRIVES_FINE = ["All drives fine", "Alle Laufwerke in Ordnung", "Tous les disques vont bien", "Todas las unidades bien", "Todas as unidades bem"];
+    ALL_PINS_CARRY = [
+        "All {n} pins carry current",
+        "Alle {n} Pins führen Strom",
+        "Les {n} broches conduisent du courant",
+        "Los {n} pines llevan corriente",
+        "Os {n} pinos conduzem corrente",
+    ];
+
     /* ─── It ended ─── */
     /// An event in the history; `text` is one of those below.
     ENDED = [
@@ -362,6 +387,13 @@ messages! {
         "{name} : pas de surveillance tant que l’appareil est rendu",
         "{name}: sin vigilancia mientras el dispositivo esté devuelto",
         "{name}: sem monitoramento enquanto o dispositivo estiver devolvido",
+    ];
+    NO_DANGER = [
+        "no device warns of danger any more",
+        "kein Gerät warnt mehr vor Gefahr",
+        "plus aucun appareil ne signale de danger",
+        "ningún dispositivo avisa ya de peligro",
+        "nenhum dispositivo avisa mais de perigo",
     ];
     TURNS_AGAIN = ["running again", "dreht sich wieder", "tourne de nouveau", "vuelve a girar", "girando novamente"];
     AS_MEASURED = [
@@ -513,14 +545,14 @@ messages! {
     /// A shutdown waits for a screen's memory (a forced end would cut it off).
     WAITS_FOR_SCREEN = [
         "Waits until a screen's memory is written (at most {time}): cut off, the screen could stop working. Then shuts the PC down if the alert is still on",
-        "Wartet, bis der Speicher eines Bildschirms geschrieben ist (höchstens {time}): Abgebrochen könnte der Bildschirm ausfallen. Dann fährt der PC herunter, wenn die Warnung noch anhält",
+        "Wartet, bis der Speicher eines Displays geschrieben ist (höchstens {time}): Abgebrochen könnte das Display ausfallen. Dann fährt der PC herunter, wenn die Warnung noch anhält",
         "Attend la fin de l’écriture de la mémoire d’un écran ({time} au plus)\u{a0}: interrompue, l’écran pourrait ne plus marcher. Puis éteint le PC si l’alerte dure encore",
         "Espera a que se escriba la memoria de una pantalla (máximo {time}): si se corta, la pantalla podría dejar de funcionar. Luego apaga el PC si la alerta sigue activa",
         "Aguarda a gravação da memória de uma tela (no máximo {time}): interrompida, a tela pode parar de funcionar. Depois desliga o PC se o alerta continuar ativo",
     ];
     HELD_ENDED = [
         "the alert ended while the shutdown waited for the screen's memory: the PC stays on",
-        "Die Warnung endete, während das Herunterfahren auf den Speicher des Bildschirms wartete: Der PC bleibt an",
+        "Die Warnung endete, während das Herunterfahren auf den Speicher des Displays wartete: Der PC bleibt an",
         "l’alerte s’est terminée pendant que l’arrêt attendait la mémoire de l’écran\u{a0}: le PC reste allumé",
         "la alerta terminó mientras el apagado esperaba a la memoria de la pantalla: el PC sigue encendido",
         "o alerta terminou enquanto o desligamento aguardava a memória da tela: o PC continua ligado",
@@ -618,6 +650,12 @@ const REASONS: &[(&str, [&str; 4])] = &[
         "l’appareil ne répond pas",
         "el dispositivo no responde",
         "o dispositivo não responde",
+    ]),
+    (crate::fans::NOT_FOUND, [
+        "das Gerät wird nicht gefunden",
+        "l’appareil est introuvable",
+        "no se encuentra el dispositivo",
+        "o dispositivo não foi encontrado",
     ]),
     (crate::fans::NOT_RUNNING, [
         "das Gerät läuft nicht",
@@ -782,6 +820,7 @@ const NAMES: &[(Condition, &str, Text)] = &[
     (Condition::Critical, "", CRITICAL),
     (Condition::Above, WIREVIEW_FAULT, WIREVIEW),
     (Condition::NoControl, "", CONTROL_LOST),
+    (Condition::Danger, "", DANGER),
     (Condition::Above, super::offered::PIN_MAX, PIN_CURRENT),
     (Condition::Above, super::offered::PINS_IDLE, PIN_IDLE),
     (Condition::Above, super::offered::DRIVE_HEAT, DRIVE_TEMP),
@@ -834,7 +873,7 @@ mod tests {
 
     #[test]
     fn every_reason_and_every_reading_has_its_words() {
-        let mut english = vec![crate::fans::NOT_RUNNING.to_string()];
+        let mut english = vec![crate::fans::NOT_RUNNING.to_string(), crate::fans::NOT_FOUND.to_string()];
         english.extend([candela_core::DeviceError::Disconnected, candela_core::DeviceError::Timeout].map(|e| e.to_string()));
         for bits in 0..32 {
             let bit = f64::from(1u32 << bits);

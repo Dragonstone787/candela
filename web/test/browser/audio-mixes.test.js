@@ -35,7 +35,7 @@ const channels = (page) => page.locator('.mx-channel').evaluateAll((li) => li.ma
 const rows = (page) => page.locator('[data-role="au-programs"] .au-list > li').evaluateAll((li) => li.map((x) => /** @type {HTMLElement} */ (x).dataset.channel ?? /** @type {HTMLElement} */ (x).dataset.program));
 
 /** A fader's number field (0…100 %). @param {import('playwright-core').Page} page @param {string} role */
-const field = (page, role) => page.locator(`cd-slider[data-role="${role}"] input[type="number"]`);
+const field = (page, role) => page.locator(`cd-slider[data-role="${role}"] input.num`);
 
 /** Waits until `fn` (in the test, not the page) is true. @param {() => boolean} fn */
 async function settled(fn, timeout = 4000) {

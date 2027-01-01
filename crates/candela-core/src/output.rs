@@ -135,6 +135,20 @@ impl Encoder {
         )
     }
 
+    /// Whether it dithers.
+    pub(crate) fn dithers(&self) -> bool {
+        self.curve.dither
+    }
+
+    /// One LED's linear light as the values [`Encoder::rgb`] rounds, in 8.8 fixed
+    /// point (256 to an 8-bit step): what a device that dithers is handed besides
+    /// its frame, so frames mixed for a slow device are dithered once, as they go
+    /// out ([`dither`]).
+    pub(crate) fn fine(&self, [r, g, b]: [f32; 3]) -> [u16; 3] {
+        let fine = |c: f32| (self.curve.gamma.apply(unit(c)) * 255.0 * 256.0).round().clamp(0.0, 65_535.0) as u16;
+        [fine(r), fine(g), fine(b)]
+    }
+
     fn channel(&self, led: usize, channel: usize, c: f32) -> u8 {
         let c = unit(c);
         let v = self.curve.gamma.apply(c) * 255.0;
@@ -145,6 +159,14 @@ impl Encoder {
         };
         (v + threshold) as u8
     }
+}
+
+/// LED `led`'s values in 8.8 fixed point ([`Encoder::fine`]) as 8-bit values,
+/// dithered as frame `frame` of the device's own count: the same as the engine
+/// dithers, for frames a device's worker mixed.
+pub fn dither(fine: [u16; 3], frame: u64, led: usize) -> Rgb {
+    let channel = |i: usize| (f32::from(fine[i]) / 256.0 + dither_threshold(frame, led, i)).min(255.0) as u8;
+    Rgb::new(channel(0), channel(1), channel(2))
 }
 
 /// The dither threshold, in 0..1, of one LED's channel in frame `frame`: the value
@@ -233,6 +255,22 @@ mod tests {
         assert_eq!(v, Rgb::new(186, 123, 0), "close to sRGB in the mid-tones");
         // Out of range and not a number stay in 0..=255.
         assert_eq!(linear.rgb(0, [2.0, -1.0, f32::NAN]), Rgb::new(255, 0, 0));
+    }
+
+    #[test]
+    fn values_before_rounding_dither_as_the_engine_does() {
+        let curve = OutputCurve {
+            gamma: Gamma::Srgb,
+            dither: true,
+        };
+        let mut same = 0;
+        for i in 0..1000u64 {
+            let c = (i as f32 / 1000.0).powi(2);
+            let e = Encoder::new(curve, i);
+            same += usize::from(dither(e.fine([c, c / 2.0, 0.0]), i, 3) == e.rgb(3, [c, c / 2.0, 0.0]));
+        }
+        // Only a value within a 256th of a step of a threshold may round the other way.
+        assert!(same >= 990, "{same}");
     }
 
     #[test]

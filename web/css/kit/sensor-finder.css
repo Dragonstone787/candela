@@ -43,7 +43,7 @@ cd-sensor-finder { display: block; min-width: 0; }
   font-variant-numeric: tabular-nums;
 }
 .kit-finder-lead-w { font: 600 36px/40px var(--font-display); }
-.kit-finder-lead-d { font: 600 28px/36px var(--font-display); color: var(--accent); }
+.kit-finder-lead-d { font: 600 28px/36px var(--font-display); color: var(--accent-text); }
 .kit-finder-lead[data-state="close"] .kit-finder-lead-d { color: var(--warn); }
 .kit-finder-lead-n { grid-column: 1 / -1; color: var(--text-2); font: var(--type-small); }
 .kit-finder-verdict { color: var(--text-2); font: var(--type-small); }

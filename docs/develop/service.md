@@ -34,9 +34,12 @@ time, so a newer version may get it back. The migrations are there too (`version
 `check_numbers`, which finds values out of range and is also used by the API.
 
 If the file isn't JSON at all, `config/store.rs` moves it aside and uses the last good copy (`config.json.bak`) or the
-defaults. A file that can't be opened (another program holds it at sign-in) is tried again for 25 seconds, then goes
-the same way. When it can't be moved aside either, which is usual for a file a program holds on Windows, the start ends
-and the file stays as it is; the tray app then says so, also at sign-in. The last good copy is the file as it was at the
+defaults. A missing file next to that copy uses the copy too; only a folder with neither is a first start. A file that
+can't be opened (another program holds it at sign-in) is tried again for 25 seconds, then goes the same way. When it
+can't be moved aside either, which is usual for a file a program holds on Windows, the file stays as it is: the service
+runs from the last good copy in memory and writes neither file, `save_error` and a tray notice say so, and once a minute
+it looks whether the file can be read. Then it starts again and loads it. Without a last good copy the start ends, and
+the tray app says so, also at sign-in. The last good copy is the file as it was at the
 last start, but a changed pairing code, address or Tailscale switch goes into it at once.
 
 `state.save_config()` only queues a save. `flush_config()` writes right away, which is for the end of the service. If
@@ -52,7 +55,8 @@ The render thread starts again after 1 s, and later after up to 30 s.
 A device's thread catches the panics of its driver. It logs an error at most every 30 s and starts the device again
 after 1 to 30 s, but gives up after 3 panics in a row (`failed`). After 3 failed restarts it opens the device again. If
 the new handles don't last a minute either (`WorkerStatus::cycles`), it waits 30 s, then 60 s. After the
-fourth time in a row it stops until somebody looks for devices again.
+fourth time in a row it stops until somebody looks for devices again, or until the PC wakes from sleep: then each
+device given up gets one more try, 2 s after the one before.
 
 LCD screens are handled the same way in `LcdManager`, except for the panel on ASUS motherboards. That one gets ten tries
 in total, no matter what failed (`lcd/panel.rs`).
@@ -137,9 +141,9 @@ lighting.
 - If Windows cancels a shutdown, `candelaw` starts the service again (`EndWatch`).
 - After waking up, every running device is started again.
 - A stability test or tuning search, and a screen's firmware update, keep the PC awake while they run
-  (`session_events::StayAwake`). A sleep all the same ends a test's step without a verdict ("the PC went to sleep"),
-  and the run with it, both when Windows announces it and when the wake is noticed only afterwards
-  (`session_events::sleeps`).
+  (`session_events::StayAwake`; on Linux through `systemd-inhibit`, where it is there). A sleep all the same ends a
+  test's step without a verdict ("the PC went to sleep"), and the run with it, both when Windows announces it and when
+  the wake is noticed only afterwards (`session_events::sleeps`).
 - When the screen is dark or the PC is locked, every frame is multiplied by a factor in `DeviceManager::post_frame`.
 
 Some devices can show something while the PC sleeps (`sleep_lighting.rs`, `devices/sleep.rs`). The driver says what in

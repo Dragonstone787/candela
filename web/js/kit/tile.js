@@ -9,9 +9,9 @@
 
 import { CdElement, icon } from '../base/element.js';
 import { html, nothing } from '../base/lit.js';
-import { fmtAgo } from '../lib/format.js';
+import { fmtAgo, unitText } from '../lib/format.js';
 import { now } from './clock.js';
-import { language, messages } from '../lib/i18n.js';
+import { messages, regional } from '../lib/i18n.js';
 
 /**
  * The kinds of reading, each with a hue of its own (the theme's `tile-…` roles,
@@ -87,14 +87,14 @@ export function digitsFor(v, unit = '', kind = '') {
 export function fmtNumber(v, { digits = null, unit = '', kind = '' } = {}) {
   if (typeof v !== 'number' || !Number.isFinite(v)) return tileText('noValue');
   const d = digits ?? digitsFor(v, unit, kind);
-  const key = `${language()}:${d}`;
+  const key = `${regional()}:${d}`;
   let f = formats.get(key);
-  if (!f) formats.set(key, (f = new Intl.NumberFormat(language(), { minimumFractionDigits: d, maximumFractionDigits: d })));
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(regional(), { minimumFractionDigits: d, maximumFractionDigits: d })));
   return f.format(v);
 }
 
 /** A number with its unit ("34.2 °C", "1,240 rpm", "46 %"). @param {number | null | undefined} v @param {string} [unit] @param {{ digits?: number | null, kind?: string }} [opts] */
-export const fmtReading = (v, unit = '', opts = {}) => `${fmtNumber(v, { ...opts, unit })}${unit ? ` ${unit}` : ''}`;
+export const fmtReading = (v, unit = '', opts = {}) => `${fmtNumber(v, { ...opts, unit })}${unit ? ` ${unitText(unit)}` : ''}`;
 
 /**
  * The head of a reading: the icon of its kind, its name (a link to its history
@@ -212,6 +212,6 @@ export class CdReading extends CdElement {
   spoken() {
     if (this.loading) return tileText('loading');
     const tone = this.state;
-    return `${this.shown}${this.unit ? ` ${this.unit}` : ''}${tone ? `, ${tone === 'bad' ? tileText('bad') : tileText('warn')}` : ''}${this.stale ? `, ${tileText('stale')}` : ''}`;
+    return `${this.shown}${this.unit ? ` ${unitText(this.unit)}` : ''}${tone ? `, ${tone === 'bad' ? tileText('bad') : tileText('warn')}` : ''}${this.stale ? `, ${tileText('stale')}` : ''}`;
   }
 }

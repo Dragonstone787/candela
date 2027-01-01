@@ -32,7 +32,9 @@
 //! - **Sleep** (and hibernation): the managed fans get their exit settings (the PC
 //!   may not come back to Candela), then the devices given a look for the sleep show
 //!   it, and the devices are left alone ([`suspending`]); after waking, every device
-//!   is started afresh, as it may have lost power ([`resumed`]). Work that must
+//!   is started afresh, as it may have lost power ([`resumed`]); after a wake by
+//!   Windows alone, the devices that only light keep their look for the sleep
+//!   until somebody is there ([`LightsAfterWake`]). Work that must
 //!   not be cut short holds the PC awake while it runs ([`StayAwake`]: a screen's
 //!   firmware update, a stability test or search on the graphics card), and the
 //!   sleeps are counted ([`sleeps`]), so such work can tell that one came.
@@ -223,6 +225,132 @@ pub struct Session {
     power_off: AtomicBool,
     /// Whether the end that was announced really comes.
     watch: Mutex<EndWatch>,
+    /// The power notices heard, so each sleep and wake is taken once.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    notices: Mutex<PowerNotices>,
+    /// Windows has told the display's state (it does at the start, and at each change).
+    display_known: AtomicBool,
+    /// The devices that kept their look for the sleep after the PC woke by itself,
+    /// until somebody is there ([`person_here`]).
+    held: Mutex<Vec<String>>,
+}
+
+/// Who woke the PC, as far as Windows tells.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Woke {
+    /// A person, or nobody can tell: everything wakes, as always.
+    Person,
+    /// Windows by itself (`PBT_APMRESUMEAUTOMATIC` alone): a timer, an update.
+    ByItself,
+}
+
+/// What the lights do after a wake: whether the devices that show a look for the
+/// sleep keep it, and for how long.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LightsAfterWake {
+    /// They wake with the rest.
+    Wake,
+    /// Until the display turns on, the PC is unlocked or Windows says a person woke it.
+    UntilSomebody,
+    /// The display's state isn't known: for [`HOLD_WITHOUT_DISPLAY`] at most.
+    AWhile,
+}
+
+impl LightsAfterWake {
+    /// After a wake by `woke`, with the display off (`screen_off`) as far as it is
+    /// `display_known`.
+    pub fn of(woke: Woke, screen_off: bool, display_known: bool) -> Self {
+        match woke {
+            Woke::Person => Self::Wake,
+            Woke::ByItself if !display_known => Self::AWhile,
+            // The display is on: somebody is there.
+            Woke::ByItself if !screen_off => Self::Wake,
+            Woke::ByItself => Self::UntilSomebody,
+        }
+    }
+}
+
+/// How long the lights keep the look for the sleep after the PC woke by itself
+/// when the display's state isn't known.
+pub const HOLD_WITHOUT_DISPLAY: Duration = Duration::from_secs(60);
+
+/// A power notice of Windows' (`WM_POWERBROADCAST`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub enum Notice {
+    /// `PBT_APMSUSPEND`: the PC goes to sleep.
+    Suspend,
+    /// `PBT_APMRESUMEAUTOMATIC`: it woke, by itself or for a person.
+    ResumeAutomatic,
+    /// `PBT_APMRESUMESUSPEND`: a person woke it (after the automatic one).
+    ResumeByUser,
+}
+
+/// What a notice means, once the doubles are taken out.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    /// The PC goes to sleep: [`suspending`].
+    pub sleep: bool,
+    /// It woke: [`resumed`].
+    pub wake: bool,
+    /// A person woke it.
+    pub person: bool,
+}
+
+/// A second wake this soon after the first, without a sleep between them, is the
+/// same one told again.
+const SAME_WAKE: Duration = Duration::from_secs(30);
+
+/// The power notices as the hidden window hears them. It asks for them twice: for
+/// the windows of the session (ordinary sleep) and with
+/// `RegisterSuspendResumeNotification`, without which a PC with Modern Standby tells
+/// a desktop program nothing. An ordinary PC then sends each notice twice: each
+/// sleep and each wake is taken once.
+#[derive(Debug, Default)]
+pub struct PowerNotices {
+    asleep: bool,
+    woke: Option<Instant>,
+}
+
+impl PowerNotices {
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+    pub fn hear(&mut self, notice: Notice, now: Instant) -> Heard {
+        match notice {
+            Notice::Suspend => {
+                let sleep = !self.asleep;
+                self.asleep = true;
+                Heard { sleep, ..Heard::default() }
+            }
+            Notice::ResumeAutomatic | Notice::ResumeByUser => {
+                // A person's comes after the automatic one; alone (that one was
+                // missed) it is the wake. An automatic one without a sleep notice
+                // before it is a wake too, unless it repeats the last.
+                let wake = self.asleep
+                    || (notice == Notice::ResumeAutomatic
+                        && self.woke.is_none_or(|t| now.saturating_duration_since(t) >= SAME_WAKE));
+                if wake {
+                    self.asleep = false;
+                    self.woke = Some(now);
+                }
+                Heard { wake, person: notice == Notice::ResumeByUser, ..Heard::default() }
+            }
+        }
+    }
+}
+
+/// A power notice from Windows: the sleep, the wake (each once, see [`PowerNotices`]).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn power_notice(state: &Arc<AppState>, notice: Notice) {
+    let heard = lock(&state.session.notices).hear(notice, Instant::now());
+    if heard.sleep {
+        suspending(state);
+    }
+    if heard.wake {
+        resumed_by(state, if heard.person { Woke::Person } else { Woke::ByItself });
+    } else if heard.person {
+        // A person's after the automatic wake.
+        person_here(state);
+    }
 }
 
 /// How the session ends, from `WM_ENDSESSION`'s `lParam` (a bit mask).
@@ -628,6 +756,8 @@ pub fn suspending(state: &AppState) {
     tracing::info!("the system goes to sleep: the managed fans get their exit settings, then the looks for the sleep");
     state.session.asleep.store(true, Ordering::SeqCst);
     state.session.sleeps.fetch_add(1, Ordering::SeqCst);
+    // Those still asleep wake with the others at the next wake.
+    lock(&state.session.held).clear();
     crate::fans::gpu::hand_back(state, "the PC goes to sleep", true);
     crate::sleep_lighting::sleep(state, SLEEP_FANS);
     state
@@ -638,6 +768,11 @@ pub fn suspending(state: &AppState) {
     state.sessions.save();
     // Small OLED screens that would show their last picture all the while.
     candela_lcd::drivers::steelseries_base_screen::suspending();
+}
+
+/// Whether nobody looks at the screen: it is off, or the PC is locked.
+pub fn away(state: &AppState) -> bool {
+    state.session.screen_off.load(Ordering::SeqCst) || state.session.locked.load(Ordering::SeqCst)
 }
 
 /// Whether the PC is going to sleep now (the notice came, the wake hasn't yet).
@@ -651,9 +786,19 @@ pub fn sleeps(state: &AppState) -> u64 {
     state.session.sleeps.load(Ordering::SeqCst)
 }
 
-/// Keeps Windows from sleeping while it lives (on the thread that made it; a
-/// sleep the user asks for still comes).
-pub struct StayAwake;
+/// Keeps the PC from going to sleep by itself while it lives (a sleep the user asks
+/// for still comes). Windows: on the thread that made it. Linux: a lock of logind,
+/// held by `systemd-inhibit` until its input closes, so it goes with Candela too;
+/// without systemd, or if logind refuses, the log says so and nothing else changes.
+pub struct StayAwake {
+    /// The pipe `systemd-inhibit`'s `cat` reads: closed, the lock ends.
+    #[cfg(target_os = "linux")]
+    _inhibit: Option<std::process::ChildStdin>,
+}
+
+/// The program that holds logind's lock on Linux.
+#[cfg(target_os = "linux")]
+const INHIBIT: &str = "systemd-inhibit";
 
 impl StayAwake {
     pub fn new() -> Self {
@@ -665,8 +810,51 @@ impl StayAwake {
             // SAFETY: plain flags for this thread; cleared again in `drop`.
             unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) };
         }
-        Self
+        Self {
+            #[cfg(target_os = "linux")]
+            _inhibit: inhibit(INHIBIT),
+        }
     }
+}
+
+/// Starts `program` (`systemd-inhibit`, or a test's) to hold the PC awake until the
+/// pipe it gives back is closed. A thread waits for it, so it is never left as a
+/// zombie, and logs when it ended on its own (logind refused, or it went).
+#[cfg(target_os = "linux")]
+fn inhibit(program: &str) -> Option<std::process::ChildStdin> {
+    use std::process::{Command, Stdio};
+    let child = Command::new(program)
+        .args(["--what=sleep:idle", "--mode=block", "--who=Candela", "--why=A firmware update or a graphics card test runs", "cat"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn();
+    let mut child = match child {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("can't keep the PC awake: {program:?} can't be started ({e}); it may go to sleep by itself meanwhile");
+            return None;
+        }
+    };
+    let stdin = child.stdin.take();
+    let program = program.to_string();
+    let waiting = std::thread::Builder::new().name("stay-awake".into()).spawn(move || {
+        let out = child.wait_with_output();
+        match out {
+            Ok(o) if o.status.success() => {}
+            Ok(o) => tracing::warn!(
+                "the PC is no longer kept awake: {program:?} ended ({:?}): {:?}",
+                o.status.code(),
+                String::from_utf8_lossy(&o.stderr).trim()
+            ),
+            Err(e) => tracing::warn!("the PC is no longer kept awake: waiting for {program:?}: {e}"),
+        }
+    });
+    if let Err(e) = waiting {
+        tracing::warn!("can't keep the PC awake: {e}");
+        return None;
+    }
+    stdin
 }
 
 impl Drop for StayAwake {
@@ -683,8 +871,18 @@ impl Drop for StayAwake {
 /// The system woke up (or, without a notice, the clock says it slept): every
 /// device and screen is started afresh, as it may have lost power and its state,
 /// and fan control takes its channels again. Devices that went away while it slept are
-/// opened again by the presence check.
+/// opened again by the presence check. (On Windows the power notices come through
+/// [`resumed_by`].)
+#[cfg_attr(windows, allow(dead_code))]
 pub fn resumed(state: &Arc<AppState>) {
+    resumed_by(state, Woke::Person);
+}
+
+/// As [`resumed`], after a wake by `woke`. When Windows woke by itself and nobody
+/// is there ([`LightsAfterWake`]), the devices that only light and show a look for
+/// the sleep keep it until somebody is ([`person_here`]); fans, pumps, alerts and
+/// connections start at once all the same.
+pub fn resumed_by(state: &Arc<AppState>, woke: Woke) {
     let noticed = state.session.asleep.swap(false, Ordering::SeqCst);
     if !noticed {
         state.session.sleeps.fetch_add(1, Ordering::SeqCst);
@@ -704,10 +902,28 @@ pub fn resumed(state: &Arc<AppState>) {
     // Memory sticks pass their identity test again before anything is written to
     // them, and none is moved now (they are started afresh below).
     candela_smbus::dram_lighting::woke();
-    if noticed {
+    let s = &state.session;
+    let lights = LightsAfterWake::of(woke, s.screen_off.load(Ordering::SeqCst), s.display_known.load(Ordering::SeqCst));
+    if !noticed {
+        state.devices.restart_all();
+    } else if lights == LightsAfterWake::Wake {
         state.devices.wake_all();
     } else {
-        state.devices.restart_all();
+        let held = state.devices.wake_all_but_looks(&crate::sleep_lighting::looks(state));
+        if !held.is_empty() {
+            tracing::info!("woke by itself: {} device(s) keep their look for the sleep until somebody is there", held.len());
+            *lock(&s.held) = held;
+            if lights == LightsAfterWake::AWhile {
+                let (st, sleep) = (Arc::clone(state), sleeps(state));
+                std::thread::spawn(move || {
+                    std::thread::sleep(HOLD_WITHOUT_DISPLAY);
+                    // Unless it slept again meanwhile.
+                    if sleeps(&st) == sleep {
+                        person_here(&st);
+                    }
+                });
+            }
+        }
     }
     state.lcds.woke();
     crate::fans::gpu::resume(state);
@@ -726,13 +942,31 @@ pub fn resumed(state: &Arc<AppState>) {
     crate::micfx_watch::woke();
 }
 
+/// Somebody is there after the PC woke by itself (the display turned on, the PC
+/// was unlocked, Windows said a person woke it), or the wait for that is over: the
+/// devices that kept their look for the sleep wake.
+pub fn person_here(state: &AppState) {
+    let held = std::mem::take(&mut *lock(&state.session.held));
+    if !held.is_empty() {
+        tracing::info!("somebody is there: {} device(s) wake from their look for the sleep", held.len());
+        state.devices.wake(&held);
+    }
+}
+
 /// The screen turned off (`true`) or on.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn set_screen_off(state: &AppState, off: bool) {
+    state.session.display_known.store(true, Ordering::SeqCst);
     if state.session.screen_off.swap(off, Ordering::SeqCst) != off {
         tracing::debug!("screen {}", if off { "off" } else { "on" });
+        if !off {
+            crate::lcd::touched();
+        }
         state.displays.screens_off(off);
         apply_dim(state);
+    }
+    if !off {
+        person_here(state);
     }
 }
 
@@ -742,13 +976,24 @@ pub fn set_screen_off(state: &AppState, off: bool) {
 pub fn set_locked(state: &AppState, locked: bool) {
     if state.session.locked.swap(locked, Ordering::SeqCst) != locked {
         tracing::debug!("session {}", if locked { "locked" } else { "unlocked" });
+        if !locked {
+            crate::lcd::touched();
+        }
         apply_dim(state);
         if !locked {
+            person_here(state);
             state
                 .wavelink
                 .trigger(candela_audio::wavelink::Trigger::SignIn);
         }
     }
+}
+
+/// Whether a session's flags (`WTSINFOEX_LEVEL1_W::SessionFlags`) say it is locked:
+/// `WTS_SESSIONSTATE_LOCK` (0); unlocked is 1, and -1 that Windows can't tell.
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn locked_by(flags: i32) -> bool {
+    flags == 0
 }
 
 /// Dims the lighting as the idle settings and the session say (see
@@ -776,14 +1021,16 @@ pub fn spawn(state: Arc<AppState>) {
 #[cfg(windows)]
 mod win {
     use super::{
-        End, refuses_end, resumed, session_ending_as, session_goes_on, set_locked, set_screen_off, suspending,
+        End, Notice, power_notice, refuses_end, session_ending_as, session_goes_on, set_locked, set_screen_off,
     };
     use crate::state::AppState;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::{Arc, OnceLock};
     use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::System::Power::{POWERBROADCAST_SETTING, RegisterPowerSettingNotification};
+    use windows::Win32::System::Power::{
+        POWERBROADCAST_SETTING, RegisterPowerSettingNotification, RegisterSuspendResumeNotification,
+    };
     use windows::Win32::System::RemoteDesktop::{
         NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
     };
@@ -792,7 +1039,7 @@ mod win {
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DBT_DEVICEARRIVAL, DBT_DEVICEREMOVECOMPLETE, DBT_DEVTYP_DEVICEINTERFACE,
         DEV_BROADCAST_DEVICEINTERFACE_W, DEVICE_NOTIFY_WINDOW_HANDLE, DefWindowProcW,
-        DispatchMessageW, GetMessageW, KillTimer, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND,
+        DispatchMessageW, GetMessageW, KillTimer, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND, PBT_APMSUSPEND,
         PBT_POWERSETTINGCHANGE, RegisterClassW, RegisterDeviceNotificationW, SetTimer, TranslateMessage,
         WM_DEVICECHANGE, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_TIMER, WM_WTSSESSION_CHANGE,
         WNDCLASSW, WS_EX_TOOLWINDOW, WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
@@ -871,8 +1118,21 @@ mod win {
             ) {
                 tracing::warn!("the screen's state can't be followed: {e}");
             }
+            // Sleep and waking on PCs with Modern Standby too, which tell only the
+            // programs that ask (each notice then comes twice elsewhere: see
+            // `PowerNotices`).
+            if let Err(e) = RegisterSuspendResumeNotification(HANDLE(hwnd.0), DEVICE_NOTIFY_WINDOW_HANDLE) {
+                tracing::warn!("sleep and waking with Modern Standby can't be followed: {e}");
+            }
             if let Err(e) = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION) {
                 tracing::warn!("locking and unlocking can't be followed: {e}");
+            }
+            // A service that starts while the PC is locked (an update at night) hears
+            // of no locking: asked once, after the events are asked for, so none is missed.
+            if let Some(state) = STATE.get()
+                && session_locked()
+            {
+                guarded(|| set_locked(state, true));
             }
             // Devices plugged in and unplugged: the presence check reads the device
             // lists when they come, not every few seconds (`hotplug.rs`). Only when
@@ -915,6 +1175,30 @@ mod win {
     /// process): it is logged by the panic hook and otherwise ignored.
     fn guarded(f: impl FnOnce()) {
         let _ = catch_unwind(AssertUnwindSafe(f));
+    }
+
+    /// Whether this session is locked now, as Windows says (`WTSSessionInfoEx`);
+    /// `false` when it can't tell.
+    fn session_locked() -> bool {
+        use windows::Win32::System::RemoteDesktop::{
+            WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
+        };
+        let mut info = windows::core::PWSTR::null();
+        let mut size = 0;
+        // SAFETY: Windows gives a buffer of `size` bytes, read as what was asked for
+        // when it is that long, and freed once.
+        unsafe {
+            // This server (none), this session (-1).
+            if WTSQuerySessionInformationW(None, u32::MAX, WTSSessionInfoEx, &mut info, &mut size).is_err() {
+                return false;
+            }
+            let locked = size as usize >= size_of::<WTSINFOEXW>() && {
+                let info = info.0.cast::<WTSINFOEXW>().read_unaligned();
+                info.Level == 1 && super::locked_by(info.Data.WTSInfoExLevel1.SessionFlags)
+            };
+            WTSFreeMemory(info.0.cast());
+            locked
+        }
     }
 
     unsafe extern "system" fn proc(
@@ -982,8 +1266,9 @@ mod win {
             }
             WM_POWERBROADCAST => {
                 match wparam.0 as u32 {
-                    PBT_APMSUSPEND => guarded(|| suspending(state)),
-                    PBT_APMRESUMEAUTOMATIC => guarded(|| resumed(state)),
+                    PBT_APMSUSPEND => guarded(|| power_notice(state, Notice::Suspend)),
+                    PBT_APMRESUMEAUTOMATIC => guarded(|| power_notice(state, Notice::ResumeAutomatic)),
+                    PBT_APMRESUMESUSPEND => guarded(|| power_notice(state, Notice::ResumeByUser)),
                     PBT_POWERSETTINGCHANGE if lparam.0 != 0 => {
                         // SAFETY: with PBT_POWERSETTINGCHANGE, lparam points to a
                         // POWERBROADCAST_SETTING followed by its data.
@@ -1028,6 +1313,24 @@ mod tests {
     /// A search under way when Candela stops is waited for, but not for ever: what it opens
     /// is handed back at its end.
     #[test]
+    fn a_session_is_locked_only_when_windows_says_so() {
+        assert!(locked_by(0));
+        assert!(!locked_by(1), "unlocked");
+        assert!(!locked_by(-1), "can't tell");
+    }
+
+    #[test]
+    fn the_lights_wait_for_somebody_after_a_wake_by_itself() {
+        use LightsAfterWake::*;
+        assert_eq!(LightsAfterWake::of(Woke::Person, true, true), Wake);
+        assert_eq!(LightsAfterWake::of(Woke::Person, true, false), Wake);
+        assert_eq!(LightsAfterWake::of(Woke::ByItself, true, true), UntilSomebody);
+        assert_eq!(LightsAfterWake::of(Woke::ByItself, false, true), Wake, "the display is on");
+        assert_eq!(LightsAfterWake::of(Woke::ByItself, false, false), AWhile);
+        assert_eq!(HOLD_WITHOUT_DISPLAY, Duration::from_secs(60));
+    }
+
+    #[test]
     fn the_stop_waits_for_a_search_that_is_under_way() {
         let dir = std::env::temp_dir().join(format!("candela-stop-search-{}", std::process::id()));
         let state = AppState::new(crate::config::Config::default(), dir.join("config.json"), Default::default());
@@ -1048,6 +1351,33 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(4), "{:?}", t.elapsed());
         searching.join().unwrap();
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Asked for twice, an ordinary PC tells each sleep and wake twice: each is taken
+    /// once. A person's wake after the automatic one is no second wake.
+    #[test]
+    fn each_sleep_and_wake_is_taken_once() {
+        let mut n = PowerNotices::default();
+        let t = Instant::now();
+        let at = |s: u64| t + Duration::from_secs(s);
+        let heard = |n: &mut PowerNotices, notice, s| {
+            let h = n.hear(notice, at(s));
+            (h.sleep, h.wake, h.person)
+        };
+        assert_eq!(heard(&mut n, Notice::Suspend, 0), (true, false, false));
+        assert_eq!(heard(&mut n, Notice::Suspend, 0), (false, false, false), "the double");
+        assert_eq!(heard(&mut n, Notice::ResumeAutomatic, 3600), (false, true, false));
+        assert_eq!(heard(&mut n, Notice::ResumeAutomatic, 3600), (false, false, false), "the double");
+        assert_eq!(heard(&mut n, Notice::ResumeByUser, 3601), (false, false, true));
+        assert_eq!(heard(&mut n, Notice::ResumeByUser, 3601), (false, false, true));
+        // A person wakes it much later after a timer did: still no second wake.
+        assert_eq!(heard(&mut n, Notice::ResumeByUser, 7200), (false, false, true));
+        // A wake whose sleep wasn't told is still a wake, once.
+        assert_eq!(heard(&mut n, Notice::ResumeAutomatic, 9000), (false, true, false));
+        assert_eq!(heard(&mut n, Notice::ResumeAutomatic, 9001), (false, false, false));
+        // The automatic one missed: the person's is the wake.
+        assert_eq!(heard(&mut n, Notice::Suspend, 9100), (true, false, false));
+        assert_eq!(heard(&mut n, Notice::ResumeByUser, 9200), (false, true, true));
     }
 
     #[test]
@@ -1207,5 +1537,39 @@ mod tests {
         let old: IdleLighting = serde_json::from_str("{}").unwrap();
         assert_eq!(old, IdleLighting::default());
         assert!(old.screens);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn on_linux_a_lock_is_held_until_the_pipe_closes_and_a_missing_program_changes_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("candela-awake-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Stands in for systemd-inhibit: notes what it was asked and holds as long as `cat` reads.
+        let program = dir.join("systemd-inhibit");
+        std::fs::write(&program, format!("#!/bin/sh\necho \"$@\" > '{0}/args'\necho $$ > '{0}/pid'\nexec cat\n", dir.display())).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let pipe = inhibit(program.to_str().unwrap()).expect("started");
+        let until = Instant::now() + Duration::from_secs(10);
+        let pid = loop {
+            if let Some(p) = std::fs::read_to_string(dir.join("pid")).ok().filter(|p| p.ends_with('\n')) {
+                break p.trim().to_string();
+            }
+            assert!(Instant::now() < until, "it never started");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        assert!(args.starts_with("--what=sleep:idle --mode=block ") && args.trim_end().ends_with(" cat"), "{args}");
+        let alive = || std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|s| !s.contains(") Z "));
+        std::thread::sleep(Duration::from_millis(50));
+        assert!(alive(), "held while the pipe is open");
+        drop(pipe);
+        while alive() {
+            assert!(Instant::now() < until, "still held after the pipe closed");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(inhibit(dir.join("missing").to_str().unwrap()).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

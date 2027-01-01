@@ -193,6 +193,13 @@ impl Walker {
             return; // no value ("-")
         };
         let kind = info.as_ref().map_or(SensorKind::Other, |i| i.kind);
+        // A network adapter's speeds in Mbit/s, as Candela's own adapters'.
+        let network = node.sensor_id.as_deref().is_some_and(|sid| sid.trim_start_matches('/').starts_with("nic/"));
+        let (value, unit) = if network && kind == SensorKind::Throughput && unit == "MB/s" {
+            (value * crate::util::MBIT_PER_MB, "Mbit/s".to_string())
+        } else {
+            (value, unit)
+        };
 
         let mut id = match &node.sensor_id {
             Some(sid) if !sid.is_empty() => {
@@ -401,6 +408,23 @@ mod tests {
         let written = find(&r, "lhm/hdd/1/smalldata/0");
         assert!(close(written.value, 1.0));
         assert_eq!(written.unit, "GB");
+    }
+
+    /// A network adapter's speeds in Mbit/s, as Candela's own adapters'; a drive's
+    /// stay in MB/s.
+    #[test]
+    fn network_speeds_are_in_mbit_per_second() {
+        let json = br#"{"Text":"Sensor","Children":[{"Text":"PC","Children":[
+            {"Text":"Ethernet","Children":[{"Text":"Throughput","Children":[
+                {"Text":"Download Speed","Value":"1 MB/s","SensorId":"/nic/0/throughput/8","Type":"Throughput","Children":[]}]}]},
+            {"Text":"Samsung SSD","Children":[{"Text":"Throughput","Children":[
+                {"Text":"Read Rate","Value":"1 MB/s","SensorId":"/nvme/0/throughput/0","Type":"Throughput","Children":[]}]}]}]}]}"#;
+        let r = parse_lhm(json).unwrap();
+        let down = find(&r, "lhm/nic/0/throughput/8");
+        assert_eq!(down.unit, "Mbit/s");
+        assert!(close(down.value, 8.388608));
+        let read = find(&r, "lhm/nvme/0/throughput/0");
+        assert_eq!((read.unit.as_str(), read.value), ("MB/s", 1.0));
     }
 
     #[test]

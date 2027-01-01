@@ -15,8 +15,8 @@ PC](README.md#signing-in-on-this-pc)). With `GET /api/status?nonce=<16 to 128 he
   "experimental_found": [], "modules_missing": [],
   "conflicts": [ { "app": "L-Connect", "devices": "Lian Li fans, hubs and AIOs",
                    "processes": ["l-connect 3", "lconnectservice"] } ],
-  "admin": null, "uptime_s": 12.3, "fps_target": 60, "fps_limit": 60, "fps": 59.9, "render_ms": 0.05, "idle": false,
-  "devices": 9, "leds": 469, "brightness": 1.0, "active_profile": "Default", "demo": true,
+  "admin": null, "can_elevate": null, "uptime_s": 12.3, "fps_target": 60, "fps_limit": 60, "fps": 59.9, "render_ms": 0.05, "idle": false,
+  "devices": 9, "leds": 469, "brightness": 1.0, "lit_anyway": [], "active_profile": "Default", "demo": true,
   "layout_gen": 2, "scene_gen": 5, "platform": "linux", "desktop_notifications": true,
   "config": { "recovered": null, "unreadable": 0, "save_error": null },
   "data_sources_failed": [ { "id": "battery", "name": "My wheel" } ],
@@ -41,11 +41,17 @@ PC](README.md#signing-in-on-this-pc)). With `GET /api/status?nonce=<16 to 128 he
   value in the last second.
 - `listening`: `null`, or the website address saved in the settings couldn't be had at this start:
   `{"wanted": "192.168.1.20:7733", "why": "…", "on": "127.0.0.1:7733"}`. Candela then listens on this PC only and runs
-  everything else; `notices` has a notice of it for the tray app.
+  everything else; `notices` has a notice of it for the tray app. It tries the address again every 15 seconds. Once it
+  can be had, Candela listens there as well, and `listening` and the notice go. When the address is changed in the settings meanwhile,
+  Candela stops trying the old one and opens nothing there; `listening` and the notice go, and the new address counts
+  from the next start.
 - `desktop_notifications`: on Linux, whether an alert's notification reaches somebody: `notify-send` is installed and
   the session bus has the desktop's notification service (`org.freedesktop.Notifications`) or can start it. It is
   `null` on Windows and macOS, and in the first moments after the start, until it is known. It is looked at again every
   minute.
+- `lit_anyway`: with the brightness at 0 (lights off), the names of the devices that stay lit because Candela doesn't
+  drive them now: paused for another program by an automatic profile rule, handed back to their own lighting, or
+  playing only effects of their own. Candela sends them nothing. Empty while the lights are on.
 - `scene_gen`: goes up whenever a scene is set (an edit, another profile), in this run of the service. See
   [Scene, "Two pages at once"](scene.md#scene).
 - `tray`: what the Candela app shows in the tray besides its icon. `temps` stands for the values in its tooltip, and
@@ -61,6 +67,8 @@ PC](README.md#signing-in-on-this-pc)). With `GET /api/status?nonce=<16 to 128 he
   - `{"why": "too_often", "starts": 5, "again_in_s": 2400}`: it ended 5 times within an hour. `again_in_s` is the time
     until Candela may start another.
   - `{"why": "failed", "error": "…"}`: it can't be started.
+  - `{"why": "records", "error": "…"}`: it runs, but the channels fan control took over can't be written to its records
+    (`fan-records.json`), so it couldn't rescue them. Candela tries again with the next change.
 - `game_hold`: graphics card and RAM lighting that holds still during a game (the setting `hold_in_games`, see
   [Settings](settings.md#settings)).
   - `devices`: the connected devices it applies to, which are those whose lighting goes over the SMBus. They are the
@@ -107,6 +115,9 @@ PC](README.md#signing-in-on-this-pc)). With `GET /api/status?nonce=<16 to 128 he
 - `experimental_found`: names of connected devices that wait for experimental drivers, while those are off.
 - `admin` (Windows; `null` elsewhere): whether Candela runs with administrator rights, which RAM lighting over SMBus
   needs.
+- `can_elevate` (Windows; `null` elsewhere): whether a Windows prompt for administrator rights elevates this same
+  account. It is `false` for an account that isn't an administrator, whose prompt asks for another account's password.
+  The pages then show the note without the button, since `POST /api/admin` can't work.
 - `conflicts`: other lighting programs running now, found by their process names, with their running processes. LEDs
   flicker when both programs send colours, and some devices keep the other program's setup. Candela only reads the
   process list for this and ends none of them. OpenRGB isn't listed while Candela takes devices from an OpenRGB server
@@ -200,10 +211,14 @@ access](README.md#network-access)).
 
 ### Administrator rights, and stopping
 
-`POST /api/admin` (Windows) makes Candela run with administrator rights. Unless its login task exists, it first runs
-`candela install` with administrator rights. Windows asks the user, and the answer is 400 if they decline. Then it
-starts a helper and stops. The helper waits for this process to end and starts Candela through the task. Returns
-`{"ok": true, "restarting": true}`.
+`POST /api/admin` (Windows) makes Candela run with administrator rights. It sets up the login task the way
+`PUT /api/system/autostart` with `{"service": "admin"}` does, with the same checks and messages: unless this account's
+task is on and starts this copy, it is made anew with administrator rights. Windows asks the user, and the answer is
+400 if they decline. Afterwards Candela looks whether this account now has the task on for this copy, and answers 400
+with the reason if not: the prompt may have run as another account (an account that isn't an administrator, or the
+hidden account of Windows 11's Administrator protection). Then it starts a helper and stops. The helper waits for this
+process to end and starts Candela through the task. Returns `{"ok": true, "restarting": true}`. When Candela comes back
+without the rights after all, the page that asked says so.
 
 The answer is 400 when Candela has the rights already, and on other systems. It is also 400 when the account can change
 Candela's folder without administrator rights, because it is a folder of the account's own rather than Program Files.
@@ -306,6 +321,11 @@ What is private is left out twice over (`crates/candela-daemon/src/report/`):
   account's and this computer's name, the programs and whatever has a name in the settings, however short and also as an
   address has it (`Lenas%20Abend`). Then it hides what looks like an IP or MAC address, an e-mail address, a serial
   number, a key or a folder that isn't Candela's or the system's.
+
+`POST /api/report/mask` with `{ "text": "…" }` answers `{ "text": "…" }`: the same text gone over as the finished
+report is, with the devices' serial numbers known as well. Pages copy through it what may end up in public, such as
+**Copy diagnostics** on a device's About tab. It changes nothing, so a paired computer may ask too. The text has at most
+256 KB (400 otherwise).
 
 `candela report [--out FILE] [--without SECTION]…` asks the running service. When none runs, it makes the report from
 the settings file and the log files, then without `devices` and `threads`. It prints the report, or writes it to a new

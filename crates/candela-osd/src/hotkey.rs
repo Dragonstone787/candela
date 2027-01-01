@@ -58,6 +58,8 @@ pub enum Problem {
     Debugger,
     /// Windows' own, such as Alt+Tab and Ctrl+Alt+Delete.
     Windows,
+    /// Pause or Scroll Lock with Ctrl: the keyboard sends Break instead, so the key never comes.
+    Break,
 }
 
 /// Keys with names, besides letters, digits and F1-F24: the name, the virtual-key
@@ -402,6 +404,15 @@ impl Hotkey {
         self.problem()
             .or((self.vk == VK_F12).then_some(Problem::Debugger))
             .or(windows.then_some(Problem::Windows))
+            .or((self.ctrl && matches!(self.vk, 0x13 | 0x91)).then_some(Problem::Break))
+    }
+
+    /// A digit of the number pad: the key it sends with Num Lock off (Numpad1 is End,
+    /// Numpad2 Down …), with the same modifiers, to be registered too. `None` for others.
+    pub fn numpad_twin(&self) -> Option<Hotkey> {
+        const OFF: [u32; 10] = [0x2D, 0x23, 0x28, 0x22, 0x25, 0x0C, 0x27, 0x24, 0x26, 0x21];
+        let digit = self.vk.checked_sub(VK_NUMPAD0).filter(|d| *d < 10)?;
+        Some(Hotkey { vk: OFF[digit as usize], ..*self })
     }
 
     /// `problem` in words.
@@ -411,6 +422,7 @@ impl Hotkey {
             Problem::Alone => format!("{self}: this key needs Ctrl, Alt, Shift or Win with it"),
             Problem::Debugger => format!("{self}: Windows keeps F12 for debuggers"),
             Problem::Windows => format!("{self} belongs to Windows"),
+            Problem::Break => format!("{self}: with Ctrl the keyboard sends Break instead, so the key never comes"),
         }
     }
 
@@ -576,13 +588,24 @@ mod tests {
             ("Win+L", Problem::Windows),
             ("Win+F13", Problem::Windows),
             ("Ctrl+Win+F24", Problem::Windows),
+            ("Ctrl+Pause", Problem::Break),
+            ("Ctrl+Shift+ScrollLock", Problem::Break),
         ] {
             assert_eq!(parse(text).problem_when_new(), Some(problem), "{text}");
         }
-        for ok in ["Ctrl+Alt+L", "Ctrl+Delete", "Ctrl+Tab", "Ctrl+F4", "Win+Shift+L", "F13", "Ctrl+Alt+Shift+F24", "Win+F5"] {
+        for ok in ["Ctrl+Alt+L", "Ctrl+Delete", "Ctrl+Tab", "Ctrl+F4", "Win+Shift+L", "F13", "Ctrl+Alt+Shift+F24", "Win+F5", "Pause", "Alt+ScrollLock"] {
             assert_eq!(parse(ok).problem_when_new(), None, "{ok}");
         }
         assert_eq!(serde_json::to_value(Problem::Types).unwrap(), "types");
+    }
+
+    #[test]
+    fn a_number_pads_digit_has_the_key_it_sends_with_num_lock_off_as_its_twin() {
+        for (text, twin) in [("Ctrl+Numpad1", "Ctrl+End"), ("Alt+Numpad2", "Alt+Down"), ("Ctrl+Shift+Numpad0", "Ctrl+Shift+Insert"), ("Ctrl+Numpad9", "Ctrl+PageUp")] {
+            assert_eq!(parse(text).numpad_twin().map(|k| k.to_string()).as_deref(), Some(twin), "{text}");
+        }
+        assert_eq!(parse("Ctrl+End").numpad_twin(), None);
+        assert_eq!(parse("Ctrl+NumpadAdd").numpad_twin(), None);
     }
 
     #[test]

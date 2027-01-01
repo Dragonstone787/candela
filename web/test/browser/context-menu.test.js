@@ -1,5 +1,5 @@
-// The context menu (kit/menu.js, docs/design/ui-plan.md, 3.6) on the kit page in a
-// browser: a right click on a row shows the row's actions at the pointer, the
+// The context menu (kit/menu.js, docs/develop/website-frame.md, "Context menus") on the kit page
+// in a browser: a right click on a row shows the row's actions at the pointer, the
 // same as its "⋯"; an action runs; Shift+F10 and the Menu key open it at the
 // focused row and the focus comes back; the browser keeps its own menu in a
 // text field, on selected text and with Shift; it stays in the window at its

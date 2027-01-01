@@ -6,7 +6,7 @@ import { EDGE_COLORS } from '../lib/color.js';
 import { fill, h, iconBtn, reportError, store, toast } from '../core.js';
 import { note, saveStateText, segmented, selectInput } from '../ui.js';
 import { putSetup } from '../data.js';
-import { cachedDrawing, highlight } from '../drawings.js';
+import { cachedDrawing, getDrawing, highlight } from '../drawings.js';
 import { messages } from '../lib/i18n.js';
 
 const tr = messages('devices.memory', {
@@ -214,6 +214,12 @@ export function memorySlots(d, setup, signal, onChanged) {
 
   if (!sticks.length) box.append(note(tr('none'), ''));
   render();
+  // The boards' drawings name the slots (A1, B2): asked for here, so the names don't
+  // depend on which page was open before; drawn again when one comes that wasn't there.
+  const boards = (store.devices || []).filter((b) => b.info?.kind === 'motherboard' && !cachedDrawing(b.id));
+  for (const b of boards) {
+    getDrawing(b.id).then(() => { if (!signal.aborted) render(); }, () => {});
+  }
   return box;
 }
 

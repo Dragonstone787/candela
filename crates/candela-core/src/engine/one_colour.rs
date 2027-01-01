@@ -164,7 +164,7 @@ impl Engine {
     /// cleared first.
     pub fn flat_frame(&self, device: usize, colour: Rgb, out: &mut Vec<Rgb>) {
         let canvas = vec![Color::from_rgb8(colour); self.leds.len()];
-        self.encode_device(&canvas, self.frame, device, out);
+        self.encode_device(&canvas, self.frame, device, out, None);
     }
 }
 

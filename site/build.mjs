@@ -28,7 +28,10 @@ if (!fs.existsSync(stamp) || files.some((f) => fs.statSync(f).mtimeMs > fs.statS
 fs.cpSync(demo, path.join(out, 'demo'), { recursive: true });
 
 // The effects of the picker, with the settings the program gives them at first; the gauge runs across the whole desk.
-const catalogue = JSON.parse(fs.readFileSync(path.join(REPO, 'web/demo/data/api.json'), 'utf8'))['/api/effects'].is.effects;
+const recorded = (name) => JSON.parse(fs.readFileSync(path.join(REPO, 'web/demo/data', name), 'utf8')), api = recorded('api.json');
+// A long answer has a file of its own, which api.json names.
+const answer = (at) => (api[at].file ? recorded(api[at].file) : api[at].is);
+const catalogue = answer('/api/effects').effects;
 const picked = ['rainbow_wave', 'plasma', 'watercolour', 'fire', 'gradient', 'gauge'].map((kind) => catalogue.find((e) => e.kind === kind));
 const effects = Object.fromEntries(picked.map((e) => [e.kind, { ...e.example, ...(e.kind === 'gauge' ? { direction: 'left_to_right' } : {}) }]));
 
@@ -37,15 +40,21 @@ const js = (name, value) => { fs.mkdirSync(path.dirname(path.join(out, name)), {
 js('drawings', Object.fromEntries(Object.entries(drawings).map(([k, d]) => [k, { size: d.size, leds: d.leds }])));
 js('effects', effects);
 // What the front page's live parts need: the made-up PC's fans, the overlay as the program has it at first, and the ready-made layouts.
-const recorded = (name) => JSON.parse(fs.readFileSync(path.join(REPO, 'web/demo/data', name), 'utf8')), api = recorded('api.json'), osd = api['/api/osd'].is, signals = recorded('signals.json').catalog;
+const osd = answer('/api/osd'), signals = recorded('signals.json').catalog;
 js('tries', { fans: api['/api/fans'].is, osd: { metrics: osd.metrics, signals: signals.filter((x) => osd.settings.layers.some((l) => l.metrics.includes(x.name))), settings: osd.settings }, layouts: recorded('lcd-presets.json').presets.filter((p) => !/picture/.test(p.id)).map(({ id, suits, sizes, layout }) => ({ id, suits, size: sizes[0], layout })) });
 const models = devices(modulesOf(path.join(SITE, '../web/demo/data/modules.json')));
+// What search engines read of the program on the front page: its name, systems, price and the version being built.
+const version = /\[workspace\.package\][^[]*?\nversion = "([^"]+)"/.exec(fs.readFileSync(path.join(REPO, 'Cargo.toml'), 'utf8'))?.[1];
+if (!version) throw new Error('Cargo.toml: no version under [workspace.package]');
+/** @param {string} about */
+const application = (about) => `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'Candela', description: about, applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows, Linux, macOS', softwareVersion: version, url: ORIGIN + '/', offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } }).replace(/</g, '\\u003c')}</script>`;
 // English last: index.js beside the front page is the file that says a build is whole (serve.mjs).
 for (const { id } of LANGUAGES.toReversed()) {
   await speak(id); const dir = dirOf(id);
   const put = (p) => { const f = path.join(out, dir, p.url, 'index.html'); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, layout(p)); n++; };
-  put({ url: '', title: '', section: 'home', body: home({ effects: picked }), scripts: ['drawings.js', 'effects.js', 'tries.js', 'lights.js', 'live.js'] });
-  for (const f of FEATURES) put({ url: f.id + '/', title: t(f.name), section: 'features', body: feature(f) });
+  const about = t('Candela controls the lights, fans and screens in your PC, whichever brands they come from.');
+  put({ url: '', title: '', whole: t('Candela: lights, fans and screens of your PC in one program'), description: about, head: application(about), section: 'home', body: home({ effects: picked }), scripts: ['drawings.js', 'effects.js', 'tries.js', 'lights.js', 'live.js'] });
+  for (const f of FEATURES) put({ url: f.id + '/', title: t(f.name), description: t(f.lead), section: 'features', body: feature(f) });
   put({ url: 'docs/', title: t('Documentation'), section: 'docs', body: docsHome(), side: sidebar(false, 'docs/') });
   put({ url: 'dev/', title: 'Developer documentation', section: 'dev', english: true, body: devHome(), side: sidebar(true, 'dev/') });
   for (const p of all) {
@@ -77,5 +86,11 @@ for (const f of fs.readdirSync(out, { recursive: true }).filter((f) => f.endsWit
     const to = path.join(out, path.dirname(f), u, u === '' ? path.basename(f) : 'index.html'); if (!u.includes('demo/') && fs.existsSync(to) && !ids(to).has(decodeURIComponent(h)) && !fs.readFileSync(to, 'utf8').includes(`data-hash="${h}"`)) { console.error(`${f}: ${u}#${h} isn't there`); bad++; }
   }
 }
+// and no mark of the Markdown or HTML left as text outside code, as `&lt;br>` was once on the device list
+for (const f of fs.readdirSync(out, { recursive: true }).filter((f) => f.endsWith('.html') && !f.startsWith('demo'))) {
+  // (Only the text: a description in an attribute may name a mark.)
+  const plain = fs.readFileSync(path.join(out, f), 'utf8').replace(/<(code|pre|script|style)\b[\s\S]*?<\/\1>/g, '').replace(/<[^>]*>/g, ' ');
+  for (const [m] of plain.matchAll(/&lt;\/?[a-z][a-z0-9]*(?:\s[^&]*)?\/?&gt;/gi)) { console.error(`${f}: ${m} stands as text`); bad++; }
+}
 const words = await problems(); for (const w of words.slice(0, 60)) console.error(w); if (words.length > 60) console.error(`and ${words.length - 60} more`);
-console.log(`${n} pages in ${path.relative(process.cwd(), out)}, ${bad} dead links`); process.exitCode = bad || words.length ? 1 : 0;
+console.log(`${n} pages in ${path.relative(process.cwd(), out)}, ${bad} dead links or marks shown as text`); process.exitCode = bad || words.length ? 1 : 0;

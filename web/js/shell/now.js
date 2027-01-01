@@ -1,5 +1,5 @@
 // @ts-check
-// The Now block (docs/design/ui-plan.md, 3.2): the profile running, quick
+// The Now block (docs/develop/website-frame.md, "The frame"): the profile running, quick
 // lighting over it, the master brightness and the lights on or off, the monitors'
 // own brightness (shell/monitors.js), and the connection to the service. At the foot of the side nav, above Settings; in
 // the rail, a popover from its button; on a phone, in the More sheet. Every

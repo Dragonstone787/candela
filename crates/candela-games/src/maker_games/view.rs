@@ -228,6 +228,7 @@ impl Inner {
                 name: n.event.clone(),
                 description: n.label.clone(),
                 state: (n.kind == Kind::State).then(|| n.event.clone()),
+                meaning: None,
             })
             .collect();
         GameView {

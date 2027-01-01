@@ -29,6 +29,7 @@ const CLEAN = {
 
 /** Night, an output's preset, as the service writes it. */
 const NIGHT = {
+  pre_gain: { on: false, db: 0.0 },
   eq: { on: false, bands: FOUR },
   compressor: { on: true, threshold_db: -38.0, ratio: 4.0, attack_ms: 3.0, release_ms: 250.0, knee_db: 10.0, makeup_db: 10.0 },
   limiter: { on: true, ceiling_db: -1.0 },
@@ -83,9 +84,10 @@ test('the windows show the effects while the module is installed, and the status
   assert.deepEqual(hostLine({ host: { available: false, why: 'Not available on Linux yet' } }), { text: 'Not available on Linux yet.', kind: 'warn' });
   assert.deepEqual(hostLine({ host: { available: true } }), { text: 'Runs in Candela’s audio plugin on each device you add it to. Experimental.', kind: 'ok' });
   assert.equal(hostLine({}).kind, 'warn', 'an answer without a host: nothing runs');
-  // The demo says so, in the service's words.
+  // The demo says so in the page's own sentence, which is translated; the
+  // service's English status is not shown there.
   const demo = { host: { available: true, demo: true, outputs: true, status: 'Demo: Candela’s audio plugin is only pretended here; nothing on this PC changes' } };
-  assert.deepEqual(hostLine(demo), { text: 'Demo: Candela’s audio plugin is only pretended here; nothing on this PC changes.', kind: 'ok' });
+  assert.deepEqual(hostLine(demo), { text: 'Demo: the audio plugin is only pretended here.', kind: 'ok' });
 });
 
 /** The plugin's state as the service gives it, with `plugin` over it. @param {Record<string, any>} plugin */
@@ -363,11 +365,13 @@ const numbersOf = (settings) => {
 test('the chains run in their order, with the words of the window, and every value has its slider', () => {
   assert.deepEqual(INPUT_STAGES.map((s) => s.title), ['Input gain', 'Low cut', 'Click removal', 'Noise removal', 'Noise gate', 'Equaliser', 'Compressor', 'Limiter']);
   assert.deepEqual(INPUT_STAGES.map((s) => s.key), Object.keys(CLEAN));
-  assert.deepEqual(OUTPUT_STAGES.map((s) => s.title), ['Equaliser', 'Compressor', 'Limiter', 'Output gain']);
+  assert.deepEqual(OUTPUT_STAGES.map((s) => s.title), ['Before the equaliser', 'Equaliser', 'Compressor', 'Limiter', 'Output gain']);
   assert.deepEqual(OUTPUT_STAGES.map((s) => s.key), Object.keys(NIGHT));
   assert.equal(stagesOf('output'), OUTPUT_STAGES);
+  const older = Object.fromEntries(Object.entries(NIGHT).filter(([k]) => k !== 'pre_gain'));
+  assert.deepEqual(stagesOf('output', older).map((st) => st.key), ['eq', 'compressor', 'limiter', 'gain'], 'an older service: no gain before the equaliser');
   assert.equal(stagesOf('input'), INPUT_STAGES);
-  assert.match(INPUT_STAGES[3].text, /Light: little CPU\. Strong: better, more CPU\./);
+  assert.match(INPUT_STAGES[3].text, /Light \(RNNoise\): little CPU\. Strong: better, more CPU\./);
   assert.deepEqual(NOISE_MODES.map((m) => m.value), ['off', 'light', 'strong']);
   assert.deepEqual(GATE_MODES.map((m) => m.value), ['voice', 'level']);
   for (const [stages, settings] of /** @type {const} */ ([[INPUT_STAGES, CLEAN], [OUTPUT_STAGES, NIGHT]])) {
@@ -519,7 +523,7 @@ test('a stage a newer service adds shows in the chain with its switch and the va
   assert.equal(stageSummary(v, 'input', settings, auto), '−18 dB');
   assert.equal(stageSummary(v, 'input', settings, stages[8]), 'Off');
   assert.equal(stagesOf('input', CLEAN, v), INPUT_STAGES, 'nothing new: the chain as it is');
-  assert.deepEqual(stagesOf('output', { ...NIGHT, loudness: { on: true } }).map((s) => s.key), ['eq', 'compressor', 'loudness', 'limiter', 'gain']);
+  assert.deepEqual(stagesOf('output', { ...NIGHT, loudness: { on: true } }).map((s) => s.key), ['pre_gain', 'eq', 'compressor', 'loudness', 'limiter', 'gain']);
 });
 
 test('how loud a microphone arrives, as a number while an app records through the plugin', () => {

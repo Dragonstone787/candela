@@ -1,6 +1,6 @@
 // @ts-check
 // The Audio page's parts that come from the audio service's newer APIs
-// (docs/design/ui-plan.md 8.12), each in a named place of the page, and each
+// (docs/develop/website.md, "The pages"), each in a named place of the page, and each
 // showing nothing, and no control, until its API answers and says it can:
 //
 // - Game profiles: the header's button to their side panel

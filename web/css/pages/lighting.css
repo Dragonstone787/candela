@@ -52,13 +52,13 @@
 /* ─────────────────────────── The canvas ─────────────────────────── */
 
 .lt {
-  --lt-left: 240px; --lt-right: 320px; --lt-bar-h: calc(var(--ctl-h-sm) + var(--sp-12) + 1px);
+  --lt-left: clamp(240px, 18vw, 420px); --lt-right: 320px; --lt-bar-h: calc(var(--ctl-h-sm) + var(--sp-12) + 1px);
   position: relative; display: grid; grid-template-columns: var(--lt-left) minmax(0, 1fr); min-width: 0;
   height: max(480px, calc(100dvh - var(--lt-top, 200px)));
   margin-inline: calc(-1 * var(--gutter));
   border-top: 1px solid var(--line);
 }
-@media (min-width: 2200px) { .lt { --lt-left: 280px; --lt-right: 360px; } }
+@media (min-width: 2200px) { .lt { --lt-right: 360px; } }
 
 /* The docked panel on the left: its own scroll. */
 .lt-left { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; border-inline-end: 1px solid var(--line); background: var(--surface-1); }
@@ -175,7 +175,7 @@
 
 /* Panels in the columns. */
 .fx-devices-panel { padding-bottom: var(--sp-4); }
-.fx-follow > summary { display: flex; align-items: baseline; gap: var(--sp-6); min-width: 0; padding: var(--sp-10) var(--sp-16); cursor: pointer; list-style: none; white-space: nowrap; }
+.fx-follow > summary { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; padding: var(--sp-10) var(--sp-16); cursor: pointer; list-style: none; white-space: nowrap; }
 .fx-follow > summary::-webkit-details-marker { display: none; }
 .fx-follow > summary:hover { background: var(--hover); }
 .fx-follow-count { flex: none; font: var(--type-body); font-weight: 600; }
@@ -237,7 +237,7 @@
   display: inline-flex; align-items: center; gap: var(--sp-4);
   min-height: var(--ctl-h-sm); padding: 0 var(--sp-8) 0 var(--sp-4);
   border: 0; border-radius: var(--r-6); background: transparent;
-  color: var(--accent); font: var(--type-small); cursor: pointer;
+  color: var(--accent-text); font: var(--type-small); cursor: pointer;
 }
 .insp-back:hover { background: var(--hover); }
 .insp-back:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -287,7 +287,7 @@
 .insp-effect .insp-thumb canvas { display: block; width: 100% !important; height: 44px !important; }
 .insp-effect-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); min-width: 0; padding: 0 var(--sp-2); }
 .insp-effect-name { flex: 1 1 auto; min-width: 0; max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
-.insp-effect-act { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); color: var(--accent); font: var(--type-small); }
+.insp-effect-act { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); color: var(--accent-text); font: var(--type-small); }
 .insp-effect:hover .insp-effect-act { color: var(--accent-hover); }
 .insp-effect-act .i { width: var(--icon-sm); height: var(--icon-sm); }
 .insp-name-row { display: flex; flex: 1 0 100%; align-items: center; gap: var(--sp-8); min-width: 0; }
@@ -301,7 +301,7 @@ details.more.insp-sec[open] > summary .i { transform: none; }
 .insp-sec-sum { color: var(--text-2); font: var(--type-small); }
 .insp-sync { display: grid; gap: var(--sp-6); padding: var(--sp-10) var(--sp-12); border: 1px solid var(--accent-line); border-radius: var(--r-8); background: var(--accent-soft); font: var(--type-small); }
 .insp-sync-head { display: flex; align-items: center; gap: var(--sp-6); font: var(--type-body); }
-.insp-sync-head .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--accent); }
+.insp-sync-head .i { width: var(--icon-sm); height: var(--icon-sm); color: var(--accent-text); }
 /* "When": a button that looks like the kit's select, its words at the start and the chevron at the end. */
 .insp .when-pick { justify-content: space-between; width: 100%; padding: 0 var(--sp-6) 0 10px; border-color: var(--line-strong); font-weight: 400; }
 .insp .when-pick:hover { border-color: var(--line-hover); }
@@ -309,7 +309,7 @@ details.more.insp-sec[open] > summary .i { transform: none; }
 .insp .when-pick-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: start; }
 .insp .when-pick > .i { flex: none; margin: 0; color: var(--text-3); }
 .insp .ev-details > summary { color: var(--text-2); font: var(--type-small); cursor: pointer; }
-.insp button.link, .edge-quick button.link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration-line: underline; text-underline-offset: 2px; cursor: pointer; }
+.insp button.link, .edge-quick button.link { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration-line: underline; text-underline-offset: 2px; cursor: pointer; }
 @container insp (max-width: 440px) {
   .form { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4) 0; }
   .form > .lab { padding-top: var(--sp-8); }
@@ -357,7 +357,7 @@ details.more.insp-sec[open] > summary .i { transform: none; }
 .bind-top.own > .pc { flex: 1; }
 .bind-grid > .lab { white-space: nowrap; }
 .bind-grid .pair { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-6); min-width: 0; }
-.bind-grid .pair input[type="number"] { width: 72px; }
+.bind-grid .pair :is(input[type="number"], input[data-number]) { width: 72px; }
 .bind-grid .bind-sig { flex-wrap: nowrap; }
 .bind-grid .bind-sig .sig-field { flex: 1; min-width: 0; }
 .bind-grid .bind-sig input { width: 100%; }
@@ -420,7 +420,8 @@ details.more.insp-sec[open] > summary .i { transform: none; }
 .fxp-check .i { width: 16px; height: 16px; stroke-width: 2; }
 .fxp-text { display: grid; align-content: start; gap: var(--sp-2); min-width: 0; padding: 0 var(--sp-10); }
 .fxp-name { font-weight: 600; }
-.fxp-desc { color: var(--text-2); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two lines for what an effect does; the texts are kept short enough for them. */
+.fxp-desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--text-2); font: var(--type-caption); }
 .fxp-hint { justify-self: start; margin-top: var(--sp-2); padding: 0 var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-4); color: var(--text-2); font: var(--type-caption); }
 .fxp-styles { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4); padding: 0 var(--sp-10) var(--sp-10); }
 .fxp-style { display: inline-flex; align-items: center; gap: var(--sp-4); height: 26px; padding: 0 var(--sp-6) 0 var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-4); background: var(--surface-1); color: var(--text-2); font: var(--type-caption); cursor: pointer; }

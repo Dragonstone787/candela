@@ -182,3 +182,21 @@ test('every kind of device has a drawing', () => {
     assert.equal(partDrawing(k), d);
   }
 });
+
+test('a common value is the twin of the sensor the service says it is read from, in either order of the sources', () => {
+  const sensor = (/** @type {string} */ id, /** @type {string} */ label) => ({ name: `sensor:${id}`, label, kind: 'clock', unit: 'MHz', hardware: 'AMD Ryzen 9 9950X3D', part: 'AMD Ryzen 9 9950X3D', part_key: 'cpu' });
+  const pc = (/** @type {string} */ from) => ({
+    signals: { 'cpu.clock': 5400, 'sensor:system/cpu/clock': 4300, 'sensor:hwinfo/1/clock': 5400 },
+    catalog: [{ name: 'cpu.clock', description: 'CPU clock', unit: 'MHz' }],
+    sensors: [sensor('system/cpu/clock', 'CPU clock'), sensor('hwinfo/1/clock', 'Core Clocks (avg)')],
+    from: { 'cpu.clock': [from] },
+  });
+  const shown = (/** @type {string} */ from) => {
+    const cpu = dev('cpu', readingDevices(pc(from), null));
+    const all = [...cpu.main, ...cpu.more, ...cpu.detail];
+    return { twins: (all.find((it) => it.value === 'cpu.clock')?.twins ?? []).map((it) => it.value), listed: all.map((it) => it.value).filter((v) => v.startsWith('sensor:')) };
+  };
+  // On Windows HWiNFO sees the boost, and the service takes it first: Windows' own reading is listed on its own.
+  assert.deepEqual(shown('sensor:hwinfo/1/clock'), { twins: ['sensor:hwinfo/1/clock'], listed: ['sensor:system/cpu/clock'] });
+  assert.deepEqual(shown('sensor:system/cpu/clock'), { twins: ['sensor:system/cpu/clock'], listed: ['sensor:hwinfo/1/clock'] });
+});

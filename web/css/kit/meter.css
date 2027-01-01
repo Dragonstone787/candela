@@ -30,5 +30,5 @@ cd-meter[data-tone="bad"] .kit-meter-fill { background: var(--bad); }
 /* Forced colours: the bar keeps an outline, its fill the text colour. */
 @media (forced-colors: active) {
   .kit-meter-bar { border: 1px solid; }
-  .kit-meter-fill { background: currentColor; }
+  .kit-meter-fill, cd-meter[data-tone] .kit-meter-fill { background: CanvasText; forced-color-adjust: none; }
 }

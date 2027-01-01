@@ -10,6 +10,8 @@ import {
 import { clamp, isObj, num } from '../js/lib/util.js';
 import { frameRate } from './game.js';
 import { round } from './pc.js';
+import { FONT_FACE } from './screens.js';
+import { SCREEN_FONT } from './screen-font.js';
 
 /** @typedef {Record<string, number | undefined>} Values */
 /** What the picture shows besides the values. @typedef {{ song: { title: string, artist: string }, volume: { level: number, muted: boolean }, alerts?: { name: string, text: string }[] }} Now  `alerts`: those that are on; without it, made-up ones. */
@@ -18,14 +20,23 @@ import { round } from './pc.js';
 /** @typedef {{ id: string, x: number, y: number, w: number, h: number }} Part */
 
 const esc = (/** @type {unknown} */ v) => String(v).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const FONT = '"Segoe UI", system-ui, sans-serif';
+// The service draws the display in the screens' font, bold as a thin line of the text's colour around each letter.
+const FONT = `"${SCREEN_FONT}", sans-serif`;
+// Measured in it too, once the page has it: the file the screen designer loads as well (the page's rules allow no
+// font from a data address; a picture's own one is no concern of theirs). Named from this file: the website's front
+// page, which is not in the demo's folder, draws the display too.
+if (typeof FontFace === 'function' && globalThis.document?.fonts) {
+  const face = new FontFace(SCREEN_FONT, `url("${new URL('../fonts/barlow-semibold.ttf', import.meta.url)}")`, { weight: '400 700' });
+  document.fonts.add(face);
+  face.load().catch(() => {});
+}
 
 const pen = globalThis.OffscreenCanvas ? new OffscreenCanvas(1, 1).getContext('2d') : null;
 /** How wide a text is; about, where nothing can measure it (the tests). @param {string} text @param {Ink} ink */
 function wide(text, { size, bold }) {
   if (!pen) return [...text].reduce((w, c) => w + (/[ .,:ijl°|]/.test(c) ? 0.33 : /[A-Z%m]/.test(c) ? 0.72 : 0.6), 0) * size;
-  pen.font = `${bold ? '600 ' : ''}${size}px ${FONT}`;
-  return pen.measureText(text).width;
+  pen.font = `${size}px ${FONT}`;
+  return pen.measureText(text).width + (bold ? size * 0.045 : 0);
 }
 
 /* ─── Values ─── */
@@ -125,7 +136,7 @@ function block(rows, { line = false, cover = false } = {}) {
   };
   /** @type {((x: number, y: number) => string)[]} */
   const art = [];
-  const write = (/** @type {number} */ x, /** @type {number} */ base, /** @type {string} */ text, /** @type {Ink} */ ink, end = false) => art.push((dx, dy) => `<text x="${round(x + dx, 0.1)}" y="${round(base + dy, 0.1)}" font-size="${round(ink.size, 0.1)}" fill="${esc(ink.color)}"${ink.bold ? ' font-weight="600"' : ''}${end ? ' text-anchor="end"' : ''}>${esc(text)}</text>`);
+  const write = (/** @type {number} */ x, /** @type {number} */ base, /** @type {string} */ text, /** @type {Ink} */ ink, end = false) => art.push((dx, dy) => `<text x="${round(x + dx, 0.1)}" y="${round(base + dy, 0.1)}" font-size="${round(ink.size, 0.1)}" fill="${esc(ink.color)}"${ink.bold ? ` stroke="${esc(ink.color)}" stroke-width="${round(ink.size * 0.045, 0.01)}" stroke-linejoin="round"` : ''}${end ? ' text-anchor="end"' : ''}>${esc(text)}</text>`);
   const graph = (/** @type {NonNullable<Row['graph']>} */ { heights, ink }, /** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ w, /** @type {number} */ h) => art.push((dx, dy) => {
     const at = heights.map((v, i) => `${round(x + dx + (i / (heights.length - 1)) * w, 0.1)} ${round(y + dy + h - v * h, 0.1)}`).join('L');
     return `<path d="M${at}L${round(x + dx + w, 0.1)} ${y + dy + h}L${round(x + dx, 0.1)} ${y + dy + h}Z" fill="${esc(ink.color)}" opacity=".16"/><path d="M${at}" fill="none" stroke="${esc(ink.color)}" stroke-width="1.5" stroke-linejoin="round"/>`;
@@ -278,7 +289,7 @@ function pictureOf(p, scale) {
   const w = Math.max(1, Math.ceil(p.w)), h = Math.max(1, Math.ceil(p.h));
   return {
     size: `${w}x${h}`, parts: (p.parts ?? []).map((q) => [q.id, ...[q.x, q.y, q.w, q.h].map(Math.round)].join(' ')).join(';'),
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${round(w * scale, 0.01)}" height="${round(h * scale, 0.01)}" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}"><defs>${FILTERS}</defs>${p.draw(0, 0, w, h)}</svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${round(w * scale, 0.01)}" height="${round(h * scale, 0.01)}" viewBox="0 0 ${w} ${h}" font-family="${esc(FONT)}"><defs>${FONT_FACE}${FILTERS}</defs>${p.draw(0, 0, w, h)}</svg>`,
   };
 }
 
@@ -293,6 +304,9 @@ export function groupPicture(group, osd, values, t, now, scale = 1, program = un
   return { ...pictureOf(note, scale), parts: '' };
 }
 
+/** A picture put into the page itself: without its own font, which the page's rules refuse; the page has it already. @param {string} svg */
+const inline = (svg) => svg.replace(FONT_FACE, '');
+
 /**
  * What is on a screen now: each layer's and group's picture and its place.
  * @param {any} osd @param {Values} values @param {number} t @param {Now} now @param {{ width: number, height: number }} screen
@@ -303,7 +317,7 @@ export function onScreen(osd, values, t, now, screen, { program, only = () => tr
   return placeables(here.settings, program).flatMap(({ key, kind, item, members }) => {
     if (kind === 'group' ? item.enabled === false || !members.some((m) => m.enabled) : !item.enabled) return [];
     const { svg, size } = kind === 'group' ? groupPicture(item, here, values, t, now, 1, program) : layerPicture(item, here, values, t, now), [width, height] = size.split('x').map(Number);
-    return [{ key, svg, opacity: num(item.opacity, 1), rect: layerRect(item, { width, height }, screen) }];
+    return [{ key, svg: inline(svg), opacity: num(item.opacity, 1), rect: layerRect(item, { width, height }, screen) }];
   });
 }
 
@@ -311,7 +325,7 @@ export function onScreen(osd, values, t, now, screen, { program, only = () => tr
 export function noteCard(osd, text, screen) {
   const l = osd.settings.layers.find((/** @type {any} */ x) => x.kind === 'notifications') ?? LAYER, { value, label } = inks(osd.settings.style), ink = { ...value, size: Math.max(value.size * 0.85, label.size), bold: true };
   const { svg, size } = pictureOf(plated(block([paragraph(text, ink, 17 * value.size, 4)]), backgroundOf(l)), 1), [width, height] = size.split('x').map(Number);
-  return { key: 'note', svg, opacity: 1, rect: layerRect(l, { width, height }, screen) };
+  return { key: 'note', svg: inline(svg), opacity: 1, rect: layerRect(l, { width, height }, screen) };
 }
 
 /* ─── Its settings ─── */

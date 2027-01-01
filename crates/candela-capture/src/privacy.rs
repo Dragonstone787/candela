@@ -7,7 +7,9 @@
 //!   A device counts as one when one of its interfaces is a boot keyboard or mouse
 //!   (class 3, subclass 1, protocol 1 or 2), or one of its HID top-level
 //!   collections is a keyboard, keypad, mouse or pointer (Generic Desktop page),
-//!   or anything on the Digitizer page (pens, touch screens, touch pads).
+//!   or anything on the Digitizer page (pens, touch screens, touch pads). So do
+//!   card readers, bar code scanners and security keys that speak HID (usage pages
+//!   8E, 8C and F1D0): what they read stays out too.
 //!   From such a device only this IN data is kept:
 //!   - non-HID vendor interfaces (class 0xFF);
 //!   - HID input reports that belong to vendor-defined collections (usage page
@@ -80,6 +82,11 @@ fn media_class(class: u8) -> bool {
 pub fn private_interface(i: &Interface) -> bool {
     (i.class == usb::CLASS_HID && i.subclass == 1 && matches!(i.protocol, 1 | 2))
         || i.collections.iter().any(hid::is_private)
+}
+
+/// Whether a device is a card reader, a bar code scanner or a security key.
+pub fn reader_device(interfaces: &[Interface]) -> bool {
+    interfaces.iter().any(|i| i.collections.iter().any(hid::is_reader))
 }
 
 /// Whether a device is a keyboard, mouse or other pointing device; `None` when
@@ -323,6 +330,27 @@ mod tests {
     /// [`blank`] with the keyboard's answers kept, as the user may ask.
     fn kept(dev: &CaptureDevice, t: &Done) -> Option<Blank> {
         blank(dev, t, true)
+    }
+
+    /// A card reader (8E), a bar code scanner (8C) and a security key (F1D0): what they
+    /// read stays out, as a keyboard's keys do.
+    #[test]
+    fn what_card_readers_scanners_and_security_keys_read_is_dropped() {
+        let collection = |page: &[u8]| {
+            let mut d = page.to_vec();
+            d.extend([0x09, 0x01, 0xA1, 0x01, 0x15, 0x00, 0x26, 0xFF, 0x00, 0x75, 0x08, 0x95, 0x08, 0x81, 0x02, 0xC0]);
+            d
+        };
+        for page in [&[0x05, 0x8E][..], &[0x05, 0x8C], &[0x06, 0xD0, 0xF1]] {
+            let dev = CaptureDevice {
+                interfaces: vec![hid_iface(0, 0, 0, &[0x81], &collection(page))],
+                ..Default::default()
+            };
+            assert_eq!(private_device(&dev.interfaces), Some(true), "{page:02x?}");
+            assert!(reader_device(&dev.interfaces));
+            assert_eq!(check(&dev, &done(0x81, Transfer::Interrupt, &[1; 8])), Verdict::Drop(Reason::Input));
+        }
+        assert!(!reader_device(&keyboard().interfaces));
     }
 
     #[test]

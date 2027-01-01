@@ -16,6 +16,7 @@ const t = messages('audio.lib.mixes', {
   'state.failed': 'Failed',
   'state.unsupported': 'Not available here',
   'state.not_recordable': 'Can’t be recorded',
+  'state.resting': 'Resting',
   'kind.app': 'Program',
   'kind.output': 'Output',
   'kind.input': 'Input',
@@ -48,6 +49,8 @@ const t = messages('audio.lib.mixes', {
   'said.cantShare': 'Candela can\'t share the stream mix with its audio plugin on {mic}: {why}.',
   'said.idle': 'Stream mix is added to {mic} whenever a program records it (none does now).',
   'said.cableIdle': 'Stream mix goes into {name}.',
+  'said.cableResting': 'Stream mix goes into {name} whenever a program records it from {out} (none does now).',
+  'said.resting': 'No program records the stream mix now; it opens again as soon as one does',
   'said.cableFailed': 'The stream mix can\'t be played into {name}: {why}.',
   'said.noCable': '{name} isn\'t there: install it from VB-Audio\'s page (Modules › Virtual cable), or let the stream mix go out of the microphone.',
   'said.cableEmpty': 'Choose your microphone or add a channel: they go into {name}.',
@@ -95,7 +98,7 @@ export const channelKey = (id) => `channel:${id}`;
 export const MIX_KEY = 'mix';
 
 /** The colour of each channel state's chip. */
-const STATES = /** @type {const} */ ({ running: 'ok', waiting: '', held_back: 'warn', failed: 'bad', unsupported: 'warn', not_recordable: 'warn' });
+const STATES = /** @type {const} */ ({ running: 'ok', waiting: '', held_back: 'warn', failed: 'bad', unsupported: 'warn', not_recordable: 'warn', resting: '' });
 
 /** What the stream mix's state colours its line. */
 const LINE_KINDS = /** @type {Record<string, '' | 'ok' | 'warn' | 'bad'>} */ ({

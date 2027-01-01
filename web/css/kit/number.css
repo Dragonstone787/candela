@@ -20,6 +20,8 @@ cd-number { display: grid; gap: var(--sp-4); align-content: start; justify-items
 .kit-box.kit-number[data-warn] { border-color: var(--warn); }
 .kit-number-told:empty { display: contents; }
 .kit-number-note { margin: 0; color: var(--warn); font: var(--type-caption); }
+/* Text that reads two ways ("1,500"): how it is read, not a warning. */
+.kit-number-note.num-read { color: var(--text-2); }
 
 @media (pointer: coarse) {
   .kit-number { gap: 0; }

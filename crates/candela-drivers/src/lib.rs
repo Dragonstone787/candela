@@ -551,15 +551,16 @@ impl<'a> Matcher<'a> {
 }
 
 /// HID usage pages of devices no device rule opens: a security key (F1D0), a bar
-/// code scanner (8C) and a card reader (8E).
-const NO_RULE_PAGES: [u16; 3] = [0xF1D0, 0x8C, 0x8E];
+/// code scanner (8C) and a card reader (8E). Packages never get them, and a capture
+/// keeps nothing they send.
+pub const PRIVATE_PAGES: [u16; 3] = [0xF1D0, 0x8C, 0x8E];
 
 /// What detection opens of the `listed` interfaces (each with its interface and
 /// path), in list order: those that match, that `opts` admits and whose physical
 /// device (`key`) has no interface at one of `opts.skip_paths`, at most one per
 /// physical device and driver (the first that matches), so devices exposing
 /// several matching collections are not opened twice. A rule's match on a
-/// physical device with a collection on one of [`NO_RULE_PAGES`] isn't opened.
+/// physical device with a collection on one of [`PRIVATE_PAGES`] isn't opened.
 fn plan<'l, 'r, I: Copy>(
     listed: &'l [(I, Interface, String)],
     key: impl Fn(I) -> String,
@@ -573,7 +574,7 @@ fn plan<'l, 'r, I: Copy>(
         .collect();
     let closed: HashSet<String> = listed
         .iter()
-        .filter(|(_, iface, _)| NO_RULE_PAGES.contains(&iface.usage_page))
+        .filter(|(_, iface, _)| PRIVATE_PAGES.contains(&iface.usage_page))
         .map(|&(item, _, _)| key(item))
         .collect();
     let mut seen: HashSet<(&'static str, String)> = HashSet::new();

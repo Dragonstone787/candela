@@ -28,8 +28,8 @@ pub fn path() -> PathBuf {
     crate::desktop::log_path().with_file_name("game-events.log")
 }
 
-/// The local time zone as it was at start, where it can only be read then (Unix:
-/// reading it later, with threads running, is refused by the `time` crate).
+/// The local time zone as it was at start, where it can only be read then (the
+/// `time` crate refuses to read it later while threads run on Unix).
 static START_OFFSET: OnceLock<time::UtcOffset> = OnceLock::new();
 
 /// Reads the local time zone; call it at the start of `main`, before any thread.
@@ -42,15 +42,111 @@ pub(crate) fn local_offset() -> time::UtcOffset {
     let start = START_OFFSET.get().copied().unwrap_or(time::UtcOffset::UTC);
     // Windows can always read it, and so follows daylight saving changes.
     if cfg!(windows) {
-        time::UtcOffset::current_local_offset().unwrap_or(start)
-    } else {
-        start
+        return time::UtcOffset::current_local_offset().unwrap_or(start);
+    }
+    #[cfg(target_os = "linux")]
+    return zone::offset(start);
+    #[cfg(not(target_os = "linux"))]
+    start
+}
+
+/// The local time zone on Linux, read again from the C library at each quarter of
+/// an hour (summer and winter time and every zone change at one) and after the PC
+/// slept, so a service that runs for weeks keeps the right clock.
+#[cfg(target_os = "linux")]
+mod zone {
+    use std::sync::Mutex;
+    use std::time::{Instant, SystemTime};
+
+    /// Time zones change at a full quarter of an hour.
+    const SLOT_S: i64 = 900;
+
+    /// The zone as last read, and when.
+    #[derive(Clone, Copy)]
+    pub(super) struct Read {
+        pub offset: time::UtcOffset,
+        pub wall: SystemTime,
+        pub mono: Instant,
+    }
+
+    static LAST: Mutex<Option<Read>> = Mutex::new(None);
+
+    // POSIX, in glibc and musl; the `libc` crate of this lock file doesn't have it for Linux.
+    unsafe extern "C" {
+        fn tzset();
+    }
+
+    pub(super) fn offset(start: time::UtcOffset) -> time::UtcOffset {
+        let (wall, mono) = (SystemTime::now(), Instant::now());
+        let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(r) = *last
+            && !stale(&r, wall, mono)
+        {
+            return r.offset;
+        }
+        let offset = read(wall).unwrap_or_else(|| last.map_or(start, |r| r.offset));
+        *last = Some(Read { offset, wall, mono });
+        offset
+    }
+
+    fn secs(t: SystemTime) -> i64 {
+        match t.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(d) => i64::try_from(d.as_secs()).unwrap_or(i64::MAX),
+            Err(e) => -i64::try_from(e.duration().as_secs()).unwrap_or(i64::MAX),
+        }
+    }
+
+    /// Whether the zone read at `r` is to be read again at `wall`/`mono`: another
+    /// quarter of an hour began, or the wall clock went further than the monotonic
+    /// one (which stands still while the PC sleeps) or back.
+    pub(super) fn stale(r: &Read, wall: SystemTime, mono: Instant) -> bool {
+        if secs(wall).div_euclid(SLOT_S) != secs(r.wall).div_euclid(SLOT_S) {
+            return true;
+        }
+        let Ok(walked) = wall.duration_since(r.wall) else { return true };
+        walked.saturating_sub(mono.saturating_duration_since(r.mono)).as_secs() >= 2
+    }
+
+    /// The zone's offset at `at`, as the C library has it now (`tzset` first, so a
+    /// changed zone counts too).
+    fn read(at: SystemTime) -> Option<time::UtcOffset> {
+        let t = libc::time_t::try_from(secs(at)).ok()?;
+        // SAFETY: an all-zero `tm` is a valid value of the plain C structure.
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        // SAFETY: `tzset` takes no arguments and reads `TZ` and the zone files;
+        // `localtime_r` writes only into `tm`, which outlives the call.
+        let done = unsafe {
+            tzset();
+            !libc::localtime_r(&t, &mut tm).is_null()
+        };
+        if !done {
+            return None;
+        }
+        time::UtcOffset::from_whole_seconds(i32::try_from(tm.tm_gmtoff).ok()?).ok()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::time::Duration;
+
+        #[test]
+        fn the_zone_is_read_again_each_quarter_hour_and_after_sleep() {
+            let mono = Instant::now();
+            let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+            let r = Read { offset: time::UtcOffset::UTC, wall, mono };
+            let at = |s: u64| wall + Duration::from_secs(s);
+            assert!(!stale(&r, at(60), mono + Duration::from_secs(60)), "a minute later");
+            assert!(stale(&r, at(900), mono + Duration::from_secs(900)), "the next quarter of an hour");
+            assert!(stale(&r, at(300), mono + Duration::from_secs(10)), "it slept for most of five minutes");
+            assert!(stale(&r, wall - Duration::from_secs(5), mono + Duration::from_secs(1)), "the clock went back");
+            assert!(read(SystemTime::now()).is_some_and(|o| o.whole_hours().abs() <= 14));
+        }
     }
 }
 
 /// The local day of the week and time of day, for auto-profile rules with a
-/// `time` window. (On Unix the time zone is the one read at start, see
-/// [`init_local_time`]: a daylight saving change counts after a restart.)
+/// `time` window.
 pub fn local_now() -> candela_games::LocalTime {
     let t = time::OffsetDateTime::now_utc().to_offset(local_offset());
     candela_games::LocalTime::new(t.weekday().number_days_from_monday(), t.hour(), t.minute())

@@ -74,6 +74,69 @@ pub fn may_ask(path: Option<&str>, dir: &str, same_session: bool, elevated: bool
     }
 }
 
+/// How long the uninstaller waits for Candela's emergency service to hand the fans back
+/// after a service it had to end by force (its rescue takes 90 seconds at most).
+pub const RESCUE_WAIT: Duration = Duration::from_secs(95);
+
+/// What the last step of a stop ends (whatever still runs from the folder), in turn.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Sweep<T> {
+    /// Ended at once, with the emergency service standing down.
+    pub first: Vec<T>,
+    /// The services still running, ended with the emergency service let go of its
+    /// mark: it does its rescue, and the fans go back to the board.
+    pub services: Vec<T>,
+    /// Waited for up to [`RESCUE_WAIT`] (the emergency service ends after its rescue,
+    /// the process for NVIDIA's I²C calls with its service), then ended.
+    pub after_rescue: Vec<T>,
+}
+
+/// Splits what still runs from the folder: each `(item, candela, service)`, where
+/// `candela` is a `candela.exe` and `service` one that listens as Candela's service
+/// (it didn't stop when asked, or couldn't be asked: another account's token).
+/// Only for the uninstaller (`removing`): Setup replaces the files and starts
+/// Candela again, which takes the fans itself, so a rescue there would only run them
+/// at full speed in the middle of an update.
+pub fn sweep<T>(rest: Vec<(T, bool, bool)>, removing: bool) -> Sweep<T> {
+    let mut out = Sweep { first: Vec::new(), services: Vec::new(), after_rescue: Vec::new() };
+    let forced = removing && rest.iter().any(|(_, _, service)| *service);
+    for (item, candela, service) in rest {
+        match (forced, candela, service) {
+            (true, true, true) => out.services.push(item),
+            (true, true, false) => out.after_rescue.push(item),
+            _ => out.first.push(item),
+        }
+    }
+    out
+}
+
+/// How Setup starts the tray app when it is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Restart {
+    No,
+    /// With its window, as a start from the Start menu.
+    Open,
+    /// In the tray only, with the window closed (`--autostart --after-update`).
+    InTray,
+}
+
+/// How Setup starts Candela at its end. `worked`: the files are in place; `ran`:
+/// Candela ran from the folder before Setup stopped it; `open`: it is to be opened
+/// (no `--no-start`, the window's box ticked); `no_start`: `--no-start`. After a
+/// failure the old version is started again where it ran, whatever `--no-start`
+/// says, so its fan curves and alerts don't wait for the next sign-in; a run that
+/// worked keeps to `--no-start`, and the window's box unticked still starts the
+/// Candela that ran, in the tray.
+pub fn restart(worked: bool, ran: bool, open: bool, no_start: bool) -> Restart {
+    match (worked, ran) {
+        (false, true) => Restart::InTray,
+        (false, false) => Restart::No,
+        (true, _) if open => Restart::Open,
+        (true, true) if !no_start => Restart::InTray,
+        (true, _) => Restart::No,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,5 +210,35 @@ mod tests {
         assert!(!may_ask(None, DIR, false, false));
         // …unless Setup works for all users with administrator rights.
         assert!(may_ask(None, DIR, false, true));
+    }
+
+    #[test]
+    fn a_failed_copy_starts_the_candela_that_ran_again() {
+        for (open, no_start) in [(true, false), (false, false), (false, true)] {
+            assert_eq!(restart(false, true, open, no_start), Restart::InTray, "{open} {no_start}");
+            assert_eq!(restart(false, false, open, no_start), Restart::No, "{open} {no_start}");
+        }
+        // A run that worked: as asked, and with --no-start nothing.
+        assert_eq!(restart(true, false, true, false), Restart::Open);
+        assert_eq!(restart(true, true, true, false), Restart::Open);
+        assert_eq!(restart(true, true, false, true), Restart::No);
+        assert_eq!(restart(true, false, false, true), Restart::No);
+        // The window's box unticked: the Candela that ran comes back in the tray.
+        assert_eq!(restart(true, true, false, false), Restart::InTray);
+        assert_eq!(restart(true, false, false, false), Restart::No);
+    }
+
+    #[test]
+    fn a_service_ended_by_force_at_an_uninstall_leaves_the_rescue_to_the_emergency_service() {
+        // (name, candela.exe, a service that still runs)
+        let rest = || vec![("candelaw", false, false), ("service", true, true), ("guard", true, false), ("card-bus", true, false)];
+        let s = sweep(rest(), true);
+        assert_eq!((s.first, s.services, s.after_rescue), (vec!["candelaw"], vec!["service"], vec!["guard", "card-bus"]));
+        // Setup replacing the files: everything at once, with the emergency service standing down.
+        let s = sweep(rest(), false);
+        assert_eq!((s.first.len(), s.services.len(), s.after_rescue.len()), (4, 0, 0));
+        // Every service stopped when asked: nothing to rescue.
+        let s = sweep(vec![("candelaw", false, false), ("guard", true, false)], true);
+        assert_eq!((s.first.len(), s.services.len(), s.after_rescue.len()), (2, 0, 0));
     }
 }

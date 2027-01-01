@@ -688,6 +688,12 @@ impl BlockingSource for NvmlSource {
                         s.vram_junction_c = n.vram_c;
                         s.core_mv = n.core_mv;
                     }
+                    // A dead handle (a driver update): opened again at the next look.
+                    #[cfg(windows)]
+                    if self.nvapi.as_ref().is_some_and(|m| m.is_lost()) {
+                        tracing::info!("NVAPI: the card's handle is no longer valid; opened again");
+                        self.nvapi = None;
+                    }
                     #[cfg(windows)]
                     if let Some(m) = &gpu.module {
                         let temps = m.read().temps;

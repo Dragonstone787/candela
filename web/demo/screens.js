@@ -7,6 +7,7 @@ import { fillTemplate } from '../js/lib/lcd.js';
 import { colorCss, themeOf, thresholdColor } from '../js/lib/lcd-design.js';
 import { backdropSvg, litLayout } from '../js/lib/lcd-lighting.js';
 import { clamp, isObj, num } from '../js/lib/util.js';
+import { SCREEN_FONT, SCREEN_FONT_DATA } from './screen-font.js';
 
 /** @typedef {Record<string, number | undefined>} Values */
 /**
@@ -21,6 +22,24 @@ const esc = (/** @type {unknown} */ v) => String(v).replace(/[&<>"]/g, (c) => `&
 const tag = (name, attrs, inside = '') => `<${name}${Object.entries(attrs).map(([k, v]) => (v === null || v === undefined ? '' : ` ${k}="${esc(typeof v === 'number' ? Math.round(v * 100) / 100 : v)}"`)).join('')}>${inside}</${name}>`;
 /** Where an angle, clockwise from 12 o'clock, lands on a circle. @param {number} x @param {number} y @param {number} r @param {number} deg */
 const on = (x, y, r, deg) => [x + r * Math.sin((deg * Math.PI) / 180), y - r * Math.cos((deg * Math.PI) / 180)];
+
+/** The screens' own font in each picture, which can't use the page's. */
+export const FONT_FACE = `<style>@font-face{font-family:"${SCREEN_FONT}";src:url(${SCREEN_FONT_DATA}) format("woff2")}</style>`;
+
+/** The colour at `t` (0 to 1) of a list of stops, mixed between the two around it, as the renderer does (`color_at`). @param {any[]} stops @param {number} t @param {(c: unknown) => string} col */
+export function colorAt(stops, t, col) {
+  const list = stops.map((st) => ({ pos: num(st.pos), hex: col(st.color) }));
+  const mix = (/** @type {string} */ a, /** @type {string} */ b, /** @type {number} */ k) => {
+    const of = (/** @type {string} */ h) => [1, 3, 5, 7].map((i) => (i < h.length ? parseInt(h.slice(i, i + 2), 16) : 255));
+    const [x, y] = [of(a), of(b)];
+    const hex = x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('');
+    return `#${hex.endsWith('ff') ? hex.slice(0, 6) : hex}`;
+  };
+  if (!list.length) return col('accent');
+  if (t <= list[0].pos) return list[0].hex;
+  for (let i = 1; i < list.length; i++) if (t <= list[i].pos) return mix(list[i - 1].hex, list[i].hex, (t - list[i - 1].pos) / Math.max(list[i].pos - list[i - 1].pos, 1e-6));
+  return list[list.length - 1].hex;
+}
 
 const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -53,11 +72,15 @@ export function drawLayout(layout, { width, height, round }, { now: values, ease
   /** @type {string[]} */
   const defs = [], art = [];
   /** A gradient over a box. @param {any[]} stops @param {number} [angle]  CSS's. @param {any} [radial] */
-  const gradient = (stops, angle = 180, radial = null) => {
+  /** `track`: over a bar's whole track, the box set with `trackBox` (the filled part is smaller). */
+  let trackBox = [0, 0, 1, 1];
+  const gradient = (/** @type {any[]} */ stops, angle = 180, /** @type {any} */ radial = null, track = false) => {
     const id = `g${defs.length}`, a = (angle * Math.PI) / 180, x = Math.sin(a) / 2, y = -Math.cos(a) / 2;
     const inside = stops.map((s) => tag('stop', { offset: num(s.pos), 'stop-color': col(s.color) })).join('');
+    const [bx, by, bw, bh] = trackBox;
     defs.push(radial ? tag('radialGradient', { id, cx: num(radial.center?.[0], 0.5), cy: num(radial.center?.[1], 0.5), r: num(radial.radius, 0.7) }, inside)
-      : tag('linearGradient', { id, x1: 0.5 - x, y1: 0.5 - y, x2: 0.5 + x, y2: 0.5 + y }, inside));
+      : track ? tag('linearGradient', { id, gradientUnits: 'userSpaceOnUse', x1: bx + bw * (0.5 - x), y1: by + bh * (0.5 - y), x2: bx + bw * (0.5 + x), y2: by + bh * (0.5 + y) }, inside)
+        : tag('linearGradient', { id, x1: 0.5 - x, y1: 0.5 - y, x2: 0.5 + x, y2: 0.5 + y }, inside));
     return `url(#${id})`;
   };
   /** How far along its range a value is, and the paint it has there. @param {any} e @param {boolean} [upright] */
@@ -65,8 +88,11 @@ export function drawLayout(layout, { width, height, round }, { now: values, ease
     const v = eased(e.value) ?? values[e.value], lo = num(e.min), hi = num(e.max, 100), f = v === undefined ? 0 : clamp((v - lo) / (hi - lo || 1), 0, 1);
     const colors = Array.isArray(e.colors) && e.colors.length ? e.colors : [{ pos: 0, color: 'accent' }, ...(e.gradient ? [{ pos: 1, color: 'secondary' }] : [])];
     const over = thresholdColor(e.thresholds, v);
-    const paint = over ? col(over) : e.gradient && colors.length > 1 ? gradient(colors, e.type === 'ring' ? 45 : upright ? 0 : 90) : col((colors.findLast((/** @type {any} */ c) => num(c.pos) <= f) ?? colors[0]).color);
-    return { f, paint };
+    // As the renderer: a gradient runs along the whole track (the filled part shows as much of it as the value
+    // reaches), else the colour at the value, mixed between the stops around it.
+    const along = !over && e.gradient && colors.length > 1;
+    const paint = over ? col(over) : along && e.type !== 'ring' ? gradient(colors, upright ? 0 : 90, null, true) : colorAt(colors, f, col);
+    return { f, paint, along, colors };
   };
   const arc = (/** @type {number} */ x, /** @type {number} */ y, /** @type {number} */ r, /** @type {number} */ from, /** @type {number} */ sweep) => {
     const s = clamp(sweep, -359.99, 359.99), [x0, y0] = on(x, y, r, from), [x1, y1] = on(x, y, r, from + s);
@@ -76,21 +102,35 @@ export function drawLayout(layout, { width, height, round }, { now: values, ease
   /** @param {any} e @param {string} text @param {number} size @param {string} color @param {number} [y] @param {string} [unit] */
   const words = (e, text, size, color, y = py(e.pos?.[1]), unit = '') => {
     const font = e.font ?? theme.font, long = (text.length + unit.length * 0.5) * size * 0.56, room = e.max_width ? px(e.max_width) : Infinity, k = Math.min(1, room / long);
-    const look = { x: px(e.pos?.[0]), 'font-size': size * k, 'text-anchor': e.align === 'left' ? 'start' : e.align === 'right' ? 'end' : 'middle', 'font-weight': font === 'regular' || font === 'italic' ? null : 700, 'font-style': font === 'italic' ? 'italic' : null };
+    // One font, as the renderer has: bold traces each letter with a thin line of its colour, condensed is 86 % wide.
+    const x0 = px(e.pos?.[0]);
+    const look = { x: x0, 'font-size': size * k, 'text-anchor': e.align === 'left' ? 'start' : e.align === 'right' ? 'end' : 'middle', 'font-style': font === 'italic' ? 'italic' : null,
+      'stroke-width': font === 'bold' ? size * k * 0.045 : null, 'stroke-linejoin': font === 'bold' ? 'round' : null, transform: font === 'condensed' ? `translate(${x0 * 0.14} 0) scale(0.86 1)` : null };
     const inside = esc(text) + (unit ? tag('tspan', { 'font-size': size * k * 0.5, dx: unit.startsWith('°') ? 0 : size * 0.12, dy: unit.startsWith('°') ? -size * k * 0.2 : 0 }, esc(unit)) : '');
-    if (isObj(e.shadow)) art.push(tag('text', { ...look, x: look.x + u(e.shadow.offset?.[0] ?? 0.006), y: y + size * k * 0.35 + u(e.shadow.offset?.[1] ?? 0.006), fill: col(e.shadow.color ?? '#000000a0') }, inside));
-    art.push(tag('text', { ...look, y: y + size * k * 0.35, fill: color }, inside));
+    const shade = col(e.shadow?.color ?? '#000000a0');
+    if (isObj(e.shadow)) art.push(tag('text', { ...look, x: look.x + u(e.shadow.offset?.[0] ?? 0.006), y: y + size * k * 0.35 + u(e.shadow.offset?.[1] ?? 0.006), fill: shade, stroke: font === 'bold' ? shade : null }, inside));
+    art.push(tag('text', { ...look, y: y + size * k * 0.35, fill: color, stroke: font === 'bold' ? color : null }, inside));
   };
   /** @type {Record<string, (e: any) => void>} */
   const draw = {
     ring(e) {
-      const { f, paint } = filled(e), [x, y, r, w] = [px(e.center?.[0]), py(e.center?.[1]), u(e.radius), u(e.thickness ?? 0.04)], from = num(e.start_angle, -135), sweep = num(e.sweep, 270);
-      const line = { fill: 'none', 'stroke-width': w, 'stroke-linecap': e.round_caps === false || theme.corners !== 'round' ? 'butt' : 'round' };
+      const { f, paint, along, colors } = filled(e), [x, y, r, w] = [px(e.center?.[0]), py(e.center?.[1]), u(e.radius), u(e.thickness ?? 0.04)], from = num(e.start_angle, -135), sweep = num(e.sweep, 270);
+      const cap = e.round_caps === false || theme.corners !== 'round' ? 'butt' : 'round', line = { fill: 'none', 'stroke-width': w, 'stroke-linecap': cap };
       art.push(tag('path', { d: arc(x, y, r, from, sweep), stroke: col(e.track ?? '#ffffff18'), ...line }));
-      if (f > 0.002) art.push(tag('path', { d: arc(x, y, r, from, sweep * f), stroke: paint, ...line }));
+      if (f <= 0.002) return;
+      if (!along) { art.push(tag('path', { d: arc(x, y, r, from, sweep * f), stroke: paint, ...line })); return; }
+      // The colours spread along the whole arc, as the renderer's sweep gradient: short pieces, each in the colour
+      // of its place, the first and the last with the round ends; the filled arc shows as much of them as it covers.
+      const id = `m${defs.length}`, n = Math.max(2, Math.ceil(Math.abs(sweep) / 3)), step = sweep / n;
+      defs.push(tag('mask', { id }, tag('path', { d: arc(x, y, r, from, sweep * f), stroke: '#fff', ...line })));
+      const pieces = Array.from({ length: n }, (_, i) => tag('path', { d: arc(x, y, r, from + step * i, step * (i < n - 1 ? 1.2 : 1)), stroke: colorAt(colors, (i + 0.5) / n, col), ...line,
+        'stroke-linecap': i === 0 || i === n - 1 ? cap : 'butt' }));
+      art.push(tag('g', { mask: `url(#${id})` }, pieces.join('')));
     },
     bar(e) {
-      const { f, paint } = filled(e, e.vertical), [x, y, w, h] = [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])], rx = corner((num(e.rounding, 1) * Math.min(w, h)) / 2);
+      const [x, y, w, h] = [px(e.rect?.[0]), py(e.rect?.[1]), px(e.rect?.[2]), py(e.rect?.[3])], rx = corner((num(e.rounding, 1) * Math.min(w, h)) / 2);
+      trackBox = [x, y, w, h];
+      const { f, paint } = filled(e, e.vertical);
       art.push(tag('rect', { x, y, width: w, height: h, rx, fill: col(e.track ?? '#ffffff18') }));
       art.push(tag('rect', e.vertical ? { x, y: y + h * (1 - f), width: w, height: h * f, rx, fill: paint } : { x, y, width: w * f, height: h, rx, fill: paint }));
     },
@@ -135,8 +175,8 @@ export function drawLayout(layout, { width, height, round }, { now: values, ease
   const hidden = new Set((layout.groups ?? []).filter((/** @type {any} */ g) => g.hidden || g.when === 'only').map((/** @type {any} */ g) => g.name));
   for (const e of layout.elements ?? []) if (!hidden.has(e.group)) draw[e.type]?.(e);
   if (round && layout.mask_round !== false) defs.push(tag('clipPath', { id: 'round' }, tag('circle', { cx: width / 2, cy: height / 2, r: short / 2 })));
-  return tag('svg', { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `0 0 ${width} ${height}`, 'font-family': 'system-ui, "Segoe UI", sans-serif' },
-    `<defs>${defs.join('')}</defs>${tag('rect', { width, height, fill: '#000' })}${tag('g', { 'clip-path': round && layout.mask_round !== false ? 'url(#round)' : null }, tag('rect', { width, height, fill: back }) + backdropSvg(layout, lit?.backdrop, width, height, num(lit?.amount), 'lit') + art.join(''))}`);
+  return tag('svg', { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `0 0 ${width} ${height}`, 'font-family': `"${SCREEN_FONT}", sans-serif` },
+    `<defs>${FONT_FACE}${defs.join('')}</defs>${tag('rect', { width, height, fill: '#000' })}${tag('g', { 'clip-path': round && layout.mask_round !== false ? 'url(#round)' : null }, tag('rect', { width, height, fill: back }) + backdropSvg(layout, lit?.backdrop, width, height, num(lit?.amount), 'lit') + art.join(''))}`);
 }
 
 /** A screen's own hardware monitor as a layout: its slots under each other, or side by side on a wide screen. @param {any} monitor @param {{ width: number, height: number }} screen */

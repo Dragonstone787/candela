@@ -121,6 +121,8 @@ fn view(
         "capabilities": tidy(&snap.caps),
         "source": snap.source,
         "experimental": snap.experimental,
+        // An OLED panel: it is cared for against burn-in unless that is turned off.
+        "oled": snap.oled,
         "enabled": saved.enabled,
         // The device the screen is built into; while it is off, so is the screen.
         "device": device.map(|(id, name, on)| json!({ "id": id, "name": name, "enabled": on })),
@@ -151,6 +153,7 @@ fn view(
             "hw_monitor": hw_monitor,
             "rules": rules,
             "turn": turn,
+            "burn_in": saved.burn_in.unwrap_or(snap.oled),
         },
         "layout_error": eff.layout_error,
         "status": status,
@@ -252,14 +255,18 @@ pub(super) async fn patch_one(
     if let Some(k) = body.keys().find(|k| !lcd::PATCH_FIELDS.contains(&k.as_str())) {
         return Err(ApiError::bad(format!("unknown field {k}")));
     }
+    // The fields sent, on the settings `saved`.
+    let patched = |saved: &LcdSettings| {
+        let mut next = lcd::apply_patch(saved, &body).map_err(ApiError::bad)?;
+        if body.get("enabled").is_some_and(Value::is_null) {
+            // Its default depends on the screen: a Stream Deck is off at first, say.
+            next.enabled = LcdSettings::first(&id).enabled;
+        }
+        lcd::check_change(saved, &mut next, &snap.info, &snap.caps).map_err(ApiError::bad)?;
+        Ok::<_, ApiError>(next)
+    };
     // Everything apart from the options is checked first, so a mistake changes nothing.
-    let saved = lock(&s.config).lcd(&id);
-    let mut next = lcd::apply_patch(&saved, &body).map_err(ApiError::bad)?;
-    if body.get("enabled").is_some_and(Value::is_null) {
-        // Its default depends on the screen: a Stream Deck is off at first, say.
-        next.enabled = LcdSettings::first(&id).enabled;
-    }
-    lcd::check_change(&saved, &mut next, &snap.info, &snap.caps).map_err(ApiError::bad)?;
+    patched(&lock(&s.config).lcd(&id))?;
     if let Some(options) = body.get("options") {
         let Value::Object(options) = options else {
             return Err(ApiError::bad("options must be an object of option keys and values"));
@@ -273,6 +280,9 @@ pub(super) async fn patch_one(
     }
     let (settings, enabled_changed) = {
         let mut cfg = lock(&s.config);
+        // The fields sent go once more onto the settings as they are now: a change
+        // that came while the options were sent stays.
+        let next = patched(&cfg.lcd(&id))?;
         let entry = cfg.lcds.entry(id.clone()).or_insert_with(|| LcdSettings::first(&id));
         let enabled_changed = entry.enabled != next.enabled;
         let options = std::mem::take(&mut entry.options);

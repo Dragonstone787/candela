@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { boardOf } from '../js/lib/board.js';
 import {
   GROUP_COLOURS, MOUSE_PLACES, byGroup, folded, freeKeys, gameToShow, groupColours, heldFirst, holds, inOrder, keysOf, marked, marksChanges, mouseButton,
-  noFree, onKeys, placesOf, shown,
+  modOf, modsOf, noFree, onKeys, placesOf, shown, signOf,
 } from '../js/lib/game-keys.js';
 
 /** @typedef {import('../js/lib/game-keys.js').Action} Action */
@@ -87,6 +87,22 @@ test('the drawings have the actions on each key and mouse button, once each, in 
   // An action with the same key twice is there once for each binding that has it.
   const twice = action('Twice', null, [[key('KeyJ')], [key('KeyJ'), key('KeyK')]]);
   assert.equal(onKeys([twice]).get('KeyJ')?.length, 2);
+});
+
+test('a key’s sign says the modifiers its bindings hold; a modifier held leaves only what works with it', () => {
+  assert.deepEqual([modOf('ControlRight'), modOf('ShiftLeft'), modOf('AltLeft'), modOf('MetaLeft'), modOf('KeyR')], ['ctrl', 'shift', 'alt', 'meta', '']);
+  assert.deepEqual(modsOf([key('ShiftLeft'), key('ControlRight'), key('KeyR')]), ['ctrl', 'shift']);
+  const on = onKeys(ALL);
+  assert.deepEqual(signOf(on.get('KeyR') ?? [], 'KeyR'), ['ctrl'], 'Rockets on Ctrl+R, Reload on R');
+  assert.deepEqual(signOf(on.get('KeyJ') ?? [], 'KeyJ'), []);
+  assert.deepEqual(signOf(on.get('ShiftLeft') ?? [], 'ShiftLeft'), [], 'a modifier has no sign of itself');
+  // Ctrl held: Ctrl+R alone.
+  const ctrl = onKeys(ALL, ['ctrl']);
+  assert.deepEqual([...ctrl.keys()], ['KeyR']);
+  assert.deepEqual(ctrl.get('KeyR')?.map((h) => h.action.id), ['Rockets']);
+  // Shift held: Sprint on Shift and Zoom on the wheel.
+  assert.deepEqual([...onKeys(ALL, ['shift']).keys()].sort(), ['ShiftLeft', 'WheelUp']);
+  assert.equal(onKeys(ALL, ['ctrl', 'shift']).size, 0, 'nothing with both');
 });
 
 test('the list shows a group, a search in names and in the words of the keys, a key, and those without a key on request', () => {

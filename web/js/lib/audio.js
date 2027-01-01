@@ -62,6 +62,7 @@ export function audioView(rest) {
  * @property {string} name
  * @property {boolean} default
  * @property {boolean} connected
+ * @property {boolean} [bluetooth]  On Bluetooth: Show levels for all leaves it out, as opening it switches a headset to its call sound.
  * @property {string | null} level
  * @property {FxDevice | null} fx
  * @property {EffectsChip | null} chip
@@ -83,15 +84,17 @@ export function deviceRows(devices, fx, kind) {
   /** @type {DeviceRow[]} */
   const rows = [];
   const ordered = [...listed.filter((d) => d.default), ...listed.filter((d) => !d.default)];
+  const raw = /** @type {any} */ (devices)?.[kind === 'output' ? 'outputs' : 'inputs'];
+  const bluetooth = new Set((Array.isArray(raw) ? raw : []).filter((x) => x?.bluetooth === true).map((x) => x.id));
   for (const d of ordered) {
     const own = effects.find((e) => e.id === d.id) ?? null;
-    rows.push({ id: d.id, name: d.name, default: d.default, connected: true, level: `${prefix}:${d.id}`, fx: own, chip: effectsChip(fx, kind, own) });
+    rows.push({ id: d.id, name: d.name, default: d.default, connected: true, bluetooth: bluetooth.has(d.id) || own?.bluetooth === true, level: `${prefix}:${d.id}`, fx: own, chip: effectsChip(fx, kind, own) });
   }
   for (const e of effects) {
     if (rows.some((r) => r.id === e.id)) continue;
     // The effects know it from the system's list too: connected there, though
     // the sound devices' list came first.
-    rows.push({ id: e.id, name: e.name, default: e.default, connected: e.connected, level: e.connected ? `${prefix}:${e.id}` : null, fx: e, chip: effectsChip(fx, kind, e) });
+    rows.push({ id: e.id, name: e.name, default: e.default, connected: e.connected, bluetooth: e.bluetooth === true, level: e.connected ? `${prefix}:${e.id}` : null, fx: e, chip: effectsChip(fx, kind, e) });
   }
   return rows;
 }
@@ -111,6 +114,16 @@ export function findRow(devices, fx, id, kind = 'output') {
     if (row) return { kind: k, row };
   }
   return null;
+}
+
+/**
+ * The question for `GET /api/audio/devices` that measures the microphones
+ * asked for: all but those on Bluetooth (`all`), and one by its id.
+ * @param {boolean} all @param {string} one  '' none
+ */
+export function levelsQuery(all, one) {
+  const q = [all ? 'inputs=true' : '', one ? `input=${encodeURIComponent(one)}` : ''].filter(Boolean);
+  return q.length ? `?${q.join('&')}` : '';
 }
 
 /** A device of the page: its row and its kind. @typedef {DeviceRow & { kind: DeviceKind }} ListedDevice */
@@ -193,7 +206,7 @@ export function effectsState(fx, kind, row) {
 
 /**
  * What the import of audio settings says about the other programs (`GET /api/audio/import`:
- * `note`, `unknown`, `after`), in the language on show. What it says about a single value
- * comes as it is. @param {unknown} text
+ * `note`, `unknown`, `after`), why a line is only close or left out, and why a file can't be
+ * read, in the language on show. One with a value in it comes as it is. @param {unknown} text
  */
 export const importText = (text) => served('service.audioImport', String(text));

@@ -1,5 +1,5 @@
 # The audio plugin's level (PLUGIN_LEVEL in src/ids.rs) and a hash of the sources it
 # was last looked at for (src and ../candela-micfx/src). A test fails when the sources
 # changed since; its message says what to do (docs/develop/releasing.md).
-level 1
-sources 42614916d9316b02
+level 2
+sources f8cce6be89434d06

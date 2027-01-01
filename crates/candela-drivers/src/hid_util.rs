@@ -66,6 +66,25 @@ pub trait HidIo: Send {
     }
 }
 
+/// What a controller that reads its fans once, when it is opened, says about fans
+/// plugged in later: Reconnect on the Devices page opens it afresh.
+pub const FANS_CHANGED: &str = "Fans added or removed? Use Reconnect.";
+
+/// How a device reaches the PC, as the name its driver gives it ends: drivers that
+/// open one device both on its cable and through its receiver tell the two apart so
+/// ("Aerox 3 (wired)", "G502 X Plus (receiver)", "Kraken V4 (wireless)", which is the
+/// receiver's id). `None`: the name says nothing of it.
+pub fn link_in_name(name: &str) -> Option<candela_core::Link> {
+    use candela_core::Link::{Bluetooth, Cable, Receiver};
+    let inner = name.trim_end().strip_suffix(')')?.rsplit_once('(')?.1;
+    match inner.to_ascii_lowercase().as_str() {
+        "wired" | "cable" | "usb cable" => Some(Cable),
+        "receiver" | "xbox receiver" | "dongle" | "wireless dongle" | "wireless" => Some(Receiver),
+        "bluetooth" => Some(Bluetooth),
+        _ => None,
+    }
+}
+
 /// Converts a hidapi error into a device error, recognising unplugged devices and
 /// timed-out writes (see [`classify`]).
 pub fn hid_err(e: hidapi::HidError) -> DeviceError {
@@ -690,6 +709,23 @@ fn usb_location(info: &hidapi::DeviceInfo) -> Option<(String, String)> {
 #[cfg(not(target_os = "linux"))]
 fn usb_location(_info: &hidapi::DeviceInfo) -> Option<(String, String)> {
     None
+}
+
+/// The USB port of the HID interface at `path`, as [`port_id`] puts it into an id
+/// (`usb-1-4.2:1.0` on Linux; the path itself on Windows, which carries a port-based
+/// instance id, and wherever the port can't be read).
+pub fn port_of_path(path: &str) -> String {
+    #[cfg(target_os = "linux")]
+    {
+        let port = path
+            .strip_prefix("/dev/")
+            .and_then(|node| std::fs::canonicalize(format!("/sys/class/hidraw/{node}/device")).ok())
+            .and_then(|dev| usb_location_from_sysfs(&dev));
+        if let Some((port, iface)) = port {
+            return format!("usb-{port}{iface}");
+        }
+    }
+    path.to_string()
 }
 
 /// A key identifying the physical device behind an interface, the same for all of
@@ -1517,6 +1553,18 @@ pub(crate) mod pulled {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn the_link_is_read_from_the_end_of_a_drivers_name_only() {
+        use candela_core::Link::{Cable, Receiver};
+        assert_eq!(link_in_name("Aerox 3 (wired)"), Some(Cable));
+        assert_eq!(link_in_name("Razer Kraken V4 (wireless)"), Some(Receiver));
+        assert_eq!(link_in_name("G502 X Plus (Receiver)"), Some(Receiver));
+        // A name with "Wireless" in it says nothing about the cable it hangs on now.
+        assert_eq!(link_in_name("Aerox 3 Wireless"), None);
+        assert_eq!(link_in_name("ASUS Aura (USB)"), None);
+        assert_eq!(link_in_name("Wireless (2.4 GHz) Mouse"), None);
+    }
 
     #[test]
     fn classify_recognises_unplug_and_timeouts() {

@@ -50,7 +50,8 @@ Adding, finding and changing lights:
 
 - `POST /api/netlights` `{"kind": "wled", "host": "192.168.1.40", "port": null}` reads the light at that address and
   adds it, or updates it when it is added already. `host` is a host name or an IP address, and `port` is only needed
-  when it isn't the kind's usual one.
+  when it isn't the kind's usual one. A `host` pasted from a browser is cut down: `http://`, the path and spaces go,
+  and a port in it (`192.168.1.40:8080`) counts when `port` is null. A Govee light takes no port.
   - Returns `{"light": {…}, "notes": [ … ]}`, with the notes of the device search that opens it.
   - 400 for a bad address, 502 when the light doesn't answer or answers something else. A Nanoleaf or Hue bridge that
     isn't paired yet answers 502 too ("pair the Nanoleaf first").
@@ -71,9 +72,12 @@ Adding, finding and changing lights:
   - The others have searches of their own: Govee multicast and broadcast to port 4001, with answers on UDP port 4002;
     LIFX broadcast to port 56700; Twinkly broadcast to port 5555, then each light's description; Yeelight multicast to
     port 1982; WiZ broadcast to port 38899, then what each lamp is.
+  - Every search goes out from each of this PC's own private IPv4 addresses (10/8, 172.16/12, 192.168/16) on an
+    adapter that is up, so a VPN or a virtual machine's adapter doesn't take it, and the answers are joined. Never from
+    loopback or another address. When the system names none, from the one it picks.
   - Returns
-    `{"found": [ {"kind": "wled", "kind_name": "WLED", "host": "192.168.1.40", "port": null, "name": "Desk strip", "model": "", "id": "wled:60019423b441", "added": true} ], "notes": [ … ]}`.
-    `added`: the light is in the list already.
+    `{"found": [ {"kind": "wled", "kind_name": "WLED", "host": "192.168.1.40", "port": null, "name": "Desk strip", "model": "", "id": "wled:60019423b441", "added": true} ], "notes": [ … ], "searched_from": ["192.168.1.20"]}`.
+    `added`: the light is in the list already. `searched_from`: the addresses the search went out from.
   - A note names the LIFX, Twinkly, Yeelight and WiZ lights that were found but are left alone because Candela can't
     drive them. Another says when another program holds Govee's answer port.
 - `POST /api/netlights/{id}/read` reads the light again at its address, after its LEDs, panels or name changed in its

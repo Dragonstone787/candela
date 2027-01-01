@@ -128,6 +128,29 @@ impl Frame {
         }
     }
 
+    /// Moved `dx` pixels right and `dy` down, the edge it leaves filled with the
+    /// pixels at that edge (against burn-in: a few pixels, which nobody sees).
+    pub fn moved(&self, dx: i32, dy: i32) -> Frame {
+        if (dx, dy) == (0, 0) {
+            return self.clone();
+        }
+        let (w, h) = (self.width as i64, self.height as i64);
+        let mut rgba = vec![0u8; self.rgba.len()];
+        for y in 0..h {
+            let sy = (y - i64::from(dy)).clamp(0, h - 1);
+            for x in 0..w {
+                let sx = (x - i64::from(dx)).clamp(0, w - 1);
+                let (src, dst) = (((sy * w + sx) * 4) as usize, ((y * w + x) * 4) as usize);
+                rgba[dst..dst + 4].copy_from_slice(&self.rgba[src..src + 4]);
+            }
+        }
+        Frame {
+            width: self.width,
+            height: self.height,
+            rgba,
+        }
+    }
+
     /// At `percent` of its brightness, as a backlight dims: every pixel's light
     /// scaled (in linear light, not in sRGB values, which would darken mid tones
     /// more than bright ones). 0 is black, 100 or more unchanged. For screens whose
@@ -267,6 +290,19 @@ pub(crate) fn weights(start: f64, len: f64, src_len: u32, n: u32) -> Vec<Vec<(us
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moved_frame_keeps_its_size_and_fills_the_edge_it_leaves() {
+        let f = quadrants(8, 6);
+        let m = f.moved(2, -1);
+        assert_eq!((m.width(), m.height()), (8, 6));
+        // What was at (1, 3) is now at (3, 2).
+        assert_eq!(m.pixel(3, 2), f.pixel(1, 3));
+        // The left edge repeats the first column, the bottom the last row.
+        assert_eq!(m.pixel(0, 0), f.pixel(0, 1));
+        assert_eq!(m.pixel(7, 5), f.pixel(5, 5));
+        assert!(f.moved(0, 0) == f);
+    }
 
     fn quadrants(w: u32, h: u32) -> Frame {
         let mut rgba = Vec::new();

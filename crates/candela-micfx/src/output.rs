@@ -1,6 +1,9 @@
 //! The settings of one output's chain (speakers, headphones, a monitor's
-//! speakers): the equaliser, the compressor, the limiter and the output gain, in
-//! that order, each with its switch. The first three are a microphone's last
+//! speakers): a gain before the equaliser, the equaliser, the compressor, the
+//! limiter and the output gain, in that order, each with its switch. The gain
+//! before the equaliser takes an imported preamp, so the equaliser's boosts are
+//! turned down before they reach the compressor and the limiter; it is off at
+//! 0 dB in every preset and in older settings. The first three are a microphone's last
 //! three, with the same values and limits ([`crate::settings::LIMITS`]), except
 //! that the equaliser's bands boost by 12 dB at most, as the gain does
 //! ([`crate::settings::OUTPUT_LIMITS`]); the engine runs them on every channel of
@@ -20,6 +23,8 @@ use crate::settings::{Compressor, Gain, Limiter, check_values, dynamics_values, 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OutputSettings {
+    /// A gain before the equaliser (an imported preamp), as limited as the output gain.
+    pub pre_gain: Gain,
     pub eq: Equaliser,
     pub compressor: Compressor,
     pub limiter: Limiter,
@@ -104,6 +109,7 @@ impl OutputSettings {
     /// switched on.
     pub fn flat() -> Self {
         OutputSettings {
+            pre_gain: Gain { on: false, ..Gain::default() },
             eq: Equaliser { on: false, ..Equaliser::default() },
             compressor: Compressor { on: false, ..Compressor::default() },
             limiter: Limiter { on: false, ..Limiter::default() },
@@ -146,6 +152,7 @@ impl OutputSettings {
 
     /// Every value with its path, to read or change.
     fn values_mut(&mut self, mut f: impl FnMut(&str, &mut f32)) {
+        f("pre_gain.db", &mut self.pre_gain.db);
         eq_values(&mut self.eq, &mut f);
         dynamics_values(&mut self.compressor, &mut self.limiter, &mut f);
         f("gain.db", &mut self.gain.db);
@@ -184,7 +191,8 @@ mod tests {
         }
         // A new output is Flat: nothing runs.
         let flat = OutputSettings::default();
-        assert!(!flat.eq.on && !flat.compressor.on && !flat.limiter.on && !flat.gain.on);
+        assert!(!flat.pre_gain.on && !flat.eq.on && !flat.compressor.on && !flat.limiter.on && !flat.gain.on);
+        assert_eq!(flat.pre_gain.db, 0.0);
         assert!(flat.eq.bands.iter().all(|b| b.gain_db == 0.0));
         // Bass boost lifts the low end; Clear voices the presence; Night
         // compresses hardest, all three with the limiter.

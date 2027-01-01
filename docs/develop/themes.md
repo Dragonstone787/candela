@@ -112,4 +112,10 @@ A script makes the bundled themes in `themes/bundled/`, so don't edit them by ha
 and SHA-256 in `bundled.rs`, run `scripts/bundle-themes.sh` and read the diff. If the copyright has changed, update
 `THIRD-PARTY-NOTICES.md` too.
 
-`web/test/theme-engine.test.js` checks the contrast of all built-in and bundled themes.
+OK, warning and problem must never look alike. On a background of medium lightness there is no room to make them
+readable and keep their hues, so the engine moves the background and the cards away from the middle until the three
+differ (`STATES_APART` in the engine), and the Contrast sheet lists that move. "Make my own" keeps the moved background
+in the theme it writes.
+
+`web/test/theme-engine.test.js` checks the contrast of all built-in and bundled themes, and the three status colours
+over a grid of backgrounds.

@@ -159,12 +159,20 @@ fn a_controller_that_doesnt_answer_the_handshake_isnt_opened() {
 }
 
 #[test]
+fn a_stopped_fan_on_a_port_shows_as_the_port_speed() {
+    let mut one_still = FANS;
+    one_still[1].3 = 0;
+    let fans = protocol::parse_handshake(&handshake_reply(&one_still)).unwrap();
+    assert_eq!(port_rpm(&fans), [Some(0), None, Some(900), None]);
+}
+
+#[test]
 fn replies_to_other_commands_are_skipped_and_the_handshake_is_read_as_lian_li_linux_does() {
     let fans = protocol::parse_handshake(&handshake_reply(&FANS)).unwrap();
     // Only detected fans count; a port's count is its highest index plus one.
     assert_eq!(fans.len(), 4);
     assert_eq!(protocol::fan_counts(&fans), [3, 0, 1, 0]);
-    assert_eq!(port_rpm(&fans), [Some(1300), None, Some(900), None]);
+    assert_eq!(port_rpm(&fans), [Some(1200), None, Some(900), None]);
     // A reply to another command, or one without a header, is no handshake.
     assert!(protocol::parse_handshake(&reply(0xA6, &[0x80, 0, 0])).is_none());
     assert!(protocol::parse_handshake(&[0x01, 0xA1, 0]).is_none());
@@ -191,7 +199,8 @@ fn colours_go_out_only_after_candela_colours_is_chosen() {
     let (mut tl, mock) = controller();
     assert_eq!(
         tl.capabilities().output,
-        OutputMode::ZoneColors { max_fps: 1.0 }
+        OutputMode::Still { min_interval_ms: 1000 },
+        "no moving effects: it may store every colour"
     );
     assert_eq!(tl.resend(), Resend::NEVER);
     tl.start().unwrap();
@@ -437,7 +446,7 @@ fn speeds_are_read_only_while_candela_sets_a_port() {
     assert_eq!(mock.writes(), [packet(0xA1, &[])]);
     assert_eq!(
         readings[0],
-        FanReading::new("port1", Some(1300), Some(40.0))
+        FanReading::new("port1", Some(1200), Some(40.0))
     );
     assert_eq!(readings[1], FanReading::new("port3", Some(900), None));
 
@@ -609,7 +618,7 @@ fn detection_asks_the_handshake_again_and_nothing_else() {
     mock.push_reply(handshake_reply(&more));
     let found = tl.detect_attached().unwrap();
     assert_eq!(found.fans[3].count, Some(1));
-    assert!(found.notes[0].contains("off and on"));
+    assert!(found.notes[0].ends_with(crate::hid_util::FANS_CHANGED));
 }
 
 /// A controller that is gone while nothing changes: the service hears of it with the next

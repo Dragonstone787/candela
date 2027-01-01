@@ -120,7 +120,8 @@ If you add a page, add it to [`docs/SUMMARY.md`](../SUMMARY.md) too. The check r
 while you write.
 
 The pictures are taken in the demo by `node scripts/docs-pictures.mjs`. Don't take them yourself, because they would
-show your own devices.
+show your own devices. The website's link preview, `site/static/preview.png`, is drawn by `node scripts/site-preview.mjs`
+from the front page's devices; GitHub's social preview is the same file.
 
 ## CI
 

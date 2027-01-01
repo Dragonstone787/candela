@@ -1,5 +1,5 @@
 // @ts-check
-// A theme's own CSS (Candela-format themes; docs/design/ui-plan.md, 6.11): made
+// A theme's own CSS (Candela-format themes; docs/develop/website-kit.md, "A theme's own CSS"): made
 // unable to load anything, kept inside the `theme` cascade layer, and applied in a
 // constructed sheet.
 //

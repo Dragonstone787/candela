@@ -7,7 +7,7 @@
 import { html, live, nothing } from '../base/lit.js';
 import { h, toast } from '../core.js';
 import { openDialog } from '../kit/dialog.js';
-import { addPack, isPack, MAX_PACK, PACK_FILES } from '../editors/pack.js';
+import { addPack, commonNames, isPack, MAX_PACK, PACK_FILES } from '../editors/pack.js';
 import { shareItems } from '../editors/share.js';
 import { gradientCss, paletteStops } from '../lib/color.js';
 import { added, fileName, fileText, MAX_FILE, MAX_KEPT, readFile, sceneForOthers } from '../lib/look-files.js';
@@ -51,13 +51,15 @@ const swatch = (p) => h('span', { class: 'pal-swatch', 'aria-hidden': 'true', st
 const layersOf = (/** @type {any} */ l) => t('layers', { n: (l.scene?.layers || []).length });
 
 /** A look or a palette as a file, and what whoever opens it has to choose. @param {{ look?: any, palette?: any }} o */
-function shared({ look, palette }) {
+async function shared({ look, palette }) {
+  // A sensor with a common name travels under it; without the list every sensor stays here.
+  const common = look ? await commonNames() : {};
   if (look) {
-    const { devices, sensors } = sceneForOthers(look.scene);
+    const { devices, sensors } = sceneForOthers(look.scene, common);
     const notes = [devices ? t('leftOut', { n: devices }) : '', sensors ? t('leftOutSensors', { n: sensors }) : ''].filter(Boolean);
     if (notes.length) toast(notes.join(' '), { timeout: 8000 });
   }
-  return { name: fileName((look || palette).name), text: fileText({ looks: look ? [look] : [], palettes: palette ? [palette] : [] }) };
+  return { name: fileName((look || palette).name), text: fileText({ looks: look ? [look] : [], palettes: palette ? [palette] : [] }, common) };
 }
 
 /**

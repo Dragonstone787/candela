@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ANY, brandList, BRANDS_BY_ID, brandsOf, devicesOf, features, isWaiting, OWN, pageOf, shortName, slugOf, thisPc } from '../js/lib/brands.js';
+import { ANY, brandList, BRANDS_BY_ID, brandsOf, devicesOf, features, isWaiting, modelCount, OWN, pageOf, shortName, slugOf, thisPc } from '../js/lib/brands.js';
 
 const read = (/** @type {string} */ p) => readFileSync(new URL(`../../crates/${p}`, import.meta.url), 'utf8');
 
@@ -136,4 +136,16 @@ test('the features: what drives no hardware, by kind and then by name, whether o
 test('a module has a page to open only while it is on', () => {
   assert.equal(pageOf(mod({ id: 'war_thunder', kind: 'game' })), null);
   assert.equal(pageOf(mod({ id: 'war_thunder', kind: 'game', installed: true })), '#/games/wt');
+});
+
+test('a tile counts models: the cable and the receiver of one mouse are one, a block of ids of one controller one; a whole family is many', () => {
+  const thermaltake = mod({ id: 'tt', name: 'Thermaltake', vendor: 'Thermaltake', devices: [
+    ...Array.from({ length: 16 }, (_, i) => ({ name: 'Riing controller', vendor: 'Thermaltake', vid: '264a', pid: (0x1f41 + i).toString(16) })),
+    { name: 'Level 20 RS (receiver)', vendor: 'Thermaltake', vid: '264a', pid: '3001' }, { name: 'Level 20 RS (wired)', vendor: 'Thermaltake', vid: '264a', pid: '3002' },
+  ] });
+  const keychron = mod({ id: 'kq', name: 'Keychron (QMK)', vendor: 'Keychron', devices: [{ name: 'Keychron keyboard (QMK)', vendor: 'Keychron', vid: '3434', pid: null }] });
+  const [k, t] = brandList([thermaltake, keychron]);
+  assert.deepEqual([k.name, k.many], ['Keychron', true]);
+  assert.deepEqual([t.name, t.devices, t.many], ['Thermaltake', 2, false]);
+  assert.deepEqual(modelCount([{ name: 'VIA or Vial keyboard', vendor: 'Any maker', vid: null, pid: null }]), { n: 1, many: true });
 });

@@ -19,6 +19,7 @@ use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 /// A segment grows to at most this many bytes.
 pub const MAX_SEGMENT: u64 = 8 << 20;
@@ -303,6 +304,111 @@ pub struct Keep {
 pub struct Store {
     pub dir: PathBuf,
     tiers: [TierFiles; 3],
+    age: AgeGuard,
+}
+
+/// A clock this far after the newest record is doubted: set wrong by hand, by
+/// another system on the same PC, or broken.
+const AHEAD_MS: i64 = 2 * 86_400_000;
+/// How long such a clock must hold before anything goes by age.
+const STEADY: Duration = Duration::from_secs(3600);
+/// Removing by age goes at most one day of records ahead per hour.
+const DAY_MS: i64 = 86_400_000;
+
+/// Records no further apart than this are one stretch of the service running.
+const TOGETHER_MS: i64 = 5 * 60_000;
+
+/// Keeps a wrong date from removing the history by age: see [`Store::trim`].
+#[derive(Debug, Default)]
+struct AgeGuard {
+    /// How far removal by age had come in the runs before, when a date far ahead of
+    /// the records before it was still doubted ([`behind`]).
+    before: Option<i64>,
+    /// When a clock far ahead of the records was seen: then, and the date then.
+    ahead: Option<(Instant, i64)>,
+    /// The time removal by age went by last, and when.
+    went: Option<(Instant, i64)>,
+}
+
+impl AgeGuard {
+    /// The time to remove by age against, or none in this run.
+    fn now(&mut self, now_ms: i64, mono: Instant, newest: Option<i64>) -> Option<i64> {
+        if let Some(was) = self.before.take().filter(|was| *was < now_ms) {
+            // Doubted before this start, and still.
+            self.ahead = Some((mono, now_ms));
+            self.went = Some((mono, was));
+            return None;
+        }
+        if let Some((at, wall)) = self.ahead {
+            let held = mono.saturating_duration_since(at);
+            let drift = (now_ms - wall) - held.as_millis() as i64;
+            if drift.abs() > 60_000 || held < STEADY {
+                if drift.abs() > 60_000 {
+                    // Moved again: an hour from now.
+                    self.ahead = Some((mono, now_ms));
+                }
+                // Removal by age goes ahead only from the end of that hour.
+                if let Some(went) = self.went.as_mut() {
+                    went.0 = mono;
+                }
+                return None;
+            }
+        } else if let Some(newest) = newest.filter(|n| now_ms - n > AHEAD_MS) {
+            self.ahead = Some((mono, now_ms));
+            self.went = Some((mono, newest));
+            return None;
+        }
+        let to = match self.went {
+            Some((at, was)) => {
+                // One day per hour: 24 times as fast as the clock.
+                let ms = mono.saturating_duration_since(at).as_millis() as i64;
+                now_ms.min(was.saturating_add(ms.saturating_mul(DAY_MS / 3_600_000)))
+            }
+            None => now_ms,
+        };
+        if to >= now_ms {
+            self.ahead = None;
+        }
+        self.went = Some((mono, to));
+        Some(to)
+    }
+}
+
+/// How far removal by age has come, told by the records alone (`times`: the first and
+/// last time of each), if a jump of more than [`AHEAD_MS`] in them is still doubted: a
+/// service started again with a wrong date finds its newest records at that date, and
+/// goes on where it was, not at once.
+fn behind(mut times: Vec<(i64, i64)>) -> Option<i64> {
+    times.sort_unstable();
+    let mut went: Option<i64> = None;
+    let mut stretch: Option<(i64, i64)> = None;
+    let hour = STEADY.as_millis() as i64;
+    let end = |went: &mut Option<i64>, (from, to): (i64, i64)| {
+        if let Some(w) = went {
+            *w = w.saturating_add((to - from).saturating_mul(DAY_MS / 3_600_000));
+            if *w >= to {
+                *went = None;
+            }
+        }
+    };
+    for (first, last) in times {
+        match stretch.as_mut() {
+            Some(s) if first - s.1 <= TOGETHER_MS => s.1 = s.1.max(last),
+            _ => {
+                if let Some(done) = stretch.replace((first, last)) {
+                    end(&mut went, done);
+                    if first - done.1 > AHEAD_MS && went.is_none() {
+                        // Nothing goes in the first hour after the jump.
+                        went = Some(done.1 - hour * (DAY_MS / 3_600_000));
+                    }
+                }
+            }
+        }
+    }
+    if let Some(done) = stretch {
+        end(&mut went, done);
+    }
+    went
 }
 
 impl Store {
@@ -334,10 +440,9 @@ impl Store {
         for files in &mut tiers {
             files.segments.sort_by_key(|s| s.seq);
         }
-        Ok(Self {
-            dir: dir.to_path_buf(),
-            tiers,
-        })
+        let times = tiers.iter().flat_map(|t| &t.segments).flat_map(|s| &s.records).map(|r| (r.head.first_ms, r.head.last_ms));
+        let age = AgeGuard { before: behind(times.collect()), ..AgeGuard::default() };
+        Ok(Self { dir: dir.to_path_buf(), tiers, age })
     }
 
     pub fn tier(&self, tier: Tier) -> &TierFiles {
@@ -435,8 +540,20 @@ impl Store {
     /// newest two segments, an hour or more), then minutes, then events (keeping
     /// each one's newest). The segments being written stay. Returns how many files
     /// went.
+    ///
+    /// A date more than two days after the newest record removes nothing by age
+    /// until it held for an hour, and then at most one day of records goes by age
+    /// per hour: a wrong date doesn't take the history, nor after a restart with it.
+    /// The size limit holds.
     pub fn trim(&mut self, now_ms: i64, keep: Keep) -> usize {
+        self.trim_at(now_ms, Instant::now(), keep)
+    }
+
+    /// [`Store::trim`] at the monotonic time `mono`.
+    pub fn trim_at(&mut self, now_ms: i64, mono: Instant, keep: Keep) -> usize {
         let mut removed = 0;
+        let newest = Tier::ALL.iter().filter_map(|t| self.tier(*t).last_ms()).max();
+        let by_age = self.age.now(now_ms, mono, newest);
         for tier in Tier::ALL {
             let age = match tier {
                 Tier::Seconds => keep.seconds_ms,
@@ -447,7 +564,9 @@ impl Store {
             let old: Vec<u64> = files
                 .segments
                 .iter()
-                .filter(|s| !files.is_open(s.seq) && (s.is_empty() || s.last_ms < now_ms - age))
+                .filter(|s| {
+                    !files.is_open(s.seq) && (s.is_empty() || by_age.is_some_and(|now| s.last_ms < now - age))
+                })
                 .map(|s| s.seq)
                 .collect();
             removed += remove(files, &old);
@@ -783,6 +902,97 @@ mod tests {
         assert_eq!(store.tier(Tier::Events).segments.len(), 1);
         let on_disk = std::fs::read_dir(&dir).expect("dir").count();
         assert_eq!(on_disk, store.files());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Started again with the wrong date, the newest records are at that date: the
+    /// ones before still go no faster than before the restart.
+    #[test]
+    fn a_restart_with_a_wrong_date_does_not_remove_the_history() {
+        let dir = temp_dir("ahead-restart");
+        let mut store = Store::open(&dir).expect("open");
+        for h in 0..5 {
+            store.write_rows(&rows(h * 3600, 600, 40.0)).expect("write");
+        }
+        // Ten minutes at a date a year ahead, and a restart.
+        let year = 365 * 86_400;
+        store.write_rows(&rows(year, 600, 40.0)).expect("write");
+        drop(store);
+        let mut store = Store::open(&dir).expect("open");
+        let keep = Keep {
+            seconds_ms: 86_400_000,
+            minutes_ms: 30 * 86_400_000,
+            events_ms: 30 * 86_400_000,
+            max_bytes: u64::MAX,
+        };
+        let (start, hour, now) = (Instant::now(), Duration::from_secs(3600), (year + 600) * 1000);
+        assert_eq!(store.trim_at(now, start, keep), 0);
+        assert_eq!(store.trim_at(now + 1_800_000, start + hour / 2, keep), 0);
+        assert_eq!(store.trim_at(now + 3_600_000, start + hour, keep), 0);
+        assert_eq!(store.tier(Tier::Seconds).segments.len(), 6);
+        // It holds: a day of records an hour, so the old ones go in the end.
+        let gone: usize = (2..5).map(|h| store.trim_at(now + i64::from(h) * 3_600_000, start + hour * h, keep)).sum();
+        assert_eq!(gone, 5);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn how_far_removal_had_come_is_told_by_the_records() {
+        const HOUR: i64 = 3_600_000;
+        // Without a jump, or after days away of which enough hours have passed: in step.
+        assert_eq!(behind(Vec::new()), None);
+        assert_eq!(behind(vec![(0, HOUR), (30 * HOUR, 31 * HOUR)]), None);
+        assert_eq!(behind(vec![(0, HOUR), (73 * HOUR, 78 * HOUR)]), None, "three days away, five hours back");
+        // Three days away, just back: nothing has gone yet.
+        assert_eq!(behind(vec![(0, HOUR), (73 * HOUR, 73 * HOUR + 60_000)]), Some(HOUR - 24 * HOUR + 24 * 60_000));
+        // A year ahead for eleven hours in two stretches: ten days further.
+        let year = 365 * 24 * HOUR;
+        let went = behind(vec![(0, HOUR), (year, year + 5 * HOUR), (year + 5 * HOUR + 1000, year + 6 * HOUR), (year + 24 * HOUR, year + 29 * HOUR)]);
+        assert_eq!(went, Some(HOUR + 10 * 24 * HOUR));
+    }
+
+    /// A date far ahead removes nothing by age at first, then one day of records per
+    /// hour once it held; the size limit still holds.
+    #[test]
+    fn a_date_far_ahead_does_not_remove_the_history() {
+        let dir = temp_dir("ahead");
+        let mut store = Store::open(&dir).expect("open");
+        for h in 0..5 {
+            store.write_rows(&rows(h * 3600, 600, 40.0)).expect("write");
+        }
+        store.close();
+        let mut store = Store::open(&dir).expect("open");
+        let keep = Keep {
+            seconds_ms: 86_400_000,
+            minutes_ms: 30 * 86_400_000,
+            events_ms: 30 * 86_400_000,
+            max_bytes: u64::MAX,
+        };
+        let start = Instant::now();
+        let hour = Duration::from_secs(3600);
+        // A year ahead.
+        let wrong = 5 * 3_600_000 + 365 * 86_400_000;
+        assert_eq!(store.trim_at(wrong, start, keep), 0);
+        assert_eq!(store.trim_at(wrong + 1_800_000, start + hour / 2, keep), 0, "not held for an hour yet");
+        // The date moves again: the hour starts anew.
+        let moved = wrong + 10 * 86_400_000;
+        assert_eq!(store.trim_at(moved, start + hour, keep), 0);
+        assert_eq!(store.trim_at(moved + 1_800_000, start + hour * 3 / 2, keep), 0);
+        // Held for an hour: by age, one day of records per hour, so the first
+        // hours' seconds go only after their day.
+        let later = |h: u32| (moved + i64::from(h) * 3_600_000, start + hour + hour * h);
+        let (w, m) = later(1);
+        assert_eq!(store.trim_at(w, m, keep), 0, "a day after the newest record: still kept");
+        let (w, m) = later(2);
+        assert!(store.trim_at(w, m, keep) > 0, "past a day after them");
+        assert_eq!(store.tier(Tier::Seconds).segments.len(), 0);
+        // The size limit holds all the time.
+        for h in 0..3 {
+            store.write_rows(&rows(h * 3600, 600, 40.0)).expect("write");
+        }
+        let mut fresh = Store::open(&dir).expect("open");
+        assert_eq!(fresh.trim_at(wrong, Instant::now(), keep), 0);
+        assert_eq!(fresh.trim_at(wrong, Instant::now(), Keep { max_bytes: 1, ..keep }), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

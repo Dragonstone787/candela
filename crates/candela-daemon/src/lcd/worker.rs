@@ -125,6 +125,43 @@ const MAX_PANICS: u32 = 3;
 /// the manager forgets its failed workers, see `LcdManager::reopen_due`).
 pub(super) const HEALTHY_AFTER: Duration = Duration::from_secs(60);
 
+/// Against burn-in (OLED panels, and dashboard windows where it is turned on): the
+/// whole picture moves on by a pixel this often, along [`NUDGES`], a small square
+/// loop 2 pixels around its place (4 from side to side), so no edge stands still.
+/// The edge it leaves repeats the picture's own.
+pub(super) const NUDGE_EVERY: Duration = Duration::from_secs(3 * 60);
+pub(super) const NUDGES: [(i32, i32); 16] = [
+    (0, -2), (1, -2), (2, -2), (2, -1), (2, 0), (2, 1), (2, 2), (1, 2),
+    (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2),
+];
+/// A layout unchanged this long, with nobody at the PC (its screen turned on or
+/// the session unlocked count), is dimmed to [`CARE_DIM`] percent of what it shows,
+/// under the brightness the user chose.
+pub(super) const CARE_DIM_AFTER: Duration = Duration::from_secs(30 * 60);
+pub(super) const CARE_DIM: u8 = 70;
+
+/// What the care against burn-in does to a picture now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Care {
+    pub nudge: (i32, i32),
+    pub dim: bool,
+}
+
+impl Care {
+    /// The care `running` after the worker began, with the layout unchanged and
+    /// nobody seen for `unchanged`.
+    pub(super) fn at(running: Duration, unchanged: Duration) -> Self {
+        let step = (running.as_secs() / NUDGE_EVERY.as_secs()) as usize % NUDGES.len();
+        Self { nudge: NUDGES[step], dim: unchanged >= CARE_DIM_AFTER }
+    }
+
+    /// `frame` as it goes out.
+    fn apply(self, frame: &Frame) -> Frame {
+        let moved = frame.moved(self.nudge.0, self.nudge.1);
+        if self.dim { moved.dimmed(CARE_DIM) } else { moved }
+    }
+}
+
 /// What the worker last told the device to show.
 #[derive(Clone, Debug, PartialEq)]
 enum Target {
@@ -159,6 +196,8 @@ struct Dashboard {
     pictures: BTreeMap<String, bool>,
     pictures_gen: Option<u64>,
     art_seq: Option<u64>,
+    /// The care against burn-in the picture on the screen had.
+    care: Option<Care>,
 }
 
 impl Dashboard {
@@ -184,6 +223,7 @@ impl Dashboard {
             pictures: BTreeMap::new(),
             pictures_gen: None,
             art_seq: None,
+            care: None,
         })
     }
 
@@ -327,6 +367,10 @@ pub(super) struct Worker {
     /// and when the black picture went out while off.
     away: Option<u8>,
     black_at: Option<Instant>,
+    /// Against burn-in: since when the layout is unchanged and nobody was seen,
+    /// and the touches counted then (see [`super::touched`]).
+    care_since: Instant,
+    touches: u64,
     /// The last warning logged and when, so the same one isn't logged again and
     /// again (see [`LOG_REMINDER`]).
     warned: Option<(String, Instant)>,
@@ -495,6 +539,8 @@ impl Worker {
             away: None,
             black_at: None,
             lit: Default::default(),
+            care_since: now,
+            touches: super::touches(),
         }
     }
 
@@ -852,12 +898,15 @@ impl Worker {
     /// Reads back what an option may have changed (the Lian Li HID screens' shape).
     fn after_option_change(&mut self, now: Instant) {
         self.refresh_view();
-        if let Some(d) = &mut self.dash
-            && d.shape != self.info.shape
-        {
-            d.renderer.set_shape(self.info.shape);
+        // The picture again, whatever the option: a screen that only remembers it (a
+        // rotation) shows it with the next picture, and an unchanged one isn't sent.
+        if let Some(d) = &mut self.dash {
+            if d.shape != self.info.shape {
+                d.renderer.set_shape(self.info.shape);
+                d.shape = self.info.shape;
+            }
             d.renderer.invalidate();
-            d.shape = self.info.shape;
+            d.stable = false;
         }
         self.recompute(now);
     }
@@ -869,6 +918,7 @@ impl Worker {
             info: self.info.clone(),
             caps: self.caps.clone(),
             options: self.device.options(),
+            oled: self.device.oled(),
         };
     }
 
@@ -1083,6 +1133,15 @@ impl Worker {
                 self.brightness_retry_at = Some(now + BRIGHTNESS_RETRY);
             }
             _ => {
+                // Screens whose pictures carry the brightness (the ASUS panel) take it
+                // with the next one: the picture again, at the screen's usual pace.
+                if r.is_ok()
+                    && self.eff.brightness.is_some()
+                    && let Some(d) = &mut self.dash
+                {
+                    d.renderer.invalidate();
+                    d.stable = false;
+                }
                 self.applied_brightness = self.eff.brightness;
                 self.brightness_retry_at = None;
             }
@@ -1261,6 +1320,7 @@ impl Worker {
             };
             match next {
                 Ok(next) => {
+                    self.care_since = now;
                     if let Some(mut old) = self.dash.replace(next)
                         && old.renderer.has_graphs()
                         && wanted(&self.eff, &self.running.0, &old.layout)
@@ -1284,6 +1344,8 @@ impl Worker {
         }
         // The lighting's colours as they are at this frame (none: the layout's own).
         let lighting = self.lit.at(&self.env, &self.info.id, self.eff.lighting.as_ref(), size, now, t);
+        let care = self.care(now);
+        let window = self.info.driver == super::window::DRIVER;
         let Some(d) = &mut self.dash else {
             return Ok(());
         };
@@ -1300,6 +1362,11 @@ impl Worker {
             if s.lighting != view {
                 s.lighting = view;
             }
+        }
+        // The picture moves on or dims: the same one again, cared for anew.
+        if care != d.care {
+            d.renderer.invalidate();
+            d.stable = false;
         }
         // The picture has stood for long: the same one again, should the screen have
         // left its live mode unnoticed.
@@ -1332,15 +1399,23 @@ impl Worker {
             return Ok(());
         };
         d.stable = false;
-        // Nobody is there: darkened (the preview stays as it is).
-        let dimmed = self.away.map(|p| frame.dimmed(p));
-        match self.device.show_frame(dimmed.as_ref().unwrap_or(&frame)) {
+        // Cared for against burn-in, and darkened while nobody is there (the preview
+        // stays as it is, but a dashboard window's, which is what the window shows).
+        let cared = care.map(|c| c.apply(&frame));
+        let shown = cared.as_ref().unwrap_or(&frame);
+        let dimmed = self.away.map(|p| shown.dimmed(p));
+        match self.device.show_frame(dimmed.as_ref().unwrap_or(shown)) {
             Ok(()) => {
                 d.stable = true;
                 d.last_sent = Some(now);
+                d.care = care;
                 self.window.1 += 1;
                 self.beat.1 += 1;
-                self.shared.preview.set_coloured(frame, self.lit.of_screen());
+                let preview = match cared {
+                    Some(c) if window => c,
+                    _ => frame,
+                };
+                self.shared.preview.set_coloured(preview, self.lit.of_screen());
                 if self.live_failures > 0
                     && self.live_entered_at.is_some_and(|t| now.saturating_duration_since(t) >= LIVE_HEALTHY)
                 {
@@ -1362,6 +1437,21 @@ impl Worker {
                 Err(e)
             }
         }
+    }
+
+    /// The care against burn-in now, `None` when it is off for this screen (unset:
+    /// on for an OLED panel). Somebody at the PC starts the wait for the dimming
+    /// afresh.
+    fn care(&mut self, now: Instant) -> Option<Care> {
+        if !self.settings.burn_in.unwrap_or_else(|| self.device.oled()) {
+            return None;
+        }
+        let touches = super::touches();
+        if touches != self.touches {
+            self.touches = touches;
+            self.care_since = now;
+        }
+        Some(Care::at(now.saturating_duration_since(self.t0), now.saturating_duration_since(self.care_since)))
     }
 
     /// Off while nobody is there, on a screen without an Off of its own: a black

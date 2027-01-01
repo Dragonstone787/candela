@@ -14,6 +14,7 @@ export { noteSignalUse, recentSignals } from '../kit/reading-picker.js';
 const t = messages('shell.signal-browser', {
   title: 'Choose a reading',
   browse: 'Browse readings',
+  browseFor: 'Browse readings: {name}',
   none: 'No signals listed; type the signal’s name',
   unlisted: 'Typed into the field, {q} is used as it is.',
 });
@@ -30,7 +31,10 @@ const t = messages('shell.signal-browser', {
  * @param {() => SignalItem[]} source  The items, read again while the browser is open (live values).
  * @param {{ onPick?: (item: SignalItem) => void, emptyText?: string, label?: string, title?: string }} [opts]
  */
-export function signalField(input, source, { onPick, emptyText, label = t('browse'), title } = {}) {
+export function signalField(input, source, { onPick, emptyText, label, title } = {}) {
+  // Named after its field where that has a name: a dialog may have several.
+  const own = input.getAttribute('aria-label');
+  label ??= own ? t('browseFor', { name: own }) : t('browse');
   const items = () => source() || [];
   // (ui.js has no types: its options are wider than they infer.)
   const combo = combobox(input, items, /** @type {any} */ ({

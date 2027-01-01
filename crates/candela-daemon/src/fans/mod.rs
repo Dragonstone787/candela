@@ -80,7 +80,8 @@ pub const TICK: Duration = Duration::from_secs(1);
 /// How long a tick waits for the devices' answers.
 const REPLY_WAIT: Duration = Duration::from_secs(3);
 /// A sensor value older than this isn't used (the monitor refreshes them every
-/// second; the controller then holds the last one for a few seconds more).
+/// second; the controller then holds the last one for a few seconds more). A value a
+/// script pushed counts for its own `ttl` instead.
 const SENSOR_MAX_AGE: Duration = Duration::from_secs(3);
 
 /// Drivers of devices whose own fan curves follow the CPU's and the graphics card's
@@ -92,10 +93,120 @@ const TOLD_TEMPERATURES: &[&str] = &[candela_drivers::phanteks_nexlinq::DRIVER, 
 /// `(device id, channel id)`.
 type Key = (String, String);
 
+// What fan control says of a channel is in English; the website shows each in the
+// page's language through a `said.` pattern of `web/js/lib/devices.js`
+// (`every_fan_text_has_its_words_in_the_website`).
 /// The fault of a channel whose device failed without saying why.
 pub(crate) const NOT_RUNNING: &str = "the device is not running";
+/// A channel's device is handed back, or turned off in Candela.
+pub(crate) const HANDED_BACK: &str = "the device is handed back";
+pub(crate) const DISABLED: &str = "the device is disabled";
+/// A graphics card's fans while its lighting is handed back.
+pub(crate) const LIGHTING_HANDED_BACK: &str = "its lighting is handed back: the card's own control runs it";
+/// Why the fans of a device with settings that isn't there aren't set.
+pub(crate) const NOT_FOUND: &str = "the device isn't found";
+/// A device with fan settings that isn't there counts as missing this long after the
+/// service started: devices take a moment to be found and opened.
+pub const MISSING_AFTER: Duration = Duration::from_secs(60);
+
+/// A device with fan settings whose fans Candela doesn't have now: it isn't found, or
+/// it failed to open. Not one turned off, paused or handed back, nor a graphics card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Missing {
+    pub device: String,
+    pub device_name: String,
+    /// The device's error, `None` when it isn't found.
+    pub error: Option<String>,
+    /// Its channels with settings: id, the user's name for it, and whether Candela
+    /// should set its speed.
+    pub channels: Vec<(String, Option<String>, bool)>,
+}
+
+/// The devices of `fans` (the saved fan settings) whose fans aren't in `snaps`
+/// ([`Missing`]), by `cfg`'s names.
+pub fn missing(cfg: &Config, snaps: &[DeviceSnapshot]) -> Vec<Missing> {
+    let mut out = Vec::new();
+    for (device, channels) in &cfg.fans {
+        if candela_gpu::fans::is_gpu_id(device) || !cfg.device(device).enabled {
+            continue;
+        }
+        let snap = snaps.iter().find(|s| s.info.id == *device);
+        if let Some(s) = snap
+            && (!s.fan_channels.is_empty() || s.paused || s.handed_back || s.status.health == crate::devices::Health::Connected)
+        {
+            continue;
+        }
+        let channels: Vec<(String, Option<String>, bool)> = channels
+            .iter()
+            .filter(|(_, c)| c.mode.sets_speed() || c.label.is_some())
+            .map(|(id, c)| (id.clone(), c.label.clone(), c.mode.sets_speed()))
+            .collect();
+        if channels.is_empty() {
+            continue;
+        }
+        let named = cfg.devices.get(device).and_then(|d| d.name.clone());
+        out.push(Missing {
+            device: device.clone(),
+            device_name: named.or_else(|| snap.map(|s| s.info.name.clone())).unwrap_or_else(|| device.clone()),
+            error: snap.map(|s| s.status.error.clone().or_else(|| s.status.last_error.clone()).unwrap_or_else(|| NOT_RUNNING.into())),
+            channels,
+        });
+    }
+    out
+}
+
+/// Why a device's fan settings aren't forgotten: it is there.
+pub(crate) const STILL_THERE: &str = "the device is there, so its fan settings stay";
+
+/// `DELETE /api/fans/{device}`: deletes the saved fan settings of a device that is
+/// missing now ([`missing`]), one taken out of the PC for good, so that its group on
+/// the Cooling page and its alert end. Refused (`Invalid`) while it is there.
+pub fn forget_missing(state: &AppState, device: &str) -> Result<Value, PutError> {
+    let snaps = state.devices.snapshot();
+    let channels = {
+        let mut cfg = lock(&state.config);
+        if !cfg.fans.contains_key(device) {
+            return Err(PutError::NotFound(format!("no fan settings for {device}")));
+        }
+        if !missing(&cfg, &snaps).iter().any(|m| m.device == device) {
+            return Err(PutError::Invalid(STILL_THERE.into()));
+        }
+        cfg.fans.remove(device).unwrap_or_default()
+    };
+    state.save_config();
+    tracing::info!("fan settings of {device} forgotten ({} channels)", channels.len());
+    Ok(json!({ "ok": true }))
+}
+
+/// [`missing`] now, once the service has run [`MISSING_AFTER`].
+pub fn missing_now(state: &AppState) -> Vec<Missing> {
+    if state.started.elapsed() < MISSING_AFTER {
+        return Vec::new();
+    }
+    let snaps = state.devices.snapshot();
+    missing(&lock(&state.config), &snaps)
+}
 /// What is said of a channel of a device that was closed before it took the exit setting.
-const NOT_LEFT: &str = "it couldn't be left at its exit setting and may still run at the last speed Candela set";
+pub(crate) const NOT_LEFT: &str = "it couldn't be left at its exit setting and may still run at the last speed Candela set";
+
+/// A channel whose shared curves are gone.
+pub(crate) fn lost_curves_text(ids: &[String]) -> String {
+    let named: Vec<String> = ids.iter().map(|id| format!("{id:?}")).collect();
+    match ids.len() {
+        1 => format!("it follows the curve {}, which no longer exists", named[0]),
+        _ => format!("it follows the curves {}, which no longer exist", named.join(", ")),
+    }
+}
+
+/// A channel following fewer sensors than its curve names.
+pub(crate) fn no_value_text(names: &[&str]) -> String {
+    format!("no value from {}: it follows its other sensors meanwhile", names.join(", "))
+}
+
+/// A fan left to its maker's program (iCUE) while it runs.
+pub(crate) fn left_to_text(app: &str) -> String {
+    format!("{app} runs, so the fan is left to it")
+}
 
 /// How sending a channel its exit setting went.
 enum Released {
@@ -191,6 +302,8 @@ pub struct FanManager {
     /// A game's auto-profile rule keeps Candela off PawnIO, so the CPU temperature
     /// it reads is gone on purpose (see [`FanManager::set_game_cpu`]).
     game_cpu: AtomicBool,
+    /// When that pause last ended.
+    game_cpu_ended: Mutex<Option<Instant>>,
     /// Whether this PC gives a processor temperature at all ([`CpuTemp`]).
     cpu_temp: Mutex<CpuTemp>,
     /// The graphics cards' fans ([`gpu`]).
@@ -226,6 +339,11 @@ impl FanManager {
         *lock(&self.records) = crate::guard::records::Kept::open(config, demo);
     }
 
+    /// Why the channels taken over aren't all recorded for the emergency service now.
+    pub fn records_trouble(&self) -> Option<String> {
+        lock(&self.records).trouble().map(str::to_string)
+    }
+
     /// The service stops and its devices' workers have handed the fans back: the
     /// records of the channels that got their exit settings go (those of the devices
     /// `left`, which said so, and those no longer managed whose exit setting got
@@ -258,7 +376,23 @@ impl FanManager {
     /// `FanSafety::game_cpu_temp`, so they don't run at their fallback speed
     /// for the whole game.
     pub fn set_game_cpu(&self, paused: bool) {
-        self.game_cpu.store(paused, Ordering::Relaxed);
+        if self.game_cpu.swap(paused, Ordering::Relaxed) && !paused {
+            *lock(&self.game_cpu_ended) = Some(Instant::now());
+        }
+    }
+
+    /// Whether a game's rule keeps Candela off PawnIO now, or did so less than `grace`
+    /// before `now`: the readings it stops aren't lost meanwhile (alerts).
+    pub fn kernel_paused(&self, now: Instant, grace: Duration) -> bool {
+        self.game_cpu.load(Ordering::Relaxed)
+            || lock(&self.game_cpu_ended).is_some_and(|t| now.saturating_duration_since(t) < grace)
+    }
+
+    /// Whether `signal` is one that a game's rule stops with PawnIO: the processor's
+    /// temperatures, the motherboard chip's readings, an NVIDIA card's hot spot and memory.
+    pub fn read_through_kernel(&self, signal: &str) -> bool {
+        let cpu = safety::part_of(signal, None).or_else(|| lock(&self.critical).part_known(signal)) == Some(safety::Part::Cpu);
+        cpu || matches!(signal, "gpu.hotspot" | "gpu.vram_temp") || signal.starts_with("sensor:superio/")
     }
 
     /// Each of `channels`' speed now (device and channel ids), read at once.
@@ -501,8 +635,8 @@ pub fn tick(state: &AppState) {
                 .cloned()
                 .unwrap_or_default();
             // A fan channel the user named a pump counts as one.
-            let named_pump = measured::named_pump(ch, saved.label.as_deref());
-            let counted = measured::counted(ch, saved.label.as_deref());
+            let named_pump = measured::named_pump(ch, saved.says_pump());
+            let counted = measured::counted(ch, saved.says_pump());
             let ch = &counted;
             // With the curves it follows, shared ones among them.
             let Running { mut cfg, mut lines } = curves::in_force(&saved, id, ch, &curves, &unfit);
@@ -548,15 +682,15 @@ pub fn tick(state: &AppState) {
                     .then(|| snap.status.error.clone().unwrap_or_else(|| NOT_RUNNING.into()));
                 let error = (fan_state == FanState::Error).then(|| {
                     if snap.handed_back && candela_gpu::fans::is_gpu_id(id) {
-                        "its lighting is handed back: the card's own control runs it".to_string()
+                        LIGHTING_HANDED_BACK.to_string()
                     } else if snap.handed_back {
-                        "the device is handed back".to_string()
+                        HANDED_BACK.to_string()
                     } else if enabled.get(id) == Some(&false) {
-                        "the device is disabled".to_string()
+                        DISABLED.to_string()
                     } else {
                         match &snap.status.error {
                             Some(e) => format!("the device is not running: {e}"),
-                            None => "the device is not running".to_string(),
+                            None => NOT_RUNNING.to_string(),
                         }
                     }
                 });
@@ -596,7 +730,7 @@ pub fn tick(state: &AppState) {
                     .iter()
                     .filter_map(|s| {
                         let v = *checked.entry(s.clone()).or_insert_with(|| {
-                            let raw = signals.get_fresh(s, SENSOR_MAX_AGE).map(f64::from);
+                            let raw = signals.get_current(s, SENSOR_MAX_AGE).map(f64::from);
                             inputs.take(s, raw, temperature.is(s), now)
                         });
                         if v.is_none() && game_cpu.as_ref().is_some_and(|is_cpu| is_cpu(s)) {
@@ -679,7 +813,7 @@ pub fn tick(state: &AppState) {
     if snaps.iter().any(told_temperatures) {
         let [cpu, gpu] = ["cpu.temp", "gpu.temp"].map(|name| {
             let v = *checked.entry(name.to_string()).or_insert_with(|| {
-                let raw = signals.get_fresh(name, SENSOR_MAX_AGE).map(f64::from);
+                let raw = signals.get_current(name, SENSOR_MAX_AGE).map(f64::from);
                 inputs.take(name, raw, true, now)
             });
             // A game's rule keeps Candela off PawnIO: assumed, as for the curves.
@@ -739,8 +873,8 @@ pub fn tick(state: &AppState) {
         }
         for ch in &snap.fan_channels {
             let key = (device.clone(), ch.id.clone());
-            let label = configs.get(&device).and_then(|m| m.get(&ch.id)).and_then(|c| c.label.as_deref());
-            let counted = measured::counted(ch, label);
+            let pump = configs.get(&device).and_then(|m| m.get(&ch.id)).is_some_and(FanConfig::says_pump);
+            let counted = measured::counted(ch, pump);
             let ch = &counted;
             if going.contains(&key) && let Some(ctl) = controllers.get_mut(&key) {
                 tell(ctl, &ch.id, true);
@@ -817,11 +951,7 @@ pub fn tick(state: &AppState) {
                     // One of its curves is gone, and asks for its fallback speed.
                     let error = error.or_else(|| {
                         let ids = lost_curves.get(&key).filter(|_| step.managed)?;
-                        let named: Vec<String> = ids.iter().map(|id| format!("{id:?}")).collect();
-                        Some(match ids.len() {
-                            1 => format!("it follows the curve {}, which no longer exists", named[0]),
-                            _ => format!("it follows the curves {}, which no longer exist", named.join(", ")),
-                        })
+                        Some(lost_curves_text(ids))
                     });
                     // Following fewer sensors than its curve names.
                     let error = error.or_else(|| {
@@ -832,12 +962,9 @@ pub fn tick(state: &AppState) {
                             .collect();
                         // (A curve left without a sensor asks for the fallback speed;
                         // the state says so if that is the highest.)
-                        Some(format!(
-                            "no value from {}: it follows its other sensors meanwhile",
-                            names.join(", ")
-                        ))
+                        Some(no_value_text(&names))
                     });
-                    let left_to = || left_to.map(|app| format!("{app} runs, so the fan is left to it"));
+                    let left_to = || left_to.map(|app| left_to_text(&app));
                     let error = if step.managed {
                         error
                     } else {
@@ -1272,7 +1399,7 @@ fn critical_override(
     let used = crate::calculated::expand(&lock(&state.config).calculated_sensors, used);
     lock(&state.fans.followed).clone_from(&used);
     let reading = sensor_reading(state);
-    let value = |name: &str| signals.get_fresh(name, SENSOR_MAX_AGE).map(f64::from);
+    let value = |name: &str| signals.get_current(name, SENSOR_MAX_AGE).map(f64::from);
     let mut temps = safety::temperatures(&used, &reading, &value);
     let mut o = lock(&state.fans.critical);
     let in_use = o.parts_in_use(&used, &reading);
@@ -1335,7 +1462,7 @@ fn critical_override(
 /// another program puts on the bus under the same name.
 fn own_coolant(state: &AppState, signals: &candela_core::SignalBus) -> Vec<(String, f64)> {
     let mut out = Vec::new();
-    if signals.get_fresh("aio.coolant_temp", SENSOR_MAX_AGE).is_some() {
+    if signals.get_current("aio.coolant_temp", SENSOR_MAX_AGE).is_some() {
         for s in state.lcds.snapshot() {
             for (name, v) in &s.readings {
                 if name == "aio.coolant_temp" {
@@ -1583,6 +1710,7 @@ fn channel_view(
         "channel": ch.id,
         "name": ch.name,
         "label": eff.label,
+        "connected": eff.connected,
         "kind": ch.kind,
         "fans": ch.fans,
         "has_rpm": ch.has_rpm,
@@ -1649,11 +1777,14 @@ fn channel_views(state: &AppState) -> Vec<Value> {
                 .and_then(|m| m.get(&ch.id))
                 .cloned()
                 .unwrap_or_default();
-            // (A fan channel the user named a pump shows as one.)
-            let counted = measured::counted(ch, saved.label.as_deref());
+            // (A fan channel the user says has a pump shows as one.)
+            let counted = measured::counted(ch, saved.says_pump());
+            let pump_header = ch.kind == FanKind::Pump;
             let ch = &counted;
             let st = status.get(&(snap.info.id.clone(), ch.id.clone()));
             let mut v = channel_view(&snap, &name, ch, &saved, st);
+            // Its device says it is a pump's: "Connected here" can't make it a fan.
+            v["pump_header"] = json!(pump_header);
             preset_view(&mut v, &in_force, &snap.info.id, ch, &cfg.fan_curves, &unfit);
             measure::extend_view(state, &mut v, &snap, ch, &cfg.fan_measured, &in_force, st);
             gpu::extend_view(state, &mut v, &snap.info.id, &ch.id);
@@ -1684,7 +1815,7 @@ fn short_name(signal: &str) -> Option<&'static str> {
 fn sensor_list(state: &AppState, wanted: &[String]) -> Vec<Value> {
     let bus = lock(&state.signals).clone();
     let fresh = |name: &str| {
-        bus.get_fresh(name, SENSOR_MAX_AGE)
+        bus.get_current(name, SENSOR_MAX_AGE)
             .map(|v| round1(f64::from(v)))
     };
     let mut listed = HashSet::new();
@@ -1771,6 +1902,13 @@ fn sensor_list(state: &AppState, wanted: &[String]) -> Vec<Value> {
             fresh(w),
         );
     }
+    // A curve's axis spans a reading's usual range (a graphics card 0 to 600 W),
+    // not what it reads at this moment.
+    for v in &mut out {
+        if let Some(d) = catalog.iter().find(|d| v["id"] == d.name.as_str()) {
+            v["range"] = json!(d.range);
+        }
+    }
     out
 }
 
@@ -1804,9 +1942,19 @@ pub fn view_all(state: &AppState) -> Value {
     wanted.dedup();
     // How long ago fan control last ran (about once a second while it is alive).
     let tick_age_s = lock(&state.fans.ticked).map(|t| round1(t.elapsed().as_secs_f64()));
+    // Devices with fan settings whose fans aren't there: not found, or failed to open.
+    let missing: Vec<Value> = missing_now(state)
+        .into_iter()
+        .map(|m| {
+            let channels: Vec<Value> =
+                m.channels.iter().map(|(id, label, managed)| json!({ "channel": id, "label": label, "managed": managed })).collect();
+            json!({ "device": m.device, "device_name": m.device_name, "error": m.error, "channels": channels })
+        })
+        .collect();
     json!({
         "tick_age_s": tick_age_s,
         "channels": channels,
+        "missing": missing,
         "curves": cfg.fan_curves.iter().map(|c| curve_view(&cfg, c)).collect::<Vec<_>>(),
         "sensors": sensor_list(state, &wanted),
         "presets": presets_view(),
@@ -1842,7 +1990,7 @@ pub fn too_hot(state: &AppState) -> Vec<(Part, f64)> {
     }
     let used = crate::calculated::expand(&calculated, used);
     let reading = sensor_reading(state);
-    let value = |name: &str| lock(&state.signals).get_fresh(name, SENSOR_MAX_AGE).map(f64::from);
+    let value = |name: &str| lock(&state.signals).get_current(name, SENSOR_MAX_AGE).map(f64::from);
     let temps = safety::temperatures(&used, &reading, &value);
     let fans = full_speed(state);
     let mut heat = lock(&state.fans.alert_heat);
@@ -2110,7 +2258,7 @@ pub fn put(
         let mut new = current
             .patched(&patch)
             .and_then(|c| {
-                let ch = measured::counted(&ch, c.label.as_deref());
+                let ch = measured::counted(&ch, c.says_pump());
                 c.normalize(&ch)
             })
             .map_err(PutError::Invalid)?;
@@ -2129,9 +2277,11 @@ pub fn put(
     tick(state);
     let cfg = lock(&state.config).clone();
     let saved = cfg.fans[device][channel].clone();
-    let ch = measured::counted(&ch, saved.label.as_deref());
+    let pump_header = ch.kind == FanKind::Pump;
+    let ch = measured::counted(&ch, saved.says_pump());
     let st = status_of(state, &(device.to_string(), channel.to_string()));
     let mut v = channel_view(&snap, &device_name(&cfg, &snap), &ch, &saved, Some(&st));
+    v["pump_header"] = json!(pump_header);
     let in_force = profiles::overlaid(state, cfg.fans.clone(), &cfg.fan_curves);
     measure::extend_view(state, &mut v, &snap, &ch, &cfg.fan_measured, &in_force, Some(&st));
     gpu::extend_view(state, &mut v, device, channel);

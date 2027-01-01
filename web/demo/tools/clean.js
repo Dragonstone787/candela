@@ -48,6 +48,12 @@ const screen = (lcd) => {
   return lcd;
 };
 
+/** Without the games that light through a maker's program: the website's demo has no pages for them. @param {any[]} games */
+const ownGames = (games) => games.filter((g) => g.kind !== 'maker' && g.status?.info?.source !== 'maker');
+
+/** A value of such a game, which the catalogue of signals names by it. @param {{ name: string }} s */
+const ownSignal = (s) => !/^(icue|steelseries)_/.test(s.name);
+
 /** The game that runs on the made-up PC; the browser puts its values in (../game.js). @param {any} g */
 const played = (g) => {
   if (g.id !== 'wt') return;
@@ -67,6 +73,7 @@ const BY_PATH = {
   '/api/lcds': (d) => d.map(screen),
   '/api/signals': (d) => {
     for (const [k, v] of Object.entries(d.signals)) d.signals[k] = still(k, v);
+    d.catalog = d.catalog.filter(ownSignal);
     for (const s of d.sensors) put(s, { min: d.signals[s.name] ?? null, max: d.signals[s.name] ?? null });
     return d;
   },
@@ -106,10 +113,12 @@ const BY_PATH = {
   },
   '/api/mqtt': (d) => put(d, { default_name: 'Demo PC', node_id: 'demo_pc' }),
   '/api/adapters': (d) => {
+    d.adapters = ownGames(d.adapters);
     d.adapters.forEach(played);
     return put(d, { dir: folder('adapters') });
   },
   '/api/games': (d) => {
+    d.games = ownGames(d.games);
     d.games.forEach(played);
     return put(d, { recent_events: [] });
   },
@@ -131,7 +140,8 @@ const BY_PATH = {
   '/api/tray': (d) => put(d, { lines: [] }),
   '/api/gpu': (d) => {
     for (const card of d.gpus) moveCard(card, readings, RECORDED_AT);
-    return put(d, { start_switch_file: folder('no-gpu-apply') });
+    // The recording runs with --no-gpu-apply and finds no driver: neither is the demo's.
+    return put(d, { notes: [], start_switch: null, start_switch_file: folder('no-gpu-apply') });
   },
   '/api/gpu-test': (d) => {
     // The browser puts the card's values there (../graphics.js).

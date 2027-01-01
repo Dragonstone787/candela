@@ -27,6 +27,9 @@ const IDLE_INTERVAL: Duration = Duration::from_millis(250);
 const REBIND_DELAY: Duration = Duration::from_secs(1);
 /// Most datagrams read per poll, so a flood cannot stall the poll thread.
 const MAX_DATAGRAMS_PER_POLL: usize = 1024;
+/// With a `process`, the port is let go this long after the game ended, so wheel
+/// software and dashboards get it for other games meanwhile.
+const RELEASE_AFTER: Duration = Duration::from_secs(60);
 
 /// How datagrams are read.
 pub(crate) enum Format {
@@ -46,6 +49,8 @@ pub(crate) struct UdpSource {
     buf: Vec<u8>,
     /// Why the last binary datagram was ignored, and when.
     ignored: Option<(String, Instant)>,
+    /// Since when the game's process hasn't run while the port is held.
+    gone_since: Option<Instant>,
 }
 
 impl UdpSource {
@@ -58,6 +63,7 @@ impl UdpSource {
             next_bind: Instant::now(),
             buf: vec![0; 65_536],
             ignored: None,
+            gone_since: None,
         }
     }
 
@@ -83,6 +89,14 @@ impl UdpSource {
                          listen on this PC only",
                     );
                 }
+            }
+            // Only one program gets a port's datagrams.
+            Err(e) if e.kind() == ErrorKind::AddrInUse => {
+                self.core.diag.error(format!(
+                    "another program listens on udp://{}: only one of the two gets the game's data, and it has to pass it on to the other (retrying)",
+                    self.bind
+                ));
+                self.next_bind = now + REBIND_DELAY;
             }
             Err(e) => {
                 self.core
@@ -182,10 +196,22 @@ impl GameSource for UdpSource {
 
     fn poll(&mut self) -> GameUpdate {
         let now = Instant::now();
-        if self.socket.is_none() && now >= self.next_bind {
+        // With a `process`, the port is taken only while it runs, and let go a minute
+        // after it ended.
+        let active = self.core.process_ok();
+        if active {
+            self.gone_since = None;
+        } else if self.socket.is_some() {
+            let since = *self.gone_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= RELEASE_AFTER {
+                self.socket = None;
+                self.gone_since = None;
+                self.core.diag.log(format!("let go of udp://{} until the game runs again", self.bind));
+            }
+        }
+        if self.socket.is_none() && active && now >= self.next_bind {
             self.try_bind(now);
         }
-        let active = self.core.process_ok();
         for _ in 0..MAX_DATAGRAMS_PER_POLL {
             let Some(socket) = &self.socket else { break };
             match socket.recv_from(&mut self.buf) {
@@ -206,7 +232,9 @@ impl GameSource for UdpSource {
         }
         if !active {
             let process = self.core.process().unwrap_or_default().to_string();
-            self.core.diag.quiet_error(format!("waiting for {process} to run"));
+            self.core
+                .diag
+                .quiet_error(format!("waiting for {process} to run, then listening on udp://{}", self.bind));
             return self.core.update(false);
         }
         let running = self.core.fresh(now);
@@ -241,6 +269,7 @@ mod tests {
     use super::*;
     use crate::core::tests::core;
     use serde_json::json;
+    use std::sync::Arc;
 
     fn source(extra: Value, bind: SocketAddr) -> UdpSource {
         UdpSource::new(core("udp_json", extra), bind, Format::Json)
@@ -294,7 +323,7 @@ mod tests {
             let mut s = source(json!({}), addr);
             assert!(!s.poll().status.running);
             assert!(s.local_addr().is_none());
-            assert!(s.diagnostics().last_error.unwrap().contains("cannot listen"));
+            assert!(s.diagnostics().last_error.unwrap().contains("another program listens"));
             let before = s.next_bind;
             assert!(before > Instant::now(), "the next attempt waits");
             drop(holder);
@@ -307,6 +336,36 @@ mod tests {
             }
         }
         panic!("could not bind a freed port in five attempts");
+    }
+
+    #[test]
+    fn the_port_is_held_only_while_the_game_runs_and_a_minute_after() {
+        let processes = crate::process::ProcessWatcher::pretend();
+        let core = crate::core::tests::core_with("udp_json", json!({ "process": "f1_25.exe" }), Arc::clone(&processes));
+        let mut s = UdpSource::new(core, any_port(), Format::Json);
+        s.poll();
+        assert!(s.local_addr().is_none(), "not taken while the game doesn't run");
+        assert_eq!(s.diagnostics().last_error.as_deref(), Some("waiting for f1_25.exe to run, then listening on udp://127.0.0.1:0"));
+        processes.pretend_running(&["f1_25.exe"]);
+        s.poll();
+        assert!(s.local_addr().is_some(), "taken as soon as it runs");
+        processes.pretend_running(&[]);
+        s.poll();
+        assert!(s.local_addr().is_some(), "kept for a minute after it ended");
+        s.gone_since = Instant::now().checked_sub(RELEASE_AFTER);
+        s.poll();
+        assert!(s.local_addr().is_none(), "then let go");
+        assert!(s.diagnostics().log.iter().any(|l| l.starts_with("let go of udp://")));
+    }
+
+    #[test]
+    fn a_port_another_program_has_is_named_with_what_it_means() {
+        let holder = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let addr = holder.local_addr().unwrap();
+        let mut s = source(json!({}), addr);
+        s.poll();
+        let why = s.diagnostics().last_error.unwrap();
+        assert_eq!(why, format!("another program listens on udp://{addr}: only one of the two gets the game's data, and it has to pass it on to the other (retrying)"));
     }
 
     #[test]

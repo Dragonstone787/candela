@@ -590,6 +590,25 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
+    #[test]
+    fn the_date_is_read_back_right_on_every_day_of_the_year() {
+        // The display gets the text of `{date}` and reads weekday, day and month
+        // back out of it. Dates that change their words (another language) have to
+        // keep this right, or give this display numbers.
+        use crate::render::LocalTime;
+        use crate::render::time::field_text;
+        for month_first in [false, true] {
+            for month in 1..=12u8 {
+                for weekday in 0..7u8 {
+                    let day = 1 + (month * 7 + weekday) % 28;
+                    let t = LocalTime { year: 2026, month, day, weekday, hour: 12, minute: 0, second: 0, twelve_hour: false, month_first };
+                    let text = field_text("date", "", Some(&t)).unwrap();
+                    assert_eq!(date_parts(&text), (Some(usize::from(weekday)), Some(u32::from(day)), Some(u32::from(month))), "{text}");
+                }
+            }
+        }
+    }
+
     const WHITE: Paint = Paint {
         by_value: false,
         colour: Rgb::WHITE,

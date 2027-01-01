@@ -166,8 +166,10 @@ test('a file from elsewhere: what stays as on this PC, and every address it reac
 test('the notes of an import or a restore in the language on show, the reasons as the service says them', async () => {
   const { setLanguage } = await import('../js/lib/i18n.js');
   const { default: de } = await import('../js/i18n/de/settings.js');
+  // What every import warns of is in the shell's table, which the website always has.
+  const { default: shell } = await import('../js/i18n/de/shell.js');
   try {
-    setLanguage('de', de);
+    setLanguage('de', { ...de, 'shell.serviceNotes': shell['shell.serviceNotes'] });
     const lines = appliedLines({
       applied: ['sensors'], backup: { name: 'b.candela-setup' },
       notes: ['the alert Hot switches to no profile: there is no profile Raid', 'these alerts come in switched off, as they act on the PC\'s power: Hot, Hotter', 'a newer note'],

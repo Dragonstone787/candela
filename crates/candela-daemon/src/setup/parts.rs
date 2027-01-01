@@ -158,6 +158,8 @@ pub const FIELDS: &[(&str, Place)] = &[
     ("/fans", Place::In(Part::Fans)),
     ("/fan_curves", Place::In(Part::Fans)),
     ("/fan_measured", Place::ThisPc),
+    // The USB ports of this PC's twins.
+    ("/twins", Place::ThisPc),
     ("/fan_safety", Place::In(Part::Fans)),
     ("/profile_settings", Place::In(Part::Profiles)),
     ("/idle", Place::In(Part::Lighting)),

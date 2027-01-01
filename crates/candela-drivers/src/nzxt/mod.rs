@@ -241,8 +241,9 @@ const OPTION_STOP_COLOUR: &str = "stop_colour";
 const OTHER_SOFTWARE_NOTE: &str = "NZXT CAM drives these devices too, as do liquidctl, \
      CoolerControl, OpenRGB and SignalRGB: quit them while Candela runs, or each overwrites what \
      the other set.";
-const FAULT_NOTE: &str = "The cooler reports a fault of its liquid sensor, so Candela shows no \
-     liquid temperature, and the cooler may run its pump at full speed. A SATA power cable that \
+const FAULT: &str = "The cooler reports a fault of its liquid sensor.";
+const FAULT_NOTE: &str = "Without its liquid sensor Candela shows no liquid temperature, and the \
+     cooler may run its pump at full speed. A SATA power cable that \
      isn't plugged into the cooler is one known cause; switching the PC off at the power supply \
      for a few minutes cleared it for several users.";
 const DISPUTED_NOTE: &str = "The sources disagree about this device's lighting, and the one \
@@ -1468,12 +1469,22 @@ fn no_reply_lights() -> Lights {
 }
 
 impl<I: HidIo> Device for Nzxt<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // A Kraken reads its liquid; a controller has none.
+        let coolant = matches!(self.model.cooling, Cooling::Kraken { .. });
+        candela_core::Facts { coolant, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
 
     fn zones(&self) -> &[ZoneInfo] {
         &self.zones
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.readings.fault.then(|| FAULT.to_string())
     }
 
     fn capabilities(&self) -> Capabilities {

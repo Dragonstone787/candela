@@ -103,17 +103,18 @@ export class CdButton extends CdElement {
     if (this.busy) cls.push('busy');
     const text = this.busy && this.busyLabel ? this.busyLabel : this.label;
     const mark = this.busy ? html`<span class="kit-spin" aria-hidden="true"></span>` : this.icon ? icon(this.icon) : nothing;
-    const name = only ? this.label : this.fullLabel || nothing;
+    // An icon alone is named by its long name where it has one ("Remove Spotify").
+    const name = only ? this.fullLabel || this.label : this.fullLabel || nothing;
     if (this.href) {
       return html`<a class=${cls.filter(Boolean).join(' ')} href=${this.href} aria-label=${name}
-        title=${only ? this.label : nothing}>${mark}${only ? nothing : html`<span>${text}</span>`}</a>`;
+        title=${only ? name : nothing}>${mark}${only ? nothing : html`<span>${text}</span>`}</a>`;
     }
     return html`<button type=${this.type === 'submit' ? 'submit' : 'button'} class=${cls.filter(Boolean).join(' ')}
       ?disabled=${this.disabled}
       aria-disabled=${this.busy ? 'true' : nothing}
       aria-busy=${this.busy ? 'true' : nothing}
       aria-label=${name}
-      title=${only ? this.label : nothing}
+      title=${only ? name : nothing}
       aria-pressed=${this.pressed === undefined ? nothing : String(this.pressed)}
     >${mark}${only ? nothing : html`<span>${text}</span>`}</button>`;
   }

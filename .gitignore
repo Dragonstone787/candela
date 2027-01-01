@@ -10,3 +10,5 @@
 *.pid
 *.conflict
 __pycache__/
+/site/node_modules
+/demo/

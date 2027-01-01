@@ -231,7 +231,8 @@ describe('Audio › a device’s page', { skip }, () => {
     assert.deepEqual(await pane.locator('.afx-rows > cd-setting-row').evaluateAll((r) => r.map((x) => x.id.replace('setting-', ''))), ['afx-plugin', 'afx-enabled', 'afx-preset']);
     assert.equal(await pane.getByRole('group', { name: 'Effects in the order they run' }).count(), 1);
     assert.deepEqual((await chain(pane)).map((c) => [c[0], c[1], c[3]]), [
-      ['eq', 'Equaliser', 'true'], ['compressor', 'Compressor', 'false'], ['limiter', 'Limiter', 'false'], ['gain', 'Output gain', 'false'],
+      ['pre_gain', 'Before the equaliser', 'false'], ['eq', 'Equaliser', 'true'], ['compressor', 'Compressor', 'false'], ['limiter', 'Limiter', 'false'],
+      ['gain', 'Output gain', 'false'],
     ]);
     assert.deepEqual(await pane.locator('.afx-editor cd-setting-row').evaluateAll((r) => r.map((x) => x.id)), ['setting-afx-eq']);
     // An output's own limits: the gain from -30 to +12 dB.
@@ -248,7 +249,7 @@ describe('Audio › a device’s page', { skip }, () => {
     await pane.getByRole('radiogroup', { name: 'Preset' }).getByRole('radio', { name: 'Night' }).check();
     await until(page, saved, 'afx-preset');
     await stage(pane, 'compressor');
-    const threshold = pane.locator('cd-slider[data-role="afx-compressor-threshold_db"] input[type="number"]');
+    const threshold = pane.locator('cd-slider[data-role="afx-compressor-threshold_db"] input.num');
     await threshold.fill('-30');
     await threshold.press('Enter');
     await until(page, saved, 'afx-compressor');
@@ -305,7 +306,7 @@ describe('Audio › a device’s page', { skip }, () => {
     assert.match(await rowText(pane.locator('#setting-afx-declick')), /mouse and keyboard clicks/);
     assert.equal(await pane.locator('cd-slider[data-role="afx-declick-strength"]').getAttribute('unit'), '%');
     await stage(pane, 'noise');
-    assert.match(await rowText(pane.locator('#setting-afx-noise')), /Light: little CPU\. Strong: better, more CPU\./);
+    assert.match(await rowText(pane.locator('#setting-afx-noise')), /Light \(RNNoise\): little CPU\. Strong: better, more CPU\./);
     await stage(pane, 'gate');
     assert.deepEqual(await pane.getByRole('radiogroup', { name: 'Opens on' }).getByRole('radio').evaluateAll((r) => r.map((x) => x.closest('label')?.textContent?.trim())),
       ['Voice', 'Level']);
@@ -317,7 +318,7 @@ describe('Audio › a device’s page', { skip }, () => {
     };
     await stage(pane, 'input_gain');
     // The input gain's editor is the Volume: with the automatic level on (Clean voice's), how loud the voice comes out.
-    const gain = pane.locator('cd-slider[data-role="afx-volume"] input[type="number"]');
+    const gain = pane.locator('cd-slider[data-role="afx-volume"] input.num');
     await gain.fill('-26');
     await gain.press('Enter');
     await until(page, saved, 'afx-input-gain');
@@ -448,7 +449,7 @@ describe('Audio › a device’s page', { skip }, () => {
 
     // An output: added, busy meanwhile, then running.
     let dialog = page.locator('.au-panel[data-device="spk"]');
-    assert.equal(await text(dialog.locator('[data-role="afx-status"]')), `${DEMO}.`);
+    assert.equal(await text(dialog.locator('[data-role="afx-status"]')), 'Demo: the audio plugin is only pretended here.', 'the page’s own sentence, translated, not the service’s');
     const row = dialog.locator('#setting-afx-plugin');
     assert.match(await text(row), /Not on this device yet\./);
     assert.doesNotMatch(await text(row), /Voice Clarity/, 'nothing of microphones on an output');

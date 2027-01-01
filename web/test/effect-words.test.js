@@ -59,6 +59,8 @@ test('events read as what happens, never as their ids', () => {
   assert.equal(eventWords('*').text, 'Any event');
   assert.equal(eventWords('key_press').text, 'Key press');
   assert.equal(eventWords('').text, 'No event chosen');
+  assert.equal(eventWords('on_beat', { rules: [{ event: 'on_beat', signal: 'audio.beat', above: 0.5 }] }).text, 'On the beat');
+  assert.equal(ruleWords({ event: 'music_starts', signal: 'audio.level', above: 0.15 }), 'When the music starts');
   assert.equal(ruleWords({ event: 'x', signal: 'gpu.temp', below: 30 }, ctx), 'GPU temperature under 30 °C');
   assert.equal(ruleWords({ event: 'x', signal: 'gpu.temp', above: 50, below: 50 }, ctx), 'GPU temperature crosses 50 °C');
 });

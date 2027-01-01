@@ -49,6 +49,11 @@ pub struct RenderContext<'a> {
     /// effect showing the moment the first one shows (see
     /// [`Engine::render_grid`](crate::Engine::render_grid)).
     pub hold_clock: bool,
+    /// The width of the space `leds` are in over its height, as it really is: a
+    /// device scene's device (a keyboard about 3), 1 on the canvas, which is
+    /// square. Positions stay 0..=1 either way; rings, spirals, blotches, plasma
+    /// and angles use it so circles stay round (see [`Space`]).
+    pub aspect: f32,
 }
 
 impl<'a> RenderContext<'a> {
@@ -66,6 +71,7 @@ impl<'a> RenderContext<'a> {
             mask: None,
             shown: None,
             hold_clock: false,
+            aspect: 1.0,
         }
     }
 
@@ -611,6 +617,7 @@ pub fn build(spec: &EffectSpec) -> Result<Box<dyn Effect>, String> {
             let palette = Palette::from_spec(&palette)?;
             Box::new(Watercolour {
                 bands: bands_of(&palette),
+                round: comes_round(&palette),
                 palette,
                 speed: Knob::new(speed),
                 size: if size.is_finite() { size.clamp(0.1, 10.0) } else { 1.0 },
@@ -634,12 +641,16 @@ pub fn build(spec: &EffectSpec) -> Result<Box<dyn Effect>, String> {
             palette,
             speed,
             scale,
-        } => Box::new(Plasma {
-            palette: Palette::from_spec(&palette)?,
-            speed: Knob::new(speed),
-            scale,
-            t: 0.0,
-        }),
+        } => {
+            let palette = Palette::from_spec(&palette)?;
+            Box::new(Plasma {
+                round: comes_round(&palette),
+                palette,
+                speed: Knob::new(speed),
+                scale,
+                t: 0.0,
+            })
+        }
         EffectSpec::Fire {
             palette,
             intensity,
@@ -696,6 +707,7 @@ pub fn build(spec: &EffectSpec) -> Result<Box<dyn Effect>, String> {
             background: Color::from_rgb8(background),
             phase: 0.0,
             back: false,
+            band: None,
         }),
         EffectSpec::Rain {
             colors,
@@ -747,16 +759,88 @@ fn direction(angle_deg: f32) -> (f32, f32) {
     (c, s)
 }
 
-fn project(led: &LedPoint, dir: (f32, f32)) -> f32 {
-    led.x * dir.0 + led.y * dir.1
+/// The space a layer's LEDs are in, for shapes that keep their proportions (see
+/// [`RenderContext::aspect`]): positions scaled so that the longer side is 1 and
+/// the other as long as it really is. On the square canvas it changes nothing.
+#[derive(Clone, Copy)]
+struct Space {
+    ax: f32,
+    ay: f32,
 }
 
-/// Range of `project` over the unit square, to normalise projections to 0..=1.
+impl Space {
+    fn of(ctx: &RenderContext<'_>) -> Self {
+        let a = if ctx.aspect.is_finite() && ctx.aspect > 0.0 { ctx.aspect } else { 1.0 };
+        if a >= 1.0 { Self { ax: 1.0, ay: 1.0 / a } } else { Self { ax: a, ay: 1.0 } }
+    }
+
+    /// An LED's place in it.
+    fn at(&self, led: &LedPoint) -> (f32, f32) {
+        (led.x * self.ax, led.y * self.ay)
+    }
+
+    /// How far along `dir` an LED is in it.
+    fn project(&self, led: &LedPoint, dir: (f32, f32)) -> f32 {
+        let (x, y) = self.at(led);
+        x * dir.0 + y * dir.1
+    }
+
+    /// [`projection_range`] over it.
+    fn range(&self, dir: (f32, f32)) -> (f32, f32) {
+        projection_range((dir.0 * self.ax, dir.1 * self.ay))
+    }
+}
+
+/// Range of a projection along `dir` over the unit square, to normalise projections to 0..=1.
 fn projection_range(dir: (f32, f32)) -> (f32, f32) {
     let corners = [0.0, dir.0, dir.1, dir.0 + dir.1];
     let lo = corners.iter().copied().fold(f32::INFINITY, f32::min);
     let hi = corners.iter().copied().fold(f32::NEG_INFINITY, f32::max);
     (lo, (hi - lo).max(1e-6))
+}
+
+/// The widest step between neighbouring LEDs of one zone (a strip, a ring, a fan)
+/// along `at`, a place along a band's way, over the LEDs `lit`: a band narrower
+/// than this falls between them and nothing lights for a moment. 0 when no zone
+/// has two LEDs apart that way. Gaps between zones and devices don't count: it is
+/// dark there anyway.
+pub(crate) fn neighbour_gap(leds: &[LedPoint], lit: impl Fn(usize) -> bool, at: impl Fn(&LedPoint) -> f32) -> f32 {
+    let mut zones: std::collections::HashMap<(u32, u32), Vec<f32>> = std::collections::HashMap::new();
+    for (i, led) in leds.iter().enumerate() {
+        let p = at(led);
+        if lit(i) && p.is_finite() {
+            zones.entry((u32::from(led.device), u32::from(led.zone))).or_default().push(p);
+        }
+    }
+    let mut gap = 0.0f32;
+    for places in zones.values_mut() {
+        places.sort_by(f32::total_cmp);
+        for w in places.windows(2) {
+            gap = gap.max(w[1] - w[0]);
+        }
+    }
+    gap
+}
+
+/// A band (a sweep, a ripple's ring) fitted to the LEDs it crosses: at least as
+/// wide as the step between neighbouring LEDs, so one of them always shows it,
+/// and dimmer for it, so it gives about the light it would.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Band {
+    pub width: f32,
+    /// How bright its middle is, 0..=1.
+    pub peak: f32,
+}
+
+impl Band {
+    /// A band `width` wide over LEDs `gap` apart (see [`neighbour_gap`]).
+    pub(crate) fn fit(width: f32, gap: f32) -> Self {
+        let wide = width.max(gap.min(0.5));
+        Self {
+            width: wide,
+            peak: if wide > 0.0 { (width / wide).sqrt() } else { 1.0 },
+        }
+    }
 }
 
 /// A centre coordinate in 0..=1, or the middle for a bad value.
@@ -815,6 +899,17 @@ fn there_and_back(pos: f32, steps: f32, softness: f32) -> f32 {
     1.0 - (2.0 * y - 1.0).abs()
 }
 
+/// The colour at `pos` of a palette walked round and round if it comes `round`,
+/// else there and back, so its two different ends never meet: once there in each
+/// unit of `pos` either way, so the colours change as fast. (It repeats every 2.)
+fn palette_walk(palette: &Palette, round: bool, pos: f32) -> Color {
+    if round {
+        palette.sample_wrapped(pos)
+    } else {
+        palette.sample(there_and_back(pos * 0.5, 1.0, 1.0))
+    }
+}
+
 /// How far wet paint pushes a wave's colours along at an LED, about -1..=1: slow
 /// noise whose time goes round a circle once a lap (the cosine and sine of the
 /// wave's phase), so the wave still comes round exactly.
@@ -854,9 +949,10 @@ impl Effect for Gradient {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Color]) {
         let speed = self.speed.get(ctx.signals, ctx.dt);
         advance(&mut self.phase, speed, ctx.clock_dt());
-        let (lo, span) = projection_range(self.dir);
+        let sp = Space::of(ctx);
+        let (lo, span) = sp.range(self.dir);
         for (o, led) in shown_leds(ctx, out) {
-            let pos = (project(led, self.dir) - lo) / span;
+            let pos = (sp.project(led, self.dir) - lo) / span;
             let t = pos * self.scale - self.phase as f32;
             // The far end of a lap is the palette's last colour, not the first of
             // the next lap: the last LED of a still gradient sits exactly there.
@@ -921,15 +1017,12 @@ struct RainbowWave {
 
 impl RainbowWave {
     /// Where an LED sits along the wave, before the scroll: one unit is one rainbow.
-    fn position(&self, led: &LedPoint, lo: f32, span: f32, reach: f32) -> f32 {
+    fn position(&self, sp: Space, led: &LedPoint, lo: f32, span: f32, reach: f32) -> f32 {
+        let (dx, dy) = ((led.x - self.center.0) * sp.ax, (led.y - self.center.1) * sp.ay);
         match self.shape {
-            WaveShape::Straight => (project(led, self.dir) - lo) / span * self.scale,
-            WaveShape::Radial => {
-                let (dx, dy) = (led.x - self.center.0, led.y - self.center.1);
-                dx.hypot(dy) / reach * self.scale
-            }
+            WaveShape::Straight => (sp.project(led, self.dir) - lo) / span * self.scale,
+            WaveShape::Radial => dx.hypot(dy) / reach * self.scale,
             WaveShape::Spiral => {
-                let (dx, dy) = (led.x - self.center.0, led.y - self.center.1);
                 // One whole rainbow per turn round the centre, so the seam where the
                 // angle wraps lines up.
                 let around = (dy.atan2(dx) - self.turn) / std::f32::consts::TAU;
@@ -943,15 +1036,16 @@ impl Effect for RainbowWave {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Color]) {
         let speed = self.speed.get(ctx.signals, ctx.dt);
         advance(&mut self.phase, speed, ctx.clock_dt());
-        let (lo, span) = projection_range(self.dir);
+        let sp = Space::of(ctx);
+        let (lo, span) = sp.range(self.dir);
         // The farthest corner of the canvas from the centre.
         let (cx, cy) = self.center;
-        let reach = cx.max(1.0 - cx).hypot(cy.max(1.0 - cy)).max(1e-3);
+        let reach = (cx.max(1.0 - cx) * sp.ax).hypot(cy.max(1.0 - cy) * sp.ay).max(1e-3);
         let phase = self.phase as f32;
         let turn = (std::f64::consts::TAU * self.phase).sin_cos();
         let turn = (turn.1, turn.0);
         for (o, led) in shown_leds(ctx, out) {
-            let mut pos = self.position(led, lo, span, reach) - phase;
+            let mut pos = self.position(sp, led, lo, span, reach) - phase;
             if self.flow > 0.0 {
                 pos += self.flow * 0.3 * paint_flow(led, turn);
             }
@@ -995,6 +1089,8 @@ impl Effect for RainbowWave {
 struct Watercolour {
     palette: Palette,
     bands: f32,
+    /// Its palette comes round: it goes round it, else there and back.
+    round: bool,
     speed: Knob,
     size: f32,
     softness: f32,
@@ -1009,19 +1105,30 @@ impl Effect for Watercolour {
         self.t += f64::from(self.speed.get(ctx.signals, ctx.dt)) * f64::from(ctx.clock_dt());
         let t = self.t;
         let f = f64::from(2.0 / self.size);
-        // The colours drift slowly round the palette, once every 40 units of the clock.
-        let drift = (t * 0.025).rem_euclid(1.0) as f32;
+        // The colours drift slowly round the palette, once every 40 units of the clock
+        // (there and back in 80).
+        let drift = (t * 0.025).rem_euclid(2.0) as f32;
+        let sp = Space::of(ctx);
         for (o, led) in shown_leds(ctx, out) {
-            let (x, y) = (f64::from(led.x) * f, f64::from(led.y) * f);
+            let (x, y) = sp.at(led);
+            let (x, y) = (f64::from(x) * f, f64::from(y) * f);
             // The paper is wet: the paint's shape is pushed about by a slower flow
             // (domain warping), so blotches stretch and curl instead of drifting.
             let wx = f64::from(noise3_f64(x * 0.5 + 17.3, y * 0.5, t * 0.21));
             let wy = f64::from(noise3_f64(x * 0.5, y * 0.5 - 41.7, t * 0.21 + 9.1));
             let n = fbm3_f64(x + wx * 1.1, y + wy * 1.1, t * 0.35, 3);
-            let (pos, edge) = soft_bands(n * 0.9 + 0.5 + drift, self.bands, self.softness);
+            let pos = n * 0.9 + 0.5 + drift;
+            // A palette whose ends differ is walked there and back, so they never meet.
+            let (pos, edge) = if self.round {
+                soft_bands(pos, self.bands, self.softness)
+            } else {
+                let (y, edge) = soft_bands((pos * 0.5).rem_euclid(1.0), 2.0 * self.bands, self.softness);
+                (1.0 - (2.0 * y - 1.0).abs(), edge)
+            };
             // Pigment gathers where two colours meet: a darker rim, more so the crisper the paint.
             let rim = 1.0 - 0.35 * edge * (1.0 - self.softness);
-            *o = saturated(self.palette.sample_wrapped(pos), self.saturation).scale(rim);
+            let colour = if self.round { self.palette.sample_wrapped(pos) } else { self.palette.sample(pos) };
+            *o = saturated(colour, self.saturation).scale(rim);
         }
     }
 
@@ -1111,12 +1218,28 @@ impl Effect for Breathing {
         if self.phase > cycle * 1_000.0 {
             self.phase -= cycle * 1_000.0;
         }
-        let idx = self.phase.floor() as usize % self.colors.len();
+        let n = self.colors.len();
+        let idx = self.phase.floor() as usize % n;
         let frac = self.phase.fract() as f32;
         let wave = 0.5 - 0.5 * (std::f32::consts::TAU * frac).cos();
         // Ease in perceptual space so the fade looks even.
         let level = srgb_to_linear(self.min + (1.0 - self.min) * wave);
-        out.fill(self.colors[idx].scale(level));
+        // A breath that never goes dark fades to the next colour over its darkest
+        // third, so the colour doesn't jump; one that goes dark changes there.
+        const THIRD: f32 = 1.0 / 3.0;
+        let ease = |t: f32| t * t * (3.0 - 2.0 * t);
+        let colour = if self.min <= 0.0 || n < 2 {
+            self.colors[idx]
+        } else if frac >= 1.0 - THIRD / 2.0 {
+            let next = self.colors[(idx + 1) % n];
+            self.colors[idx].mix_oklab(next, ease((frac - (1.0 - THIRD / 2.0)) / THIRD))
+        } else if frac < THIRD / 2.0 {
+            let last = self.colors[(idx + n - 1) % n];
+            last.mix_oklab(self.colors[idx], ease(0.5 + frac / THIRD))
+        } else {
+            self.colors[idx]
+        };
+        out.fill(colour.scale(level));
     }
 
     fn is_static(&self) -> bool {
@@ -1154,6 +1277,8 @@ impl Effect for Breathing {
 
 struct Plasma {
     palette: Palette,
+    /// Its palette comes round: it goes round it, else there and back.
+    round: bool,
     speed: Knob,
     scale: f32,
     /// The effect's own clock (speed times seconds). Kept and used as an `f64`:
@@ -1166,11 +1291,14 @@ impl Effect for Plasma {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Color]) {
         self.t += f64::from(self.speed.get(ctx.signals, ctx.dt)) * f64::from(ctx.clock_dt());
         let s = 3.0 * self.scale;
-        // The palette drifts round once every 20 units of the clock.
-        let drift = (self.t * 0.05).rem_euclid(1.0) as f32;
+        // The palette drifts round once every 20 units of the clock (there and back
+        // in 40).
+        let drift = (self.t * 0.05).rem_euclid(2.0) as f32;
+        let sp = Space::of(ctx);
         for (o, led) in shown_leds(ctx, out) {
-            let n = fbm3_f64(f64::from(led.x * s), f64::from(led.y * s), self.t, 3);
-            *o = self.palette.sample_wrapped(n * 0.75 + 0.5 + drift);
+            let (x, y) = sp.at(led);
+            let n = fbm3_f64(f64::from(x * s), f64::from(y * s), self.t, 3);
+            *o = palette_walk(&self.palette, self.round, n * 0.75 + 0.5 + drift);
         }
     }
 
@@ -1407,6 +1535,8 @@ struct Sweep {
     phase: f64,
     /// It goes backwards (a speed below 0): the tail is on the other side.
     back: bool,
+    /// The band fitted to the LEDs it crosses, and for which (see [`Band`]).
+    band: Option<(Band, u64, usize, Option<Vec<bool>>)>,
 }
 
 impl Effect for Sweep {
@@ -1418,19 +1548,28 @@ impl Effect for Sweep {
         }
         // Backwards is the same way seen in a mirror.
         let phase = if self.back { 1.0 - self.phase as f32 } else { self.phase as f32 };
-        let (lo, span) = projection_range(self.dir);
+        let sp = Space::of(ctx);
+        let (lo, span) = sp.range(self.dir);
+        let fits = |b: &(Band, u64, usize, Option<Vec<bool>>)| b.1 == ctx.layout_gen && b.2 == ctx.leds.len() && b.3.as_deref() == ctx.mask;
+        if !self.band.as_ref().is_some_and(fits) {
+            let lit = |i: usize| ctx.mask.is_none_or(|m| m.get(i).copied().unwrap_or(false));
+            let gap = neighbour_gap(ctx.leds, lit, |led| (sp.project(led, self.dir) - lo) / span);
+            self.band = Some((Band::fit(self.width, gap), ctx.layout_gen, ctx.leds.len(), ctx.mask.map(<[bool]>::to_vec)));
+        }
+        let band = self.band.as_ref().map_or(Band { width: self.width, peak: 1.0 }, |b| b.0);
+        let width = band.width;
         // The band fades over its width in front, over the tail too behind it.
-        let glow = self.width + self.tail;
-        let center = phase * (1.0 + self.width + glow) - self.width;
+        let glow = width + self.tail;
+        let center = phase * (1.0 + width + glow) - width;
         for (o, led) in shown_leds(ctx, out) {
-            let pos = (project(led, self.dir) - lo) / span;
+            let pos = (sp.project(led, self.dir) - lo) / span;
             let (behind, ahead) = if self.bounce {
                 (past(phase * 2.0, pos, 2.0), past(-phase * 2.0, pos, 2.0))
             } else {
                 let behind = center - if self.back { 1.0 - pos } else { pos };
                 if behind < 0.0 { (f32::INFINITY, -behind) } else { (behind, f32::INFINITY) }
             };
-            let k = (1.0 - (behind / glow).min(ahead / self.width)).max(0.0);
+            let k = (1.0 - (behind / glow).min(ahead / width)).max(0.0) * band.peak;
             *o = self.background.lerp(self.color, k * k);
         }
     }
@@ -1510,15 +1649,16 @@ impl Effect for Rain {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Color]) {
         self.t += f64::from(self.speed.get(ctx.signals, ctx.dt)) * f64::from(ctx.clock_dt());
         let across = (-self.dir.1, self.dir.0);
-        let ((down_lo, down), (side_lo, side)) = (projection_range(self.dir), projection_range(across));
+        let sp = Space::of(ctx);
+        let ((down_lo, down), (side_lo, side)) = (sp.range(self.dir), sp.range(across));
         let stretch = self.length + RAIN_GAP;
         let last = self.colors.len() - 1;
         for (o, led) in shown_leds(ctx, out) {
-            let column = ((project(led, across) - side_lo) / side * RAIN_COLUMNS) as i32;
+            let column = ((sp.project(led, across) - side_lo) / side * RAIN_COLUMNS) as i32;
             let pace = 0.75 + 0.5 * random3(column, 0, 1);
             let way = self.t * f64::from(pace) + f64::from(random3(column, 0, 2)) * 8.0;
             // How many stretches have passed this LED, and how far the next one has.
-            let passed = (way - f64::from((project(led, self.dir) - down_lo) / down)) / f64::from(stretch);
+            let passed = (way - f64::from((sp.project(led, self.dir) - down_lo) / down)) / f64::from(stretch);
             let nth = passed.floor();
             let (into, nth) = ((passed - nth) as f32 * stretch, nth as i64 as i32);
             let mut k = 0.0;
@@ -1685,6 +1825,14 @@ impl Effect for Gauge {
                     });
                 }
                 let Some(steps) = &self.steps else { return };
+                // One step (a flat strip filled bottom to top): the colour at the value.
+                if steps.count == 1 {
+                    let colour = self.palette.sample(v);
+                    for (o, &k) in out.iter_mut().zip(&steps.step) {
+                        *o = if k == NOT_IN_ORDER { Color::TRANSPARENT } else { colour };
+                    }
+                    return;
+                }
                 let n = steps.count as f32;
                 let last = (steps.count - 1).max(1) as f32;
                 for (o, &k) in out.iter_mut().zip(&steps.step) {
@@ -1796,7 +1944,7 @@ impl ParamInfo {
         Self { marks: marks.to_vec(), ..self }
     }
 
-    fn shown_if(self, key: &'static str, values: &[&'static str]) -> Self {
+    pub(crate) fn shown_if(self, key: &'static str, values: &[&'static str]) -> Self {
         Self { shown_if: Some(ShownIf { key, values: values.to_vec() }), ..self }
     }
 }
@@ -1905,7 +2053,7 @@ pub fn catalog() -> Vec<EffectInfo> {
             kind: "rainbow_wave",
             retired: false,
             name: "Rainbow wave",
-            description: "Colours flowing across every device on the canvas: a rainbow, or any palette, straight, as a spiral or as rings.",
+            description: "A rainbow or a palette flowing across every device.",
             params: vec![
                 speed((-2.0, 2.0)),
                 info("shape", "Shape", Choice, None, "Straight bands, a spiral round a point, or rings out of a point")
@@ -1929,7 +2077,7 @@ pub fn catalog() -> Vec<EffectInfo> {
             kind: "watercolour",
             retired: false,
             name: "Watercolour",
-            description: "Soft blotches of colour drifting and bleeding into each other, like paint on wet paper.",
+            description: "Soft blotches of colour drifting into each other.",
             params: vec![
                 palette(),
                 speed((0.0, 1.0)),
@@ -2049,7 +2197,7 @@ pub fn catalog() -> Vec<EffectInfo> {
             kind: "chase",
             retired: false,
             name: "Chase",
-            description: "A comet running along every zone (around fan rings, along strips).",
+            description: "A comet running along every zone, fan ring or strip.",
             params: vec![
                 info("colors", "Colours (per zone)", Colors, None, ""),
                 speed((-3.0, 3.0)),
@@ -2116,14 +2264,14 @@ pub fn catalog() -> Vec<EffectInfo> {
             kind: "gauge",
             retired: false,
             name: "Gauge",
-            description: "Shows a live value, from a sensor or a game (War Thunder's fuel, say): a bar that fills, or one colour.",
+            description: "A live value from a sensor or game, as a bar or a colour.",
             params: vec![
                 info(
                     "value",
                     "Value",
                     Bindable,
                     Some((0.0, 1.0)),
-                    "Bind to a sensor or a game value, e.g. GPU temperature 30-90 °C or wt.fuel",
+                    "Bind to a sensor or a game value, e.g. GPU temperature 30-90 °C or War Thunder's fuel",
                 ),
                 palette(),
                 ParamInfo {
@@ -2137,7 +2285,7 @@ pub fn catalog() -> Vec<EffectInfo> {
                         "Direction",
                         Choice,
                         None,
-                        "along: each zone fills from its first LED; left_to_right and the like make one bar across the LEDs this layer lights, by where they sit; custom: in the order you pick on the device",
+                        "Along each zone: every zone fills from its first LED. Left to right and the others: one bar across all LEDs of this layer. Custom order: as you pick them on the device.",
                     )
                 },
                 info(
@@ -2145,7 +2293,7 @@ pub fn catalog() -> Vec<EffectInfo> {
                     "Fill order",
                     LedOrder,
                     None,
-                    "With direction custom: click the LEDs in the order the bar fills them",
+                    "With Custom order: click the LEDs in the order the bar fills them",
                 ),
                 background(),
             ],
@@ -2169,8 +2317,7 @@ pub fn catalog() -> Vec<EffectInfo> {
             kind: "screen_ambience",
             retired: false,
             name: "Screen ambience",
-            description: "LEDs behind a monitor take their colour from the screen edge in front of them, \
-                          like an ambient-light TV. Capture runs only while a layer uses this effect.",
+            description: "LEDs behind a monitor take the colour of its edge.",
             params: vec![
                 info("screen", "Screen", Monitor, None, "The monitor to follow"),
                 info("map", "LED map", EdgeMap, None, "Which LEDs sit along which screen edge"),
@@ -2181,7 +2328,7 @@ pub fn catalog() -> Vec<EffectInfo> {
                         "Unmapped LEDs",
                         Choice,
                         None,
-                        "canvas: sample the screen at the LED's canvas position; off: leave them to the layers below",
+                        "From the screen: the screen's colour at the LED's place on the canvas. Leave to the layers below: this layer leaves them out.",
                     )
                 },
                 info("depth", "Sample depth", Number, Some((0.02, 0.5)), "How far into the picture each LED looks"),
@@ -2246,6 +2393,134 @@ mod tests {
                 info.kind
             );
         }
+    }
+
+    /// The biggest change of an 8-bit channel from one frame to the next over
+    /// six one-second breaths of `colors` at lowest brightness `min`.
+    fn breath_steps(colors: &[Rgb], min: f32) -> (u8, Vec<Color>) {
+        let spec = EffectSpec::Breathing { colors: colors.to_vec(), period: Param::Const(1.0), min };
+        let l = leds(1);
+        let mut e = build(&spec).unwrap();
+        let bus = SignalBus::new();
+        let mut out = vec![Color::TRANSPARENT; 1];
+        let mut shown = Vec::new();
+        for f in 0..360 {
+            e.render(&RenderContext::new(f as f64 / 60.0, 1.0 / 60.0, &bus, &l), &mut out);
+            shown.push(out[0]);
+        }
+        let step = shown
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0].to_rgb8(), w[1].to_rgb8());
+                a.r.abs_diff(b.r).max(a.g.abs_diff(b.g)).max(a.b.abs_diff(b.b))
+            })
+            .max()
+            .unwrap();
+        (step, shown)
+    }
+
+    #[test]
+    fn a_breath_that_never_goes_dark_fades_between_its_colours() {
+        let three = [Rgb::new(255, 0, 0), Rgb::new(0, 255, 0), Rgb::new(0, 0, 255)];
+        let (step, _) = breath_steps(&three, 0.3);
+        // About as much as one colour breathing alone (10); it jumped by 77.
+        assert!(step <= 16, "a jump of {step}");
+        // Going dark, it is as it was: the colour changes in the dark.
+        let (_, shown) = breath_steps(&three, 0.0);
+        for (f, c) in shown.iter().enumerate() {
+            let want = Color::from_rgb8(three[(f / 60) % 3]);
+            let lit = [c.r, c.g, c.b].iter().filter(|v| **v > 0.0).count();
+            assert!(lit <= 1 && (c.r > 0.0) <= (want.r > 0.0) && (c.g > 0.0) <= (want.g > 0.0), "frame {f}: {c:?}");
+        }
+    }
+
+    #[test]
+    fn plasma_and_watercolour_walk_every_palette_without_a_hard_edge() {
+        for name in crate::palette::PRESETS {
+            let palette = Palette::from_spec(&PaletteSpec::preset(name)).unwrap();
+            let round = comes_round(&palette);
+            // Past the ends too, where the palette starts again.
+            let walk: Vec<Rgb> = (-200..=400).map(|i| palette_walk(&palette, round, i as f32 * 0.01).to_rgb8()).collect();
+            let step = |a: Rgb, b: Rgb| a.r.abs_diff(b.r).max(a.g.abs_diff(b.g)).max(a.b.abs_diff(b.b));
+            // A palette may have a steeper step of its own (a channel leaving 0 in
+            // sRGB): the walk adds none, where the ends meet least of all.
+            let own = (0..100)
+                .map(|i| step(palette.sample(i as f32 * 0.01).to_rgb8(), palette.sample((i + 1) as f32 * 0.01).to_rgb8()))
+                .max()
+                .unwrap();
+            for w in walk.windows(2) {
+                assert!(step(w[0], w[1]) <= own.max(60), "{name}: {:?} next to {:?}", w[0], w[1]);
+            }
+        }
+    }
+
+    #[test]
+    fn rings_stay_round_on_a_wide_device() {
+        let at = |x: f32, y: f32| LedPoint { x, y, device: 0, zone: 0, index: 0, zone_len: 1 };
+        // As far from the centre on a device three times as wide as high.
+        let l = [at(0.65, 0.5), at(0.5, 0.95)];
+        let bus = SignalBus::new();
+        for shape in ["radial", "spiral"] {
+            let json = format!(r#"{{"type":"rainbow_wave","shape":"{shape}","speed":0.2,"palette":"ocean"}}"#);
+            let colours = |aspect: f32| {
+                let mut e = build(&serde_json::from_str(&json).unwrap()).unwrap();
+                let mut out = vec![Color::TRANSPARENT; 2];
+                e.render(&RenderContext { aspect, ..RenderContext::new(0.0, 1.0 / 60.0, &bus, &l) }, &mut out);
+                (out[0].to_rgb8(), out[1].to_rgb8())
+            };
+            let (a, b) = colours(3.0);
+            if shape == "radial" {
+                assert_eq!(a, b, "{shape}");
+            }
+            let (c, d) = colours(1.0);
+            assert_ne!(c, d, "{shape}: stretched in a square");
+            assert!(shape == "spiral" || a != c, "{shape}");
+        }
+        // Positions stay 0 to 1: left to right is the same at any aspect.
+        let line: Vec<LedPoint> = (0..5).map(|i| at(i as f32 / 4.0, 0.2)).collect();
+        let json = r#"{"type":"rainbow_wave","speed":0,"palette":"ocean"}"#;
+        let render = |aspect: f32| {
+            let mut e = build(&serde_json::from_str(json).unwrap()).unwrap();
+            let mut out = vec![Color::TRANSPARENT; 5];
+            e.render(&RenderContext { aspect, ..RenderContext::new(0.0, 1.0 / 60.0, &bus, &line) }, &mut out);
+            out
+        };
+        assert_eq!(render(3.0), render(1.0));
+    }
+
+    #[test]
+    fn a_narrow_sweep_never_falls_between_the_leds() {
+        // Eight LEDs a seventh apart, a band a fiftieth wide.
+        let l: Vec<LedPoint> = (0..8u16)
+            .map(|index| LedPoint { x: f32::from(index) / 7.0, y: 0.5, device: 0, zone: 0, index, zone_len: 8 })
+            .collect();
+        let spec: EffectSpec = serde_json::from_str(r##"{"type":"sweep","color":"#ffffff","background":"#000000","width":0.02,"tail":0,"speed":0.5}"##).unwrap();
+        let mut e = build(&spec).unwrap();
+        let mut out = vec![Color::TRANSPARENT; l.len()];
+        let signals = SignalBus::new();
+        let (mut dark, mut light) = (0, 0.0);
+        for f in 0..240 {
+            let ctx = RenderContext::new(f as f64 / 60.0, 1.0 / 60.0, &signals, &l);
+            e.render(&ctx, &mut out);
+            let most = out.iter().map(|c| c.r).fold(0.0, f32::max);
+            // On its way over the LEDs (not before the first or after the last).
+            if (8..=112).contains(&(f % 120)) {
+                dark += usize::from(most < 0.01);
+            }
+            light += out.iter().map(|c| c.r).sum::<f32>();
+        }
+        assert_eq!(dark, 0, "the band fell between the LEDs");
+        assert!(light / 240.0 < 0.5, "and is dimmer for being wider: {light}");
+    }
+
+    #[test]
+    fn a_gauge_with_one_step_shows_the_colour_at_its_value() {
+        // A flat strip filled bottom to top has one step.
+        let spec: EffectSpec = serde_json::from_str(r#"{"type":"gauge","value":0.62,"palette":"heat","direction":"bottom_to_top"}"#).unwrap();
+        let out = run(&spec, 1, &SignalBus::new());
+        let EffectSpec::Gauge { palette, .. } = &spec else { unreachable!() };
+        let want = Palette::from_spec(palette).unwrap().sample(0.62).to_rgb8();
+        assert!(out.iter().all(|c| c.to_rgb8() == want), "{:?} for {want:?}", out[0].to_rgb8());
     }
 
     #[test]
@@ -2686,7 +2961,7 @@ mod tests {
         let phase = (0.25f64 * 1.7).rem_euclid(1.0) as f32;
         let want: Vec<Color> = l
             .iter()
-            .map(|led| Color::from_hsv(((project(led, dir) - lo) / span * 1.5 - phase) * 360.0, 0.8, 1.0))
+            .map(|led| Color::from_hsv((((led.x * dir.0 + led.y * dir.1) - lo) / span * 1.5 - phase) * 360.0, 0.8, 1.0))
             .collect();
         assert_eq!(rgb8(&frame_at(&old, 1.7, &l)), rgb8(&want));
         assert_eq!(EffectSpec::rainbow_wave(p(0.25)), serde_json::from_str(r#"{"type":"rainbow_wave"}"#).unwrap());

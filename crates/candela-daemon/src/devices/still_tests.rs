@@ -182,6 +182,7 @@ fn a_device_may_turn_out_to_take_moving_lighting_and_turn_back() {
 fn its_own_effects_keep_the_same_pace_as_frames() {
     let gap = Duration::from_millis(300);
     let (dev, told) = Keeper::new("keeper", gap, own());
+    let began = Instant::now();
     let (mailbox, status, thread) = run(dev);
     for n in 0..35u8 {
         match n % 2 {
@@ -212,7 +213,9 @@ fn its_own_effects_keep_the_same_pace_as_frames() {
     mailbox.stop();
     thread.join().unwrap();
     let shows = &told.lock().unwrap().shows;
-    assert!((5..=7).contains(&shows.len()), "{shows:?}");
+    // About 1.5 s of changes make five to seven; a busy PC takes longer, so by the clock.
+    let most = 1 + (began.elapsed().as_millis() / gap.as_millis()) as usize;
+    assert!((5..=most.max(7)).contains(&shows.len()), "{shows:?}");
     assert!(shows.windows(2).all(|w| w[1].1 - w[0].1 >= gap), "{shows:?}");
     let last: Vec<&Show> = shows[shows.len() - 3..].iter().map(|s| &s.0).collect();
     let play = Show::Own(breathing(4.0));

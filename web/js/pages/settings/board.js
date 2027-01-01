@@ -1,6 +1,6 @@
 // @ts-check
-// What the Settings page's tabs are built of (docs/design/ui-plan.md 8.11): a
-// board of cards of equal width, each with rows of one line (<cd-setting-row
+// What the Settings page's tabs are built of (docs/develop/website-frame.md, "The Settings page"):
+// a board of cards of equal width, each with rows of one line (<cd-setting-row
 // dense>), Apply and Cancel in a card's head while a change of its rows waits,
 // and the controls such a row has: a switch, a value, a link that shows a state
 // and opens its side sheet. A tab's modules give functions that draw their rows;

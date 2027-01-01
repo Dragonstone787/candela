@@ -34,8 +34,10 @@ A microphone's chain runs in this order:
 8. The limiter comes last and never lets the sound past its ceiling. Even when it's off, it keeps the sound under full
    scale.
 
-An output's chain is the equaliser, the compressor, the limiter and the output gain, for up to eight channels. The
-equaliser works alike on every channel. The compressor and the limiter work on all channels together: the loudest
+An output's chain is a gain before the equaliser (`pre_gain`), the equaliser, the compressor, the limiter and the
+output gain, for up to eight channels. `pre_gain` is off at 0 dB until set; an imported preamp goes there, so the
+equaliser's boosts are turned down before they reach the compressor and the limiter. The equaliser works alike on every
+channel. The compressor and the limiter work on all channels together: the loudest
 channel sets the gain of all, so the picture between them stays put.
 
 The equaliser has up to ten bands (`max_bands`), which run in the order of the list. Each is
@@ -114,9 +116,10 @@ An output's chain adds no delay, because none of its stages looks ahead (the lim
 ceiling). The plugin takes 32-bit float sound only, at the output's own rate and channels, and changes no format. More
 than eight channels, or a rate outside 16 to 192 kHz, pass untouched, and `problem` says so.
 
-Whatever the settings, an output's limiter keeps the sum under a ceiling just under full scale, the gain stays within
--30 and +12 dB, and the equaliser's bands stay within ±12 dB (`output_limits`). Turning an output's effects off bypasses
-them: the plugin stays on, but passes the sound on untouched after a short fade.
+Whatever the settings, an output's limiter keeps the sum under a ceiling just under full scale (at full scale while no
+stage can make the sound louder, so Flat changes nothing), the two gains stay within -30 and +12 dB, and the
+equaliser's bands stay within ±12 dB (`output_limits`). Turning an output's effects off bypasses them: the plugin stays
+on, but passes the sound on untouched after a short fade.
 
 Sound that bypasses Windows' mixing never reaches the plugin:
 
@@ -423,7 +426,7 @@ Candela can import equalisers and audio settings that these programs saved:
 - SteelSeries Sonar: its database, read from a copy in memory with its `-wal` file, never the live file
 - Logitech G HUB: `settings.db`, the same way
 - Solaar: `config.yaml`
-- EasyEffects: its output and input presets
+- EasyEffects: its output and input presets (the first equaliser that isn't bypassed; when all are, the first, switched off)
 
 The files are only read. The programs are never started, stopped or asked anything, and nothing is written to a device.
 Both routes work from this PC only (403 otherwise).

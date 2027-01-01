@@ -122,6 +122,17 @@ impl Entry {
 struct Stored {
     version: u32,
     programs: BTreeMap<String, Entry>,
+    /// The default output a game profile set, and the one before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<OutputSet>,
+}
+
+/// The default output a game profile set (`set`) and the one before it (`was`), to
+/// put back after a crash.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutputSet {
+    pub was: String,
+    pub set: String,
 }
 
 /// The programs ChatMix turned down: in a file, or (demo mode, tests) only in
@@ -130,31 +141,33 @@ struct Stored {
 pub struct Journal {
     path: Option<PathBuf>,
     pub entries: BTreeMap<String, Entry>,
+    /// The default output a game profile set ([`Journal::set_output`]).
+    pub output: Option<OutputSet>,
 }
 
 impl Journal {
     /// The journal in `path`: empty when the file isn't there; a file that can't
     /// be read is set aside (`.bad`) and logged.
     pub fn open(path: PathBuf) -> Journal {
-        let entries = match std::fs::read(&path) {
+        let (entries, output) = match std::fs::read(&path) {
             Ok(bytes) => match serde_json::from_slice::<Stored>(&bytes) {
                 Ok(mut s) => {
                     s.programs.values_mut().for_each(|e| e.read = true);
-                    s.programs
+                    (s.programs, s.output)
                 }
                 Err(e) => {
                     tracing::warn!("ChatMix: the journal {} can't be read ({e}); set aside", path.display());
                     let _ = candela_core::files::rename(&path, &path.with_extension("json.bad"));
-                    BTreeMap::new()
+                    Default::default()
                 }
             },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Default::default(),
             Err(e) => {
                 tracing::warn!("ChatMix: reading the journal {}: {e}", path.display());
-                BTreeMap::new()
+                Default::default()
             }
         };
-        Journal { path: Some(path), entries }
+        Journal { path: Some(path), entries, output }
     }
 
     pub fn in_memory() -> Journal {
@@ -164,13 +177,14 @@ impl Journal {
     /// Writes the file whole; an empty journal deletes it.
     fn save(&self) -> Result<(), String> {
         let Some(path) = &self.path else { return Ok(()) };
-        if self.entries.is_empty() {
+        if self.entries.is_empty() && self.output.is_none() {
             return match candela_games::files::remove(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("deleting {}: {e}", path.display())),
                 _ => Ok(()),
             };
         }
-        let text = serde_json::to_vec_pretty(&Stored { version: 1, programs: self.entries.clone() }).map_err(|e| e.to_string())?;
+        let stored = Stored { version: 1, programs: self.entries.clone(), output: self.output.clone() };
+        let text = serde_json::to_vec_pretty(&stored).map_err(|e| e.to_string())?;
         candela_games::files::write(path, &text).map_err(|e| format!("writing {}: {e}", path.display()))
     }
 
@@ -189,6 +203,16 @@ impl Journal {
 
     pub fn forget(&mut self, exe: &str) -> Result<(), String> {
         if self.entries.remove(exe).is_some() { self.save() } else { Ok(()) }
+    }
+
+    /// Notes the default output a game profile set and the one before it (`None`:
+    /// none is set, or it was put back).
+    pub fn set_output(&mut self, output: Option<OutputSet>) -> Result<(), String> {
+        if self.output == output {
+            return Ok(());
+        }
+        self.output = output;
+        self.save()
     }
 }
 
@@ -278,8 +302,10 @@ pub fn dial(readings: &[SensorReading]) -> Option<Dial> {
                 let Some(chat) = find(device, "chatmix_chat") else { continue };
                 chat - r.value
             }
-            // −8 (game) .. +8 (chat).
+            // −8 (game) .. +8 (chat): the Cloud Alpha S.
             "chat_mix" => r.value * 100.0 / 8.0,
+            // −5 (game) .. +5 (chat): the Cloud Alpha 2's dial.
+            "chat_dial" => r.value * 100.0 / 5.0,
             // % game: 100 all game, 50 the middle, 0 all voice.
             "balance" if r.unit == "% game" => (50.0 - r.value) * 2.0,
             _ => continue,
@@ -401,6 +427,23 @@ mod tests {
     }
 
     #[test]
+    fn a_game_profiles_output_is_in_the_journal_too() {
+        let dir = std::env::temp_dir().join(format!("candela-chatmix-output-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(JOURNAL_FILE);
+        let mut j = Journal::open(path.clone());
+        let set = OutputSet { was: "speakers".into(), set: "headset".into() };
+        j.set_output(Some(set.clone())).unwrap();
+        assert_eq!(Journal::open(path.clone()).output, Some(set));
+        j.set_output(None).unwrap();
+        assert!(!path.exists(), "nothing left: no file");
+        // A journal of an older Candela still reads.
+        std::fs::write(&path, r#"{"version":1,"programs":{}}"#).unwrap();
+        assert_eq!(Journal::open(path.clone()).output, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_fade_writes_the_journal_once_and_comes_back_after_a_crash() {
         let dir = std::env::temp_dir().join(format!("candela-chatmix-fade-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -447,7 +490,14 @@ mod tests {
         assert_eq!(dial(&arctis), Some(Dial { device: "arctis:1".into(), name: "Headset".into(), value: -20 }));
         assert_eq!(dial(&[reading("arctis:1/chatmix_game", 100.0, "")]), None, "both sides are needed");
         assert_eq!(dial(&[reading("alpha:2/chat_mix", 4.0, "")]).unwrap().value, 50);
-        assert_eq!(dial(&[reading("alpha:2/chat_mix", -8.0, "")]).unwrap().value, -100);
+        // Each headset's dial at both ends is all game and all chat.
+        for (sensor, end) in [("alphas:1/chat_mix", 8.0), ("alpha2:1/chat_dial", 5.0)] {
+            assert_eq!(dial(&[reading(sensor, -end, "")]).unwrap().value, -100, "{sensor}");
+            assert_eq!(dial(&[reading(sensor, end, "")]).unwrap().value, 100, "{sensor}");
+        }
+        assert_eq!(dial(&[reading("alpha2:1/chat_dial", -2.0, "")]).unwrap().value, -40);
+        assert_eq!(dial(&[reading("arctis:1/chatmix_game", 100.0, ""), reading("arctis:1/chatmix_chat", 0.0, "")]).unwrap().value, -100);
+        assert_eq!(dial(&[reading("astro:3/balance", 0.0, "% game")]).unwrap().value, 100);
         assert_eq!(dial(&[reading("astro:3/balance", 100.0, "% game")]).unwrap().value, -100);
         assert_eq!(dial(&[reading("astro:3/balance", 50.0, "% game")]).unwrap().value, 0);
         assert_eq!(dial(&[reading("psu:4/balance", 50.0, "A")]), None, "another kind of balance");

@@ -218,6 +218,9 @@ fn d_palette() -> PaletteSpec {
 fn d_one() -> f32 {
     1.0
 }
+fn d_true() -> bool {
+    true
+}
 
 /// Settings of the `audio` effect.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -238,10 +241,17 @@ pub struct AudioSpec {
     /// Multiplies the values before they are shown: above 1 for quiet sound.
     #[serde(default = "d_one")]
     pub sensitivity: f32,
-    /// How slowly values fall (ms); rises show at once. 0 shows the signals as
-    /// they come.
+    /// How slowly values fall (ms). 0 shows the signals as they come.
     #[serde(default)]
     pub smoothing_ms: f32,
+    /// How slowly values rise (ms). 0 shows rises at once.
+    #[serde(default)]
+    pub rise_ms: f32,
+    /// With a pulse on the beat: at most three flashes a second, each rising over
+    /// 60 ms at least and never falling below 35 % of its peak while beats come
+    /// (see [`BeatLimit`]). Off shows every beat as it comes.
+    #[serde(default = "d_true")]
+    pub flash_limit: bool,
     /// The colour of the unlit part, and of everything while there is no sound.
     #[serde(default)]
     pub background: Rgb,
@@ -259,6 +269,8 @@ impl Default for AudioSpec {
             pulse: PulseOn::default(),
             sensitivity: 1.0,
             smoothing_ms: 0.0,
+            rise_ms: 0.0,
+            flash_limit: true,
             background: Rgb::BLACK,
             source: None,
         }
@@ -273,8 +285,7 @@ pub(crate) fn catalog_entry() -> EffectInfo {
         kind: "audio",
         retired: false,
         name: "Audio",
-        description: "Lights to what the PC plays, or a microphone or one app: a level bar, a spectrum \
-                      or a pulse on the beat. Sound is analysed only while a layer uses it.",
+        description: "Lights to what the PC plays or a microphone hears.",
         params: vec![
             ParamInfo {
                 options: vec!["level", "spectrum", "pulse"],
@@ -283,8 +294,7 @@ pub(crate) fn catalog_entry() -> EffectInfo {
                     "Mode",
                     Choice,
                     None,
-                    "level: a bar that fills with the loudness; spectrum: the bands from bass to treble; \
-                     pulse: everything lights up with the beat or the loudness",
+                    "Level: a bar that fills with the loudness. Spectrum: the bands from bass to treble. Pulse: everything lights up with the beat or the loudness.",
                 )
             },
             info(
@@ -307,7 +317,7 @@ pub(crate) fn catalog_entry() -> EffectInfo {
                     "Direction",
                     Choice,
                     None,
-                    "along: along each zone; the others run across the LEDs this layer lights, by where they sit",
+                    "Along each zone, or across all LEDs of this layer, by where they sit",
                 )
             },
             ParamInfo {
@@ -317,7 +327,7 @@ pub(crate) fn catalog_entry() -> EffectInfo {
                     "Pulse follows",
                     Choice,
                     None,
-                    "pulse mode: a flash on every beat, or the loudness",
+                    "With Pulse: The beat flashes on every beat, Level follows the loudness",
                 )
             },
             info(
@@ -332,8 +342,23 @@ pub(crate) fn catalog_entry() -> EffectInfo {
                 "Fall time (ms)",
                 Number,
                 Some((0.0, 1000.0)),
-                "How slowly lights fall back; rises show at once",
+                "How slowly lights fall back",
             ),
+            info(
+                "rise_ms",
+                "Rise time",
+                Number,
+                Some((0.0, 300.0)),
+                "How slowly lights rise",
+            ),
+            info(
+                "flash_limit",
+                "Limit flashes",
+                Bool,
+                None,
+                "At most 3 flashes a second",
+            )
+            .shown_if("mode", &["pulse"]),
             info(
                 "background",
                 "Background",
@@ -454,18 +479,115 @@ fn masked(ctx: &RenderContext<'_>) -> usize {
         .map_or(usize::MAX, |m| m.iter().filter(|on| **on).count())
 }
 
-/// Moves a shown value towards `target` (clamped to 0..1): rises show at once,
-/// falls ease by `fall` per frame.
-fn follow(shown: &mut f32, target: f32, fall: f32) {
+/// Moves a shown value towards `target` (clamped to 0..1): rises ease by `rise`
+/// per frame, falls by `fall` (1: at once).
+fn follow(shown: &mut f32, target: f32, rise: f32, fall: f32) {
     let target = if target.is_nan() {
         0.0
     } else {
         target.clamp(0.0, 1.0)
     };
-    if target >= *shown {
-        *shown = target;
+    let k = if target >= *shown { rise } else { fall };
+    *shown += (target - *shown) * k;
+}
+
+/// The share of the way to its target a value eased with time constant `tau`
+/// (seconds) goes in `dt`: 1 without easing.
+fn ease(tau: f32, dt: f32) -> f32 {
+    if tau > 0.0 {
+        1.0 - (-dt.max(0.0) / tau).exp()
     } else {
-        *shown += (target - *shown) * fall;
+        1.0
+    }
+}
+
+/// Whether `signal` is a beat: [`BEAT`], or the beat of an effect's own source.
+pub fn is_beat(signal: &str) -> bool {
+    signal == BEAT
+        || signal
+            .strip_prefix(SOURCE_PREFIX)
+            .is_some_and(|rest| rest.ends_with(".beat"))
+}
+
+/// Flashes on the beat that can't set off a seizure (WCAG 2.3.1): at most
+/// [`BeatLimit::PER_SECOND`] flashes a second (a beat sooner after the last flash
+/// starts none), each rising over 60 ms, and while beats keep coming the light
+/// never falls below 35 % of the last flash. It reads a beat signal (1 on a beat,
+/// then falling) and gives the light to show, 0..1 and above as the beat was.
+/// The engine puts every pulse on the beat and every binding to a beat through
+/// one, so no page or script can leave it out.
+#[derive(Clone, Debug)]
+pub(crate) struct BeatLimit {
+    /// The beat signal last frame: a jump above it is a new beat.
+    last: f32,
+    /// Seconds since the last flash started, and since the last beat came.
+    since_flash: f32,
+    since_beat: f32,
+    /// How strong the last flash is, and where its rise started.
+    peak: f32,
+    from: f32,
+    shown: f32,
+}
+
+impl BeatLimit {
+    /// The most flashes a second.
+    pub(crate) const PER_SECOND: f32 = 3.0;
+    /// How long a flash takes to rise (seconds).
+    const RISE: f32 = 0.06;
+    /// The share of a flash's peak the light keeps while beats keep coming...
+    const FLOOR: f32 = 0.35;
+    /// ...that is, up to this long after the last beat (seconds).
+    const HOLD: f32 = 0.5;
+    /// How fast a flash falls (seconds): as the beat signal does.
+    const FALL: f32 = 0.15;
+    /// A rise of the beat signal by more than this is a new beat.
+    const ONSET: f32 = 0.05;
+
+    pub(crate) fn new() -> Self {
+        Self {
+            last: 0.0,
+            since_flash: f32::INFINITY,
+            since_beat: f32::INFINITY,
+            peak: 0.0,
+            from: 0.0,
+            shown: 0.0,
+        }
+    }
+
+    /// The light shown last frame.
+    pub(crate) fn shown(&self) -> f32 {
+        self.shown
+    }
+
+    /// The light for this frame, from the beat signal `beat` (missing: 0) and the
+    /// frame time `dt` in seconds.
+    pub(crate) fn step(&mut self, beat: f32, dt: f32) -> f32 {
+        let beat = if beat.is_finite() { beat.max(0.0) } else { 0.0 };
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        let rising = self.since_flash < Self::RISE;
+        self.since_flash += dt;
+        self.since_beat += dt;
+        if beat > self.last + Self::ONSET {
+            self.since_beat = 0.0;
+            if self.since_flash >= 1.0 / Self::PER_SECOND {
+                self.since_flash = 0.0;
+                self.from = self.shown;
+                self.peak = beat.max(self.shown);
+            }
+        }
+        self.last = beat;
+        self.shown = if self.since_flash < Self::RISE {
+            self.from + (self.peak - self.from) * (self.since_flash / Self::RISE)
+        } else if rising {
+            // The rise ended within this frame: fall from the peak on.
+            self.peak * (-(self.since_flash - Self::RISE) / Self::FALL).exp()
+        } else {
+            self.shown * (-dt / Self::FALL).exp()
+        };
+        if self.since_beat < Self::HOLD && self.since_flash >= Self::RISE {
+            self.shown = self.shown.max(Self::FLOOR * self.peak);
+        }
+        self.shown
     }
 }
 
@@ -476,8 +598,11 @@ pub(crate) struct AudioEffect {
     direction: GaugeDirection,
     pulse: PulseOn,
     sensitivity: f32,
-    /// Fall time constant in seconds.
+    /// Fall and rise time constants in seconds.
     tau: f32,
+    rise: f32,
+    /// What a pulse on the beat goes through, unless its limit is off.
+    limit: Option<BeatLimit>,
     background: Color,
     /// The signals read: the global ones, or those of the effect's own source.
     level: String,
@@ -507,6 +632,9 @@ impl AudioEffect {
             pulse: spec.pulse,
             sensitivity: finite(spec.sensitivity, 1.0).clamp(0.0, 16.0),
             tau: finite(spec.smoothing_ms, 0.0).clamp(0.0, 10_000.0) / 1000.0,
+            rise: finite(spec.rise_ms, 0.0).clamp(0.0, 300.0) / 1000.0,
+            limit: (spec.mode == AudioMode::Pulse && spec.pulse == PulseOn::Beat && spec.flash_limit)
+                .then(BeatLimit::new),
             background: Color::from_rgb8(spec.background),
             value: 0.0,
             bands: [0.0; BAND_COUNT],
@@ -530,29 +658,28 @@ impl AudioEffect {
 
 impl Effect for AudioEffect {
     fn render(&mut self, ctx: &RenderContext<'_>, out: &mut [Color]) {
-        let fall = if self.tau > 0.0 {
-            1.0 - (-ctx.dt.max(0.0) / self.tau).exp()
-        } else {
-            1.0
-        };
+        let fall = ease(self.tau, ctx.dt);
+        let rise = ease(self.rise, ctx.dt);
         match self.mode {
             AudioMode::Level => {
                 let v = self.read(ctx, &self.level);
-                follow(&mut self.value, v, fall);
+                follow(&mut self.value, v, rise, fall);
             }
             AudioMode::Pulse => {
-                let name = if self.pulse == PulseOn::Beat {
-                    &self.beat
+                let v = if let Some(limit) = &mut self.limit {
+                    let beat = ctx.signals.get(&self.beat).unwrap_or(0.0);
+                    limit.step(beat, ctx.dt) * self.sensitivity
+                } else if self.pulse == PulseOn::Beat {
+                    self.read(ctx, &self.beat)
                 } else {
-                    &self.level
+                    self.read(ctx, &self.level)
                 };
-                let v = self.read(ctx, name);
-                follow(&mut self.value, v, fall);
+                follow(&mut self.value, v, rise, fall);
             }
             AudioMode::Spectrum => {
                 for i in 0..BAND_COUNT {
                     let v = self.read(ctx, &self.band_names[i]);
-                    follow(&mut self.bands[i], v, fall);
+                    follow(&mut self.bands[i], v, rise, fall);
                 }
             }
         }
@@ -581,6 +708,9 @@ impl Effect for AudioEffect {
         if let Some(old) = same_kind::<Self>(old) {
             self.value = old.value;
             self.bands = old.bands;
+            if let (Some(limit), Some(was)) = (&mut self.limit, &old.limit) {
+                *limit = was.clone();
+            }
         }
     }
 
@@ -675,6 +805,17 @@ impl SceneSpec {
             layer_demand(l, &mut demand);
         }
         demand
+    }
+
+    /// Whether an enabled reaction plays on the event of an enabled threshold on
+    /// an `audio.*` signal ("On the beat"): such thresholds hear nothing unless
+    /// the audio source runs, so it counts as using it.
+    pub fn reacts_to_audio(&self, thresholds: &[crate::signals::ThresholdRule]) -> bool {
+        thresholds.iter().any(|t| {
+            t.enabled
+                && t.signal.starts_with(AUDIO_PREFIX)
+                && self.reactions.iter().any(|r| r.enabled && crate::signals::event_matches(&r.event, &t.event))
+        })
     }
 
     /// The sources of audio layers that have their own (enabled and visible, in
@@ -915,7 +1056,11 @@ mod tests {
         let mut bus = SignalBus::new();
         bus.set(BEAT, 1.0);
         bus.set(LEVEL, 0.0);
-        let beat = run(&spec(AudioMode::Pulse), &strip(5), &bus, 1);
+        let unlimited = AudioSpec {
+            flash_limit: false,
+            ..spec(AudioMode::Pulse)
+        };
+        let beat = run(&unlimited, &strip(5), &bus, 1);
         assert!(beat.iter().all(|c| c.r > 0.99), "{beat:?}");
         let on_level = AudioSpec {
             pulse: PulseOn::Level,
@@ -955,6 +1100,86 @@ mod tests {
         }
         // After a second, e^-5 of the value is left: about black.
         assert!(prev < 0.01, "{prev}");
+    }
+
+    /// The brightness of a pulse on the beat over `secs` at 60 frames a second,
+    /// with a beat every `gap` frames (1, falling as the beat signal does).
+    fn beat_pulse(s: &AudioSpec, gap: usize, secs: f64) -> Vec<f32> {
+        let leds = strip(2);
+        let mut e = AudioEffect::new(s.clone()).unwrap();
+        let mut out = vec![Color::TRANSPARENT; 2];
+        let mut bus = SignalBus::new();
+        let frames = (secs * 60.0) as usize;
+        (0..frames)
+            .map(|f| {
+                let t = f as f64 / 60.0;
+                let since = (f % gap) as f64 / 60.0;
+                bus.set(BEAT, (-since / 0.15).exp() as f32);
+                e.render(&RenderContext::new(t, 1.0 / 60.0, &bus, &leds), &mut out);
+                out[0].r
+            })
+            .collect()
+    }
+
+    /// How many times the light rises again after it fell.
+    fn dips(light: &[f32]) -> usize {
+        let (mut dips, mut falling) = (0, false);
+        for w in light.windows(2) {
+            if w[1] < w[0] - 0.005 {
+                falling = true;
+            } else if w[1] > w[0] + 0.02 && falling {
+                dips += 1;
+                falling = false;
+            }
+        }
+        dips
+    }
+
+    #[test]
+    fn a_pulse_on_fast_beats_flashes_at_most_three_times_a_second() {
+        let pulse = spec(AudioMode::Pulse);
+        assert!(pulse.flash_limit, "on by default, old layers too");
+        // Five beats a second, for four seconds.
+        let light = beat_pulse(&pulse, 12, 4.0);
+        assert!(dips(&light) <= 12, "{} dips: {light:?}", dips(&light));
+        // While beats come it never gets darker than 35 % of a flash (in light).
+        let lowest = light[30..].iter().copied().fold(1.0, f32::min);
+        assert!(lowest >= srgb_to_linear(0.35) - 0.01, "{lowest}");
+        // Without the limit every beat shows, from dark.
+        let off = AudioSpec {
+            flash_limit: false,
+            ..pulse
+        };
+        let free = beat_pulse(&off, 12, 4.0);
+        assert!(dips(&free) >= 18, "{} dips", dips(&free));
+    }
+
+    #[test]
+    fn a_flash_on_the_beat_rises_over_60_ms_and_fades_when_the_beats_stop() {
+        let light = beat_pulse(&spec(AudioMode::Pulse), 600, 1.5);
+        assert!(light[0] < 0.01 && light[2] < 0.5, "{:?}", &light[..6]);
+        assert!(light[4] > 0.85, "at its peak after 60 ms: {:?}", &light[..6]);
+        assert!(light[89] < 0.01, "dark again: {}", light[89]);
+    }
+
+    #[test]
+    fn rise_time_eases_level_and_pulse_rises() {
+        let mut bus = SignalBus::new();
+        bus.set(LEVEL, 1.0);
+        let s = AudioSpec {
+            rise_ms: 100.0,
+            pulse: PulseOn::Level,
+            ..spec(AudioMode::Pulse)
+        };
+        let first = run(&s, &strip(3), &bus, 1);
+        assert!(first[0].r < 0.5, "{:?}", first[0]);
+        assert!(run(&s, &strip(3), &bus, 60)[0].r > 0.99);
+        let level = AudioSpec {
+            rise_ms: 100.0,
+            ..spec(AudioMode::Level)
+        };
+        let lit_now = run(&level, &strip(10), &bus, 1).iter().filter(|c| lit(c)).count();
+        assert!(lit_now < 10, "{lit_now}");
     }
 
     #[test]
@@ -1191,7 +1416,7 @@ mod tests {
         bus.set(BEAT, 1.0);
         assert!(run(&spec, &leds, &bus, 3).iter().all(dark));
         bus.set(source_signal(Some(&mic.signal_prefix()), BEAT), 1.0);
-        assert!(run(&spec, &leds, &bus, 3).iter().all(lit));
+        assert!(run(&spec, &leds, &bus, 6).iter().all(lit));
         // It needs its own source, not the global one.
         let s = scene(vec![LayerSpec::new("mic", EffectSpec::Audio(spec.clone()))]);
         assert!(!s.audio_demand().audio);

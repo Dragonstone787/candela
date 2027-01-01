@@ -49,7 +49,7 @@ const FOUND = {
     },
     {
       program: 'icue', program_name: 'Corsair iCUE',
-      files: [{ program: 'icue', path: 'C:\\x\\broken.cueprofile', file: 'broken.cueprofile', problem: 'a ZIP container, whose contents aren’t known yet', profiles: [] }],
+      files: [{ program: 'icue', path: 'C:\\x\\broken.cueprofile', file: 'broken.cueprofile', problem: 'this kind of export can’t be read yet', profiles: [] }],
     },
   ],
 };
@@ -81,7 +81,7 @@ describe('Profiles: import lighting from other programs', { skip }, () => {
     await dialog.locator('[data-profile]').first().waitFor();
     const text = await dialog.innerText();
     for (const want of ['Logitech G HUB', 'Desktop · Default', 'In use', 'Spectrum cycle, 0.2 turns per second', 'by its model name G815: check',
-      'RIPPLE on ZONE_PRIMARY', 'Corsair iCUE', 'a ZIP container', '1 other program found, format not known', 'two programs on one device fight']) {
+      'RIPPLE on ZONE_PRIMARY', 'Corsair iCUE', 'this kind of export can’t be read yet', '1 other program found, format not known', 'two programs on one device fight']) {
       assert.ok(text.includes(want), `${want} in the dialog`);
     }
     const first = dialog.locator('[data-profile="C:\\\\Users\\\\me\\\\AppData\\\\Local\\\\LGHUB\\\\settings.db|profile:p1"]');
@@ -132,5 +132,71 @@ describe('Profiles: import lighting from other programs', { skip }, () => {
     // Nothing else was sent: no profile switched.
     assert.deepEqual(real(problems), []);
     await context.close();
+  });
+
+  test('Aura’s memory: every stick offered as one choice, and the import sends them all for it', async () => {
+    /** @type {any[]} */
+    const posts = [];
+    const sticks = [{ id: 'dram:58', name: 'FURY (0x58)', vendor: 'Kingston', kind: 'memory', leds: 8 }, { id: 'dram:59', name: 'FURY (0x59)', vendor: 'Kingston', kind: 'memory', leds: 8 }];
+    const found = {
+      searched: [], located: [], devices: sticks,
+      programs: [{ program: 'aura', program_name: 'ASUS Armoury Crate', files: [{ program: 'aura', path: 'C:\\Aura\\LastProfile.xml', file: 'LastProfile.xml', notes: [], profiles: [
+        { key: 'profile', name: 'Aura', labels: [], left_out: [], notes: [], importable: true, devices: [
+          device('dimm', 'DIMM', { device: 'dram:58', name: 'FURY (0x58)', sure: false, why: 'all 2 memory sticks: check', also: ['dram:59'] }),
+        ] },
+      ] }] }],
+    };
+    const api = pretend({
+      '/api/lighting/import': found,
+      'POST /api/lighting/import': (/** @type {{ body: any }} */ { body }) => { posts.push(body); return { ok: true, saved: 1, results: [{ ok: true, name: 'Aura', devices: [] }] }; },
+    });
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/profiles`);
+    await shows(page, 'profiles');
+    await page.locator('[data-role="import"]').click();
+    await page.getByRole('menuitem', { name: /From other programs…/ }).click();
+    const dimm = page.getByRole('dialog').locator('[data-device="dimm"]');
+    await dimm.waitFor();
+    const sel = dimm.locator('select');
+    assert.equal(await sel.locator('option:checked').innerText(), 'All 2 memory sticks');
+    assert.ok((await dimm.innerText()).includes('all 2 memory sticks: check'));
+    await dimm.locator('input[type="checkbox"]').check();
+    await page.locator('[data-role="import-selected"]').click();
+    await page.getByRole('dialog').locator('.imp-result .note.ok').waitFor();
+    assert.deepEqual(posts[0].items[0].devices, { dimm: ['dram:58', 'dram:59'] });
+    // One stick picked instead: that one.
+    await sel.selectOption('dram:59');
+    await page.locator('[data-role="import-selected"]').click();
+    for (let i = 0; i < 80 && posts.length < 2; i += 1) await page.waitForTimeout(50);
+    assert.deepEqual(posts[1].items[0].devices, { dimm: 'dram:59' });
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('in German, the warning, how a device was matched and why something is left out are German; the folder is asked for above', async () => {
+    const fight = 'The other program still drives these devices, and two programs on one device fight. Close it or turn its lighting off before switching to the imported profile: the Devices page offers “Stop and keep off” for the programs it knows. Armoury Crate, iCUE and G HUB put their own lighting back each time they start.';
+    for (const [found, want] of [
+      [{ ...FOUND, fight }, ['Das andere Programm steuert diese Geräte noch', 'nach seinem Modellnamen G815: Prüfe es', 'kein Logitech-Gerät namens G600 hier: Wähle das Gerät', 'ein Effekt, für den Candela kein Gegenstück hat']],
+      [{ searched: ['C:\\Users\\me\\AppData\\Local\\LGHUB'], devices: [], located: [], programs: [] }, ['Nenne oben einen anderen Ordner']],
+    ]) {
+      const api = pretend({ '/api/lighting/import': found });
+      // The service's setting: German.
+      const appearance = /** @type {() => Promise<any>} */ (api['GET /api/appearance']);
+      api['GET /api/appearance'] = async () => ({ ...(await appearance()), language: 'de' });
+      const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+      await liveService(page);
+      await page.goto(`${h.url}/#/profiles`);
+      await shows(page, 'profiles');
+      await page.locator('[data-role="import"]').click();
+      await page.getByRole('menuitem', { name: /Aus anderen Programmen…/ }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByText(/** @type {string[]} */ (want)[0], { exact: false }).first().waitFor();
+      const text = await dialog.innerText();
+      for (const w of /** @type {string[]} */ (want)) assert.ok(text.includes(w), `${w} in the dialog`);
+      assert.ok(!text.includes('two programs on one device fight') && !text.includes(' below'), 'nothing of it in English');
+      assert.deepEqual(real(problems), []);
+      await context.close();
+    }
   });
 });

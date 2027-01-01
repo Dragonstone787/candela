@@ -397,11 +397,13 @@ describe('the screen designer', { skip }, () => {
     await dlg.getByText('For square screens · 2 values aren’t on this PC').waitFor();
     assert.equal(await dlg.locator('label.kit-pick', { hasText: 'Later' }).locator('input').isDisabled(), true);
     await dlg.getByText('Can’t be used: unknown element').waitFor();
+    // Meanwhile a look of the same name is kept on the phone: it stays, and the pack's gets a name of its own.
+    library = { ...library, looks: [...library.looks, { name: 'Night', scene: { layers: [{ name: 'Red', effect: { type: 'solid', color: '#ff0000' } }], reactions: [] } }] };
     await dlg.locator('[data-role="pack-add"] button').click();
     await dz.locator('[data-role="dz-kept"]', { hasText: 'Neon' }).waitFor();
     assert.deepEqual(added, ['0']);
-    assert.deepEqual(library.looks.map((/** @type {any} */ l) => l.name), ['Evening', 'Night']);
-    await page.getByText('Neon and Night added.').waitFor();
+    await page.getByText('Neon and Night 2 added.').waitFor();
+    assert.deepEqual(library.looks.map((/** @type {any} */ l) => [l.name, l.scene.layers[0].name]), [['Evening', 'Fans'], ['Night', 'Red'], ['Night 2', 'Blue']]);
     assert.deepEqual(real(problems), []);
     await context.close();
   });

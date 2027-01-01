@@ -4,8 +4,9 @@
 //! seen at once) and takes one event per `MON_IOCX_GETX`, header and data.
 //!
 //! Only the buses of the selected devices are opened; everything else on them is
-//! dropped by the session. Status checks read `/sys` only and never touch
-//! `/dev/usbmon*`.
+//! dropped by the session. Status checks read `/sys`, and only ask the system
+//! whether `/dev/usbmon*` could be read (`access`): nothing is opened. Read access
+//! counts as much as root.
 
 use crate::backend::{Backend, LiveCapture, QUEUE, Status};
 use crate::devices::{self, UsbDevice};
@@ -70,12 +71,56 @@ fn is_root() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+/// Whether this process may read every one of `paths`, asked without opening them.
+fn readable(paths: &[String]) -> bool {
+    !paths.is_empty()
+        && paths.iter().all(|p| {
+            std::ffi::CString::new(p.as_str()).is_ok_and(|c| {
+                // SAFETY: a zero-terminated path; nothing is opened.
+                unsafe { libc::access(c.as_ptr(), libc::R_OK) == 0 }
+            })
+        })
+}
+
+/// The one command that gives this process's user read access to the usbmon
+/// devices, until they are made again (the next start of the PC, or of usbmon).
+fn access_command() -> String {
+    // SAFETY: a plain query of this process's effective user.
+    let uid = unsafe { libc::geteuid() };
+    format!("sudo setfacl -m u:{uid}:r /dev/usbmon*")
+}
+
+/// What capturing needs and has: `loaded` usbmon, `root`, `readable` devices.
+fn status_of(loaded: bool, root: bool, readable: bool, interfaces: Vec<String>) -> Status {
+    let rights = root || readable;
+    let problem = if !loaded {
+        Some("the usbmon kernel module isn't loaded: `sudo modprobe usbmon`".to_string())
+    } else if !rights {
+        Some("capturing needs read access to /dev/usbmonN: run Candela as root while capturing, or give it read access".to_string())
+    } else {
+        None
+    };
+    Status {
+        platform: "linux".into(),
+        method: Some(source::USBMON.into()),
+        ready: loaded && rights,
+        installed: Some(loaded),
+        restart_needed: false,
+        rights: Some(rights),
+        command: (loaded && !rights).then(access_command),
+        interfaces,
+        problem,
+        links: Vec::new(),
+    }
+}
+
 /// What a failed open of a usbmon device means.
 fn open_error(path: &str, err: &std::io::Error) -> String {
     match err.raw_os_error() {
         Some(libc::EACCES) | Some(libc::EPERM) => {
             format!(
-                "{path}: capturing needs root rights (run Candela as root while capturing, or give it read access to {path})"
+                "{path}: capturing needs read access to it (run Candela as root while capturing, or `{}`)",
+                access_command()
             )
         }
         Some(libc::ENOENT) => {
@@ -88,25 +133,9 @@ fn open_error(path: &str, err: &std::io::Error) -> String {
 impl Backend for Usbmon {
     fn status(&self) -> Status {
         let loaded = loaded();
-        let root = is_root();
-        let problem = if !loaded {
-            Some("the usbmon kernel module isn't loaded: `sudo modprobe usbmon`".to_string())
-        } else if !root {
-            Some("capturing needs root rights: run Candela as root while capturing, or give it read access to /dev/usbmonN".to_string())
-        } else {
-            None
-        };
-        Status {
-            platform: "linux".into(),
-            method: Some(source::USBMON.into()),
-            ready: loaded && root,
-            installed: Some(loaded),
-            restart_needed: false,
-            rights: Some(root),
-            interfaces: interfaces(),
-            problem,
-            links: Vec::new(),
-        }
+        let interfaces = interfaces();
+        let readable = loaded && readable(&interfaces);
+        status_of(loaded, is_root(), readable, interfaces)
     }
 
     fn devices(&self) -> Result<Vec<UsbDevice>, String> {
@@ -288,6 +317,28 @@ mod tests {
         assert!(open_error("/dev/usbmon1", &e).contains("root"));
         let e = std::io::Error::from_raw_os_error(libc::ENOENT);
         assert!(open_error("/dev/usbmon1", &e).contains("modprobe usbmon"));
+    }
+
+    #[test]
+    fn read_access_counts_as_much_as_root() {
+        let devs = || vec!["/dev/usbmon0".to_string(), "/dev/usbmon1".to_string()];
+        let reads = status_of(true, false, true, devs());
+        assert!(reads.ready && reads.rights == Some(true) && reads.problem.is_none());
+        assert_eq!(reads.command, None);
+        let root = status_of(true, true, false, devs());
+        assert!(root.ready && root.command.is_none());
+        let neither = status_of(true, false, false, devs());
+        assert!(!neither.ready && neither.rights == Some(false));
+        let command = neither.command.unwrap();
+        assert!(command.starts_with("sudo setfacl -m u:") && command.ends_with(":r /dev/usbmon*"), "{command}");
+        assert!(neither.problem.unwrap().contains("read access"));
+        // Not loaded: loading it comes first.
+        let unloaded = status_of(false, false, false, Vec::new());
+        assert!(!unloaded.ready && unloaded.command.is_none());
+        assert!(unloaded.problem.unwrap().contains("modprobe"));
+        // Nothing to read is never readable.
+        assert!(!readable(&[]));
+        assert!(!readable(&["/nonexistent/usbmon9".to_string()]));
     }
 
     /// Reads /sys only; never opens /dev/usbmon*.

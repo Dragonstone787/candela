@@ -19,7 +19,7 @@ use crate::chroma::{ChromaFrame, ChromaLayer, ChromaTarget, chroma_map};
 use crate::color::{Color, Rgb, blend, srgb_to_linear};
 use crate::device::{DeviceKind, OutputMode, ZoneInfo};
 use crate::effects::{Effect, RenderContext, build};
-use crate::layout::{LedPoint, Part, Placement, device_space_points, place_device, round_rings};
+use crate::layout::{LedPoint, Part, Placement, device_aspect, device_space_points, place_device, round_rings};
 use crate::output::{Encoder, OutputCurve};
 use crate::param::{LiveParam, Param};
 use crate::game_effects::GameEffects;
@@ -544,8 +544,10 @@ fn draw_scene(
         let Some(range) = ds.device.and_then(|d| lights.ranges.get(d)).cloned() else {
             continue;
         };
+        let aspect = ds.device.and_then(|d| lights.devices.get(d)).map_or(1.0, |d| device_aspect(&d.zones, &d.placement));
         let ctx = RenderContext {
             leds: &lights.local_leds[range.clone()],
+            aspect,
             ..*ctx
         };
         let round = lights.round_local_leds.map(|r| &r[range.clone()]);
@@ -1554,6 +1556,7 @@ impl Engine {
             mask: None,
             shown: None,
             hold_clock: false,
+            aspect: 1.0,
         };
         let lights = Lights {
             devices: &self.devices,
@@ -1739,12 +1742,29 @@ impl Engine {
     /// Final 8-bit colours for one device, with calibration, master brightness, its
     /// output curve and zone averaging applied. `out` is cleared first.
     pub fn device_frame(&self, device: usize, out: &mut Vec<Rgb>) {
-        self.encode_device(&self.canvas, self.frame, device, out);
+        self.encode_device(&self.canvas, self.frame, device, out, None);
+    }
+
+    /// [`Engine::device_frame`], and for a device that dithers its values before
+    /// they are rounded, in 8.8 fixed point (`fine`, cleared first, left empty for
+    /// one that doesn't): a device slower than the render loop mixes two frames of
+    /// those and dithers once as it writes (`candela_core::output::dither`), so the
+    /// mix of two dithered frames can't lift dim colours.
+    pub fn device_frame_fine(&self, device: usize, out: &mut Vec<Rgb>, fine: &mut Vec<[u16; 3]>) {
+        fine.clear();
+        self.encode_device(&self.canvas, self.frame, device, out, Some(fine));
     }
 
     /// [`Engine::device_frame`] of a canvas drawn elsewhere, as frame number `frame`
-    /// (for dithering).
-    fn encode_device(&self, canvas: &[Color], frame: u64, device: usize, out: &mut Vec<Rgb>) {
+    /// (for dithering); with `fine`, also its values before rounding if it dithers.
+    fn encode_device(
+        &self,
+        canvas: &[Color],
+        frame: u64,
+        device: usize,
+        out: &mut Vec<Rgb>,
+        fine: Option<&mut Vec<[u16; 3]>>,
+    ) {
         out.clear();
         let (Some(d), Some(range)) = (self.devices.get(device), self.ranges.get(device)) else {
             return;
@@ -1760,6 +1780,22 @@ impl Engine {
         let Some(colors) = canvas.get(range.clone()) else {
             return;
         };
+        if let Some(fine) = fine.filter(|_| encoder.dithers()) {
+            match d.output {
+                OutputMode::ZoneColors { .. } => {
+                    let mut start = 0;
+                    for z in &d.zones {
+                        let end = (start + z.led_count).min(colors.len());
+                        let n = (end - start).max(1) as f32;
+                        let sum = colors[start..end].iter().fold([0.0; 3], |a, c| [a[0] + c.r, a[1] + c.g, a[2] + c.b]);
+                        let avg = encoder.fine([sum[0] / n * k * br, sum[1] / n * k * bg, sum[2] / n * k * bb]);
+                        fine.extend(std::iter::repeat_n(avg, z.led_count));
+                        start = end;
+                    }
+                }
+                _ => fine.extend(colors.iter().map(|c| encoder.fine([c.r * k * br, c.g * k * bg, c.b * k * bb]))),
+            }
+        }
         match d.output {
             OutputMode::ZoneColors { .. } => {
                 let mut start = 0;
@@ -1840,6 +1876,7 @@ impl Engine {
             mask: None,
             shown: None,
             hold_clock: true,
+            aspect: 1.0,
         };
         for layer in &mut grid.layers {
             if without_screen && layer.copies_screen() {

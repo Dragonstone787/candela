@@ -245,7 +245,7 @@ pub fn uninstall_here(dir: &Path, keep: &str, keep_chroma: bool, status: &dyn Fn
     let listed = installed_files::read(dir);
     log!("Setup's notes: {record:?}; the folder's list: {listed:?}");
     let mut problems = Problems::default();
-    let running = procs::stop_candela(dir, status).map_err(|_| Failure::Firmware)?;
+    let running = procs::stop_candela_to_remove(dir, status).map_err(|_| Failure::Firmware)?;
     if !running.is_empty() {
         log!("still running: {}", Said::Several(running, " | "));
         problems.insert(Problems::RUNNING);

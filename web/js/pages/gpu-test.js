@@ -45,6 +45,7 @@ import '../kit/clock-chart.js';
 import '../kit/display.js';
 import '../kit/field.js';
 import '../kit/graph.js';
+import '../kit/help.js';
 import '../kit/layout.js';
 import '../kit/list.js';
 import '../kit/progress.js';
@@ -118,6 +119,10 @@ const say = messages('performance.test', {
   cantRead: 'Can’t read',
   notWatching: 'Not watching',
   noCrashes: 'No crashes recorded',
+  corrected: 'Corrected hardware errors',
+  correctedLast: 'Last {when}',
+  correctedText: 'Errors the PC corrected itself, often on a PCI Express port. They are counted, not kept as crashes.',
+  repeats: '{n} times within a minute of each other, the last {when}',
   crashOf: 'Crash, {when}',
   where: 'Where it crashed',
   lastSeconds: 'The last seconds',
@@ -454,7 +459,7 @@ class GpuTestPage extends CdElement {
           ${other ? html`<cd-note tone="warn" text=${say('otherRun', { name: other.name })}></cd-note>` : nothing}
           <cd-toolbar>
             ${here
-              ? html`<cd-button danger icon="pause" label=${live?.stopping ? say('stopping') : say('stop')} ?disabled=${!!live?.stopping}
+              ? html`<cd-button danger icon="stop" label=${live?.stopping ? say('stopping') : say('stop')} ?disabled=${!!live?.stopping}
                   @click=${(/** @type {Event} */ e) => this.#stop(/** @type {any} */ (e.currentTarget))}></cd-button>`
               : html`<cd-button primary icon="play" label=${say('start')} busy-label=${say('starting')} ?disabled=${!card.testable || going || s.vulkan?.available === false}
                   @click=${(/** @type {Event} */ e) => this.#start(/** @type {any} */ (e.currentTarget))}></cd-button>`}
@@ -568,6 +573,8 @@ class GpuTestPage extends CdElement {
             tone=${x.reading ? nothing : 'warn'} .end=${html`<cd-badge tone=${x.reading ? 'ok' : 'warn'}>${x.reading ? say('reading') : say('cantRead')}</cd-badge>`}></cd-item>`)
             : html`<cd-item heading=${say('notWatching')}></cd-item>`}
         </cd-list>
+        ${c?.corrected?.count ? html`<cd-list label=${say('corrected')}><cd-item data-role="corrected" heading=${say('corrected')} description=${say('correctedLast', { when: whenText(c.corrected.last_ms) })}
+          value=${Number(c.corrected.count).toLocaleString()} .end=${html`<cd-help label=${say('corrected')} .text=${say('correctedText')}></cd-help>`}></cd-item></cd-list>` : nothing}
         ${!list ? html`<cd-empty heading=${say('loading')}></cd-empty>`
           : !list.length ? html`<cd-empty heading=${say('noCrashes')}></cd-empty>`
             : repeat(list, (x) => x.id, (x) => this.#crash(x))}
@@ -594,7 +601,7 @@ class GpuTestPage extends CdElement {
       .actions=${html`<cd-button small ghost icon-only icon="trash" label=${say('removeCrashOf', { when: whenText(at) })} @click=${() => this.#removeCrash(x)}></cd-button>`}>
       <cd-split list="300px" detail="340px">
         <cd-stack>
-          <cd-prose><p>${gpuSaid(x.summary)}</p>${x.test ? html`<p>${say('duringTest', { step: gpuSaid(String(x.test)) })}</p>` : nothing}<p>${say('fromLog', { source: gpuSaid(x.source) })} <code>${x.text}</code></p></cd-prose>
+          <cd-prose><p>${gpuSaid(x.summary)}</p>${x.repeats > 0 ? html`<p data-role="repeats">${say('repeats', { n: x.repeats + 1, when: whenText(x.last_ms) })}</p>` : nothing}${x.test ? html`<p>${say('duringTest', { step: gpuSaid(String(x.test)) })}</p>` : nothing}<p>${say('fromLog', { source: gpuSaid(x.source) })} <code>${x.text}</code></p></cd-prose>
           ${readings.length ? html`<cd-clock-chart small label=${say('where')} .points=${crashPoints(readings)} .mark=${last ? { clock_mhz: last.clock_mhz, volt_mv: last.voltage_mv } : null}></cd-clock-chart>` : nothing}
         </cd-stack>
         ${readings.length ? html`<cd-table label=${say('lastSeconds')} .columns=${columns} .rows=${rows} .height=${260}></cd-table>` : nothing}

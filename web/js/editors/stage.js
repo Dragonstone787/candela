@@ -394,6 +394,8 @@ export class Stage {
     this.autoFit = true;
     /** What covers the stage's right edge (a panel docked over it), in px: Fit leaves it out. */
     this.inset = { right: 0 };
+    /** The frame of a glide under way (fit). */
+    this.gliding = 0;
     this.cssW = 0; this.cssH = 0; this.dpr = 1;
     this.entries = [];
     this.byKey = new Map();
@@ -672,12 +674,32 @@ export class Stage {
   toScreen(ux, uy) { return [(ux - this.cam.x) * this.cam.z, (uy - this.cam.y) * this.cam.z]; }
   toUnits(px, py) { return [px / this.cam.z + this.cam.x, py / this.cam.z + this.cam.y]; }
 
-  /** Fits every device shown (or the whole canvas when empty) into view. */
-  fit(redraw = true) {
+  /**
+   * Fits every device shown (or the whole canvas when empty) into view; with
+   * `glide`, the view moves there in that many milliseconds (at once with reduced
+   * motion). Anything that moves the view meanwhile ends the glide.
+   */
+  fit(redraw = true, glide = 0) {
     const view = this.fitView();
     if (!view) return;
-    this.cam = view;
-    if (redraw) this.changed();
+    cancelAnimationFrame(this.gliding ?? 0);
+    if (!glide || reducedMotion() || !redraw) {
+      this.cam = view;
+      if (redraw) this.changed();
+      return;
+    }
+    const from = { ...this.cam };
+    const t0 = performance.now();
+    const step = (/** @type {number} */ now) => {
+      const k = Math.min(1, (now - t0) / glide);
+      const e = 1 - (1 - k) ** 3;
+      // The camera was moved by hand meanwhile: it stays where it is.
+      if (!this.autoFit) return;
+      this.cam = { z: from.z + (view.z - from.z) * e, x: from.x + (view.x - from.x) * e, y: from.y + (view.y - from.y) * e };
+      this.changed();
+      if (k < 1) this.gliding = requestAnimationFrame(step);
+    };
+    this.gliding = requestAnimationFrame(step);
   }
 
   /** The view that shows every device, or null before the stage has a size. */

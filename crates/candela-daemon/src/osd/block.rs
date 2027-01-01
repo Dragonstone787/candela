@@ -759,3 +759,91 @@ pub(crate) fn volume_block(level: f32, muted: bool, style: &TextStyle, lang: Lan
         ..Block::default()
     }
 }
+
+/* ───────────────────────── Room ───────────────────────── */
+
+/// How many programs' widest numbers are remembered at once.
+const ROOM_PROGRAMS: usize = 16;
+
+/// The widest number each cell has had over each program since the service
+/// started (in memory only, never saved): its room is kept, so a block that once
+/// showed 100 °C or 1200 fps grows once and doesn't shrink back and forth.
+#[derive(Debug, Default)]
+pub(crate) struct Room {
+    /// The program in front, as its name in lower case ("" for none).
+    front: String,
+    /// By program, then by layer, row label and column: a sample of the widest
+    /// number (its digits as 8s).
+    by_program: HashMap<String, HashMap<(String, String, usize), String>>,
+}
+
+impl Room {
+    /// The program in front is `program` now.
+    pub(crate) fn over(&mut self, program: &str) {
+        self.front = program.to_lowercase();
+        if self.by_program.len() >= ROOM_PROGRAMS && !self.by_program.contains_key(&self.front) {
+            self.by_program.clear();
+        }
+    }
+
+    /// Keeps room in `block` (of layer `layer`) for the widest number each cell has
+    /// had over the program in front.
+    pub(crate) fn keep(&mut self, layer: &str, block: &mut Block) {
+        let table = self.by_program.entry(self.front.clone()).or_default();
+        let len = |s: &str| s.chars().count();
+        for row in &mut block.rows {
+            let Content::Cells(cells) = &mut row.content else {
+                continue;
+            };
+            for (j, c) in cells.iter_mut().enumerate() {
+                let now: String = c.value.chars().map(|ch| if ch.is_ascii_digit() { '8' } else { ch }).collect();
+                let widest = table.entry((layer.to_string(), row.label.clone(), j)).or_default();
+                if len(&now) > len(widest) {
+                    *widest = now;
+                }
+                if len(widest) > len(&c.widest) {
+                    c.widest.clone_from(widest);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod room_tests {
+    use super::*;
+
+    fn temp(v: &str) -> Block {
+        Block { rows: vec![Row::cells("GPU", vec![Cell::new(v, "°C", "88")])], ..Block::default() }
+    }
+
+    fn widest(b: &Block) -> &str {
+        match &b.rows[0].content {
+            Content::Cells(c) => &c[0].widest,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_cell_keeps_the_room_of_its_widest_number_over_each_program() {
+        let mut room = Room::default();
+        room.over("Game.exe");
+        let shown = |room: &mut Room, v: &str| {
+            let mut b = temp(v);
+            room.keep("stats", &mut b);
+            widest(&b).to_string()
+        };
+        assert_eq!(shown(&mut room, "62"), "88", "no empty room under 100 °C");
+        assert_eq!(shown(&mut room, "100"), "888");
+        assert_eq!(shown(&mut room, "99"), "888", "it doesn't shrink back");
+        // Another program has its own; the first one's is still there.
+        room.over("other.exe");
+        assert_eq!(shown(&mut room, "70"), "88");
+        room.over("game.exe");
+        assert_eq!(shown(&mut room, "71"), "888");
+        // Another layer or row has its own.
+        let mut b = temp("50");
+        room.keep("other layer", &mut b);
+        assert_eq!(widest(&b), "88");
+    }
+}

@@ -4,7 +4,7 @@
 
 import { enc, isObj, num } from './util.js';
 import { fmtFixed, listText } from './format.js';
-import { formatDate, formatNumber, messages } from './i18n.js';
+import { formatNumber, formatTime, messages } from './i18n.js';
 
 const tr = messages('shell.capture-lib', {
   kb: '{n} KB',
@@ -121,7 +121,7 @@ export function exportName(id, format, device) {
 export function fmtWhen(iso) {
   const d = new Date(String(iso || ''));
   if (Number.isNaN(d.getTime())) return String(iso || '');
-  return formatDate(d, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatTime(d, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /**

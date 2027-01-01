@@ -4,7 +4,7 @@
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { catalogue, messages, said, setLanguage } from '../js/lib/i18n.js';
+import { catalogue, messages, said, served, setLanguage } from '../js/lib/i18n.js';
 import { importText } from '../js/lib/audio.js';
 import { channelsOf, captureProblem, streamLine } from '../js/lib/mixes.js';
 import { presetName, presetsOf } from '../js/lib/micfx.js';
@@ -28,6 +28,8 @@ import readingsDe from '../js/i18n/de/readings.js';
 import serviceDe from '../js/i18n/de/service.js';
 import shellDe from '../js/i18n/de/shell.js';
 import shellEs from '../js/i18n/es/shell.js';
+import shellFr from '../js/i18n/fr/shell.js';
+import shellPt from '../js/i18n/pt-BR/shell.js';
 
 afterEach(() => setLanguage('en'));
 
@@ -118,6 +120,38 @@ test('a device in trouble says so in the language, whatever led to it', () => {
   assert.equal(deviceError('Unplug the hub to reset it.'), 'Unplug the hub to reset it.', 'a driver’s own');
 });
 
+test('every step of a hung Corsair hub is said in the language on show', () => {
+  // As the service puts them together (usb_reset.rs, usb_power.rs, corsair_lighting_node.rs).
+  const node = "The Lighting Node Pro stopped answering. Unplug its USB cable or switch the PC fully off (it's powered over SATA) to reset it. Close iCUE if it runs.";
+  const lt100 = 'The LT100 stopped answering. Unplug its USB cable and its power to reset it. Close iCUE if it runs.';
+  const saving = `${node} Its USB power saving is on, which can cause this: turn it off on this page.`;
+  const later = `${lt100} Its USB power settings changed after it last started: they apply once it is plugged in again or the PC restarts.`;
+  const steps = [
+    node, lt100, saving, later,
+    'It stopped answering at 14:32; Candela resets its USB connection.',
+    'It stopped answering at 14:32; its USB connection was reset, and Candela opens it again.',
+    `${saving} It stopped at 14:32: Reset starts its USB connection again.`,
+    `${node} It stopped at 14:32, and Candela couldn't reset its USB connection: access denied.`,
+    `${later} It stopped at 14:32. Candela reset it 3 times in the last hour and leaves it now.`,
+    'stopped answering at 14:32, USB port reset, works again',
+    'stopped answering at 14:32, USB device restarted, works again',
+  ];
+  for (const [lang, words] of /** @type {const} */ ([['de', shellDe], ['es', shellEs], ['fr', shellFr], ['pt-BR', shellPt]])) {
+    setLanguage(lang, words);
+    for (const text of steps) {
+      const shown = deviceError(text);
+      assert.notEqual(shown, text, `${lang}: ${text}`);
+      // Every part of it, not only its end.
+      for (const part of ['stopped', 'Unplug', 'USB power', 'Reset starts', 'works again']) assert.ok(!shown.includes(part), `${lang}: ${shown}`);
+      assert.ok(shown.includes('14:32') || !text.includes('14:32'), shown);
+    }
+  }
+  setLanguage('de', shellDe);
+  assert.equal(deviceError(`${saving} It stopped at 14:32: Reset starts its USB connection again.`),
+    'Der Lighting Node Pro antwortet nicht mehr. Zieh sein USB-Kabel ab oder schalte den PC ganz aus (er wird über SATA versorgt), um ihn zurückzusetzen. Schließ iCUE, falls es läuft. '
+    + 'Seine USB-Energiesparfunktion ist an, was das verursachen kann: Schalte sie auf dieser Seite aus. Er hängt seit 14:32: Zurücksetzen startet seine USB-Verbindung neu.');
+});
+
 test('what happened is said in the language on show, by its kind', () => {
   /** @param {string} kind @param {string} text */
   const say = (kind, text) => eventText(/** @type {any} */ ({ t: 0, kind, what: '', text }));
@@ -150,11 +184,14 @@ test('the English texts are the service’s, word for word', () => {
     const end = first.startsWith('Stream mix plays') ? '{}"' : '"';
     for (const part of [`${first}${end}`, ...more.map((x) => `${x}"`)]) assert.ok(mixes.includes(`"${part}`), `${key}: ${text}`);
   }
-  const devices = shape(rust('candela-daemon/src/devices.rs', 'candela-daemon/src/devices/worker.rs', 'candela-core/src/device.rs', 'candela-daemon/src/fans/mod.rs'));
+  const devices = shape(rust('candela-daemon/src/devices.rs', 'candela-daemon/src/devices/worker.rs', 'candela-core/src/device.rs', 'candela-daemon/src/fans/mod.rs', 'candela-daemon/src/fans/gpu.rs',
+    'candela-daemon/src/usb_reset.rs', 'candela-daemon/src/usb_power.rs', 'candela-drivers/src/corsair_lighting_node.rs'));
   for (const [key, text] of Object.entries(english['shell.device'])) {
     // (The hints for a Corsair controller come after what they explain.)
     const own = shape(String(text)).replace(/^timed out waiting for the device\. /, '');
-    if (key.startsWith('said.')) assert.ok(devices.includes(own.startsWith('{}; ') ? own : `"${own}`), `${key}: ${text}`);
+    // (What a hung hub's USB power saving adds starts with its space.)
+    const added = own.startsWith('{} Its USB power') && devices.includes(`" ${own.slice(3)}`);
+    if (key.startsWith('said.')) assert.ok(added || devices.includes(own.startsWith('{}; ') ? own : `"${own}`), `${key}: ${text}`);
   }
   const cards = rust('candela-daemon/src/gpu.rs', 'candela-daemon/src/gpu/stock_back.rs', 'candela-daemon/src/gpu/start_guard.rs', 'candela-daemon/src/gpu/emergency.rs', 'candela-daemon/src/gpu/profile.rs', 'candela-daemon/src/gpu/presets.rs', 'candela-daemon/src/gpu/journal.rs');
   const events = shape(rust('candela-daemon/src/main.rs', 'candela-daemon/src/session_events.rs', 'candela-daemon/src/history/events.rs', 'candela-daemon/src/profiles.rs', 'candela-daemon/src/fans/mod.rs').replace(/\{t:\.1\}|\{:\.0\}/g, '{}'));
@@ -177,7 +214,9 @@ test('the English texts are the service’s, word for word', () => {
 });
 
 /** The catalogue as the service sent it to the demo site. */
-const recorded = JSON.parse(readFileSync(new URL('../demo/data/api.json', import.meta.url), 'utf8'))['/api/effects'].is;
+const data = (/** @type {string} */ name) => JSON.parse(readFileSync(new URL(`../demo/data/${name}`, import.meta.url), 'utf8'));
+const kept = data('api.json')['/api/effects'];
+const recorded = kept.file ? data(kept.file) : kept.is;
 
 test('every text of the effects catalogue has words, and each is one the service says', () => {
   const known = new Set(englishTexts());
@@ -193,6 +232,41 @@ test('every text of the effects catalogue has words, and each is one the service
   // The palettes come by their ids, and the website makes a name of each.
   const palettes = new Set(Object.keys(PRESET_STOPS));
   assert.deepEqual(englishTexts().filter((t) => !service.includes(`"${t}"`) && !palettes.has(t.toLowerCase())), []);
+});
+
+// A card in the library has two lines for what an effect does: about 60 characters.
+test('every description in the library fits on its card, in every language', async () => {
+  const devicesEn = readFileSync(new URL('../js/pages/devices/model.js', import.meta.url), 'utf8');
+  const long = [];
+  for (const lang of ['en', 'de', 'es', 'fr', 'pt-BR']) {
+    const words = lang === 'en' ? {} : { ...(await import(`../js/i18n/${lang}/effects.js`)).default, ...(await import(`../js/i18n/${lang}/devices.js`)).default };
+    setLanguage(lang, words);
+    const texts = [...recorded.effects, ...recorded.reactions].map((/** @type {any} */ e) => effectText(e.description || ''));
+    // The layers made ready from a reading, at the top of the library.
+    for (const key of ['stat.colourText', 'stat.levelText']) {
+      texts.push(lang === 'en' ? (devicesEn.match(new RegExp(`'${key}': '([^']*)'`)) || [])[1] : words['devices.model']?.[key]);
+    }
+    for (const text of texts) {
+      assert.ok(text, `${lang}: a description is missing`);
+      if (text.length > 60) long.push(`${lang} (${text.length}): ${text}`);
+    }
+  }
+  assert.deepEqual(long, []);
+});
+
+test('the help of a setting names its choices as the list shows them, not by the words of the code', () => {
+  const wrong = [];
+  for (const e of [...recorded.effects, ...recorded.reactions]) {
+    for (const p of e.params) {
+      const help = String(p.help || '');
+      // A signal by its id (wt.fuel), a choice by its id (left_to_right, "custom:").
+      if (/\b[a-z]{2,}\.[a-z_]{2,}\b/.test(help)) wrong.push(`${e.kind}.${p.key}: ${help}`);
+      for (const id of p.options || []) {
+        if (new RegExp(`\\b${id}\\b(?=:|\\s+and|\\s+the)|\\b${id}_|_${id}\\b`).test(help) || (id.includes('_') && help.includes(id))) wrong.push(`${e.kind}.${p.key} (${id}): ${help}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('the effects catalogue in German keeps the English names, and unknown texts stay', () => {
@@ -286,12 +360,98 @@ test('every text the website looks up by its English is one the service says: gr
   }
 });
 
-test('what the import of audio settings says about the other programs is in words, each text one the service says', () => {
+test('no text of an import ends in a section of a description nobody has: “(14)”, “(description 6.5)”', () => {
+  const found = [];
+  for (const part of ['audio_import', 'lighting_import']) {
+    const dir = new URL(`../../crates/candela-daemon/src/${part}/`, import.meta.url);
+    for (const f of readdirSync(dir).filter((x) => x.endsWith('.rs') && x !== 'tests.rs')) {
+      const code = readFileSync(new URL(f, dir), 'utf8').split(/\n#\[cfg\(test\)\]/)[0].replace(/\\\n\s*/g, '');
+      for (const m of code.matchAll(/"([^"\n]*)"/g)) {
+        if (/\S \((?:[\w-]+\.md |description )?\d+(?:\.\d+)*\)/.test(m[1])) found.push(`${part}/${f}: ${m[1]}`);
+      }
+    }
+  }
+  assert.deepEqual(found, []);
+});
+
+test('what the import of lighting says, the warning, why something is left out and how a device was matched, is in words in every language', async () => {
+  const dir = new URL('../../crates/candela-daemon/src/lighting_import/', import.meta.url);
+  const read = (/** @type {string} */ f) => readFileSync(new URL(f, dir), 'utf8').split(/\n#\[cfg\(test\)\]/)[0].replace(/\\\n\s*/g, '');
+  const code = readdirSync(dir).filter((f) => f.endsWith('.rs') && f !== 'tests.rs').map(read).join('\n');
+  /** The literal at the start of `rest`, as it is or in a format!(). @param {string} rest */
+  const literal = (rest) => /^\s*(?:format!\()?"([^"]*)"/.exec(rest)?.[1];
+  const texts = new Set();
+  // Why something is left out: the second of skip(what, why).
+  for (const at of [...code.matchAll(/\bskip\(/g)].map((m) => m.index + m[0].length)) {
+    let depth = 0, quoted = false, i = at;
+    for (; i < code.length; i += 1) {
+      const c = code[i];
+      if (c === '"') quoted = !quoted;
+      else if (!quoted && c === '(') depth += 1;
+      else if (!quoted && c === ')') { if (depth === 0) break; depth -= 1; } else if (!quoted && c === ',' && depth === 0) break;
+    }
+    const why = code[i] === ',' ? literal(code.slice(i + 1)) : undefined;
+    if (why !== undefined) texts.add(why);
+  }
+  // How a device was matched, and the warning.
+  for (const m of read('matching.rs').matchAll(/Some\((?:format!\()?"([^"]*)"/g)) texts.add(m[1]);
+  texts.add(/const FIGHT: &str = "([^"]*)"/.exec(code)?.[1]);
+  // A file that can't be read, of a kind with no words of its own.
+  assert.ok(code.includes('"this kind of export can’t be read yet"'));
+  texts.add('this kind of export can’t be read yet');
+  texts.delete('');
+  const shapes = [...texts].map((t) => shape(String(t))).sort();
+  assert.ok(shapes.length >= 40, String(shapes.length));
+  for (const lang of ['de', 'es', 'fr', 'pt-BR']) {
+    const words = (await import(`../js/i18n/${lang}/service.js`)).default['service.lightingImport'];
+    assert.deepEqual(Object.keys(words).map(shape).sort(), shapes, lang);
+  }
+  // As lighting-import.js says them.
+  const importSaid = (/** @type {unknown} */ text) => served('service.lightingImport', String(text));
+  setLanguage('de', serviceDe);
+  assert.match(importSaid([...texts].find((t) => String(t).startsWith('The other program'))), /^Das andere Programm /);
+  assert.equal(importSaid('the zone 3 isn’t known'), 'die Zone 3 ist nicht bekannt');
+  assert.equal(importSaid('2 devices of this kind: choose one'), '2 Geräte dieser Art: Wähle eines');
+  assert.equal(importSaid('A reason of next year'), 'A reason of next year');
+});
+
+/**
+ * The literal that is the last argument of the call whose arguments start at `at`, as it
+ * is, in a Some() or a format!(); undefined for one that isn't a literal.
+ * @param {string} code @param {number} at
+ */
+function lastLiteral(code, at) {
+  let depth = 0, quoted = false, last = at, i = at;
+  for (; i < code.length; i += 1) {
+    const c = code[i];
+    if (c === '"' && code[i - 1] !== '\\') quoted = !quoted;
+    else if (quoted) continue;
+    else if ('([{'.includes(c)) depth += 1;
+    else if (')]}'.includes(c)) { if (depth === 0) break; depth -= 1; } else if (c === ',' && depth === 0) last = i + 1;
+  }
+  return /^\s*(?:Some\()?(?:format!\()?"([^"]*)"(?:\.into\(\))?\)?\s*$/.exec(code.slice(last, i))?.[1];
+}
+
+test('what the import of audio settings says about the other programs, why a line is close or left out and why a file can’t be read, is in words, each text one the service says', async () => {
   const code = rust('candela-daemon/src/audio_import/mod.rs');
   const part = (/** @type {RegExp} */ re) => re.exec(code)?.[0] ?? '';
   const said = [part(/const AFTER[^]*?\n\];/), part(/const UNKNOWN[^]*?\n\];/), part(/fn note\(self\)[^]*?\n {4}\}/)].map((s) => [...s.matchAll(/"([^"\n]+)"/g)].map((m) => m[1]));
   assert.deepEqual(said.map((x) => x.length), [4, 3, 4]);
-  assert.deepEqual(said.flat().sort(), Object.keys(serviceDe['service.audioImport']).sort());
+  // Why a line is only close or left out (the last of what makes a line, the second of
+  // Solaar's left()), and why a file can't be read: those without a value in them.
+  const dir = new URL('../../crates/candela-daemon/src/audio_import/', import.meta.url);
+  const all = readdirSync(dir).filter((f) => f.endsWith('.rs') && f !== 'tests.rs')
+    .map((f) => readFileSync(new URL(f, dir), 'utf8').split(/\n#\[cfg\(test\)\]/)[0].replace(/\\\n\s*/g, '')).join('\n');
+  const why = [
+    ...[...all.matchAll(/(?:Line::left_out|Line::approx|\.left_out|\.band)\(/g)].map((m) => lastLiteral(all, m.index + m[0].length)).filter((x) => x !== undefined && !x.includes('{')),
+    ...[...all.matchAll(/\bleft\([^,]*, "([^"]*)", &mut it\)/g)].map((m) => m[1]),
+    ...[...all.matchAll(/return Err\("([^"]*)"\.into\(\)\)/g)].map((m) => m[1]),
+  ];
+  assert.equal(new Set(why).size, 28, JSON.stringify(why));
+  for (const lang of ['de', 'es', 'fr', 'pt-BR']) {
+    const words = (await import(`../js/i18n/${lang}/service.js`)).default['service.audioImport'];
+    assert.deepEqual(Object.keys(words).sort(), [...new Set([...said.flat(), ...why])].sort(), lang);
+  }
   assert.equal(importText(said[1][0]), said[1][0]);
   setLanguage('de', serviceDe);
   assert.match(importText(said[1][0]), /^HyperX NGENUITY und /);
@@ -324,6 +484,7 @@ test('why a game has no data: said in the language on show, word for word the se
   setLanguage('de', gamesDe);
   assert.equal(diagnosticText('waiting for cs2.exe to run'), 'wartet, bis cs2.exe läuft');
   assert.equal(diagnosticText('the game has no shared memory called $R3E (yet)'), 'das Spiel hat (noch) keinen gemeinsamen Speicher namens $R3E');
+  assert.equal(diagnosticText('waiting for f1_25.exe to run, then listening on udp://127.0.0.1:20777'), 'wartet, bis f1_25.exe läuft, und hört dann auf udp://127.0.0.1:20777');
   assert.equal(diagnosticText('no data within 5 s: is the game set up to send to /api/adapters/minecraft/push?'), 'seit 5 s keine Daten: Ist das Spiel so eingerichtet, dass es an /api/adapters/minecraft/push sendet?');
   assert.equal(diagnosticText('tcp://127.0.0.1:20777: connection refused (the game is not running, or its data output is off)'),
     'tcp://127.0.0.1:20777: Verbindung abgelehnt (das Spiel läuft nicht oder seine Datenausgabe ist aus)');

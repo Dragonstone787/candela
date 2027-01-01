@@ -161,6 +161,9 @@ const used = (p) => 21.5 + p.game * 0.07 + 0.4 * wander(p.t, 12, 80);
 const share = (n) => 1 + Math.abs(n - 3.5) * -0.02 + 0.025;
 const PINS = [1, 2, 3, 4, 5, 6];
 
+/** The first card's power limit, in W: what `GET /api/gpu` has as its default and the sensor reads untouched. */
+export const POWER_LIMIT = 575;
+
 /** A demo card's readings as its driver names them; gives what its cable carries, in W. @param {string} card @param {number} t @param {number} pct  Its load. @param {Record<string, number>} out */
 function driver(card, t, pct, out) {
   const fan = round(30 + pct * 0.35, 1), wobble = wander(t, 13, 6);
@@ -169,7 +172,7 @@ function driver(card, t, pct, out) {
   out[`${id}/temp`] = round(38 + pct * 0.34 + wobble * 0.6, 1);
   out[`${id}/load`] = round(pct, 1);
   out[`${id}/power`] = round(board, 0.1);
-  out[`${id}/power_limit`] = 600;
+  out[`${id}/power_limit`] = POWER_LIMIT;
   out[`${id}/clock_graphics`] = round(2010 + pct * 5.2, 15);
   out[`${id}/clock_memory`] = 14001;
   out[`${id}/fan1`] = fan;
@@ -226,6 +229,7 @@ export function readingsAt(t, opened = RECORDED_AT) {
   /** @type {Record<string, number>} */
   const out = {};
   cards(now, out);
-  for (const hw of HARDWARE) for (const x of hw.sensors) out[`lhm${x.id}`] = x.value(now);
+  // A network adapter's speeds in Mbit/s, as the service gives them (crates/candela-sensors/src/lhm.rs).
+  for (const hw of HARDWARE) for (const x of hw.sensors) out[`lhm${x.id}`] = x.id.startsWith('/nic/') ? round(x.value(now) * 8.388608, 0.01) : x.value(now);
   return out;
 }

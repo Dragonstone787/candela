@@ -2861,6 +2861,8 @@ fn five_busy_frame_ends_in_a_row_put_the_device_to_sleep() {
 fn a_device_counts_as_offline_after_5_requests_in_a_row_go_unanswered() {
     let mut t = Talk::default();
     let mut d = g903_started(&mut t);
+    let level = d.battery();
+    assert!(level.is_some(), "level read");
     for k in 1..=OFFLINE_AFTER {
         wait(&d, 5000);
         t.unanswered("11 FF 09 5C");
@@ -2874,6 +2876,9 @@ fn a_device_counts_as_offline_after_5_requests_in_a_row_go_unanswered() {
             "after {k}"
         );
     }
+    // A mouse that sleeps or is off shows no old level.
+    assert_eq!(d.members[0].battery, level, "its level is kept for when it wakes");
+    assert_eq!(d.battery(), None);
     // Asleep: pinged every 3 s, and nothing else.
     for ping_byte in [0x5B, 0x5D] {
         wait(&d, 3000);

@@ -69,6 +69,8 @@ pub struct World<'a> {
     pub faults: &'a [Fault],
     /// What is too hot, and how hot it got, while the too-hot override is on.
     pub critical: &'a [(Part, f64)],
+    /// The devices that warn of danger now.
+    pub dangers: &'a [Danger],
     /// Whether a signal's device is handed back (`crate::handback`), or was taken
     /// back a moment ago: its sensors aren't lost, just not Candela's meanwhile.
     pub quiet: &'a dyn Fn(&str) -> bool,
@@ -86,6 +88,15 @@ pub struct Fault {
     pub why: String,
 }
 
+/// A device whose warning tells of danger (`candela_core::Weight`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Danger {
+    pub device: String,
+    pub device_name: String,
+    /// The driver's sentence.
+    pub text: String,
+}
+
 /// What an alert saw when it started, for its message.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Seen {
@@ -99,6 +110,8 @@ pub enum Seen {
     Faults(Vec<Fault>),
     /// What was too hot for the override, and how hot it got.
     TooHot(Vec<(Part, f64)>),
+    /// The devices that warn of danger.
+    Dangers(Vec<Danger>),
 }
 
 impl Seen {
@@ -107,6 +120,7 @@ impl Seen {
         match self {
             Seen::Channels(names) => names.clone(),
             Seen::Faults(faults) => faults.iter().map(|f| format!("{}/{}", f.device, f.channel)).collect(),
+            Seen::Dangers(dangers) => dangers.iter().map(|d| d.device.clone()).collect(),
             _ => Vec::new(),
         }
     }
@@ -303,7 +317,7 @@ impl Engine {
                     Condition::Lost => now.value.is_none() && !settled(LOST_GRACE),
                     // A controller may take that long to be back too.
                     Condition::NoControl | Condition::Slower => !settled(LOST_GRACE),
-                    Condition::Stalled | Condition::Critical => !settled(WAKE_SETTLE),
+                    Condition::Stalled | Condition::Critical | Condition::Danger => !settled(WAKE_SETTLE),
                 };
             }
             let another = t.follow(&now.seen, w.now, secs(r.for_s));
@@ -336,7 +350,7 @@ impl Engine {
                 }
                 // Still on (also while its value is missing); what it sees now.
                 (Some(_), _) => {
-                    if matches!(now.seen, Seen::Channels(_) | Seen::Faults(_) | Seen::TooHot(_))
+                    if matches!(now.seen, Seen::Channels(_) | Seen::Faults(_) | Seen::TooHot(_) | Seen::Dangers(_))
                         && now.holds == Some(true)
                     {
                         t.seen = Some(now.seen.clone());
@@ -423,6 +437,12 @@ impl Engine {
                 holds: Some(!w.critical.is_empty()),
                 over: w.critical.is_empty(),
                 seen: Seen::TooHot(w.critical.to_vec()),
+                value: None,
+            },
+            Condition::Danger => Now {
+                holds: Some(!w.dangers.is_empty()),
+                over: w.dangers.is_empty(),
+                seen: Seen::Dangers(w.dangers.to_vec()),
                 value: None,
             },
         }
@@ -592,6 +612,7 @@ mod tests {
         slower: Vec<(String, String, String)>,
         faults: Vec<Fault>,
         critical: Vec<(Part, f64)>,
+        dangers: Vec<Danger>,
         /// The CPU temperature's device is handed back.
         handed_back: bool,
     }
@@ -606,6 +627,7 @@ mod tests {
                 slower: Vec::new(),
                 faults: Vec::new(),
                 critical: Vec::new(),
+                dangers: Vec::new(),
                 handed_back: false,
             }
         }
@@ -625,6 +647,7 @@ mod tests {
                 slower: &self.slower,
                 faults: &self.faults,
                 critical: &self.critical,
+                dangers: &self.dangers,
                 quiet: &quiet,
             };
             e.step(rules, &w)
@@ -1026,6 +1049,28 @@ mod tests {
         rig.cpu = Some(60.0);
         assert_eq!(kinds(&rig.at(&mut e, &rules, 3600.0)), ["stopped", "ended"]);
         assert!(rig.at(&mut e, &rules, 3700.0).is_empty());
+    }
+
+    /// A device that warns of danger is an alert at once; another that joins is said
+    /// again, and it ends when none warns any more.
+    #[test]
+    fn a_device_that_warns_of_danger_is_an_alert() {
+        let mut r = rule("a1", Condition::Danger);
+        r.for_s = 0.0;
+        let rules = [r];
+        let mut e = Engine::default();
+        let mut rig = Rig::new();
+        assert!(rig.at(&mut e, &rules, 0.0).is_empty());
+        let danger = |id: &str| Danger { device: id.into(), device_name: "MPG A1000GS".into(), text: "Too much.".into() };
+        rig.dangers = vec![danger("psu")];
+        let ev = rig.at(&mut e, &rules, 1.0);
+        assert_eq!(kinds(&ev), ["started"]);
+        assert!(matches!(&ev[0], Event::Started { seen: Seen::Dangers(d), .. } if d[0].text == "Too much."));
+        assert!(rig.at(&mut e, &rules, 2.0).is_empty(), "once");
+        rig.dangers.push(danger("cooler"));
+        assert_eq!(kinds(&rig.at(&mut e, &rules, 3.0)), ["started"], "another device joins");
+        rig.dangers.clear();
+        assert_eq!(kinds(&rig.at(&mut e, &rules, 4.0)), ["ended"]);
     }
 
     /// The too-hot override may still be held by what was read before the sleep:

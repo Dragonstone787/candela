@@ -24,10 +24,18 @@ pub const PLATE: [u8; 4] = [17, 18, 20, 200];
 pub const VALUE: [u8; 3] = [236, 236, 238];
 pub const LABEL: [u8; 3] = [163, 166, 173];
 pub const UNIT: [u8; 3] = [139, 142, 149];
-/// The outline of bare text: black at this alpha around numbers, lighter around
-/// the small grey labels and units, where a full one would look heavy.
-pub const OUTLINE_ALPHA: u8 = 150;
-const OUTLINE_ALPHA_SMALL: u8 = 110;
+/// The standard labels and units without a full plate behind them: near white,
+/// as grey ones turn into smudges over a bright game.
+pub const BARE_LABEL: [u8; 3] = [222, 224, 228];
+pub const BARE_UNIT: [u8; 3] = [206, 209, 214];
+/// The edge of bare text: black at this alpha around numbers, and a full one
+/// around the small labels and units, which need it most.
+pub const OUTLINE_ALPHA: u8 = 210;
+const OUTLINE_ALPHA_SMALL: u8 = 255;
+/// The edge of bars and graph lines, and the lighter one of covers and a
+/// graph's baseline.
+const SHAPE_EDGE: u8 = 150;
+const SHAPE_EDGE_LIGHT: u8 = 110;
 /// Corner radius of the plate at scale 1.
 const RADIUS: f32 = 6.0;
 /// The unfilled part of a bar: its colour at this alpha.
@@ -60,7 +68,9 @@ fn rounded_rect_at(x: f32, y: f32, w: f32, h: f32, r: f32) -> Option<Path> {
 }
 
 fn rounded_rect_origin(w: f32, h: f32, r: f32) -> Option<Path> {
-    let r = r.clamp(0.0, w.min(h) / 2.0);
+    // `max`: a picture of no size (or a NaN) has no room for corners, and `clamp`
+    // would panic with its upper end below 0.
+    let r = r.clamp(0.0, (w.min(h) / 2.0).max(0.0));
     if r < 0.5 {
         return Rect::from_xywh(0.0, 0.0, w, h).map(PathBuilder::from_rect);
     }
@@ -237,6 +247,9 @@ pub struct Backdrop {
     pub border: [u8; 4],
     pub border_width: f32,
     pub edge: Edge,
+    /// The alpha of a plate that is drawn behind the text by somebody else (a
+    /// group's plate around its layers), or 0.
+    pub behind: u8,
 }
 
 impl Default for Backdrop {
@@ -256,6 +269,7 @@ impl Backdrop {
             border: [0, 0, 0, 0],
             border_width: 0.0,
             edge: Edge::None,
+            behind: 0,
         }
     }
 
@@ -268,6 +282,7 @@ impl Backdrop {
             border: [0, 0, 0, 0],
             border_width: 0.0,
             edge: Edge::Outline,
+            behind: 0,
         }
     }
 
@@ -294,9 +309,35 @@ impl Backdrop {
             border: [0, 0, 0, 0],
             border_width: 0.0,
             padding,
+            behind: self.fill[3].max(self.behind),
             ..*self
         }
     }
+
+    /// Whether the text has less than the standard plate behind it, so that the
+    /// standard grey labels and units are drawn near white.
+    pub fn light_text(&self) -> bool {
+        self.fill[3].max(self.behind) < PLATE[3]
+    }
+
+    /// The colour `t` is drawn in: its own, but the standard grey of labels and
+    /// units near white when [`Self::light_text`].
+    pub fn text_color(&self, t: &Text) -> [u8; 3] {
+        if !self.light_text() {
+            return t.color;
+        }
+        match t.color {
+            LABEL => BARE_LABEL,
+            UNIT => BARE_UNIT,
+            c => c,
+        }
+    }
+}
+
+/// The alpha of the dark edge around `t`: full around small text, a little less
+/// around numbers, and the numbers' for every shadow.
+fn edge_alpha(t: &Text, edge: Edge) -> u8 {
+    if t.tone == Tone::Value || edge == Edge::Shadow { OUTLINE_ALPHA } else { OUTLINE_ALPHA_SMALL }
 }
 
 /// The picture of `laid`, on the plate when `plate`; `None` only if the size is
@@ -342,13 +383,13 @@ pub fn render_with(laid: &Laid, font: &mut Font, backdrop: &Backdrop) -> Option<
         Edge::Shadow => &[(o, o)],
     };
     if !offsets.is_empty() {
-        let strong = paint([0, 0, 0], OUTLINE_ALPHA);
-        let light = paint([0, 0, 0], OUTLINE_ALPHA_SMALL);
+        let strong = paint([0, 0, 0], SHAPE_EDGE);
+        let light = paint([0, 0, 0], SHAPE_EDGE_LIGHT);
         let shadow = backdrop.edge == Edge::Shadow;
         for t in &laid.texts {
-            let outline = if t.tone == Tone::Value || shadow { &strong } else { &light };
+            let outline = paint([0, 0, 0], edge_alpha(t, backdrop.edge));
             for &(dx, dy) in offsets {
-                draw_text(&mut pm, font, t, dx, dy, outline);
+                draw_text(&mut pm, font, t, dx, dy, &outline);
             }
         }
         let (sx, sy, grow) = if shadow { (o, o, 0.0) } else { (-o, -o, 2.0 * o) };
@@ -398,7 +439,7 @@ pub fn render_with(laid: &Laid, font: &mut Font, backdrop: &Backdrop) -> Option<
         }
     }
     for t in &laid.texts {
-        draw_text(&mut pm, font, t, 0.0, 0.0, &paint(t.color, 255));
+        draw_text(&mut pm, font, t, 0.0, 0.0, &paint(backdrop.text_color(t), 255));
     }
     Some(pm)
 }
@@ -586,6 +627,76 @@ mod tests {
         let c = laid.cover.as_ref().unwrap();
         let edge = pm.pixel((c.x + 3.0) as u32, (c.y + c.side / 2.0) as u32).unwrap();
         assert_eq!((edge.red(), edge.green(), edge.blue(), edge.alpha()), (SAMPLE_COVER[0], SAMPLE_COVER[1], SAMPLE_COVER[2], 255));
+    }
+
+    /// The relative luminance of a colour (sRGB).
+    fn luminance(c: [f32; 3]) -> f32 {
+        let lin = |v: f32| {
+            let v = v / 255.0;
+            if v <= 0.040_45 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+    }
+
+    fn contrast(a: [f32; 3], b: [f32; 3]) -> f32 {
+        let (la, lb) = (luminance(a), luminance(b));
+        (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+    }
+
+    /// `top` at `alpha` over `under`.
+    fn over(top: [u8; 3], alpha: u8, under: [f32; 3]) -> [f32; 3] {
+        let a = f32::from(alpha) / 255.0;
+        [0, 1, 2].map(|i| f32::from(top[i]) * a + under[i] * (1.0 - a))
+    }
+
+    #[test]
+    fn bare_text_and_glass_read_over_white_black_and_grey() {
+        let font = Font::embedded();
+        // Glass as the page offers it.
+        let glass = Backdrop {
+            fill: [11, 13, 18, 179],
+            radius: 10.0,
+            padding: 10.0,
+            border: [255, 255, 255, 255],
+            border_width: 1.0,
+            edge: Edge::Shadow,
+            behind: 0,
+        };
+        let mut block = block();
+        block.rows.push(Row::new("", Content::Note("Artist".into())));
+        for backdrop in [Backdrop::bare(), glass] {
+            let laid = crate::layout::lay_out_padded(&block, &font, 1.0, backdrop.padding);
+            for bg in [[255.0; 3], [0.0; 3], [128.0; 3]] {
+                // What is right around the text: the plate over the game, or the
+                // text's dark edge.
+                for t in &laid.texts {
+                    let around = if backdrop.has_plate() {
+                        over([backdrop.fill[0], backdrop.fill[1], backdrop.fill[2]], backdrop.fill[3], bg)
+                    } else {
+                        over([0, 0, 0], edge_alpha(t, backdrop.edge), bg)
+                    };
+                    let ink = backdrop.text_color(t).map(f32::from);
+                    let c = contrast(ink, around);
+                    assert!(c >= 3.0, "{:?} over {bg:?} on {:?}: {c:.2}", t.text, backdrop.edge);
+                }
+            }
+        }
+        // A colour of the user's own stays as it is.
+        let laid = lay_out(&block, &font, 1.0, false);
+        let own = Text { color: [200, 30, 30], ..laid.texts[0].clone() };
+        assert_eq!(Backdrop::bare().text_color(&own), [200, 30, 30]);
+        // On the dark plate and inside a group's dark plate the grey stays.
+        let label = laid.texts.iter().find(|t| t.tone == Tone::Label).unwrap();
+        assert_eq!(Backdrop::plate().text_color(label), LABEL);
+        assert_eq!(Backdrop::plate().without_plate(0.0).text_color(label), LABEL);
+        assert_eq!(Backdrop::bare().text_color(label), BARE_LABEL);
+    }
+
+    #[test]
+    fn corners_of_a_plate_without_room_never_panic() {
+        assert!(rounded_rect_origin(-4.0, 10.0, 6.0).is_none_or(|p| p.bounds().width() >= 0.0));
+        let _ = rounded_rect_origin(f32::NAN, 10.0, 6.0);
+        let _ = rounded_rect_origin(10.0, 10.0, f32::NAN);
     }
 
     #[test]

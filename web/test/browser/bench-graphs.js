@@ -1,5 +1,5 @@
 // Measures what the kit's live drawings cost (js/kit/graph.js, sparkline.js,
-// stat.js, device-art.js), as docs/design/ui-plan.md 10.7 asks and as
+// stat.js, device-art.js), as docs/develop/website.md, "Speed" asks and as
 // bench:sensors measures the Sensors page: headless Chromium with the service's
 // policy, Chrome's own counters per update (main-thread task, script, style,
 // layout), the share of one core, and the heap after garbage collection. Each

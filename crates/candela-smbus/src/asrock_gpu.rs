@@ -20,7 +20,9 @@
 //! packet for all channels (`01` at offset 9) and every other mode are kept off the
 //! bus by [`allowed`]: nothing goes out that doesn't begin `10` or `14`. What the
 //! card showed before can't be read, so it keeps the last colours when Candela
-//! stops. Owners see the lights flash white for an instant at each colour packet.
+//! stops. Owners see the lights flash white for an instant at each colour packet, so
+//! the card gets still colours unless the user turns on its "Moving effects" option
+//! (then one change a second at most).
 //!
 //! The read is longer than AMD's Windows driver takes, so nothing is sent there.
 //! A card whose switch hands its lights to the motherboard ("ARGB Link") may ignore
@@ -148,6 +150,11 @@ struct Channels {
 }
 
 impl Lighting for Channels {
+    /// Owners see the lights flash white at each colour packet.
+    fn flashes(&self) -> bool {
+        true
+    }
+
     fn show(&self, colours: &[Rgb], shown: Option<&[Rgb]>) -> Vec<Vec<Op>> {
         self.channels
             .iter()
@@ -282,6 +289,26 @@ mod tests {
         );
         dev.stop().unwrap();
         assert!(mock.log().is_empty());
+    }
+
+    /// It flashes white at each change: still colours, unless the user asks for
+    /// moving effects, and then one change a second.
+    #[test]
+    fn the_card_stands_still_unless_moving_effects_are_asked_for() {
+        use crate::card_light::{SLOW_LIVE, STILL};
+        let (_mock, dev) = rig(report(0b1000_1000, 0), false);
+        let mut dev = dev.unwrap();
+        assert_eq!(dev.capabilities().output, STILL);
+        assert!(dev.capabilities().notes.iter().any(|n| n.contains("flashes white")));
+        assert!(dev.own_effects().is_empty());
+        let option = &dev.options()[0];
+        assert_eq!((option.key.as_str(), &option.value), ("moving_effects", &serde_json::json!(false)));
+        dev.set_option("moving_effects", &serde_json::json!(true)).unwrap();
+        assert_eq!(dev.capabilities().output, SLOW_LIVE);
+        assert_eq!(SLOW_LIVE.max_fps(), Some(1.0));
+        dev.set_option("moving_effects", &serde_json::json!(false)).unwrap();
+        assert_eq!(dev.capabilities().output, STILL);
+        assert!(dev.set_option("other", &serde_json::json!(true)).is_err());
     }
 
     /// 20 ms before the answer is read, 5 ms between channels.

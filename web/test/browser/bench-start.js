@@ -1,5 +1,5 @@
 // Measures the website's start, cold and warm, against other versions of it, as
-// docs/design/ui-plan.md 10.7 asks: headless Chromium (WebView2's engine) with the
+// docs/develop/website.md, "Speed" asks: headless Chromium (WebView2's engine) with the
 // service's policy, a server that answers as that version's service does, the
 // whole site as the app loads it (js/main.js), and the same pretend service for
 // every version, answered by that server (routing requests through Playwright

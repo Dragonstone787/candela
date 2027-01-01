@@ -56,7 +56,8 @@ pub(super) async fn list(State(s): St, Path(id): Path<String>) -> ApiResult {
         .ok_or_else(|| ApiError::not_found(format!("{} has no plain LED ports", snap.info.name)))?;
     let limits = Limits::from_value(&setup.limits).ok_or_else(|| ApiError::internal("the ports' limits can't be read"))?;
     let set = registry();
-    let used = ChannelsSetup::parse(&setup.value, &limits, &set).map(|c| c.leds(&set)).unwrap_or_default();
+    let parsed = ChannelsSetup::parse(&setup.value, &limits, &set).ok();
+    let used = parsed.as_ref().map(|c| c.leds(&set)).unwrap_or_default();
     let running = snap.status.state == crate::devices::WorkerState::Running;
     let list: Vec<Value> = limits
         .channels
@@ -79,6 +80,8 @@ pub(super) async fn list(State(s): St, Path(id): Path<String>) -> ApiResult {
                 "free": l.max_leds.saturating_sub(used),
                 "unfit": parts::unfit(&set, l.max_leds, l.fixed),
                 "count": { "can": cant.is_none(), "max": max, "reason": cant },
+                "rated_ma": l.rated_ma,
+                "keep_within": parsed.as_ref().and_then(|c| c.channels.get(i)).is_some_and(|c| c.keep_within),
             })
         })
         .collect();

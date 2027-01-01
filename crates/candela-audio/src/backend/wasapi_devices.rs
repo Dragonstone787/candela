@@ -10,7 +10,7 @@
 //!   thrown away) while their levels are asked for, and closed after.
 
 use super::wasapi::{Process, Stream, device_id, device_name, processes, take_pwstr};
-use crate::devices::{AudioApp, AudioDevice, DeviceList, Lister, meter};
+use crate::devices::{AudioApp, AudioDevice, DeviceList, Inputs, Lister, meter};
 use crate::hardware::{Hardware, bluetooth_in, usb_id_in};
 use std::collections::{BTreeMap, HashMap};
 use windows::Win32::Foundation::{PROPERTYKEY, S_OK};
@@ -28,7 +28,8 @@ pub(crate) struct WasapiLister {
     /// Peak meters by source key: output devices' and apps' sessions.
     meters: Vec<(String, IAudioMeterInformation)>,
     /// Input devices by id, for opening them when their levels are asked for.
-    input_devices: Vec<(String, IMMDevice)>,
+    /// Each input with whether it is on Bluetooth.
+    input_devices: Vec<(String, IMMDevice, bool)>,
     /// Inputs opened for their levels.
     open_inputs: HashMap<String, Stream>,
     scratch: Vec<f32>,
@@ -188,13 +189,19 @@ impl Lister for WasapiLister {
             apps: apps.into_values().collect(),
             app_capture: true,
         };
-        self.input_devices = inputs.into_iter().map(|(id, _, d)| (id, d)).collect();
+        self.input_devices = inputs
+            .into_iter()
+            .map(|(id, _, d)| {
+                let bluetooth = hardware(&d).bluetooth;
+                (id, d, bluetooth)
+            })
+            .collect();
         self.open_inputs
-            .retain(|id, _| self.input_devices.iter().any(|(i, _)| i == id));
+            .retain(|id, _| self.input_devices.iter().any(|(i, _, _)| i == id));
         Ok(list)
     }
 
-    fn levels(&mut self, inputs: bool, out: &mut BTreeMap<String, f32>) {
+    fn levels(&mut self, inputs: &Inputs, out: &mut BTreeMap<String, f32>) {
         for (key, m) in &self.meters {
             // SAFETY: a COM call on a valid interface.
             let peak = unsafe { m.GetPeakValue() }.unwrap_or(0.0);
@@ -202,11 +209,16 @@ impl Lister for WasapiLister {
             let slot = out.entry(key.clone()).or_insert(0.0);
             *slot = slot.max(level);
         }
-        if !inputs {
-            self.open_inputs.clear();
-            return;
-        }
-        for (id, device) in &self.input_devices {
+        // Those no longer asked for close.
+        let wanted = |id: &str, devices: &[(String, IMMDevice, bool)]| {
+            devices.iter().any(|(i, _, bt)| i == id && inputs.wants(i, *bt))
+        };
+        let devices = &self.input_devices;
+        self.open_inputs.retain(|id, _| wanted(id, devices));
+        for (id, device, bluetooth) in &self.input_devices {
+            if !inputs.wants(id, *bluetooth) {
+                continue;
+            }
             if !self.open_inputs.contains_key(id) {
                 match Stream::open_device(device, false, false, id.clone()) {
                     Ok(s) => {

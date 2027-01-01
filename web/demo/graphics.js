@@ -22,6 +22,12 @@ export function moveCard(card, readings, t) {
     hotspot_c: round(temp + 10.7, 0.1), vram_temp_c: round(temp + (known ? 3 + load * 0.12 : 12), 0.1), vram_used_mb: round(read('vram_used', 1.8) * 1024, 1),
     fan_percent: read('fan1', live.fan_percent), fan_rpm: read('fan1_rpm', live.fan_rpm),
   });
+  // The memory's single sensors move with its figure, the hottest of them being it.
+  const each = Array.isArray(live.vram_sensors) ? live.vram_sensors : [];
+  if (each.length && typeof live.vram_temp_c === 'number') {
+    const by = live.vram_temp_c - Math.max(...each.map((/** @type {any} */ x) => x.c));
+    for (const x of each) x.c = round(x.c + by, 0.1);
+  }
   if (live.pcie && known) live.pcie.generation = load > 20 ? live.pcie.max_generation : 1;
   for (const [i, fan] of (live.fans ?? []).entries()) if (known) Object.assign(fan, { percent: readings[`${id}/fan${i + 1}`], rpm: readings[`${id}/fan${i + 1}_rpm`] });
   const cable = card.power_detector;

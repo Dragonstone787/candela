@@ -1,5 +1,5 @@
 // @ts-check
-// Settings › Appearance (docs/design/ui-plan.md, 6.8 and 8.11): three cards on the
+// Settings › Appearance (docs/develop/themes.md): three cards on the
 // Settings page's board.
 //
 // - Look: the colour scheme (like the system, light, dark, or by time with its two
@@ -178,6 +178,7 @@ const tr = messages('settings.appearance', {
   roleLineStrong: 'Field borders',
   roleSeries: 'Chart lines',
   roleTile: 'Kinds of reading',
+  roleCanvasMoved: 'Background, moved so that OK, warnings and problems look different',
 });
 
 const ORIGIN = { builtin: 0, bundled: 1, user: 2 };
@@ -200,7 +201,7 @@ const SCHEMES = [{ value: 'system', label: tr('system') }, { value: 'light', lab
 const DENSITIES = [{ value: 'comfortable', label: tr('comfortable') }, { value: 'compact', label: tr('compact') }];
 /** The lines of the contrast report: a role (or a family of roles) and what it is. */
 const REPORT = [
-  ['text', tr('roleText')], ['text-2', tr('roleText2')], ['text-3', tr('roleText3')], ['accent-text', tr('roleLinks')],
+  ['canvas', tr('roleCanvasMoved')], ['text', tr('roleText')], ['text-2', tr('roleText2')], ['text-3', tr('roleText3')], ['accent-text', tr('roleLinks')],
   ['on-accent', tr('roleOnAccent')], ['bad', tr('roleBad')], ['warn', tr('roleWarn')], ['ok', tr('roleOk')],
   ['accent', tr('roleAccent')], ['focus', tr('roleFocus')], ['line', tr('roleLine')], ['line-strong', tr('roleLineStrong')],
   ['series', tr('roleSeries')], ['tile', tr('roleTile')],
@@ -220,8 +221,11 @@ function safeModeText(href) {
 
 /** Whether a theme is dark (or high contrast on dark). @param {ThemeInfo} t */
 const isDark = (t) => t.type === 'dark' || t.type === 'hc';
-/** Its name as the gallery shows it. @param {ThemeInfo | undefined} t @param {string} id */
-const nameOf = (t, id) => t?.name || id;
+/**
+ * Its name as the gallery shows it; from its id ("candela-light": "Candela Light")
+ * while the list isn't there yet. @param {ThemeInfo | undefined} t @param {string} id
+ */
+const nameOf = (t, id) => t?.name || id.split(/[-_]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 /**
  * The galleries' order: Candela's own first and T3 Code's (as the service lists
  * them), then the VS Code themes that come with Candela, then the user's, by name.
@@ -304,7 +308,7 @@ function reportRows(r) {
   /** @type {Map<string, import('../../theme/engine.js').Pair>} */
   const worst = new Map();
   for (const p of r.pairs) {
-    const key = p.fg.startsWith('series-') ? 'series' : p.fg.startsWith('tile-') ? 'tile' : p.fg;
+    const key = p.moved ? p.moved : p.fg.startsWith('series-') ? 'series' : p.fg.startsWith('tile-') ? 'tile' : p.fg;
     const w = worst.get(key);
     if (!w || p.ratio / p.target < w.ratio / w.target) worst.set(key, p);
   }

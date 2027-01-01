@@ -41,8 +41,9 @@
 use super::SupportedLcd;
 use super::thermalright_screens::{
     CMD_HELLO, HEADER_LEN, JPEG_LIMIT, JPEG_LIMIT_WIDE, MAGIC, Painter, Panel, Pixels,
-    picture_header, rgb565,
+    picture_header,
 };
+use super::rgb565::rgb565_at;
 use crate::clock::{Clock, SystemClock};
 use crate::device::{
     FrameFormat, LcdCapabilities, LcdDevice, LcdInfo, LcdMode, LcdShape, LiveCaps,
@@ -308,7 +309,7 @@ pub fn encode_ali(frame: &Frame) -> Vec<u8> {
                 0
             } else {
                 let i = (y * w + x) * 4;
-                rgb565(rgba[i], rgba[i + 1], rgba[i + 2])
+                rgb565_at([rgba[i], rgba[i + 1], rgba[i + 2]], x, y)
             };
             out.extend(v.to_le_bytes());
         }

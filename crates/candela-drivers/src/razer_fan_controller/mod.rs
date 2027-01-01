@@ -21,7 +21,9 @@
 //! While another program keeps it, nothing goes out.
 //!
 //! Opening reads the firmware version, the serial number and what is plugged into
-//! each port, once: a fan plugged in later shows after the device is opened again.
+//! each port, once: a fan plugged in later shows after the device is opened again
+//! (Reconnect). "Detect connected devices" asks what is plugged in once more, the
+//! same read as at opening, and says when that changed.
 //!
 //! # Duties: rarely, and never as a keepalive
 //!
@@ -65,6 +67,7 @@ use crate::descriptors::Opened;
 use crate::device_nodes;
 use crate::hid_lamparray::descriptor::Kind;
 use crate::hid_util::{self, HidIo, classify};
+use candela_core::attached::{Attached, AttachedFan, Detection, FanFound};
 use candela_core::{
     Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceResult, FanChannel,
     FanReading, FanSet, OutputMode, Resend, Rgb, SensorKind, SensorReading, SleepLighting,
@@ -418,7 +421,11 @@ impl<I: HidIo> Device for FanController<I> {
     }
 
     fn capabilities(&self) -> Capabilities {
-        let mut notes = vec![NOTE_SPEEDS.to_string(), NOTE_SYNAPSE.to_string()];
+        let mut notes = vec![
+            NOTE_SPEEDS.to_string(),
+            NOTE_SYNAPSE.to_string(),
+            format!("What is plugged in is read when Candela opens the controller. {}", hid_util::FANS_CHANGED),
+        ];
         if self.ports.contains(&Plugged::ThreeWire) {
             notes.push(NOTE_THREE_WIRE.to_string());
         }
@@ -462,6 +469,34 @@ impl<I: HidIo> Device for FanController<I> {
 
     fn sleep_lighting(&self) -> SleepLighting {
         SleepLighting::none("Candela drives no lighting on this device.")
+    }
+
+    fn detection(&self) -> Detection {
+        Detection::READS
+    }
+
+    /// What is plugged into each port, asked as at opening; the channels stay those of
+    /// the opening until it is opened again.
+    fn detect_attached(&mut self) -> DeviceResult<Attached> {
+        let now = wire::connected(&self.link.ask(Ask::Connected)?).ok_or_else(|| {
+            DeviceError::Protocol("an unexpected answer about its connected fans".into())
+        })?;
+        let mut found = Attached::default();
+        for (port, plugged) in now.iter().enumerate() {
+            let kind = match plugged {
+                Plugged::Nothing => FanFound::Nothing,
+                Plugged::FourWire => FanFound::FourPin,
+                Plugged::ThreeWire => FanFound::ThreePin,
+            };
+            found.fans.push(AttachedFan::new(port_name(port), kind));
+        }
+        if now != self.ports {
+            found.notes.push(format!(
+                "This isn't what it reported when Candela opened it. {}",
+                hid_util::FANS_CHANGED
+            ));
+        }
+        Ok(found)
     }
 
     fn fan_channels(&self) -> Vec<FanChannel> {

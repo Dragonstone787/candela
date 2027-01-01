@@ -7,14 +7,14 @@ use super::{
     check_all, check_list, describe, engine, live_view, next_id, power, words,
 };
 use crate::language::Lang;
+use crate::config::Config;
 use crate::state::{AppState, lock};
 use crate::web::{ApiError, ApiJson, ApiResult, Peer, St, from_this_pc, parse_checked};
 use axum::extract::{Path, State};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde_json::{Value, json};
-use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, MutexGuard};
 use std::time::Instant;
 
 pub fn routes() -> Router<Arc<AppState>> {
@@ -87,6 +87,7 @@ fn view(state: &AppState) -> Value {
                 // The page's own words around it are English.
                 let (label, unit) = describe(state, Lang::En, &r.signal);
                 v["value"] = json!(value);
+                v["value_text"] = json!(super::offered::value_text(state, lang, r, value));
                 v["signal_name"] = json!(label);
                 v["unit"] = json!(unit);
             }
@@ -127,14 +128,15 @@ async fn list(State(s): St) -> Json<Value> {
 /// Saves `rules` if they pass the checks; the alerts thread follows within a
 /// second. Only `changed`, the rule added or changed, must pass its own check and
 /// name a profile there is: another rule that needs a fix never blocks it, and a
-/// removal (`None`) is never refused.
-fn save(state: &AppState, rules: Vec<AlertRule>, changed: Option<&AlertRule>) -> Result<(), ApiError> {
-    let profiles: HashSet<String> = lock(&state.config).profiles.keys().cloned().collect();
+/// removal (`None`) is never refused. `cfg`: the settings `rules` were made from, still
+/// locked, so two changes at the same moment both stay.
+fn save(state: &AppState, mut cfg: MutexGuard<'_, Config>, rules: Vec<AlertRule>, changed: Option<&AlertRule>) -> Result<(), ApiError> {
     if let Some(r) = changed {
         check_list(&rules).map_err(ApiError::bad)?;
-        check_all(std::slice::from_ref(r), |p| profiles.contains(p)).map_err(ApiError::bad)?;
+        check_all(std::slice::from_ref(r), |p| cfg.profiles.contains_key(p)).map_err(ApiError::bad)?;
     }
-    lock(&state.config).alerts = rules;
+    cfg.alerts = rules;
+    drop(cfg);
     state.save_config();
     Ok(())
 }
@@ -151,11 +153,43 @@ fn check_sound(state: &AppState, rule: &AlertRule) -> Result<(), ApiError> {
     Ok(())
 }
 
+/// The highest limit an alert on a temperature takes, °C: no part of a PC runs
+/// hotter, so more is a typing slip ("62,5" read as 625) and the alert would never come.
+const MAX_TEMPERATURE: f64 = 150.0;
+
+/// Whether `rule`'s limit, about to be saved, can be reached: at most
+/// [`MAX_TEMPERATURE`] on a temperature. Saved files keep loading as they are. Call
+/// it before the settings are locked: the unit of a calculated reading is read from them.
+fn check_temperature(state: &AppState, rule: &AlertRule) -> Result<(), ApiError> {
+    if !matches!(rule.when, Condition::Above | Condition::Below) || rule.limit <= MAX_TEMPERATURE {
+        return Ok(());
+    }
+    let (_, unit) = describe(state, Lang::En, &rule.signal);
+    if unit == "°C" {
+        return Err(ApiError::bad(format!("{}: a temperature limit can be at most {MAX_TEMPERATURE} °C", rule.name.trim())));
+    }
+    Ok(())
+}
+
+/// A rule sent for `above` or `below` without its limit would be saved with 0, and a
+/// shutdown on it would count down at once. Saved files keep loading as they are.
+fn needs_limit(body: &Value) -> Result<(), ApiError> {
+    let when = body.get("when").and_then(Value::as_str);
+    let limit = body.get("limit").filter(|v| !v.is_null());
+    if matches!(when, Some("above" | "below")) && limit.is_none() {
+        return Err(ApiError::bad("above and below need a limit"));
+    }
+    Ok(())
+}
+
 /// `POST /api/alerts`: adds a rule; its id is the next `a<n>`.
 async fn create(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Value>) -> ApiResult {
     from_this_pc(peer)?;
+    needs_limit(&body)?;
     let mut rule: AlertRule = parse_checked(body)?;
-    let mut rules = lock(&s.config).alerts.clone();
+    check_temperature(&s, &rule)?;
+    let cfg = lock(&s.config);
+    let mut rules = cfg.alerts.clone();
     if rules.len() >= MAX_ALERTS {
         return Err(ApiError::bad(format!("at most {MAX_ALERTS} alerts")));
     }
@@ -163,7 +197,7 @@ async fn create(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Value>)
     rule.name = rule.name.trim().to_string();
     check_sound(&s, &rule)?;
     rules.push(rule.clone());
-    save(&s, rules, Some(&rule))?;
+    save(&s, cfg, rules, Some(&rule))?;
     tracing::info!("alert {:?} added ({:?}, {:?})", rule.name, rule.when, rule.power);
     Ok(Json(json!({ "ok": true, "alert": rule })))
 }
@@ -177,8 +211,13 @@ async fn update(
     ApiJson(body): ApiJson<Value>,
 ) -> ApiResult {
     from_this_pc(peer)?;
+    needs_limit(&body)?;
     let mut changed: AlertRule = parse_checked(body)?;
-    let mut rules = lock(&s.config).alerts.clone();
+    if changed.enabled {
+        check_temperature(&s, &changed)?;
+    }
+    let cfg = lock(&s.config);
+    let mut rules = cfg.alerts.clone();
     let slot = rules
         .iter_mut()
         .find(|r| r.id == id)
@@ -192,7 +231,7 @@ async fn update(
     // Switching off a rule that needs a fix is no change of it to check.
     let only_off = !changed.enabled && AlertRule { enabled: false, ..slot.clone() } == changed;
     *slot = changed.clone();
-    save(&s, rules, (!only_off).then_some(&changed))?;
+    save(&s, cfg, rules, (!only_off).then_some(&changed))?;
     tracing::info!("alert {:?} changed", changed.name);
     Ok(Json(json!({ "ok": true, "alert": changed })))
 }
@@ -200,13 +239,14 @@ async fn update(
 /// `DELETE /api/alerts/{id}`.
 async fn remove(State(s): St, peer: Option<Peer>, Path(id): Path<String>) -> ApiResult {
     from_this_pc(peer)?;
-    let mut rules = lock(&s.config).alerts.clone();
+    let cfg = lock(&s.config);
+    let mut rules = cfg.alerts.clone();
     let before = rules.len();
     rules.retain(|r| r.id != id);
     if rules.len() == before {
         return Err(ApiError::not_found(format!("no alert {id}")));
     }
-    save(&s, rules, None)?;
+    save(&s, cfg, rules, None)?;
     tracing::info!("alert {id:?} removed");
     Ok(Json(json!({ "ok": true })))
 }

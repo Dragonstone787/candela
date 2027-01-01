@@ -50,6 +50,8 @@ const t = messages('shell.firmware', {
   ask: 'Install firmware {v} on {name}?',
   askBack: 'Go back to firmware {v} on {name}?',
   askText: { one: 'Leave it plugged in and the PC on: it takes up to {n} minute, and its lighting stops meanwhile.', other: 'Leave it plugged in and the PC on: it takes up to {n} minutes, and its lighting stops meanwhile.' },
+  onBattery: 'The PC runs on its battery ({percent} %): plug it in first if you can.',
+  onBatteryNoCharge: 'The PC runs on its battery: plug it in first if you can.',
   running: '{name}: installing firmware {v}, {n} %',
   runningText: 'Leave it plugged in and the PC on.',
   restarting: '{name} restarts with firmware {v}',
@@ -58,6 +60,11 @@ const t = messages('shell.firmware', {
   cutOff: 'The update of {name} was cut off',
   cutOffText: 'Plug it in and finish it: until then it may not work.',
   finish: 'Finish it',
+  gone: 'I don’t have it any more',
+  askGone: 'Forget the update of {name}?',
+  askGoneText: 'Only if you don’t have the device any more, because you sent it back, say. Candela then stops asking for it and deletes the firmware file it kept to finish it.',
+  forget: 'Forget it',
+  couldntForget: 'Couldn’t forget it',
   couldntInstall: 'Couldn’t begin the update',
   couldntChoose: 'Couldn’t keep that',
 });
@@ -105,11 +112,30 @@ async function begin(what, version) {
 /** @param {any} d @param {any} f  one of its versions @param {boolean} back */
 async function install(d, f, back) {
   const names = { name: d.name, v: f.version };
+  // A laptop on its battery (below 30 % the service refuses).
+  const battery = isObj(firmware.value?.on_battery) ? firmware.value.on_battery : null;
+  const percent = typeof battery?.percent === 'number' ? battery.percent : null;
+  const onBattery = battery ? (percent === null ? t('onBatteryNoCharge') : t('onBattery', { percent })) : '';
   const ok = await confirmDialog({
-    heading: t(back ? 'askBack' : 'ask', names), message: t('askText', { n: num(d.minutes, 5) }), confirm: back ? t('backTo', names) : t('install'), danger: false,
+    heading: t(back ? 'askBack' : 'ask', names), message: [t('askText', { n: num(d.minutes, 5) }), onBattery].filter(Boolean).join(' '),
+    confirm: back ? t('backTo', names) : t('install'), danger: false,
   });
   if (ok) await begin(d, f.version);
 }
+
+/** The device of a cut-off update isn't here any more: asked once, then its note and kept file go. @param {{ maker: string, product: string, name: string }} open */
+async function forgetCutOff(open) {
+  const ok = await confirmDialog({ heading: t('askGone', { name: open.name }), message: t('askGoneText'), confirm: t('forget'), danger: false });
+  if (!ok) return;
+  try {
+    firmware.set(await api.post('/api/firmware/forget', { maker: open.maker, product: open.product }));
+  } catch (e) {
+    reportError(e, t('couldntForget'));
+  }
+}
+
+/** Whether two firmware versions are the same, whatever zeros one leaves out at its end. @param {unknown} a @param {unknown} b */
+const sameVersion = (a, b) => String(a ?? '').replace(/(\.0+)+$/, '') === String(b ?? '').replace(/(\.0+)+$/, '');
 
 /** An address of the manufacturer's, for a link. @param {unknown} u */
 const link = (u) => (/^https:\/\//.test(String(u || '')) ? String(u) : '');
@@ -126,7 +152,9 @@ function buttons(d, newest) {
   const off = !onThisPc() || firmware.value?.job?.state === 'running';
   const versions = /** @type {any[]} */ (Array.isArray(d.versions) ? d.versions : []);
   const kind = d.choice?.kind ?? '';
-  const others = versions.filter((f) => f !== newest && !f.installed && !f.cannot);
+  // The one the newest needs first, if it can be installed: the row's own button.
+  const needed = newest?.cannot === 'not_for_it' && newest.from ? versions.find((f) => sameVersion(f.version, newest.from) && !f.installed && !f.cannot) : null;
+  const others = versions.filter((f) => f !== newest && f !== needed && !f.installed && !f.cannot);
   const has = versions.find((f) => f.installed);
   const shown = newest ?? has;
   /** @type {import('./kit/menu.js').MenuItem[]} */
@@ -135,11 +163,15 @@ function buttons(d, newest) {
     ...(newest && !kind ? [{ label: t('later'), disabled: !onThisPc(), run: () => decide(d, 'later') }] : []),
     ...(newest && kind !== 'skip' ? [{ label: t('skip'), disabled: !onThisPc(), run: () => decide(d, 'skip') }] : []),
     ...(newest && kind ? [{ label: t('offer'), disabled: !onThisPc(), run: () => decide(d, 'offer') }] : []),
-    // Whatever was wrong with the new one: every version that can be installed is here.
-    ...others.map((f) => ({ label: t('backTo', { v: f.version }), disabled: off, run: () => install(d, f, true) })),
+    // Whatever was wrong with the new one: every version that can be installed is here,
+    // a step back only when it is older than the installed one.
+    ...others.map((f) => (f.older === true
+      ? { label: t('backTo', { v: f.version }), disabled: off, run: () => install(d, f, true) }
+      : { label: t('installOf', { v: f.version }), disabled: off, run: () => install(d, f, false) })),
   ];
   const page = link(newest?.page);
   return html`${!newest ? nothing
+    : needed ? html`<cd-button small ?primary=${!kind} label=${t('installOf', { v: needed.version })} ?disabled=${off} @click=${() => install(d, needed, false)}></cd-button>`
     : newest.cannot === 'elsewhere' && page ? html`<cd-button small label=${t('page')} href=${page}></cd-button>`
       : newest.cannot ? nothing
         : html`<cd-button small ?primary=${!kind} label=${t('install')} full-label=${t('installOf', { v: newest.version })} ?disabled=${off} @click=${() => install(d, newest, false)}></cd-button>`}
@@ -177,7 +209,9 @@ export function firmwareBanner(v) {
     const why = j?.state === 'failed' && j.at === open.at && j.error ? `${sentenceCase(String(j.error))}. ` : '';
     return {
       tone: 'warn', heading: t('cutOff', { name: open.name }), text: `${why}${t('cutOffText')}`,
-      actions: onThisPc() && open.to ? html`<cd-button small primary label=${t('finish')} @click=${() => begin(open, open.to)}></cd-button>` : nothing,
+      // No cross: it matters. Only who hasn't got the device any more puts it away.
+      actions: onThisPc() ? html`${open.to ? html`<cd-button small primary label=${t('finish')} @click=${() => begin(open, open.to)}></cd-button>` : nothing}
+        <cd-button small label=${t('gone')} @click=${() => forgetCutOff(open)}></cd-button>` : nothing,
     };
   }
   if (j?.state !== 'failed' || storage.get(DISMISSED, 0) === j.at) return null;

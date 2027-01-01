@@ -113,21 +113,21 @@ export async function followAddress(e) {
   if (loading && from === loading.target) from = loading.from;
   loading = null;
   if (!isRoute(target) || target === from) { route(true); return; }
-  if (askingToLeave) { history.replaceState(null, '', from); return; }
+  if (askingToLeave) { history.replaceState(history.state, '', from); return; }
   loading = { target, from };
   try { await loadPageOf(target); } catch { /* route() shows that it couldn't load */ }
   if (mine !== follows) return;
   loading = null;
   const what = unsavedWork(viewKey(target));
   if (what.length) {
-    history.replaceState(null, '', from);
+    history.replaceState(history.state, '', from);
     askingToLeave = true;
     let leave;
     try {
       leave = await confirmDialog({ title: t('leaveTitle'), message: unsavedText(what), confirm: t('leave'), cancel: t('stay') });
     } finally { askingToLeave = false; }
     if (!leave) return;
-    history.replaceState(null, '', target);
+    history.replaceState(history.state, '', target);
   }
   route(true);
 }

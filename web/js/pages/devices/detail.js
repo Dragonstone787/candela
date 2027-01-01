@@ -1,5 +1,5 @@
 // @ts-check
-// The open device, beside the list (docs/design/ui-plan.md 8.2): its tabs
+// The open device, beside the list (docs/develop/website.md, "The pages"): its tabs
 // (built by the page, devices.js) at the top of its column, sticking there while
 // the tab under them scrolls, then the tab they chose. Why it isn't running when
 // it isn't (turned off, handed back, not responding) comes before the tabs, so
@@ -14,7 +14,6 @@
 import { CdElement } from '../../base/element.js';
 import { html, nothing } from '../../base/lit.js';
 import { api, fill, loadDevices, LONG_TIMEOUT, reportError } from '../../core.js';
-import { loadLcds } from '../../data.js';
 import { onThisPc, refreshStatus } from '../../shell.js';
 import { handBackOf, handBackText } from '../../lib/devices.js';
 import '../../kit/button.js';
@@ -24,17 +23,20 @@ import '../../kit/input.js';
 import '../../kit/status-chips.js';
 import { groupLayoutTab, groupLightingTab } from './group.js';
 import { liveCtx } from './list.js';
+import { reconnect } from './reconnect.js';
 import { batteryOf, canReconnect, canUsbReset, headFacts, liveReadings, stateOf, usbPowerSavingOn } from './model.js';
 import './key-test.js';
 import './overview.js';
 import './settings.js';
 import { messages } from '../../lib/i18n.js';
 import { isObj } from '../../lib/util.js';
+import { asksReadAgain, readAgainWords, readLightAgain } from '../netlights.js';
 import { audioTab, fansTab, headsetTab, layoutTab, lightingTab, mouseTab, renameDevice, screenTab } from './tabs.js';
 
 const t = messages('devices.detail', {
   screen: 'Screen',
   battery: 'Battery',
+  charging: 'Charging',
   live: 'Live readings',
   name: 'Name',
   save: 'Save',
@@ -90,7 +92,7 @@ export function deviceInfo(d, lcd) {
   const ctx = d ? liveCtx(d) : null;
   const chips = d && ctx ? liveReadings(d, ctx).map((r) => ({ key: r.key, label: r.label, value: r.value, icon: r.key === 'pump' ? 'pump' : r.key === 'fans' ? 'fan' : r.key === 'coolant' ? 's-temperature' : 'lighting' })) : [];
   const b = d ? batteryOf(d) : null;
-  if (b) chips.push({ key: 'battery', label: t('battery'), value: `${Math.round(b.percent)} %${b.charging ? ' ⚡' : ''}`, icon: 's-power' });
+  if (b) chips.push({ key: 'battery', label: t('battery'), value: b.percent === null ? t('charging') : `${Math.round(b.percent)} %${b.charging ? ' ⚡' : ''}`, icon: 's-power' });
   return html`<p class="dv-facts-line" data-part="facts">${facts.map((f, i) => html`${i ? html`<span class="dv-sep" aria-hidden="true">·</span>` : nothing}<span>${f}</span>`)}</p>
     ${chips.length ? html`<cd-status-chips class="dv-live" label=${t('live')} .chips=${chips}></cd-status-chips>` : nothing}`;
 }
@@ -108,6 +110,7 @@ export class CdDeviceDetail extends CdElement {
     tabsEl: { attribute: false },
     renaming: { type: Boolean },
     retrying: { state: true },
+    rereading: { state: true },
     turningOff: { state: true },
     resetting: { state: true },
   };
@@ -124,6 +127,7 @@ export class CdDeviceDetail extends CdElement {
     this.tabsEl = null;
     this.renaming = false;
     this.retrying = false;
+    this.rereading = false;
     this.turningOff = false;
     this.resetting = false;
     /** What the tab built with h() was built for, and how to end it. @type {{ key: string, el: Element, ctrl: AbortController, refresh: (() => void) | null } | null} */
@@ -220,11 +224,20 @@ export class CdDeviceDetail extends CdElement {
     const d = this.device;
     if (!d) return;
     this.retrying = true;
+    try { await reconnect(d); } finally { this.retrying = false; }
+  }
+
+  /** A network light read again, from its note (its Hue area or panels changed). */
+  async #readAgain() {
+    const d = this.device;
+    if (!d) return;
+    this.rereading = true;
     try {
-      await api.post(`/api/devices/${encodeURIComponent(d.id)}/reconnect`, undefined, { timeout: LONG_TIMEOUT });
-      await Promise.all([loadDevices(true), loadLcds(true)]);
-      refreshStatus();
-    } catch (e) { reportError(e, t('reconnectFailed')); } finally { this.retrying = false; }
+      if (await readLightAgain(d)) {
+        await loadDevices(true);
+        refreshStatus();
+      }
+    } finally { this.rereading = false; }
   }
 
   /** A hung Corsair hub's USB connection started again (Windows may ask for administrator rights first). */
@@ -300,7 +313,9 @@ export class CdDeviceDetail extends CdElement {
         <cd-button small ghost label=${t('cancel')} @click=${() => this.dispatchEvent(new Event('renamed', { bubbles: true }))}></cd-button>
       </form>` : nothing}
       ${bad && st ? html`<cd-note tone=${st.tone} heading=${st.label} text=${st.why && st.hint ? `${st.why}${/[.!?…]$/.test(st.why) ? '' : '.'} ${st.hint}` : st.why || st.hint}>
-        ${d && canReconnect(d) ? html`<cd-button small icon="refresh" label=${t('reconnect')} ?disabled=${!here} ?busy=${this.retrying} busy-label=${t('reconnecting')}
+        ${d && asksReadAgain(d, st.why) ? html`<cd-button small icon="refresh" data-part="read-again" label=${readAgainWords().label} ?disabled=${!here} ?busy=${this.rereading}
+          busy-label=${readAgainWords().busy} title=${here ? '' : t('onlyHere')} @click=${() => this.#readAgain()}></cd-button>`
+        : d && canReconnect(d) ? html`<cd-button small icon="refresh" label=${t('reconnect')} ?disabled=${!here} ?busy=${this.retrying} busy-label=${t('reconnecting')}
           title=${here ? t('reconnectTitle') : t('onlyHere')} @click=${() => this.#retry()}></cd-button>` : nothing}
         ${d && (this.resetting || canUsbReset(d)) ? html`<cd-button small icon="refresh" data-part="usb-reset" label=${t('usbReset')} ?disabled=${!here} ?busy=${this.resetting} busy-label=${t('usbResetting')}
           title=${here ? t('usbResetTitle') : t('onlyHere')} @click=${() => this.#usbReset()}></cd-button>` : nothing}

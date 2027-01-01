@@ -18,8 +18,10 @@
 //   or nothing), "changed" or "warn", and for a key test "down" (filled: down now) or
 //   "was" (outlined with a tick: pressed before); `color` (1 to 8, the theme's series colours) draws a
 //   marked key in that colour instead of the accent (a game's group of actions);
+//   `short` a shorter word for when `word` would be cut;
 //   `corner` puts a small mark in its top right corner (it also has one of Candela's
-//   hotkeys); `items` is a menu (kit/menu.js) that opens from the key.
+//   hotkeys); `sign` is a small word in its top left corner (the modifiers a game's
+//   binding on it holds, "⇧" or "Ctrl"); `items` is a menu (kit/menu.js) that opens from the key.
 // - `pickable`: a function that says whether a key can be picked; the others are drawn
 //   for orientation (each with its id as `data-id`, the keys that can be picked have it as
 //   `data-key`). Without it, all can.
@@ -45,7 +47,7 @@ import './menu.js';
 /** @typedef {import('../lib/board.js').BoardKey} BoardKey */
 /**
  * @typedef {{ text?: string, icon?: string, label?: string, count?: number, word?: string, tone?: '' | 'plain' | 'faint' | 'changed' | 'warn' | 'down' | 'was',
- *   color?: number, corner?: boolean, items?: import('./menu.js').MenuItem[] }} Mark
+ *   color?: number, corner?: boolean, sign?: string, short?: string, items?: import('./menu.js').MenuItem[] }} Mark
  */
 
 /** The words it says, in one place for translations. */
@@ -145,12 +147,22 @@ export class CdKeymap extends CdElement {
       // From under what stands on the key to the word's place at the bottom (1 px above the edge).
       return { span, width: span.clientWidth, lines: Math.min(2, Math.floor((key.clientTop + key.clientHeight - 1 - top) / line)) };
     });
+    const measure = (/** @type {string} */ x) => ruler.measureText(x).width;
     for (const { span, width, lines } of room) {
       const text = span.dataset.word ?? '';
-      const fit = `${text}|${width}|${lines}`;
+      const short = span.dataset.short ?? '';
+      const fit = `${text}|${short}|${width}|${lines}`;
       if (span.dataset.fit === fit) continue;
       span.dataset.fit = fit;
-      span.textContent = width > 0 && lines > 0 ? keyLines(text, width, (x) => ruler.measureText(x).width, lines).join('\n') : '';
+      if (width <= 0 || lines <= 0) {
+        span.textContent = '';
+        continue;
+      }
+      // Cut short, the action's shorter name instead, where it has one that fits.
+      const full = keyLines(text, width, measure, lines);
+      const cut = !full.length || full.some((l) => l.endsWith('…'));
+      const brief = cut && short ? keyLines(short, width, measure, lines) : [];
+      span.textContent = (brief.length && !brief.some((l) => l.endsWith('…')) ? brief : full).join('\n');
     }
   }
 
@@ -216,7 +228,8 @@ export class CdKeymap extends CdElement {
     const cls = ['kit-keymap-key', k.step && 'step', k.round && 'round'].filter(Boolean).join(' ');
     const face = html`${k.icon && !mark?.label ? icon(k.icon) : html`<span class=${words.length > 1 ? 'kit-keymap-label lines' : 'kit-keymap-label'}>${label}</span>`}${count
       ? html`<span class="kit-keymap-mark">${mark?.count}</span>` : mark?.icon ? html`<span class="kit-keymap-mark">${icon(mark.icon)}</span>`
-      : mark?.word ? html`<span class="kit-keymap-word" aria-hidden="true" data-word=${mark.word}></span>` : nothing}${mark?.corner ? html`<span class="kit-keymap-corner"></span>` : nothing}`;
+      : mark?.word ? html`<span class="kit-keymap-word" aria-hidden="true" data-word=${mark.word} data-short=${mark.short || nothing}></span>` : nothing}${mark?.corner ? html`<span class="kit-keymap-corner"></span>` : nothing}${mark?.sign
+      ? html`<span class="kit-keymap-sign" aria-hidden="true">${mark.sign}</span>` : nothing}`;
     const color = mark?.color && tone === 'marked' ? String(mark.color) : nothing;
     if (this.shows) return html`<span class=${cls} data-key=${k.id} data-tone=${tone} .style=${place}>${face}</span>`;
     if (this.pickable && !this.pickable(k)) {

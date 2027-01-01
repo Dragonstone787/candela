@@ -1432,38 +1432,39 @@ fn read_only_chips_get_no_fan_device() {
 }
 
 #[test]
-fn a_refused_port_names_the_pawnio_base_problem() {
+fn a_refused_port_says_what_it_means_and_who_runs_the_fans() {
+    use crate::superio::lpc::{BOARD_KEEPS, DENIED};
     let s = Scratch::new("denied");
     let rig = Rig::new(&s, Some(nct6799()), None);
     lock(&rig.bus).deny = vec![0x296];
     let board = rig.open();
     assert!(board.chips.is_empty());
-    assert!(
-        board
-            .notes
-            .iter()
-            .any(|n| n.contains("PawnIO module refuses this board's base")),
-        "{:?}",
-        board.notes
-    );
-    // Refused later: the chip is no longer read, and the device says why.
+    let plain = format!("{DENIED}. {BOARD_KEEPS}");
+    assert!(board.notes.contains(&plain), "{:?}", board.notes);
+    assert!(!board.notes.iter().any(|n| n.contains("0.2.12") || n.contains("access denied")), "{:?}", board.notes);
+    // Refused later, before Candela took a fan: the chip is no longer read, and the device says why.
     let rig = Rig::new(&s, Some(nct6799()), None);
     let (board, mut dev) = rig.device();
     lock(&rig.bus).deny = vec![0x296];
     lock(&board).refresh(0, Duration::ZERO);
-    assert!(
-        lock(&board).chips[0]
-            .stopped
-            .as_deref()
-            .unwrap()
-            .contains("PawnIO module refuses this board's base")
-    );
+    assert_eq!(lock(&board).chips[0].stopped.as_deref(), Some(plain.as_str()));
+    assert!(lock(&board).chips[0].details().contains(&plain), "no \"No longer read\" in front");
     let e = dev.set_fan("header2", FanSet::Duty(50.0)).unwrap_err();
-    assert!(
-        e.to_string()
-            .contains("PawnIO module refuses this board's base"),
-        "{e}"
-    );
+    assert!(e.to_string().contains(DENIED), "{e}");
+}
+
+#[test]
+fn a_port_refused_after_candela_took_a_fan_doesnt_say_the_board_runs_them() {
+    use crate::superio::lpc::{BOARD_KEEPS, DENIED};
+    let s = Scratch::new("denied-taken");
+    let rig = Rig::new(&s, Some(nct6799()), None);
+    let (board, mut dev) = rig.device();
+    dev.set_fan("header2", FanSet::Duty(50.0)).unwrap();
+    lock(&board).refresh(0, Duration::ZERO);
+    lock(&rig.bus).deny = vec![0x296];
+    lock(&board).refresh(0, Duration::ZERO);
+    let stopped = lock(&board).chips[0].stopped.clone().unwrap();
+    assert!(stopped.starts_with(DENIED) && !stopped.contains(BOARD_KEEPS), "{stopped}");
 }
 
 #[test]

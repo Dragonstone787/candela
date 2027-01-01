@@ -4,7 +4,7 @@
 // readings follow: more clock, or a lower power limit with less heat.
 
 import { clamp, clone, isObj, num } from '../js/lib/util.js';
-import { round } from './pc.js';
+import { POWER_LIMIT, round } from './pc.js';
 
 /** @typedef {import('./service.js').DemoService} DemoService */
 /** @typedef {Record<string, number | null>} Tuned  By field, `core_offset_mhz`; what isn't in it is the card's default. */
@@ -18,12 +18,13 @@ const usual = (c) => c.default ?? c.current;
  * The first card's readings with what is set on it. @param {Record<string, number>} all  By id. @param {Tuned} v
  */
 export function tuned(all, v) {
-  const p = 'nvml/pci-1-0-0/', load = (all[`${p}load`] ?? 0) / 100, was = all[`${p}power`], asked = was * (1 + num(v.core_offset_mhz) / 9000 * load), watts = Math.min(asked, num(v.power_limit_w, 600));
+  const p = 'nvml/pci-1-0-0/', load = (all[`${p}load`] ?? 0) / 100, was = all[`${p}power`], asked = was * (1 + num(v.core_offset_mhz) / 9000 * load), limit = num(v.power_limit_w, POWER_LIMIT), watts = Math.min(asked, limit);
   if (was === undefined || !Object.keys(v).length) return all;
   // Less power than it would take costs clock, and heat.
   const held = (watts / asked) ** 0.35, cooler = (watts - was) * 0.045, out = { ...all };
   const put = (/** @type {string} */ id, /** @type {number} */ x, /** @type {number} */ step) => { if (all[p + id] !== undefined) out[p + id] = round(x, step); };
   put('power', watts, 0.1);
+  put('power_limit', limit, 1);
   put('clock_graphics', clamp((all[`${p}clock_graphics`] + num(v.core_offset_mhz) * load) * held, 210, num(v.core_clock_max_mhz, 3090)), 15);
   put('clock_memory', all[`${p}clock_memory`] + num(v.mem_offset_mhz) * (load > 0.05 ? 1 : 0), 1);
   put('temp', all[`${p}temp`] + cooler, 1);

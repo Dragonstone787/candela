@@ -151,8 +151,8 @@ struct App {
     introduce_at: Option<Instant>,
     tooltip: String,
     /// The value drawn as the icon and whether the taskbar was light, or `None`
-    /// for Candela's own icon, and how that looks.
-    icon_shown: (Option<(String, bool)>, Look),
+    /// for Candela's own icon, how that looks, and the icon's side in pixels.
+    icon_shown: (Option<(String, bool)>, Look, i32),
     window: Option<MainWindow>,
     /// The dashboard windows.
     screens: Screens,
@@ -240,7 +240,7 @@ pub fn run(options: Options, instance: Instance) -> ! {
         notifier: None,
         introduce_at: None,
         tooltip: String::new(),
-        icon_shown: (None, Look::default()),
+        icon_shown: (None, Look::default(), 0),
         window: None,
         screens,
         open_hash: None,
@@ -595,16 +595,19 @@ impl App {
             return;
         };
         let look = model::icon_look(&self.service);
-        let want = (model::icon_text(&self.service).map(|t| (t.to_string(), sys::light_taskbar())), look);
+        // The side too: after a change of the scaling, the icon is drawn again at its new size.
+        let side = super::tray_value::side();
+        let want = (model::icon_text(&self.service).map(|t| (t.to_string(), sys::light_taskbar())), look, side);
         if want == self.icon_shown {
             return;
         }
+        let pixels = u32::try_from(side).ok().map(|s| (s, s));
         let icon = want
             .0
             .as_ref()
             .and_then(|(text, light)| super::tray_value::icon(text, *light, look.dot))
             .or_else(|| (look != Look::default()).then(|| super::tray_value::own_icon(ICON, look)).flatten())
-            .or_else(|| TrayImage::from_resource(ICON, None).ok());
+            .or_else(|| TrayImage::from_resource(ICON, pixels).ok());
         if let Err(e) = tray.set_icon(icon) {
             log!("cannot change the tray icon: {e}");
         }
@@ -1219,6 +1222,7 @@ impl App {
                 if let Some(w) = &self.window {
                     set_window_icons(&w.window);
                 }
+                self.update_icon();
             }
             _ => {}
         }

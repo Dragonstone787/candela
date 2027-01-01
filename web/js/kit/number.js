@@ -36,7 +36,7 @@
 import { CdControl } from './control.js';
 import { html, live, nothing } from '../base/lit.js';
 import { decimalsFor, fmtNum } from '../lib/format.js';
-import { decimalMark, keepNumber, numberText, outOfRange, rangeText, readNumber, stepNumber } from '../lib/number.js';
+import { decimalMark, keepNumber, numberText, outOfRange, rangeText, readAsText, readNumber, stepNumber } from '../lib/number.js';
 import { messages } from '../lib/i18n.js';
 
 /** The words it shows, in one place for translations. */
@@ -269,8 +269,13 @@ export class CdNumber extends CdControl {
       @click=${() => this.#click(dir)}><span aria-hidden="true">${glyph}</span></button>`;
   }
 
-  /** The message under the field: what was wrong with the text, or the range. */
+  /** The message under the field: a warning, or how text that reads two ways is read. */
   #told() {
+    return this.#warned() || (this.typed != null ? readAsText(this.typed, this.unit) : '');
+  }
+
+  /** What was wrong with the text, or the range. */
+  #warned() {
     if (this.note) return this.note;
     const now = this.typed != null ? readNumber(this.typed, { unit: this.unit, decimal: decimalMark() }) : this.value;
     if (typeof now === 'number' && Number.isFinite(now) && outOfRange(now, this.min, this.max)) {
@@ -292,11 +297,12 @@ export class CdNumber extends CdControl {
     const v = /** @type {number} */ (this.value);
     const shown = has ? fmtNum(v, d) : '';
     const told = this.#told();
+    const warned = !!this.#warned();
     const now = this.#now();
     const atMin = now != null && this.min != null && now <= this.min;
     const atMax = now != null && this.max != null && now >= this.max;
     const integers = d === 0 && (this.min ?? -1) >= 0;
-    const box = html`<span class=${`kit-box kit-number w-${this.size || 's'}`} data-part="input" ?data-warn=${!!told && !this.error}
+    const box = html`<span class=${`kit-box kit-number w-${this.size || 's'}`} data-part="input" ?data-warn=${warned && !this.error}
         @click=${(/** @type {MouseEvent} */ e) => this.#boxClick(e)}><input
         id=${this.controlId} type="text" role="spinbutton" .value=${live(this.typed ?? shown)}
         inputmode=${integers ? 'numeric' : (this.min ?? -1) >= 0 ? 'decimal' : 'text'}
@@ -307,7 +313,7 @@ export class CdNumber extends CdControl {
         aria-valuetext=${has ? numberText(v, this.unit, d) : nothing}
         ?required=${this.required} ?readonly=${this.readonly} ?disabled=${this.disabled}
         aria-label=${this.nameAttr()} aria-describedby=${this.describedBy()}
-        aria-invalid=${this.error || told ? 'true' : nothing}
+        aria-invalid=${this.error || warned ? 'true' : nothing}
         @input=${(/** @type {Event} */ e) => this.#typing(e)}
         @change=${(/** @type {Event} */ e) => this.#changed(e)}
         @keydown=${(/** @type {KeyboardEvent} */ e) => this.#keydown(e)}
@@ -317,7 +323,7 @@ export class CdNumber extends CdControl {
           this.#button('kit-number-less', -1, t('less'), '−', atMin)}${this.#button('kit-number-more', 1, t('more'), '+', atMax)}`}</span>`;
     // The message stays in the cell of the control (layout="row"), under the box.
     return this.frame(html`${box}<div class="kit-number-told" role="status">${told
-      ? html`<p class="kit-number-note" id=${`${this.controlId}-told`}>${told}</p>` : nothing}</div>`);
+      ? html`<p class=${warned ? 'kit-number-note' : 'kit-number-note num-read'} id=${`${this.controlId}-told`}>${told}</p>` : nothing}</div>`);
   }
 }
 customElements.define('cd-number', CdNumber);

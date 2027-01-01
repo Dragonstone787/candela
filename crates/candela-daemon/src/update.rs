@@ -105,6 +105,9 @@ const RETRY_AFTER: [Duration; 4] = [
     Duration::from_secs(15 * 60),
     Duration::from_secs(3600),
 ];
+/// How many releases a check reads first, and at most (GitHub gives up to 100 at once).
+const FIRST_READ: usize = 20;
+const LONGEST_READ: usize = 100;
 /// Largest package accepted.
 const MAX_PACKAGE: u64 = 256 << 20;
 /// The checksum list of a release, `sha256sum` format.
@@ -659,6 +662,12 @@ impl Client {
     /// GETs `url`, an address on the API's own host (GitHub's download redirects
     /// are followed from there).
     fn get(&self, url: &str, accept: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
+        self.get_from(url, accept, 0)
+    }
+
+    /// [`get`](Self::get) from byte `from` on (`Range`), when it isn't 0. GitHub may
+    /// answer with all of it (200), the rest (206) or "not there" (416, passed on).
+    fn get_from(&self, url: &str, accept: &str, from: u64) -> Result<ureq::http::Response<ureq::Body>, String> {
         if !same_origin(url, &self.api) {
             return Err(format!("GitHub's answer pointed somewhere else ({url}), so it isn't followed"));
         }
@@ -666,16 +675,19 @@ impl Client {
         if let Some(until) = lock(&LIMITED).get(&self.api).copied().filter(|u| *u > now) {
             return Err(used_up(None, Some(until - now)));
         }
-        let resp = self
+        let mut req = self
             .agent
             .get(url)
             .header("Accept", accept)
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .call()
-            .map_err(|e| format!("{e}"))?;
+            .header("X-GitHub-Api-Version", "2022-11-28");
+        if from > 0 {
+            req = req.header("Range", format!("bytes={from}-"));
+        }
+        let resp = req.call().map_err(|e| format!("{e}"))?;
         let status = resp.status().as_u16();
         match status {
             200..=299 => Ok(resp),
+            416 if from > 0 => Ok(resp),
             403 | 429 => {
                 let number = |name: &str| {
                     let v = resp.headers().get(name)?.to_str().ok()?;
@@ -701,15 +713,24 @@ impl Client {
         }
     }
 
-    /// The newest installable release of `repo`, if any.
+    /// The newest installable release of `repo`, if any: among the last
+    /// [`FIRST_READ`], or the last [`LONGEST_READ`] when none of those is on the
+    /// channel (a stable release behind many betas).
     fn latest(&self, repo: &str, package: &str, channel: Channel) -> Result<Option<Release>, String> {
-        Ok(newest(&self.release_list(repo, 20)?, package, channel).map(|(_, r)| r))
+        let first = self.release_list(repo, FIRST_READ)?;
+        if let Some((_, r)) = newest(&first, package, channel) {
+            return Ok(Some(r));
+        }
+        if first.as_array().map_or(0, Vec::len) < FIRST_READ {
+            return Ok(None);
+        }
+        Ok(newest(&self.release_list(repo, LONGEST_READ)?, package, channel).map(|(_, r)| r))
     }
 
     /// The versions of `repo` the user can choose from, newest first: at least
     /// [`versions::OLDEST`], and signed in a build with a release `key`.
     fn choosable(&self, repo: &str, package: &str, channel: Channel, key: Option<&str>) -> Result<Vec<Release>, String> {
-        let list = self.release_list(repo, 100)?;
+        let list = self.release_list(repo, LONGEST_READ)?;
         let mut found: Vec<_> = releases(&list, package, channel)
             .filter(|(v, r)| versions::reachable(v) && (key.is_none() || r.sig.is_some()))
             .collect();
@@ -741,34 +762,70 @@ impl Client {
         Err(last)
     }
 
-    /// Downloads an asset into `to`, reporting progress (0..=1).
-    fn download(&self, a: &Asset, to: &Path, progress: &dyn Fn(f32)) -> Result<(), String> {
-        let resp = self.get(&a.url, "application/octet-stream")?;
-        let total = resp.body().content_length().unwrap_or(a.size).max(1);
+    /// Downloads an asset into `to`, reporting progress (0..=1), through `part`: what
+    /// is there of it already (a download that broke off) is gone on with, the rest
+    /// asked for with `Range`. What broke off this time stays in `part` for the next
+    /// try. `true`: it went on with an earlier part, so a checksum that doesn't match
+    /// may be the part's fault.
+    fn download(&self, a: &Asset, part: &Path, to: &Path, progress: &dyn Fn(f32)) -> Result<bool, String> {
+        let had = fs::metadata(part).map_or(0, |m| m.len());
+        let resp = self.get_from(&a.url, "application/octet-stream", had)?;
+        let (from, total) = match resp.status().as_u16() {
+            206 => match go_on_from(resp.headers().get("content-range").and_then(|v| v.to_str().ok()), had) {
+                Some(total) => (had, total),
+                None if had == 0 => return Err(format!("{}: GitHub sent a part that wasn't asked for", a.name)),
+                None => {
+                    // Another part than asked for: all of it, anew.
+                    drop(resp);
+                    let _ = fs::remove_file(part);
+                    return self.download(a, part, to, progress);
+                }
+            },
+            416 if had > 0 => {
+                // The part is no beginning of this file: all of it, anew.
+                drop(resp);
+                let _ = fs::remove_file(part);
+                return self.download(a, part, to, progress);
+            }
+            _ => (0, resp.body().content_length().unwrap_or(a.size)),
+        };
+        let total = total.max(1);
         if total > MAX_PACKAGE {
             return Err(format!("{} is too large ({total} bytes)", a.name));
+        }
+        if from > 0 {
+            tracing::info!("update download: going on with {:?} after {from} of {total} bytes", a.name);
         }
         let mut reader = resp
             .into_body()
             .into_with_config()
-            .limit(MAX_PACKAGE)
+            .limit(MAX_PACKAGE - from)
             .reader();
-        let part = to.with_extension("part");
-        let mut file = fs::File::create(&part).map_err(|e| format!("{}: {e}", part.display()))?;
+        let mut file = if from > 0 {
+            fs::OpenOptions::new().append(true).open(part)
+        } else {
+            fs::File::create(part)
+        }
+        .map_err(|e| format!("{}: {e}", part.display()))?;
         let mut buf = vec![0u8; 64 << 10];
-        let mut done = 0u64;
-        loop {
-            let n = reader.read(&mut buf).map_err(|e| format!("download failed: {e}"))?;
-            if n == 0 {
-                break;
-            }
+        let mut done = from;
+        let broke = loop {
+            let n = match reader.read(&mut buf) {
+                Ok(0) => break None,
+                Ok(n) => n,
+                Err(e) => break Some(format!("download failed: {e}")),
+            };
             file.write_all(&buf[..n]).map_err(|e| format!("{}: {e}", part.display()))?;
             done += n as u64;
             progress((done as f32 / total as f32).min(1.0));
-        }
+        };
         file.sync_all().map_err(|e| format!("{}: {e}", part.display()))?;
         drop(file);
-        fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display()))
+        if let Some(e) = broke {
+            return Err(e);
+        }
+        fs::rename(part, to).map_err(|e| format!("{}: {e}", to.display()))?;
+        Ok(from > 0)
     }
 
     /// A small text file of a release (at most `limit` bytes).
@@ -1098,6 +1155,8 @@ pub struct Restart {
     /// which on Windows starts the new version and watches its trial.
     #[cfg_attr(not(windows), allow(dead_code))]
     helper: Option<PathBuf>,
+    /// After an update: the new run is told the version it replaced.
+    updated: bool,
 }
 
 impl Restart {
@@ -1112,7 +1171,26 @@ impl Restart {
             to: trial.map(|j| j.to.clone()),
             helper: trial.and_then(|j| j.aside_of(PROGRAM)).map(|aside| dir.join(aside)),
             exe,
+            updated: true,
         }
+    }
+
+    /// The same program started again, no update (the settings file can be read
+    /// again: see `config/store.rs`).
+    pub fn again() -> io::Result<Self> {
+        Ok(Self {
+            exe: std::env::current_exe()?,
+            args: service_args(),
+            from: env!("CARGO_PKG_VERSION").to_string(),
+            to: None,
+            helper: None,
+            updated: false,
+        })
+    }
+
+    /// Whether it starts an update's new version.
+    pub fn is_update(&self) -> bool {
+        self.updated
     }
 
     /// Starts the new version (call after the shutdown). On Linux this replaces the
@@ -1133,7 +1211,10 @@ impl Restart {
 
     fn start_new(&self) -> io::Result<()> {
         let mut cmd = std::process::Command::new(&self.exe);
-        cmd.args(&self.args).arg(UPDATED_FROM_ARG).arg(&self.from);
+        cmd.args(&self.args);
+        if self.updated {
+            cmd.arg(UPDATED_FROM_ARG).arg(&self.from);
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -1696,6 +1777,9 @@ fn run(state: &Arc<AppState>, api: &str) {
     // one that was put back because it didn't work.
     let rolled_back = dir.as_deref().and_then(|d| rolled_back_here(state, d));
     let mut failed = rolled_back.as_ref().map(|r| r.version.clone());
+    // A version whose download failed is tried again on its own later (see
+    // `FETCH_AGAIN_AFTER`).
+    let mut fetch_failed: Option<FetchFailed> = None;
     state.updates.set(|s| s.rolled_back = rolled_back);
     while !state.shutdown.load(Ordering::Relaxed) {
         let req = state.updates.wait(Duration::from_secs(1));
@@ -1759,6 +1843,7 @@ fn run(state: &Arc<AppState>, api: &str) {
         let auto = installs_by_itself(state, &cfg)
             && status.choice.is_none()
             && failed.as_deref() != Some(release.version.as_str())
+            && FetchFailed::allows(fetch_failed.as_ref(), &release.version, Instant::now())
             && quiet_enough(state);
         if !(req.install || auto) {
             continue;
@@ -1770,9 +1855,15 @@ fn run(state: &Arc<AppState>, api: &str) {
             });
             continue;
         }
-        if let Err(e) = install(state, api, &release, settings) {
+        if let Err(Failed { fetching, why: e }) = install(state, api, &release, settings) {
             tracing::warn!("update to {} failed: {e}", release.version);
-            failed = Some(release.version.clone());
+            if fetching {
+                let f = FetchFailed::after(fetch_failed.take(), &release.version, Instant::now());
+                tracing::info!("the download of {} is tried again in {} s", release.version, (f.again - Instant::now()).as_secs());
+                fetch_failed = Some(f);
+            } else {
+                failed = Some(release.version.clone());
+            }
             state.updates.set(|s| {
                 s.state = UpdateState::Idle;
                 s.progress = None;
@@ -1845,6 +1936,80 @@ const INSTALL_NEEDS_ADMIN: &str = "only administrators can change Candela's fold
 /// Whether `release` is newer than this build.
 fn is_newer(release: &Release) -> bool {
     Version::parse(&release.version).is_some_and(|v| v > Version::current())
+}
+
+/// The total size in a `Content-Range` answer that goes on at byte `from`
+/// (`bytes <from>-<last>/<total>`), else `None`.
+fn go_on_from(range: Option<&str>, from: u64) -> Option<u64> {
+    let (span, total) = range?.trim().strip_prefix("bytes ")?.split_once('/')?;
+    let (start, last) = span.split_once('-')?;
+    let (start, last, total) = (start.parse::<u64>().ok()?, last.parse::<u64>().ok()?, total.parse::<u64>().ok()?);
+    (start == from && last >= start && last < total).then_some(total)
+}
+
+/// Where a download that broke off waits for the next try, in the download folder:
+/// named by its checksum, so only the same file is gone on with.
+fn part_of(staging: &Path, sha256: &str) -> Option<PathBuf> {
+    (sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit())).then(|| staging.join(format!("{sha256}.part")))
+}
+
+/// Why an install failed: while getting the package (`fetching`: the network, a
+/// download that broke off, a file that doesn't match its checksum), or after.
+#[derive(Debug)]
+pub(crate) struct Failed {
+    pub fetching: bool,
+    pub why: String,
+}
+
+impl Failed {
+    fn fetching(why: String) -> Self {
+        Self { fetching: true, why }
+    }
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Self {
+        Self { fetching: false, why }
+    }
+}
+
+impl From<&str> for Failed {
+    fn from(why: &str) -> Self {
+        why.to_string().into()
+    }
+}
+
+/// When a download that failed is tried again on its own, after each failure in a
+/// row; then once a day.
+const FETCH_AGAIN_AFTER: [Duration; 3] = [
+    Duration::from_secs(3600),
+    Duration::from_secs(6 * 3600),
+    Duration::from_secs(24 * 3600),
+];
+
+/// When to try a download again on its own after `failures` in a row (1 or more).
+fn fetch_again_after(failures: usize) -> Duration {
+    FETCH_AGAIN_AFTER[failures.saturating_sub(1).min(FETCH_AGAIN_AFTER.len() - 1)]
+}
+
+/// A version whose download failed: how often in a row, and when it is tried again.
+struct FetchFailed {
+    version: String,
+    failures: usize,
+    again: Instant,
+}
+
+impl FetchFailed {
+    /// After one more failure of `version`'s download at `now`.
+    fn after(last: Option<Self>, version: &str, now: Instant) -> Self {
+        let failures = last.filter(|l| l.version == version).map_or(0, |l| l.failures) + 1;
+        Self { version: version.to_string(), failures, again: now + fetch_again_after(failures) }
+    }
+
+    /// Whether `version` may be fetched on its own at `now`.
+    fn allows(this: Option<&Self>, version: &str, now: Instant) -> bool {
+        this.is_none_or(|f| f.version != version || now >= f.again)
+    }
 }
 
 /// When to try again after `failures` checks in a row failed before this one.
@@ -1970,18 +2135,43 @@ fn runs(program: &Path, version: &str) -> Result<(), String> {
 /// update --install` share. Nothing is swapped in unless every check passed. The
 /// download folder goes afterwards, whatever happened: in an installation for all
 /// users, a service without administrator rights couldn't delete it later. Returns
-/// the swap's journal, still in phase swapping.
+/// the swap's journal, still in phase swapping. `keep_part`: a download that broke
+/// off stays there for the next try (the service, which can delete it again; the
+/// one-shot updater with administrator rights starts afresh anyway).
 fn install_into(
     client: &Client,
     release: &Release,
     dir: &Path,
     progress: Option<&dyn Fn(Step)>,
     checks: &Checks,
-) -> Result<Journal, String> {
+    keep_part: bool,
+) -> Result<Journal, Failed> {
     let staging = dir.join(STAGING);
     let result = fetch_and_swap(client, release, dir, &staging, progress.unwrap_or(&|_| {}), checks);
-    let _ = fs::remove_dir_all(&staging);
+    match &result {
+        // What broke off stays for the next try; the rest goes.
+        Err(f) if f.fetching && keep_part => clear_but_parts(&staging),
+        _ => {
+            let _ = fs::remove_dir_all(&staging);
+        }
+    }
     result
+}
+
+/// Empties the download folder but for downloads that broke off (`*.part`).
+fn clear_but_parts(staging: &Path) {
+    let Ok(entries) = fs::read_dir(staging) else {
+        return;
+    };
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().is_some_and(|x| x == "part") && e.file_type().is_ok_and(|t| t.is_file()) {
+            continue;
+        }
+        let _ = if e.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(&path) } else { fs::remove_file(&path) };
+    }
+    // Empty: it goes too.
+    let _ = fs::remove_dir(staging);
 }
 
 fn fetch_and_swap(
@@ -1991,7 +2181,7 @@ fn fetch_and_swap(
     staging: &Path,
     progress: &dyn Fn(Step),
     checks: &Checks,
-) -> Result<Journal, String> {
+) -> Result<Journal, Failed> {
     fs::create_dir_all(staging).map_err(|e| {
         format!(
             "Candela can't write to its folder {} ({e}): move it to a folder you own, or run \
@@ -2001,11 +2191,32 @@ fn fetch_and_swap(
     })?;
     progress(Step::Download(0.0));
     let zip = staging.join(&release.package.name);
-    let expected = client.expected_sha256(release, checks.key)?;
-    client.download(&release.package, &zip, &|p| progress(Step::Download(p)))?;
-    let got = sha256_file(&zip).map_err(|e| format!("{}: {e}", zip.display()))?;
+    let expected = client.expected_sha256(release, checks.key).map_err(Failed::fetching)?;
+    let part = part_of(staging, &expected).unwrap_or_else(|| staging.join("package.part"));
+    // A part of another file (an older version) is of no more use.
+    if let Ok(entries) = fs::read_dir(staging) {
+        for e in entries.flatten() {
+            if e.path().extension().is_some_and(|x| x == "part") && e.path() != part {
+                let _ = fs::remove_file(e.path());
+            }
+        }
+    }
+    let fetch = || -> Result<(bool, String), Failed> {
+        let continued = client.download(&release.package, &part, &zip, &|p| progress(Step::Download(p))).map_err(Failed::fetching)?;
+        let got = sha256_file(&zip).map_err(|e| Failed::fetching(format!("{}: {e}", zip.display())))?;
+        Ok((continued, got))
+    };
+    let (continued, mut got) = fetch()?;
+    if got != expected && continued {
+        // The checksum stays the judge: the part may have been the fault, so all of it anew.
+        tracing::info!("update download: what was gone on with doesn't match its checksum, so it is fetched whole");
+        let _ = fs::remove_file(&zip);
+        let _ = fs::remove_file(&part);
+        got = fetch()?.1;
+    }
     if got != expected {
-        return Err(format!("the download's SHA-256 does not match ({got}), so it was not installed"));
+        let _ = fs::remove_file(&zip);
+        return Err(Failed::fetching(format!("the download's SHA-256 does not match ({got}), so it was not installed")));
     }
     progress(Step::Install);
     let files = unpack(&zip, &staging.join("files"))?;
@@ -2025,7 +2236,7 @@ fn fetch_and_swap(
 /// Installs `release` into this program's folder, then has the service restart into
 /// it, on trial: the old files stay until the new version answers (see `trial.rs`).
 /// `settings`: with the settings an older version had.
-fn install(state: &Arc<AppState>, api: &str, release: &Release, settings: bool) -> Result<(), String> {
+fn install(state: &Arc<AppState>, api: &str, release: &Release, settings: bool) -> Result<(), Failed> {
     let dir = program_dir().ok_or("the program folder is unknown")?;
     // A backup of the whole setup first, in the backups folder beside the config.
     crate::setup::backups::before_update(state, Some(&release.version));
@@ -2044,7 +2255,7 @@ fn install(state: &Arc<AppState>, api: &str, release: &Release, settings: bool) 
             }
         });
     };
-    let mut j = install_into(&client, release, &dir, Some(&progress), &Checks::release())?;
+    let mut j = install_into(&client, release, &dir, Some(&progress), &Checks::release(), true)?;
     j.phase = Phase::Trial { starts: 0 };
     if let Err(e) = journal::save(&dir, &j) {
         // Without the journal a failing new version couldn't be put back.
@@ -2052,7 +2263,8 @@ fn install(state: &Arc<AppState>, api: &str, release: &Release, settings: bool) 
         return Err(format!(
             "the update could not be written down ({e}), so it was {}",
             if undone.is_ok() { "undone" } else { "left for the next start to undo" }
-        ));
+        )
+        .into());
     }
     tracing::info!("installed {}; restarting", release.version);
     if !is_newer(release) {
@@ -2389,7 +2601,7 @@ fn one_shot(
     // Earlier updates' leftovers: in an installation for all users, a service
     // without administrator rights can't delete them.
     cleanup(dir)?;
-    install_into(&client, &release, dir, None, checks)?;
+    install_into(&client, &release, dir, None, checks, false).map_err(|f| f.why)?;
     // No trial: the service that runs next may lack the rights to put files back
     // (an installation for all users), so the journal only covered the swap.
     journal::remove(dir);
@@ -2867,6 +3079,30 @@ mod tests {
         assert!(seen.iter().all(|r| !r.to_ascii_lowercase().contains("authorization")), "{seen:?}");
     }
 
+    #[test]
+    fn the_stable_channel_finds_a_release_behind_many_betas() {
+        let pkg = "candela-linux-x64.zip";
+        let betas: Vec<Value> = (0..FIRST_READ).map(|i| release(&format!("v2.0.0-beta.{}", FIRST_READ - i), false, true, &[pkg])).collect();
+        let mut all = betas.clone();
+        all.push(release("v1.9.0", false, false, &[pkg]));
+        let (api, server) = serve(|_| vec![
+            http("200 OK", &json!(betas).to_string()),
+            http("200 OK", &json!(all).to_string()),
+            // Beta finds its version among the first ones.
+            http("200 OK", &json!(betas).to_string()),
+            // Fewer than asked for: there are no more to read.
+            http("200 OK", &json!(betas[..3]).to_string()),
+        ]);
+        let client = Client::new(&api);
+        assert_eq!(client.latest("o/r", pkg, Channel::Stable).unwrap().unwrap().version, "1.9.0");
+        assert_eq!(client.latest("o/r", pkg, Channel::Beta).unwrap().unwrap().version, format!("2.0.0-beta.{FIRST_READ}"));
+        assert!(client.latest("o/r", pkg, Channel::Stable).unwrap().is_none());
+        let seen = server.join().unwrap();
+        assert!(seen[0].starts_with(&format!("GET /repos/o/r/releases?per_page={FIRST_READ} ")), "{}", seen[0]);
+        assert!(seen[1].starts_with(&format!("GET /repos/o/r/releases?per_page={LONGEST_READ} ")), "{}", seen[1]);
+        assert!(seen[2].contains(&format!("per_page={FIRST_READ} ")) && seen[3].contains(&format!("per_page={FIRST_READ} ")), "{seen:?}");
+    }
+
     /// Without an account GitHub allows 60 requests an hour for the whole internet
     /// connection: once it says they are used up, nothing more is sent until it said.
     #[test]
@@ -3323,6 +3559,146 @@ mod tests {
                          "url": format!("{api}/repos/o/r/releases/assets/7") }],
         }])
         .to_string()
+    }
+
+    /// A part of a download (`body`, bytes `from` on, of `total`).
+    fn rest(body: &[u8], from: usize, total: usize) -> Vec<u8> {
+        let mut out = format!(
+            "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes {from}-{}/{total}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            total - 1,
+            body.len()
+        )
+        .into_bytes();
+        out.extend_from_slice(body);
+        out
+    }
+
+    /// A test package and the release that serves it from `api`.
+    fn release_served(api: &str, pkg: &str, bytes: &[u8], digest: &str) -> Release {
+        let list: Value = serde_json::from_str(&served(api, "v99.0.0", pkg, bytes.len(), digest)).unwrap();
+        newest(&list, pkg, Channel::Stable).unwrap().1
+    }
+
+    #[test]
+    fn a_broken_download_goes_on_where_it_stopped() {
+        let Some(pkg) = package_name() else {
+            return;
+        };
+        let src = temp_dir("part-package");
+        let zip = src.join(pkg);
+        package(&zip, &[(&format!("candela/{PROGRAM}"), b"new program"), ("candela/extra.bin", &[7u8; 5000])]);
+        let bytes = fs::read(&zip).unwrap();
+        let sha = sha256_file(&zip).unwrap();
+        let digest = format!("sha256:{sha}");
+        let dir = temp_dir("part");
+        fs::write(dir.join(PROGRAM), b"old program").unwrap();
+        let half = bytes.len() / 2;
+
+        // It breaks off halfway: what came stays, nothing is installed.
+        let (api, server) = serve(|_| {
+            let mut cut = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).into_bytes();
+            cut.extend_from_slice(&bytes[..half]);
+            vec![cut]
+        });
+        let release = release_served(&api, pkg, &bytes, &digest);
+        let err = install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap_err();
+        assert!(err.fetching, "{}", err.why);
+        server.join().unwrap();
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"old program");
+        let part = dir.join(STAGING).join(format!("{sha}.part"));
+        assert_eq!(fs::read(&part).unwrap(), &bytes[..half]);
+        assert_eq!(fs::read_dir(dir.join(STAGING)).unwrap().count(), 1, "only the part stays");
+
+        // The next try asks for the rest only.
+        let (api, server) = serve(|_| vec![rest(&bytes[half..], half, bytes.len())]);
+        let release = release_served(&api, pkg, &bytes, &digest);
+        install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap();
+        let seen = server.join().unwrap();
+        assert!(seen[0].to_ascii_lowercase().contains(&format!("range: bytes={half}-")), "{}", seen[0]);
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"new program");
+        assert!(!dir.join(STAGING).exists(), "the download folder goes");
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&src));
+    }
+
+    #[test]
+    fn a_continued_download_that_fails_its_checksum_is_fetched_whole() {
+        let Some(pkg) = package_name() else {
+            return;
+        };
+        let src = temp_dir("bad-part-package");
+        let zip = src.join(pkg);
+        package(&zip, &[(&format!("candela/{PROGRAM}"), b"new program")]);
+        let bytes = fs::read(&zip).unwrap();
+        let sha = sha256_file(&zip).unwrap();
+        let digest = format!("sha256:{sha}");
+        let dir = temp_dir("bad-part");
+        fs::write(dir.join(PROGRAM), b"old program").unwrap();
+        let staging = dir.join(STAGING);
+        fs::create_dir_all(&staging).unwrap();
+        // A part that went wrong (ten bytes of something else), and one of another version.
+        fs::write(staging.join(format!("{sha}.part")), [0u8; 10]).unwrap();
+        fs::write(staging.join(format!("{}.part", "a".repeat(64))), b"older").unwrap();
+        let (api, server) = serve(|_| vec![rest(&bytes[10..], 10, bytes.len()), file(&bytes)]);
+        let release = release_served(&api, pkg, &bytes, &digest);
+        install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap();
+        let seen = server.join().unwrap();
+        assert!(seen[0].to_ascii_lowercase().contains("range: bytes=10-"), "{}", seen[0]);
+        assert!(!seen[1].to_ascii_lowercase().contains("range:"), "fetched whole: {}", seen[1]);
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"new program");
+
+        // A part the server doesn't have (416), or a whole answer (200): all of it anew.
+        fs::write(dir.join(PROGRAM), b"old program").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join(format!("{sha}.part")), vec![0u8; bytes.len() + 5]).unwrap();
+        let (api, server) = serve(|_| vec![http("416 Range Not Satisfiable", ""), file(&bytes)]);
+        let release = release_served(&api, pkg, &bytes, &digest);
+        install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap();
+        assert_eq!(server.join().unwrap().len(), 2);
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"new program");
+        fs::write(dir.join(PROGRAM), b"old program").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join(format!("{sha}.part")), [1u8; 3]).unwrap();
+        let (api, server) = serve(|_| vec![file(&bytes)]);
+        let release = release_served(&api, pkg, &bytes, &digest);
+        install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap();
+        server.join().unwrap();
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"new program");
+
+        // A whole download that doesn't match isn't kept to go on with.
+        fs::write(dir.join(PROGRAM), b"old program").unwrap();
+        let wrong = format!("sha256:{}", "0".repeat(64));
+        let (api, server) = serve(|_| vec![file(&bytes)]);
+        let release = release_served(&api, pkg, &bytes, &wrong);
+        let err = install_into(&Client::new(&api), &release, &dir, None, &plain(), true).unwrap_err();
+        server.join().unwrap();
+        assert!(err.fetching && err.why.contains("does not match"), "{}", err.why);
+        assert!(!staging.exists(), "nothing kept");
+        assert_eq!(fs::read(dir.join(PROGRAM)).unwrap(), b"old program");
+        let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&src));
+    }
+
+    #[test]
+    fn a_failed_download_is_tried_again_after_one_six_and_twenty_four_hours() {
+        let now = Instant::now();
+        let h = |n: u64| Duration::from_secs(n * 3600);
+        let first = FetchFailed::after(None, "1.2.0", now);
+        assert_eq!((first.failures, first.again - now), (1, h(1)));
+        assert!(!FetchFailed::allows(Some(&first), "1.2.0", now + h(1) - Duration::from_secs(1)));
+        assert!(FetchFailed::allows(Some(&first), "1.2.0", now + h(1)));
+        assert!(FetchFailed::allows(Some(&first), "1.3.0", now), "another version at once");
+        assert!(FetchFailed::allows(None, "1.2.0", now));
+        let second = FetchFailed::after(Some(first), "1.2.0", now);
+        assert_eq!(second.again - now, h(6));
+        let third = FetchFailed::after(Some(second), "1.2.0", now);
+        assert_eq!(third.again - now, h(24));
+        let fourth = FetchFailed::after(Some(third), "1.2.0", now);
+        assert_eq!(fourth.again - now, h(24), "then once a day");
+        let other = FetchFailed::after(Some(fourth), "1.3.0", now);
+        assert_eq!(other.again - now, h(1), "a new version counts anew");
+        assert_eq!(go_on_from(Some("bytes 10-99/100"), 10), Some(100));
+        assert_eq!(go_on_from(Some("bytes 0-99/100"), 10), None);
+        assert_eq!(go_on_from(Some("bytes 10-100/100"), 10), None);
+        assert_eq!(go_on_from(None, 10), None);
     }
 
     #[test]

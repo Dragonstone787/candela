@@ -1,5 +1,5 @@
 // @ts-check
-// A device's Settings and About tabs (docs/design/ui-plan.md 8.2). Settings is
+// A device's Settings and About tabs (docs/develop/website.md, "The pages"). Settings is
 // one column of rows of at most 760 px (devices.css), under quiet headings, a
 // hairline between rows and no card per group, in a fixed order: Light (colour
 // balance, one row that opens its three gains; game effects; its look while
@@ -15,7 +15,7 @@
 
 import { CdElement, icon } from '../../base/element.js';
 import { html, nothing } from '../../base/lit.js';
-import { apiMaybe, loadDevices, loadSupported, reportError, store } from '../../core.js';
+import { api, apiMaybe, loadDevices, loadSupported, reportError, store } from '../../core.js';
 import { isExperimental, optionGroup, optionsIn, patchDevice } from '../../data.js';
 import { firmware, firmwareLink } from '../../firmware.js';
 import { cachedDrawing, highlight } from '../../drawings.js';
@@ -158,6 +158,7 @@ const tr = messages('devices.settings', {
   idsTimings: 'Ids and timings',
   copyDiag: 'Copy diagnostics',
   diagCopied: 'Diagnostics copied',
+  diagFailed: 'Couldn’t copy the diagnostics',
   network: 'On the network',
 });
 
@@ -374,10 +375,10 @@ export class CdDeviceSettings extends CdElement {
           ${c.kind === 'custom' ? html`<cd-number label=${tr('gamma')} min="1" max="3" step="0.05" decimals="2" .value=${c.gamma}
             @change=${(/** @type {any} */ e) => this.#setCurve({ gamma: e.target.value }, tr('gammaSaid', { gamma: fmtNum(e.target.value, 2) }))}></cd-number>` : nothing}
         </div>`}></cd-setting-row>
-      <cd-setting-row heading=${tr('dither')}
+      ${stillOnly(d) ? nothing : html`<cd-setting-row heading=${tr('dither')}
         help=${`${tr('ditherText')}. ${tr('ditherHelp')}`}
         .content=${html`<cd-switch data-role="dither" label=${tr('ditherOn', { name: d.name })} hide-label ?checked=${c.dither}
-          @change=${(/** @type {any} */ e) => this.#setCurve({ dither: e.target.checked }, e.target.checked ? tr('dithered') : tr('noDither'))}></cd-switch>`}></cd-setting-row>`;
+          @change=${(/** @type {any} */ e) => this.#setCurve({ dither: e.target.checked }, e.target.checked ? tr('dithered') : tr('noDither'))}></cd-switch>`}></cd-setting-row>`}`;
   }
 
   /** Saves the device's choice for other programs (`PUT …/hand_to`). @param {string} key @param {{ app: string, parts?: string[] }} choice */
@@ -590,7 +591,14 @@ export class CdDeviceAbout extends CdElement {
     });
   }
 
-  /** What a bug report needs, as text. */
+  /** What a bug report needs, as text, with what the problem report hides hidden by the service (one place for those rules). */
+  async maskedDiagnostics() {
+    const r = await api.post('/api/report/mask', { text: this.diagnostics() });
+    if (typeof r?.text !== 'string') throw new Error('no text');
+    return r.text;
+  }
+
+  /** What a bug report needs, as text, before it is masked. */
   diagnostics() {
     const d = this.device;
     const l = this.lcd;
@@ -691,7 +699,7 @@ export class CdDeviceAbout extends CdElement {
           <dl class="dv-facts">${ids}</dl>
         </details>`, {
         part: 'report',
-        actions: html`<cd-button small icon="copy" label=${tr('copyDiag')} @click=${() => copy(this.diagnostics(), tr('diagCopied'))}></cd-button>`,
+        actions: html`<cd-button small icon="copy" label=${tr('copyDiag')} @click=${() => this.maskedDiagnostics().then((text) => copy(text, tr('diagCopied')), (e) => reportError(e, tr('diagFailed')))}></cd-button>`,
       }),
       net ? html`<cd-card level="3" heading=${tr('network')}>${net}</cd-card>` : null,
     ].filter(Boolean));

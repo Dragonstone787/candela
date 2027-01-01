@@ -258,10 +258,12 @@ device has room for it, send large pictures over raw USB rather than HID.
 | | |
 |---|---|
 | Memory | 8 MB |
-| One call | 1 second for `candela_frame`, 10 seconds for `candela_open`, 4 seconds for the others |
-| Work in one call | 50 million steps for `candela_frame`, 1000 million for `candela_open`, 200 million for the others |
+| One call | 1 second for `candela_frame` and `candela_draw`, 3 seconds for `candela_picture`, 10 seconds for `candela_open`, 4 seconds for the others |
+| Work in one call | 50 million steps for `candela_frame` and `candela_draw`, 400 million for `candela_picture`, 1000 million for `candela_open`, 200 million for the others |
 | `candela_update` | As long as `minutes` in `maker.json` says |
 | Lines in the log | 50 |
+| A page | 24 sections of 1 to 48 items each |
+| Sensors | 64; the ones after that are left out |
 
 If a module goes over one of the first three limits, Candela stops it and starts it again with empty memory. Log lines
 after the first 50 are dropped. `try` shows you how long a frame takes. The module runs in an interpreter, so keep

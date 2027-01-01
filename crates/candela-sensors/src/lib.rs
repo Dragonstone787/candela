@@ -57,7 +57,7 @@ mod win;
 #[cfg(all(test, target_os = "linux"))]
 mod testutil;
 
-pub use aliases::{alias_catalog, alias_sources, aliases, is_worked_out, primary_hwinfo_gpu, primary_windows_gpu};
+pub use aliases::{GpuPin, alias_catalog, alias_sources, aliases, aliases_held, is_worked_out, primary_hwinfo_gpu, primary_windows_gpu};
 pub use d3dkmt::{GRAPHICS_HANDLES_MAX, amd_card_listed, graphics_handles};
 pub use drives::nvme::drive_warnings;
 pub use drives::{DriveTemp, drive_temps};
@@ -191,7 +191,7 @@ pub fn sources(cfg: &SensorConfig) -> Vec<Box<dyn SensorSource>> {
 
     #[cfg(windows)]
     if cfg.gpu_counters
-        && let Some(src) = adl::AdlSource::open()
+        && let Some(src) = adl::AdlSource::source()
     {
         out.push(Box::new(Polled::spawn(src)));
     }

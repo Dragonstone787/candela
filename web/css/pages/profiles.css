@@ -1,4 +1,5 @@
-/* Profiles (pages/profiles.js, profile-look.js; ui-plan 8.9): a grid of equal
+/* Profiles (pages/profiles.js, profile-look.js;
+   docs/develop/website.md, "The pages"): a grid of equal
    profile tiles, the running one first; the automatic rules as rows of one height
    under it; a profile's side sheet. The profiles' own colours come in through
    --swatch (set from script); everything else is roles. */

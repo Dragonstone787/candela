@@ -154,6 +154,9 @@ fn run(state: Arc<AppState>, generation: u64) {
     // Panics in a row per source; one source's panic doesn't cost the others.
     let mut panics = vec![0u32; sources.len()];
     let mut guard = crate::supervise::Guard::new("the sensor thread");
+    // The graphics card the GPU signals come from, kept while this thread runs.
+    let mut gpu_pin = candela_sensors::GpuPin::default();
+    let mut pc_power = crate::pc_power::PcPower::default();
     while alive(&state, generation) {
         let started = Instant::now();
         candela_gpu::fans::want_readings(gpu_fans_used(&state));
@@ -206,7 +209,7 @@ fn run(state: Arc<AppState>, generation: u64) {
             if !wireview {
                 readings.retain(|r| !is_wireview(r));
             }
-            let mut aliases = candela_sensors::aliases(&readings);
+            let mut aliases = candela_sensors::aliases_held(&readings, &mut gpu_pin);
             if !wireview {
                 aliases.retain(|(name, _)| !name.starts_with("wireview."));
             }
@@ -225,6 +228,12 @@ fn run(state: Arc<AppState>, generation: u64) {
             // just published and listed with the others.
             let calculated = crate::calculated::tick(&state, &readings);
             readings.extend(calculated);
+            // What the whole PC draws (which readings count: from the table's parts).
+            if let Some((total, measured)) = pc_power.tick(&state, &readings) {
+                let mut signals = lock(&state.signals);
+                signals.set(crate::pc_power::PC_POWER.to_string(), total as f32);
+                signals.set(crate::pc_power::PC_POWER_MEASURED.to_string(), if measured { 1.0 } else { 0.0 });
+            }
             {
                 let mut table = lock(&state.sensors);
                 table.sources = statuses;

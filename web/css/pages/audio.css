@@ -72,7 +72,11 @@ ul.au-hint { padding-left: var(--sp-20); }
 .au-fact-key { margin: 0; color: var(--text-2); font: var(--type-caption); font-weight: 600; }
 .au-fact-head { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; min-height: var(--ctl-h); }
 .au-fact-icon { flex: none; width: 20px; height: 20px; color: var(--text-2); }
-.au-fact-name { flex: 1 1 auto; min-width: 0; overflow: hidden; font: var(--type-subtitle); text-overflow: ellipsis; white-space: nowrap; }
+/* Two lines at every width, as on a phone. */
+.au-fact-name {
+  display: -webkit-box; flex: 1 1 auto; min-width: 0; overflow: hidden; font: var(--type-subtitle); overflow-wrap: anywhere;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+}
 .au-fact-head > :is(cd-button, .au-open) { flex: none; }
 /* Without the space of the buttons’ own edges, for the device’s name. */
 .au-fact-head > .au-measure-one { margin-inline: calc(-1 * var(--sp-6)); }
@@ -139,6 +143,8 @@ ul.au-hint { padding-left: var(--sp-20); }
 .au-text { display: grid; flex: 1 1 auto; min-width: 0; }
 .au-title { min-width: 0; overflow: hidden; font: var(--type-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .au-text > small { min-width: 0; overflow: hidden; font: var(--type-caption); text-overflow: ellipsis; white-space: nowrap; }
+/* A program that plays elsewhere than chosen: in amber, the whole sentence. */
+.au-text > small.au-away { color: var(--warn); white-space: normal; }
 .au-line { display: flex; min-width: 0; }
 .au-line > .settings-state { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* A device's name takes a second line before it is cut short. */
@@ -315,7 +321,6 @@ ul.au-hint { padding-left: var(--sp-20); }
   .au-facts > .au-fact-panel { grid-row: auto; }
   .au-facts.open-heard > .au-fact.voice { order: 1; margin-top: var(--sp-12); }
   .au-facts:is(.open-heard, .open-voice) > .au-fact-panel > .au-panel { border-start-start-radius: 0; border-start-end-radius: 0; }
-  .au-fact-name { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .au-fact-head { flex-wrap: wrap; }
   .au-fact-name { flex: 1 1 60%; }
   .au-fact-head > :is(.au-measure-one, .au-open) { margin-inline: 0; }
@@ -426,12 +431,13 @@ ul.au-hint { padding-left: var(--sp-20); }
 }
 
 /* Who hears this: the programs recording from the microphone, in a list of a
-   fixed height (it scrolls past four rows), so nothing under it moves as
-   programs start and stop recording. */
+   fixed height with room for six rows (it scrolls past them), so nothing under
+   it moves as programs start and stop recording; names and hints in full. */
 .wh { padding: var(--sp-12) var(--sp-16) var(--sp-16); min-width: 0; }
 .wh-muted { margin-bottom: var(--sp-8); font: var(--type-caption); }
 .wh-list {
-  display: flex; flex-direction: column; gap: var(--sp-6); block-size: calc(4 * 52px + 3 * var(--sp-6));
+  display: flex; flex-direction: column; gap: var(--sp-6);
+  block-size: calc(6 * 52px + 5 * var(--sp-6));
   min-width: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; overscroll-behavior: contain;
 }
 .wh-row {
@@ -439,24 +445,26 @@ ul.au-hint { padding-left: var(--sp-20); }
   flex: none; min-height: 52px; min-width: 0; padding: var(--sp-6) var(--sp-8); border-radius: var(--r-8); background: var(--surface-2);
 }
 .wh-text { display: grid; min-width: 0; }
-.wh-name { overflow: hidden; font: var(--type-small); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wh-name { font: var(--type-small); font-weight: 600; overflow-wrap: anywhere; }
 .wh-name > span { font-weight: 400; }
 .wh-text > small { display: -webkit-box; overflow: hidden; font: var(--type-caption); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .wh-chip { flex: none; }
 .wh-sep { flex: none; padding-top: var(--sp-4); font: var(--type-caption); }
 .wh-empty { display: grid; flex: 1 1 auto; place-items: center; padding: var(--sp-12); font: var(--type-small); text-align: center; }
 .wh-hint {
-  display: flex; flex: none; align-items: center; gap: var(--sp-8); padding: var(--sp-8);
+  display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--sp-8); padding: var(--sp-8);
   border: 1px solid var(--line); border-radius: var(--r-8); font: var(--type-caption);
 }
-.wh-hint > small { flex: 1 1 auto; min-width: 0; }
+.wh-hint > small { flex: 1 1 12em; min-width: 0; }
 .wh-hint > cd-button { flex: none; }
 
 /* Set up by measuring: the line, the bar (quiet, then voice), the four rows and
    the buttons each have their place from the start, so nothing moves or
    changes size while it measures or when the result comes. */
 .ms { display: grid; gap: var(--sp-10); min-width: 0; padding: var(--sp-12) var(--sp-16) var(--sp-16); }
-.ms > .ms-line { display: block; min-height: 1lh; margin: 0; overflow: hidden; font: var(--type-small); text-overflow: ellipsis; white-space: nowrap; }
+/* Its line has room for two lines from the start (the sentence about the ten
+   seconds without effects takes both). */
+.ms > .ms-line { display: -webkit-box; block-size: 2lh; margin: 0; overflow: hidden; font: var(--type-small); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .ms > .ms-line::before { display: none; }
 .ms-bar { position: relative; display: grid; grid-template-columns: 2fr 3fr; gap: 2px; block-size: 6px; overflow: hidden; border-radius: var(--r-round); }
 .ms-bar > :is(.ms-quiet, .ms-voice) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }

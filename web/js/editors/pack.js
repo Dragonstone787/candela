@@ -6,11 +6,13 @@
 // makes, signs and checks the file (docs/develop/api/packs.md); looks lose what is of
 // one PC here, on the way out and again on the way in (lib/look-files.js).
 
-import { api, LONG_TIMEOUT, reportError, storage, toast } from '../core.js';
+import { api, apiMaybe, LONG_TIMEOUT, reportError, storage, toast } from '../core.js';
 import { html, nothing } from '../base/lit.js';
 import { openDialog } from '../kit/dialog.js';
 import { pickRow } from '../kit/list.js';
+import { isObj } from '../lib/util.js';
 import { added, MAX_KEPT, same, sceneForOthers } from '../lib/look-files.js';
+import { saveMerged } from '../lib/list-change.js';
 import { formatList, messages } from '../lib/i18n.js';
 import { downloadBlob } from './components.js';
 import {
@@ -100,11 +102,36 @@ const serviceLibrary = {
   /** @returns {Promise<Library>} */
   async load() {
     const got = await api.get('/api/lighting/library');
-    return { looks: Array.isArray(got?.looks) ? got.looks : [], palettes: Array.isArray(got?.palettes) ? got.palettes : [] };
+    return { ...(isObj(got) ? got : {}), looks: Array.isArray(got?.looks) ? got.looks : [], palettes: Array.isArray(got?.palettes) ? got.palettes : [] };
   },
-  /** @param {Library} next */
-  save: (next) => api.put('/api/lighting/library', next),
+  /**
+   * Adds `looks` to the library as it is right now, read again just before (a look
+   * kept meanwhile in another window or on the phone stays), their names and the
+   * limit checked against it. Resolves with the names they got.
+   * @param {{ name: string, scene: any }[]} looks @returns {Promise<string[]>}
+   */
+  async add(looks) {
+    /** @type {string[]} */
+    let names = [];
+    await saveMerged({
+      read: () => serviceLibrary.load(),
+      merge: (now) => {
+        const n = added(now, { looks, palettes: [] });
+        if (n.library.looks.length > MAX_KEPT) throw new Error(t('full', { n: MAX_KEPT }));
+        names = n.looks;
+        return n.library;
+      },
+      write: (body) => api.put('/api/lighting/library', body),
+    });
+    return names;
+  },
 };
+
+/** The common names of this PC's sensors (`GET /api/packs/common_names`); none from an older service. @returns {Promise<Record<string, string>>} */
+export async function commonNames() {
+  const r = await apiMaybe('/api/packs/common_names').catch(() => null);
+  return isObj(r) && isObj(r.names) ? r.names : {};
+}
 
 /**
  * Makes a pack of the chosen screens, looks, games, animations and areas, and downloads it.
@@ -122,6 +149,8 @@ export function exportPack({ screen, look = false, game = null, effect = null, a
   let looks = [];
   /** @type {Awaited<ReturnType<typeof exportRows>>} */
   let more = { games: [], animations: [], areas: [] };
+  /** The sensors that travel under a common name. @type {Record<string, string>} */
+  let common = {};
   let problem = '';
   /** @type {string[]} */
   const urls = [];
@@ -140,9 +169,10 @@ export function exportPack({ screen, look = false, game = null, effect = null, a
 
   async function load() {
     try {
-      const [kept, scene, library, rows] = await Promise.all([api.get('/api/lcd/layouts'), api.get('/api/scene'), serviceLibrary.load(),
+      const [kept, scene, library, names, rows] = await Promise.all([api.get('/api/lcd/layouts'), api.get('/api/scene'), serviceLibrary.load(), commonNames(),
         exportRows({ game, effect: effect?.id ?? null, animations })]);
       more = rows;
+      common = names;
       // The one being designed isn't listed again when it is kept as it is.
       const yours = /** @type {Screen[]} */ (kept?.yours || []).filter((x) => !(screen && x.suits === screen.suits && same(x.layout, screen.layout)));
       screens = [...screens, ...yours.map((x) => ({ on: false, heading: x.name, sub: shapeOf(x.suits), screen: { name: x.name, suits: x.suits, layout: x.layout } }))];
@@ -162,7 +192,7 @@ export function exportPack({ screen, look = false, game = null, effect = null, a
   const most = (rows, n = MOST) => rows.filter((r) => r.on).length >= n;
 
   function body() {
-    const own = looks.filter((l) => { if (!l.on) return false; const r = sceneForOthers(l.scene); return r.devices || r.sensors; });
+    const own = looks.filter((l) => { if (!l.on) return false; const r = sceneForOthers(l.scene, common); return r.devices || r.sensors; });
     return html`<cd-stack gap="l">
       <cd-stack gap="m">
         <cd-input label=${t('name')} maxlength=${MAX_NAME} autofocus data-role="pack-name" .value=${name} @input=${(/** @type {any} */ e) => { name = e.target.value; dlg.requestUpdate(); }}></cd-input>
@@ -197,7 +227,7 @@ export function exportPack({ screen, look = false, game = null, effect = null, a
         name: called,
         author: author.trim(),
         screens: c.screens.map((s) => ({ ...s.screen, name: s.screen.name || called })),
-        looks: c.looks.map((l) => ({ name: l.name ?? called, scene: sceneForOthers(l.scene).scene })),
+        looks: c.looks.map((l) => ({ name: l.name ?? called, scene: sceneForOthers(l.scene, common).scene })),
         ...(c.games.length ? { games: c.games } : {}),
         ...(c.animations.length ? { animations: c.animations } : {}),
         ...(c.areas.length ? { areas: c.areas } : {}),
@@ -344,22 +374,29 @@ export async function addPack({ file, library, save, onAdded }) {
 
   async function add() {
     try {
+      const chosenLooks = looks.filter((l) => l.on).map(({ name, scene }) => ({ name, scene }));
+      // Without a page library: room for the looks in the library as it is now, before anything is added.
+      if (!save && chosenLooks.length && added(await serviceLibrary.load(), { looks: chosenLooks, palettes: [] }).library.looks.length > MAX_KEPT) {
+        throw new Error(t('full', { n: MAX_KEPT }));
+      }
       // The service first, also for looks alone: it checks the pack again and remembers who signed it.
       const at = screens.filter((s) => s.on).map((s) => s.at);
       const got = await api.post(`/api/packs/add${at.length ? `?screens=${at.join(',')}` : ''}`, file, { timeout: LONG_TIMEOUT });
       const n = next();
-      if (n.looks.length) await (save ? save(n.library, '') : serviceLibrary.save(n.library));
+      /** @type {string[]} */
+      let lookNames = n.looks;
+      if (save) { if (n.looks.length) await save(n.library, ''); } else if (chosenLooks.length) lookNames = await serviceLibrary.add(chosenLooks);
       // Games into the profile, animations and areas into the library: each can be taken out again.
       const outGames = profile ? await addGames(profile, more.games) : null;
       const lib2 = await addToLibrary(more.animations, more.areas);
       const games = more.games.filter((g) => g.on).map((g) => String(g.set.name || g.set.game));
-      const names = [...(got?.screens || []).map((/** @type {Screen} */ s) => s.name), ...n.looks, ...games, ...lib2.names];
+      const names = [...(got?.screens || []).map((/** @type {Screen} */ s) => s.name), ...lookNames, ...games, ...lib2.names];
       const undo = outGames || lib2.undo ? async () => {
         try { await outGames?.(); await lib2.undo?.(); toast(t('undone')); } catch (err) { reportError(err, t('addFailed')); }
       } : undefined;
       toast(names.length ? t('added', { names: formatList(names) }) : t('haveAll'), { kind: 'ok', ...(undo ? { undo } : {}) });
       dlg.close();
-      onAdded?.({ screens: got?.screens || [], looks: n.looks });
+      onAdded?.({ screens: got?.screens || [], looks: lookNames });
     } catch (err) { reportError(err, t('addFailed')); }
   }
 

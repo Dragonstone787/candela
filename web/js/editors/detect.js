@@ -6,9 +6,12 @@
 // saved as the manual setup saves it: a channel setup's devices
 // (`PUT …/setup`), or a zone's LED count (`POST …/zones/{zone}`).
 //
-// To light LEDs past what a channel has now, the step-by-step setup makes the
-// channel as long as it can be while it runs (one strip of the most LEDs the channel
-// takes, or the zone at its largest), and sets it back when it ends without saving.
+// A port the service can count (`POST …/ports/{port}/count`) is lit through that:
+// its first LEDs, dimmed, with nothing saved until the user saves what was found,
+// and the light ends by itself when the page goes away. Elsewhere, to light LEDs
+// past what a channel has now, the step-by-step setup makes the channel as long as
+// it can be while it runs (one strip of the most LEDs the channel takes, or the
+// zone at its largest), and sets it back when it ends without saving.
 
 import { clone, enc, isObj, num } from '../lib/util.js';
 import { api, btn, busy, fill, h, loadDevices, reportError, store, toast } from '../core.js';
@@ -120,11 +123,28 @@ const tr = messages('devices.detect', {
   lightsAfterController: 'Candela lights every LED after the controller, white. Anything that lights isn’t set up yet.',
   noRoom: { one: 'Doesn’t fit: {n} LED left on {name}', other: 'Doesn’t fit: {n} LEDs left on {name}' },
   countingHelp: { one: 'Not sure how many? Candela lights them from a point on and asks whether anything lights ({n} question at most).', other: 'Not sure how many? Candela lights them from a point on and asks whether anything lights ({n} questions at most).' },
+  firstLit: { one: 'Candela lights the first LED of {name}, up to the end of this device.', other: 'Candela lights the first {n} LEDs of {name}, up to the end of this device.' },
+  cMatches: 'It lights up to its last LED',
+  cTooMany: 'Light goes on past it',
+  cTooFew: 'Its last LEDs stay dark',
+  allLight: 'Does every LED light, to the last one?',
+  upTo: { one: 'Candela lights {name} up to LED {led} ({n} question left at most).', other: 'Candela lights {name} up to LED {led} ({n} questions left at most).' },
+  allLit: 'All of them light',
+  endDark: 'Some at the end stay dark',
+  pastLast: 'Does anything light past the last device?',
+  allOf: 'Candela lights every LED {name} takes. Anything past the last device isn’t set up yet.',
+  allOfFirst: 'Candela lights every LED {name} takes.',
+  nothingPast: 'Nothing past it',
+  somethingPast: 'Something past it lights',
+  litDone: 'The devices found are lit now. Save to set the channel up with them.',
+  countingUpTo: { one: 'Not sure how many? Candela lights them up to a point and asks whether all of them light ({n} question at most).', other: 'Not sure how many? Candela lights them up to a point and asks whether all of them light ({n} questions at most).' },
 });
 
 /** How long one highlight lasts; it is sent again before it ends. */
 const LIT_MS = 10000;
 const RELIGHT_MS = 8000;
+/** A count light ends two minutes after it was asked for: asked again well before. */
+const RECOUNT_MS = 60000;
 
 /** What a fan header found, in words. @type {Record<string, string>} */
 const FAN_FOUND = {
@@ -173,12 +193,16 @@ export function detectButton(d, onChanged) {
  * @property {G.Kind[]} kinds  The fans and strips it may have (none for a zone: the user gives LED counts).
  * @property {number} now  Its LEDs as set up now.
  * @property {number} maxCount  Most devices one entry of the channel setup repeats.
+ * @property {number | null} [countMax]  A port the service counts: the most LEDs it lights.
  */
 
 /**
  * The request that sets a channel or zone back as it was.
  * @typedef {{ method: string, url: string, body: unknown }} Back
  */
+
+/** The count light of port `index` of device `id`. @param {string} id @param {number} index */
+const countUrl = (id, index) => `/api/devices/${enc(id)}/ports/${index}/count`;
 
 /** A device's devices in words: "2 × F120 RGB (18 LEDs each), then HUE 2 LED strip 300 mm (10 LEDs)". @param {any[]} list */
 function devicesText(list) {
@@ -210,16 +234,19 @@ export function openDetect(d, onChanged) {
   /**
    * The step-by-step setup under way.
    * @type {null | { target: Target, g: G.Guide, base: number, own: number, saved: boolean,
-   *   back: Back, save: (found: G.Found[]) => Promise<any>, litError: string | null }}
+   *   back: Back | null, save: (found: G.Found[]) => Promise<any>, litError: string | null }}
    */
   let run = null;
+  /** The count light that is on, to end it. @type {string | null} */
+  let counting = null;
   let relight = 0;
   /** Highlights go out one after another, so the last one sent is the one shown. */
   let lighting = Promise.resolve();
 
   // A page closed halfway: the channel is set back all the same.
   const onHide = () => {
-    if (!run || run.saved) return;
+    if (counting) fetch(counting, { method: 'DELETE', keepalive: true }).catch(() => {});
+    if (!run || run.saved || !run.back) return;
     const { method, url, body: value } = run.back;
     fetch(url, { method, body: JSON.stringify(value), headers: { 'Content-Type': 'application/json' }, keepalive: true }).catch(() => {});
   };
@@ -241,9 +268,14 @@ export function openDetect(d, onChanged) {
     clearInterval(relight);
     if (!run) return;
     const r = run;
+    const max = r.target.countMax;
+    const url = countUrl(d.id, r.target.index);
     const lit = { ...G.lights(r.g, r.base), ms: LIT_MS };
+    const leds = max == null ? 0 : Math.min(max, G.firstLeds(r.g));
+    if (max != null) counting = url;
+    const ask = () => (max == null ? highlight(d.id, lit) : leds > 0 ? api.post(url, { leds }) : api('DELETE', url));
     const send = () => {
-      lighting = lighting.then(() => highlight(d.id, lit)).then(
+      lighting = lighting.then(ask).then(
         () => { if (r.litError) { r.litError = null; if (run === r) renderGuide(); } },
         (e) => {
           const msg = e?.message || String(e);
@@ -252,17 +284,20 @@ export function openDetect(d, onChanged) {
       );
     };
     send();
-    relight = setInterval(send, RELIGHT_MS);
+    relight = setInterval(send, max == null ? RELIGHT_MS : RECOUNT_MS);
   }
 
   function stopLights() {
     clearInterval(relight);
     relight = 0;
-    lighting = lighting.then(() => highlight(d.id, { ranges: [], ms: 0 })).catch(() => {});
+    const url = counting;
+    counting = null;
+    lighting = lighting.then(() => (url ? api('DELETE', url) : highlight(d.id, { ranges: [], ms: 0 }))).catch(() => {});
   }
 
-  /** Sets a channel or zone back as it was before the step-by-step setup. */
+  /** Sets a channel or zone back as it was before the step-by-step setup (a counted port has nothing to set back). */
   function setBack(r) {
+    if (!r.back) return;
     api(r.back.method, r.back.url, r.back.body).then((res) => {
       if (Array.isArray(res?.zones)) zonesNow = res.zones;
       onChanged?.();
@@ -276,7 +311,13 @@ export function openDetect(d, onChanged) {
    */
   async function targets() {
     if (d.detection?.guided !== true) return [];
-    const setup = await api.get(`/api/devices/${enc(d.id)}/setup`).catch(() => null);
+    const [setup, ports] = await Promise.all([
+      api.get(`/api/devices/${enc(d.id)}/setup`).catch(() => null),
+      api.get(`/api/devices/${enc(d.id)}/ports`).catch(() => null),
+    ]);
+    /** The ports the service can count, by place, with the most LEDs it lights. */
+    const counts = new Map((isObj(ports) && Array.isArray(ports.ports) ? ports.ports : [])
+      .filter((p) => isObj(p) && p.count?.can === true && num(p.count.max) > 0).map((p) => [num(p.port), num(p.count.max)]));
     if (isObj(setup) && CHANNEL_KINDS.includes(setup.kind)) {
       const lim = isObj(setup.limits) ? setup.limits : {};
       const names = Array.isArray(lim.channels) && lim.channels.length ? lim.channels : [tr('channel1'), tr('channel2')];
@@ -289,7 +330,7 @@ export function openDetect(d, onChanged) {
         .map((l) => ({ id: String(l.id), name: String(l.name || l.id), leds: num(l.leds) }));
       return names.map((name, i) => ({
         kind: 'channel', name: zoneName(String(name)), zone: String(name), index: i, max: num(per[i]?.max_leds, num(lim.channel_leds, 204)),
-        kinds, now: G.entriesLeds(chans[i]?.devices, byId), maxCount: num(lim.max_count, 12),
+        kinds, now: G.entriesLeds(chans[i]?.devices, byId), maxCount: num(lim.max_count, 12), countMax: counts.get(i) ?? null,
       }));
     }
     return zonesNow.flatMap((z, i) => (Array.isArray(z.resizable) && num(z.resizable[1]) > 0
@@ -400,7 +441,7 @@ export function openDetect(d, onChanged) {
       showReport();
       return;
     }
-    run = { target: t, g: G.startGuide(t.max), base: made.base, own: 10, saved: false, back: made.back, save: made.save, litError: null };
+    run = { target: t, g: G.startGuide(t.countMax != null ? Math.min(t.max, t.countMax) : t.max), base: made.base, own: 10, saved: false, back: made.back, save: made.save, litError: null };
     if (closed) { setBack(run); run = null; return; }
     renderGuide();
   }
@@ -408,9 +449,9 @@ export function openDetect(d, onChanged) {
   /**
    * Makes `t` as long as it can be, so every LED it may have can be lit, and says
    * where its LEDs start, the request that sets it back, and how to save what was
-   * found.
+   * found. A port the service counts is left as it is.
    * @param {Target} t
-   * @returns {Promise<{ base: number, back: Back, save: (found: G.Found[]) => Promise<any> }>}
+   * @returns {Promise<{ base: number, back: Back | null, save: (found: G.Found[]) => Promise<any> }>}
    */
   async function makeRoom(t) {
     if (t.kind === 'channel') {
@@ -423,6 +464,8 @@ export function openDetect(d, onChanged) {
       const original = { ...value, channels };
       const base = channels.slice(0, t.index).reduce((n, c) => n + G.entriesLeds(c.devices, byId), 0);
       const withOn = (/** @type {any[]} */ devices) => ({ ...original, channels: channels.map((c, i) => (i === t.index ? { ...c, devices } : c)) });
+      const save = (/** @type {G.Found[]} */ found) => putSetup(d.id, withOn(G.setupEntries(found, t.maxCount)));
+      if (t.countMax != null) return { base, back: null, save };
       const res = await putSetup(d.id, withOn([{ leds: t.max }]));
       // Where the channel's LEDs start: after every zone before it (a board's own
       // LEDs come first), else after the channels before it.
@@ -432,7 +475,7 @@ export function openDetect(d, onChanged) {
       return {
         base: at >= 0 ? zones.slice(0, at).reduce((n, z) => n + num(z.led_count), 0) : base,
         back: { method: 'PUT', url: `/api/devices/${enc(d.id)}/setup`, body: original },
-        save: (found) => putSetup(d.id, withOn(G.setupEntries(found, t.maxCount))),
+        save,
       };
     }
     const before = num(zonesNow[t.index]?.led_count);
@@ -469,8 +512,32 @@ export function openDetect(d, onChanged) {
       h('p', { class: 'dt-progress', dataset: { part: 'found' } }, g.found.length ? tr('foundOn', { name: t.name, found: G.foundText(g.found) }) : tr('nothingYet', { name: t.name })),
     ];
     if (run.litError) parts.push(note([h('strong', {}, tr('cantLight')), h('span', {}, run.litError)], 'bad'));
+    const first = t.countMax != null;
     if (g.step === 'pick') parts.push(...pickStep(g, t, q));
-    else if (g.step === 'check' && g.trying) {
+    else if (g.step === 'check' && g.trying && first) {
+      const k = g.trying;
+      parts.push(q(tr('whatSeen')), h('p', { class: 'help' }, tr('firstLit', { n: g.at + k.leds, name: t.name })));
+      if (k.id === null) {
+        parts.push(h('cd-number', { label: tr('ledsLit'), min: 1, max: G.room(g), value: k.leds, onchange: (/** @type {any} */ e) => go(G.setLeds(run.g, e.target.value)) }));
+      }
+      parts.push(answers(
+        say(tr('cMatches'), tr('matchesSub'), () => go(G.answer(run.g, 'matches')), 'matches'),
+        say(tr('cTooMany'), tr('tooManySub'), () => go(G.answer(run.g, 'too_many')), 'too_many'),
+        say(tr('cTooFew'), tr('tooFewSub'), () => go(G.answer(run.g, 'too_few')), 'too_few')));
+    } else if (g.step === 'count' && first) {
+      // Lit up to a point: LEDs past it stay dark when there are more.
+      parts.push(q(tr('allLight')),
+        h('p', { class: 'help' }, tr('upTo', { led: g.at + G.countFrom(g), name: t.name, n: G.countLeft(g) })),
+        answers(
+          say(tr('allLit'), '', () => go(G.countAnswer(run.g, false)), 'dark'),
+          say(tr('endDark'), '', () => go(G.countAnswer(run.g, true)), 'lit')));
+    } else if (g.step === 'end' && first) {
+      parts.push(q(tr(g.found.length ? 'pastLast' : 'anyLight')),
+        h('p', { class: 'help' }, tr(g.found.length ? 'allOf' : 'allOfFirst', { name: t.name })),
+        answers(
+          say(tr(g.found.length ? 'nothingPast' : 'dark'), tr('darkSub'), () => go(G.endAnswer(run.g, 'nothing')), 'nothing'),
+          say(tr(g.found.length ? 'somethingPast' : 'lights'), tr('lightsSub'), () => go(G.endAnswer(run.g, 'something')), 'something')));
+    } else if (g.step === 'check' && g.trying) {
       const k = g.trying;
       parts.push(q(tr('whatSeen')),
         h('p', { class: 'help' }, tr(g.found.length ? 'lightsNext' : 'lightsFirst', { leds: `${tr('leds', { n: k.leds })}${k.id === null ? '' : ` (${k.name})`}` })));
@@ -496,7 +563,7 @@ export function openDetect(d, onChanged) {
     } else if (g.step === 'done') {
       parts.push(q(g.found.length ? tr('foundAll', { name: t.name, found: G.foundText(g.found) }) : tr('nothingOn', { name: t.name })),
         h('p', { class: 'help' }, g.found.length
-          ? tr('doneHelp')
+          ? tr(first ? 'litDone' : 'doneHelp')
           : tr('emptyHelp')));
     }
     fill(body, ...parts);
@@ -540,7 +607,7 @@ export function openDetect(d, onChanged) {
         btn(tr('light'), () => go(G.tryKind(run.g, { id: null, name: ownName(), leds: run.own })), { sm: true, disabled: room < 1 })),
       h('div', { class: 'inline' },
         btn(tr('count'), () => go(G.startCount(run.g)), { sm: true, disabled: room < 1 }),
-        h('cd-help', { label: tr('aboutCounting'), text: tr('countingHelp', { n: Math.ceil(Math.log2(room + 1)) }) }),
+        h('cd-help', { label: tr('aboutCounting'), text: tr(t.countMax != null ? 'countingUpTo' : 'countingHelp', { n: Math.ceil(Math.log2(room + 1)) }) }),
         btn(g.found.length ? tr('nothingMore') : tr('nothingIn'), () => go(G.nothingMore(run.g)), { sm: true }))));
     if (g.hint) out.splice(1, 0, note(g.hint === 'fewer' ? tr('hasFewer', { last: g.last }) : tr('hasMore', { last: g.last })));
     return out;

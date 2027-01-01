@@ -319,7 +319,7 @@ pub fn view(state: &AppState) -> Value {
         let Some(item) = kept.items.get(&h.maker) else { continue };
         let (Some(list), Ok(package)) = (&item.firmware, &item.package) else { continue };
         let Some(p) = package.manifest.products.iter().find(|p| p.id == h.product) else { continue };
-        let standing = standing(kept.list.as_ref(), &package.manifest, &package.key);
+        let standing = standing(kept.list.as_ref(), &package.manifest, &package.key, None);
         let advice = list.advice(&p.id, h.version.as_ref(), h.hardware.as_deref());
         let versions = list.versions(&p.id, h.hardware.as_deref());
         if versions.is_empty() {
@@ -330,6 +330,8 @@ pub fn view(state: &AppState) -> Value {
                 "version": f.version, "date": f.date, "kind": f.kind, "notes": f.notes, "page": f.page, "from": f.from,
                 "withdrawn": f.withdrawn, "cannot": cannot(item, &standing, experimental, p, f, h),
                 "installed": h.version.as_ref().is_some_and(|v| v.same(&f.version)),
+                // Older than the installed one: going back. `null` when the device doesn't say.
+                "older": h.version.as_ref().map(|v| v.newer_than(&f.version)),
             })
         };
         devices.insert(
@@ -355,7 +357,9 @@ pub fn view(state: &AppState) -> Value {
             "percent": j.progress.percent(), "restarting": j.progress.restarting(), "error": j.error,
         })
     });
-    json!({ "devices": devices, "job": job, "interrupted": interrupted })
+    // For the question before an update: a laptop on its battery is said there.
+    let on_battery = super::pc_power::read().map(|b| json!({ "percent": b.percent }));
+    json!({ "devices": devices, "job": job, "interrupted": interrupted, "on_battery": on_battery })
 }
 
 /// The version an update that was cut off goes on with: the one that was begun, or the newest
@@ -486,6 +490,21 @@ pub(super) fn settle(state: &AppState) {
     }
 }
 
+/// The user hasn't got the device of a cut-off update any more (sent back, lost):
+/// its note and the file kept to finish it go. Not while it is being updated.
+pub fn forget_cut_off(state: &AppState, maker: &str, product: &str) -> Result<(), String> {
+    let makers = &state.makers;
+    if makers.updating(maker).as_deref() == Some(product) {
+        return Err("its update runs now".into());
+    }
+    if !lock(&makers.updates.interrupted).iter().any(|b| b.is(maker, product)) {
+        return Err(format!("no update of {product:?} by {maker:?} was cut off"));
+    }
+    tracing::info!("the cut-off firmware update of {maker:?}/{product:?} is forgotten: the device isn't here any more");
+    makers.forget_begun(|b| b.is(maker, product));
+    Ok(())
+}
+
 /// Whether a device in this product's update mode is plugged in.
 fn waits(state: &AppState, begun: &Begun) -> bool {
     let ids: Vec<(u16, u16)> = {
@@ -539,7 +558,7 @@ pub fn install(state: &Arc<AppState>, maker: &str, product: &str, version: &str)
         let item = kept.items.get(maker).ok_or_else(|| format!("no manufacturer {maker:?} was added"))?;
         let package = item.package.clone()?;
         let p = product_of(&package, product)?;
-        let standing = standing(kept.list.as_ref(), &package.manifest, &package.key);
+        let standing = standing(kept.list.as_ref(), &package.manifest, &package.key, None);
         if let Standing::Refused(why) = standing {
             return Err(why);
         }
@@ -570,6 +589,10 @@ pub fn install(state: &Arc<AppState>, maker: &str, product: &str, version: &str)
         }
         if standing != Standing::Verified && !experimental {
             return Err("turn on experimental drivers first: nobody vouches for this package".into());
+        }
+        // A laptop that switches itself off in the middle leaves a device to rescue.
+        if let Some(why) = super::pc_power::refuses(super::pc_power::read()) {
+            return Err(why);
         }
         let file = f.file.clone().ok_or("the manufacturer has no file for Candela")?;
         (package, item.added.repository.clone(), file)

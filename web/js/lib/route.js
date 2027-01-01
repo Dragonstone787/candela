@@ -1,6 +1,6 @@
 // @ts-check
 // Addresses of the website's views (no DOM): `#/page/more/parts`
-// (docs/design/ui-plan.md, 3.4).
+// (docs/develop/website-frame.md, "How pages load").
 
 /**
  * The rows of Settings › Sound's old Microphone effects card: Candela's audio
@@ -34,8 +34,8 @@ export const REDIRECTS = Object.freeze({
   'performance/gpu': 'performance',
   'lighting/effects': 'lighting',
   capture: 'modules/extensions/capture',
-  // The Modules page is one page since 2026-12-22 (docs/design/ui-plan.md, 8.10).
-  // It takes its old tabs' and filters' addresses itself (lib/hardware.js,
+  // The Modules page is one page since 2026-12-22 (docs/develop/website-frame.md, "The Modules
+  // page"). It takes its old tabs' and filters' addresses itself (lib/hardware.js,
   // parseModulesRoute); Features was a tab's planned name, whose Device capture is
   // under Extensions.
   'modules/features': 'modules/extensions',

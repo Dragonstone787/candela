@@ -2,20 +2,21 @@
   "name": "Orbit",
   "background": { "type": "radial_gradient", "center": [0.5, 0.5], "radius": 0.56,
     "stops": [ { "pos": 0, "color": "background" }, { "pos": 0.72, "color": "background/87" },
-               { "pos": 1, "color": "background/29" } ] },
+               { "pos": 1, "color": "background_end" } ] },
+  "groups": [ { "name": "CPU" } ],
   "elements": [
-    { "type": "particles", "center": [0.5, 0.5], "radius": 0.4, "spread": 0.035, "count": 140,
+    { "type": "particles", "group": "CPU", "center": [0.5, 0.5], "radius": 0.4, "spread": 0.035, "count": 140,
       "size": 0.0075, "speed": 36, "value": "cpu.load", "min": 0, "max": 100,
       "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.6, "color": "secondary" },
                   { "pos": 1, "color": "critical" } ] },
-    { "type": "ring", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.5, 0.5],
+    { "type": "ring", "group": "CPU", "value": "cpu.temp", "min": 25, "max": 95, "center": [0.5, 0.5],
       "radius": 0.305, "thickness": 0.014, "start_angle": 0, "sweep": 360, "track": "text/6",
       "gradient": true,
       "colors": [ { "pos": 0, "color": "accent" }, { "pos": 0.55, "color": "secondary" },
                   { "pos": 1, "color": "critical" } ] },
-    { "type": "value", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.5, 0.475], "size": 0.2, "unit": "°",
+    { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.5, 0.475], "size": 0.2, "unit": "°",
       "label": "CPU", "label_color": "label" },
-    { "type": "text", "text": "{cpu.load}% LOAD", "pos": [0.5, 0.625], "size": 0.05,
+    { "type": "text", "group": "CPU", "text": "{cpu.load}% LOAD", "pos": [0.5, 0.625], "size": 0.05,
       "color": "label" }
   ]
 }

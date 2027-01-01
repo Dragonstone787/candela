@@ -31,7 +31,10 @@
 //! - **The monitor level** of a program's channel is the program's own Windows
 //!   level (the default mode, option A of 3.7); a level the user sets in Windows'
 //!   Volume mixer becomes the channel's monitor level here
-//!   ([`adopt_windows_levels`]). An output's or an input device's channel has none.
+//!   ([`adopt_windows_levels`]): once it has stood still for [`STILL`] (a thread
+//!   looks while the module is installed, on Windows), and always before a mute,
+//!   before another change and before the engine stops ([`take_windows_levels`]).
+//!   An output's or an input device's channel has none.
 //! - **Echo rules** (`candela_audio::mixes::guard`): a program that records the
 //!   microphone can't be added, Candela can't be added, and the microphone can't
 //!   be its own channel (nor be chosen while it is one).
@@ -73,7 +76,10 @@ use candela_audio::mixes::{
     guard,
 };
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// What the routes but `GET` answer while the module isn't installed.
 pub const NOT_INSTALLED: &str =
@@ -84,6 +90,10 @@ const MAX_ID: usize = 512;
 const MAX_EXE: usize = 260;
 /// The longest channel name kept.
 pub const MAX_NAME: usize = 64;
+/// A level moved in Windows' Volume mixer is taken over once it has stood still this long.
+const STILL: Duration = Duration::from_secs(3);
+/// How often the thread looks at the engine for such levels.
+const LOOK_EVERY: Duration = Duration::from_secs(1);
 
 /// Whether the mixes are on: the Audio effects module is installed.
 pub fn enabled(cfg: &Config) -> bool {
@@ -100,6 +110,7 @@ fn wanted(cfg: &Config) -> MixesConfig {
 /// a crash left changed), and when the module is installed or removed. In the
 /// background: the engine may wait for its thread.
 pub fn apply(state: &Arc<AppState>) {
+    watch(state);
     let st = Arc::clone(state);
     let spawned = std::thread::Builder::new().name("mixes-apply".into()).spawn(move || apply_now(&st));
     if let Err(e) = spawned {
@@ -113,6 +124,90 @@ fn apply_now(state: &AppState) {
     state.mixes.apply_with(|| wanted(&lock(&state.config)));
 }
 
+/// Takes the monitor levels moved in Windows' Volume mixer (in `status`, the engine's)
+/// into the settings and saves them; true when one changed. The one way they are taken,
+/// by the page's status as by the service itself.
+fn take_windows_levels(state: &AppState, status: &EngineStatus) -> bool {
+    let changed = {
+        let mut cfg = lock(&state.config);
+        enabled(&cfg) && adopt_windows_levels(&mut cfg.mixes, status)
+    };
+    if changed {
+        state.save_config();
+    }
+    changed
+}
+
+/// The same with the engine's status now: before a mute, another change or a stop, so
+/// none of them brings an older level back. Blocks.
+fn take_windows_levels_now(state: &AppState) -> bool {
+    if !enabled(&lock(&state.config)) {
+        return false;
+    }
+    let status = state.mixes.status();
+    take_windows_levels(state, &status)
+}
+
+/// Stops the engine, after taking the levels moved in Windows (the service stops).
+pub fn stop(state: &AppState) {
+    take_windows_levels_now(state);
+    state.mixes.stop();
+}
+
+/// The levels moved in Windows, each with since when it stands where it is.
+#[derive(Default)]
+struct Still(BTreeMap<String, (Fader, Instant)>);
+
+impl Still {
+    /// `status` with only the levels moved in Windows that have stood still for [`STILL`].
+    fn settled(&mut self, mut status: EngineStatus, now: Instant) -> EngineStatus {
+        let moved: Vec<(String, Fader)> = status.channels.iter().filter_map(|c| Some((c.id.clone(), c.monitor_from_windows?))).collect();
+        self.0.retain(|id, _| moved.iter().any(|(m, _)| m == id));
+        for (id, at) in moved {
+            match self.0.get(&id) {
+                Some((was, _)) if *was == at => {}
+                _ => {
+                    self.0.insert(id, (at, now));
+                }
+            }
+        }
+        for c in &mut status.channels {
+            if self.0.get(&c.id).is_none_or(|(_, since)| now.saturating_duration_since(*since) < STILL) {
+                c.monitor_from_windows = None;
+            }
+        }
+        status
+    }
+}
+
+/// Whether the thread that takes Windows' levels runs.
+static WATCHING: AtomicBool = AtomicBool::new(false);
+
+/// Starts the thread that takes the levels moved in Windows' Volume mixer while nobody
+/// looks at the page: on Windows (only its engine sees them), while the module is
+/// installed. It ends when the module goes or the service stops.
+fn watch(state: &Arc<AppState>) {
+    if !cfg!(windows) || !enabled(&lock(&state.config)) || WATCHING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let st = Arc::clone(state);
+    let spawned = std::thread::Builder::new().name("mixes-windows-levels".into()).spawn(move || {
+        let mut still = Still::default();
+        while enabled(&lock(&st.config)) && !st.shutdown.load(Ordering::Relaxed) {
+            std::thread::sleep(LOOK_EVERY);
+            let status = still.settled(st.mixes.status(), Instant::now());
+            if take_windows_levels(&st, &status) {
+                apply_now(&st);
+            }
+        }
+        WATCHING.store(false, Ordering::SeqCst);
+    });
+    if let Err(e) = spawned {
+        WATCHING.store(false, Ordering::SeqCst);
+        tracing::warn!("audio mixes: {e}");
+    }
+}
+
 /// Whether quick control can mute channel `id` in `mix`: the module is installed and the
 /// channel there; only a program's has a monitor level.
 pub fn can_mute(cfg: &Config, id: &str, mix: Mix) -> bool {
@@ -123,6 +218,8 @@ pub fn can_mute(cfg: &Config, id: &str, mix: Mix) -> bool {
 /// Mutes channel `id` in `mix`, or lets it be heard again once it is muted there
 /// (everywhere, for both). Returns its name and whether it is muted now. Blocks.
 pub fn toggle_mute(state: &AppState, id: &str, mix: Mix) -> Result<(String, bool), Refused> {
+    // Unmuted, it is heard at the level the user set in Windows, not at an older one.
+    take_windows_levels_now(state);
     let done = {
         let mut cfg = lock(&state.config);
         if !can_mute(&cfg, id, mix) {
@@ -318,6 +415,7 @@ fn cable_line(cfg: &MixesConfig, cable: &CableChoice, status: &EngineStatus) -> 
     };
     match c.state {
         "running" => {}
+        "resting" => return ("idle", format!("Stream mix goes into {name} whenever a program records it from {out} (none does now).")),
         "failed" => {
             let why = c.why.clone().unwrap_or_default();
             return ("failed", format!("The stream mix can't be played into {name}: {why}."));
@@ -435,11 +533,9 @@ async fn answer(s: &Arc<AppState>, listed: Option<&DeviceSnapshot>) -> Result<Va
     let st = Arc::clone(s);
     let status = blocking(move || st.mixes.status()).await?;
     if installed {
-        let changed = {
-            let mut cfg = lock(&s.config);
-            adopt_windows_levels(&mut cfg.mixes, &status)
-        };
-        if changed {
+        let st = Arc::clone(s);
+        let taken = status.clone();
+        if blocking(move || take_windows_levels(&st, &taken)).await? {
             save_and_apply(s).await?;
         }
     }
@@ -572,6 +668,15 @@ async fn get_programs(State(s): St, peer: Option<Peer>) -> ApiResult {
     Ok(Json(json!({ "programs": list })))
 }
 
+/// Takes the levels moved in Windows before a change, so the change starts from them.
+async fn windows_levels_first(s: &Arc<AppState>) -> Result<(), ApiError> {
+    let st = Arc::clone(s);
+    blocking(move || {
+        take_windows_levels_now(&st);
+    })
+    .await
+}
+
 /// Saves the configuration and hands it to the engine, before the answer is
 /// made: it shows the change taken.
 async fn save_and_apply(s: &Arc<AppState>) -> Result<(), ApiError> {
@@ -592,6 +697,7 @@ async fn save_and_apply(s: &Arc<AppState>) -> Result<(), ApiError> {
 /// (the cable is remembered). From this PC only.
 async fn patch_mixes(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Map<String, Value>>) -> ApiResult {
     gate(&s, peer)?;
+    windows_levels_first(&s).await?;
     let mut mic = None;
     let mut output = None;
     let mut cable_id = None;
@@ -714,6 +820,7 @@ fn source_id(source: &Source) -> &str {
 /// where Windows can't capture it. From this PC only.
 async fn post_channel(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Map<String, Value>>) -> ApiResult {
     gate(&s, peer)?;
+    windows_levels_first(&s).await?;
     let mut source = None;
     let mut name = None;
     for (key, value) in &body {
@@ -827,6 +934,7 @@ async fn patch_channel(
     ApiJson(body): ApiJson<Map<String, Value>>,
 ) -> ApiResult {
     gate(&s, peer)?;
+    windows_levels_first(&s).await?;
     {
         let mut cfg = lock(&s.config);
         let Some(c) = cfg.mixes.channels.iter_mut().find(|c| c.id == id) else {
@@ -859,6 +967,7 @@ async fn patch_channel(
 /// since). From this PC only.
 async fn delete_channel(State(s): St, peer: Option<Peer>, Path(id): Path<String>) -> ApiResult {
     gate(&s, peer)?;
+    windows_levels_first(&s).await?;
     {
         let mut cfg = lock(&s.config);
         let before = cfg.mixes.channels.len();
@@ -993,6 +1102,12 @@ mod tests {
         assert_eq!(stream_mix(&mixes, &st, &no_plugin).0, "no_cable");
         st.cable = Some(CableStatus { state: "failed", why: Some("playing into the cable: refused".into()), ..CableStatus::default() });
         assert_eq!(stream_mix(&mixes, &st, &no_plugin).0, "failed");
+        // Resting while nothing records the cable's other end: not a missing cable.
+        st.cable = Some(CableStatus { state: "resting", ..CableStatus::default() });
+        assert_eq!(
+            stream_mix(&mixes, &st, &no_plugin),
+            ("idle", "Stream mix goes into VB-CABLE whenever a program records it from CABLE Output (VB-Audio Virtual Cable) (none does now).".to_string())
+        );
         // Chosen but sent out of the microphone: the microphone's line again.
         mixes.output = Output::Microphone;
         assert_eq!(stream_mix(&mixes, &st, &no_plugin).0, "no_plugin");
@@ -1017,6 +1132,33 @@ mod tests {
         assert!(adopt_windows_levels(&mut mixes, &st));
         assert_eq!(mixes.channels[0].monitor, Fader::new(0.25, false));
         assert!(!adopt_windows_levels(&mut mixes, &st), "only once");
+    }
+
+    #[test]
+    fn a_level_moved_in_windows_is_kept_without_the_page_across_a_stop_and_a_start() {
+        let dir = std::env::temp_dir().join(format!("candela-mixes-windows-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("config.json");
+        let mut config = Config { modules: Some(vec![crate::modules::MICFX.into()]), ..Config::default() };
+        config.mixes = cfg(1);
+        config.ensure_profiles();
+        let overrides = crate::config::Overrides { demo: true, no_hid: true, ..Default::default() };
+        let state = AppState::new(config, path.clone(), overrides);
+        let mut st = status(true);
+        st.channels.push(ChannelStatus { id: "c0".into(), state: "running", monitor_from_windows: Some(Fader::new(0.25, false)), ..ChannelStatus::default() });
+        let mut still = Still::default();
+        let t0 = Instant::now();
+        // Moving: not yet.
+        assert!(!take_windows_levels(&state, &still.settled(st.clone(), t0)));
+        st.channels[0].monitor_from_windows = Some(Fader::new(0.2, false));
+        assert!(!take_windows_levels(&state, &still.settled(st.clone(), t0 + STILL)), "it moved again");
+        // Still for a few seconds: taken and saved, though nobody asked for the page.
+        assert!(take_windows_levels(&state, &still.settled(st.clone(), t0 + STILL * 2)));
+        drop(state);
+        // Stopped and started again: the user's level.
+        let saved: Config = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved.mixes.channels[0].monitor, Fader::new(0.2, false));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

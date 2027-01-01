@@ -49,3 +49,16 @@ test('the search says supported, possibly supported or unknown, and the module',
   assert.equal(hardwareSearch('hwinfo', { sensors: [{ name: 'HWiNFO', vendor: 'REALiX' }] })[0].sensor, true);
   assert.deepEqual(hardwareSearch('x', { modules }), [], 'one letter finds nothing');
 });
+
+test('a device a driver leaves out is one row with why, by its id or its name, and no device rule', () => {
+  const leftOut = [
+    { vid: '0b05', pid: '1aaa', module: 'asus_aura_usb', name: 'Aura Mat', why: 'nobody knows whether the mat saves every colour' },
+    { vid: '0b05', pid: '1aab', module: 'asus_aura_usb', name: null, why: 'an ASUS device updating its firmware' },
+  ];
+  const byId = hardwareSearch('0b05:1aaa', { modules, leftOut });
+  assert.deepEqual(byId.map((x) => [x.name, x.verdict, x.why, !!x.family]), [['Aura Mat', 'left_out', 'nobody knows whether the mat saves every colour', false]]);
+  assert.equal(byId[0].module.id, 'asus_aura_usb');
+  assert.deepEqual(hardwareSearch('aura mat', { modules, leftOut }).map((x) => x.usb), ['0b05:1aaa']);
+  assert.deepEqual(hardwareSearch('0b05:1aab', { modules, leftOut }).map((x) => [x.name, x.verdict]), [['0b05:1aab', 'left_out']]);
+  assert.equal(hardwareSearch('0b05', { modules, leftOut }).some((x) => x.verdict === 'left_out'), false, 'a maker’s id alone lists none of them');
+});

@@ -39,7 +39,8 @@
     "candela.stage.background": "#e9eaec",
     "candela.tile.temperature": "#b6541c",
     "candela.tile.fan": "#0f7d91",
-    "candela.tile.power": "#8a5a00",
+    "candela.tile.power": "#5f7800",
+    "candela.chart.series8": "#007ca8",
     "candela.tile.clock": "#7048c8",
     "candela.tile.game": "#b03a7c"
   }

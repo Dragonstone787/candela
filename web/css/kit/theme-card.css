@@ -78,7 +78,14 @@ cd-theme-card { display: block; min-width: 0; }
 .kit-theme-tile > b.s3 { background: var(--series-3); }
 .kit-theme-tile > b.s4 { background: var(--series-4); }
 .kit-theme-tile > i { width: 46%; height: 3px; border-radius: 2px; background: var(--text-2); }
-.kit-theme-button { justify-self: end; width: 32%; height: 9px; border-radius: var(--r-round); background: var(--accent); }
+/* OK, warning and problem: they must differ on every background. */
+.kit-theme-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.kit-theme-states { display: flex; gap: 4px; }
+.kit-theme-states > i { width: 7px; height: 7px; border-radius: 50%; }
+.kit-theme-states > .ok { background: var(--ok); }
+.kit-theme-states > .warn { background: var(--warn); }
+.kit-theme-states > .bad { background: var(--bad); }
+.kit-theme-button { width: 32%; height: 9px; border-radius: var(--r-round); background: var(--accent); }
 
 .kit-theme-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-6); min-width: 0; padding: 0 var(--sp-2); }
 .kit-theme-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-label); }

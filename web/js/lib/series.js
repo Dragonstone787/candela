@@ -4,7 +4,7 @@
 // the points worth drawing at a given width, round numbers for axes and the empty
 // stretches of a graph.
 
-import { formatDate, formatNumber, language, messages } from './i18n.js';
+import { formatDate, formatNumber, formatTime, language, messages } from './i18n.js';
 
 /**
  * The last `size` values of a reading, each with its time (ms since 1970),
@@ -460,7 +460,7 @@ function dayLabel(d) {
 
 /**
  * How a time on an axis reads: counting back from the newest ("now",
- * "−30 s", "−10 min", "−2 h") or as the clock showed it ("19:40", "19:40:30";
+ * "−30 s", "−10 min", "−2 h") or as the clock showed it ("19:40", "19:40:30", "7:40 PM";
  * "13 Dec" for a step of a day or more).
  * @param {number} t @param {{ end?: number, step?: number }} [opts]  `end`: the
  *   newest time, to count back from; `step`: the axis's step, for the seconds.
@@ -475,9 +475,9 @@ export function timeLabel(t, { end, step = MINUTE } = {}) {
     return tr('d', { n: formatNumber(+(back / 86400).toFixed(1)) });
   }
   const d = new Date(t);
-  const two = (/** @type {number} */ x) => String(x).padStart(2, '0');
   if (step >= DAY) return dayLabel(d);
-  return step < MINUTE ? `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}` : `${two(d.getHours())}:${two(d.getMinutes())}`;
+  // As the reader's clock writes it: "23:50", or "11:50 PM" as the session above the graph.
+  return formatTime(d, { seconds: step < MINUTE });
 }
 
 /**

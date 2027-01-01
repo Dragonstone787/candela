@@ -13,14 +13,25 @@ const all = pages();
 /** A page's title: the guide's in the language on show, the dev docs' in English. */
 export const titleOf = (p) => (p.dev ? p.title : t(p.title));
 
-/** What search engines and link previews read. A page with only English text names the English one as the real one. */
-const known = (url, title, lang, english) => { const real = (id) => `${ORIGIN}/${dirOf(id)}${url}`, about = t('Candela controls the lights, fans and screens in your PC, whichever brands they come from.'); return `<link rel="canonical" href="${real(english ? 'en' : lang)}">
+/** The words of a page's first paragraph (HTML), cut at 155 characters on a word; '' without one. @param {string} body */
+export function firstWords(body) {
+  const p = /<p\b[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? '';
+  const text = p.replace(/<[^>]*>/g, '').replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", nbsp: ' ' })[e]).replace(/\s+/g, ' ').trim();
+  if (text.length <= 155) return text;
+  const cut = text.slice(0, 154), at = cut.lastIndexOf(' ');
+  return (at > 80 ? cut.slice(0, at) : cut).replace(/[\s,;:.]+$/, '') + '…';
+}
+
+/** What search engines and link previews read: `about`, the page's own description. A page with only English text names the English one as the real one. */
+const known = (url, title, lang, english, about) => { const real = (id) => `${ORIGIN}/${dirOf(id)}${url}`; return `<link rel="canonical" href="${real(english ? 'en' : lang)}">
 ${english ? '' : [...LANGUAGES.map((l) => `<link rel="alternate" hreflang="${l.id}" href="${real(l.id)}">`), `<link rel="alternate" hreflang="x-default" href="${real('en')}">`].join('\n') + '\n'}<meta name="description" content="${esc(about)}">
 <meta property="og:title" content="${esc(title || 'Candela')}"><meta property="og:description" content="${esc(about)}"><meta property="og:type" content="website"><meta property="og:url" content="${real(lang)}">
 <meta property="og:image" content="${ORIGIN}/preview.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">`; };
 
 /** Everything around a page. `url` ends in a slash and is without the language's folder; '' is the front page. `english`: its text is in English in every language. `lost`: the page for an address that isn't there, at any depth. */
-export function layout({ url, title, section, body, side = '', toc = [], scripts = [], cls = '', english = false, lost = false }) {
+export function layout({ url, title, section, body, side = '', toc = [], scripts = [], cls = '', english = false, lost = false, description = '', whole = '', head = '' }) {
+  // Its own description: as given, else its first paragraph, else what Candela is.
+  const about = description || firstWords(body) || t('Candela controls the lights, fans and screens in your PC, whichever brands they come from.');
   const lang = language(), base = '../'.repeat(url.split('/').length - 1), root = (lang === 'en' ? '' : '../') + base; // the language's folder, and the site's
   const to = (from, u) => { const [p, h] = u.split('#'); return (from + p || './') + (h ? '#' + h : ''); };
   const at = (u) => (/\.[a-z0-9]+$/.test(u) ? root + u : u.startsWith('demo/') ? to(root, u.replace('demo/', `demo/?lang=${lang}`)) : to(base, u));
@@ -32,8 +43,8 @@ export function layout({ url, title, section, body, side = '', toc = [], scripts
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>${esc(title ? title + ' | Candela' : 'Candela')}</title>
-${lost ? `<base href="/${dirOf(lang)}">\n<meta name="robots" content="noindex">` : known(url, title, lang, english)}
+<title>${esc(whole || (title ? title + ' | Candela' : 'Candela'))}</title>
+${lost ? `<base href="/${dirOf(lang)}">\n<meta name="robots" content="noindex">` : known(url, whole || title, lang, english, about)}${head ? '\n' + head : ''}
 <link rel="icon" href="~/icon.svg" type="image/svg+xml">
 ${['barlow-latin-400', 'barlow-latin-500', 'barlow-latin-600', 'barlow-semi-condensed-latin-600'].map((f) => `<link rel="preload" href="~/fonts/${f}-normal.woff2" as="font" type="font/woff2" crossorigin>`).join('\n')}
 <link rel="stylesheet" href="~/site.css">

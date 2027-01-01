@@ -49,6 +49,13 @@ const MAX_CORRUPT: u32 = 5;
 /// counts as another device.
 const SILENT_LIMIT: u32 = 3;
 
+/// The state of a port left alone after it answered nothing `SILENT_LIMIT` times.
+fn given_up_text(path: &str) -> String {
+    format!(
+        "{path}: Didn't answer three times; left alone. Set its port under Sensor sources, or plug it in again."
+    )
+}
+
 /// What a `fault_status` reading says is wrong: "over-current", "current
 /// imbalance", ... (nothing for 0).
 pub fn wireview_faults(status: f64) -> Vec<&'static str> {
@@ -78,6 +85,9 @@ pub(crate) struct WireViewSource {
     not_wireview: Vec<Candidate>,
     /// Ports that answered nothing, with how many probes in a row.
     silent: Vec<(Candidate, u32)>,
+    /// Ports left alone after answering nothing `SILENT_LIMIT` times, until they are
+    /// plugged in again or the sensors start afresh ("Look again").
+    given_up: Vec<Candidate>,
     /// WireView models that cannot be read, with the reason.
     unsupported: Vec<(Candidate, String)>,
     told_served_elsewhere: bool,
@@ -99,6 +109,7 @@ impl WireViewSource {
             last_error: None,
             not_wireview: Vec::new(),
             silent: Vec::new(),
+            given_up: Vec::new(),
             unsupported: Vec::new(),
             told_served_elsewhere: false,
         }
@@ -135,11 +146,15 @@ impl WireViewSource {
         };
         self.not_wireview.retain(|c| candidates.contains(c));
         self.silent.retain(|(c, _)| candidates.contains(c));
+        self.given_up.retain(|c| candidates.contains(c));
         self.unsupported.retain(|(c, _)| candidates.contains(c));
 
         let mut errors: Vec<String> = self.unsupported.iter().map(|(_, e)| e.clone()).collect();
+        // A port left alone stays the source's state, so that it can be looked at again.
+        errors.extend(self.given_up.iter().map(|c| given_up_text(&c.path)));
         for candidate in candidates {
             if self.not_wireview.contains(&candidate)
+                || self.given_up.contains(&candidate)
                 || self.unsupported.iter().any(|(c, _)| *c == candidate)
             {
                 continue;
@@ -208,7 +223,8 @@ impl WireViewSource {
                             candidate.path
                         );
                         self.silent.retain(|(c, _)| *c != candidate);
-                        self.not_wireview.push(candidate);
+                        errors.push(given_up_text(&candidate.path));
+                        self.given_up.push(candidate);
                         continue;
                     }
                     errors.push(format!(
@@ -440,20 +456,21 @@ mod tests {
         *ports.lock().unwrap() = vec![(candidate("/dev/ttyACM0"), Some(other.clone()))];
         for i in 1..=SILENT_LIMIT {
             let r = src.poll();
+            let e = r.unwrap_err().to_string();
             if i < SILENT_LIMIT {
-                assert!(r.unwrap_err().to_string().contains("didn't answer"));
+                assert!(e.contains("didn't answer"), "{e}");
             } else {
-                assert!(r.unwrap().is_empty(), "then it counts as another device");
+                assert_eq!(e, given_up_text("/dev/ttyACM0"), "then it is left alone, and says so");
             }
             src.next_search = Instant::now();
         }
         let probed = other.received.lock().unwrap().len();
         assert_eq!(probed, SILENT_LIMIT as usize, "one command per probe");
-        assert_eq!(src.not_wireview, [candidate("/dev/ttyACM0")]);
-        // Later searches leave it alone: no open, no command.
+        assert_eq!(src.given_up, [candidate("/dev/ttyACM0")]);
+        // Later searches leave it alone: no open, no command; the reason stays the source's state.
         let before = *opens.lock().unwrap();
         for _ in 0..5 {
-            assert!(src.poll().unwrap().is_empty());
+            assert_eq!(src.poll().unwrap_err().to_string(), given_up_text("/dev/ttyACM0"));
             src.next_search = Instant::now();
         }
         assert_eq!(*opens.lock().unwrap(), before);

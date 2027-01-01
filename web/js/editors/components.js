@@ -4,7 +4,8 @@ import { clone, num } from '../lib/util.js';
 import { api, btn, busy, fill, h, iconBtn, svg, toast, vh } from '../core.js';
 import { openDialog } from '../kit/dialog.js';
 import { numberInput, segmented, selectInput, switchInput, textInput } from '../ui.js';
-import { messages } from '../lib/i18n.js';
+import { formatList, messages } from '../lib/i18n.js';
+import { readPoints } from '../lib/points-text.js';
 
 const tr = messages('modules.component-editor', {
   picture: '{name}: LED layout',
@@ -40,6 +41,7 @@ const tr = messages('modules.component-editor', {
   to: 'To (mm)',
   pointsLabel: 'Points, one "x, y" per line in mm',
   pointsMm: 'Points (mm, one “x, y” per line)',
+  pointsBad: { one: 'Line {lines} can’t be read: two numbers, such as 12.5, 40', other: 'Lines {lines} can’t be read: two numbers each, such as 12.5, 40' },
   backwards: 'Wire runs backwards',
   ledSizeMm: 'LED size (mm)',
   ledSize: 'LED size',
@@ -314,11 +316,18 @@ export function openComponentEditor({ def, existing = null, onSaved } = {}) {
       }
       if (g.shape === 'points') {
         const ta = h('textarea', { rows: 4, spellcheck: 'false', 'aria-label': tr('pointsLabel'), class: 'comp-points' }, (g.points || []).map((p) => `${num(p[0])}, ${num(p[1])}`).join('\n'));
+        // A line that can't be read is told by its number; the others are drawn.
+        const unread = h('span', { class: 'help comp-points-bad', 'aria-live': 'polite' });
         ta.addEventListener('input', () => {
-          g.points = ta.value.split('\n').map((l) => l.split(/[,;\s]+/).filter(Boolean).map(Number)).filter((p) => p.length >= 2 && p.every(Number.isFinite)).map((p) => [p[0], p[1]]);
+          const { points, bad } = readPoints(ta.value);
+          g.points = points;
+          if (bad.length) ta.setAttribute('aria-invalid', 'true'); else ta.removeAttribute('aria-invalid');
+          unread.textContent = bad.length ? tr('pointsBad', { n: bad.length, lines: formatList(bad.map(String)) }) : '';
           redraw();
         });
-        grid.append(field(tr('pointsMm'), ta));
+        const pointsField = field(tr('pointsMm'), ta);
+        pointsField.append(unread);
+        grid.append(pointsField);
       }
       grid.append(field(tr('backwards'), switchInput({ checked: !!g.reverse, label: tr('backwards'), onChange: (v) => set('reverse', v) })));
       grid.append(field(tr('ledSizeMm'), numberInput({ value: num(g.led_mm, 4), min: 1, max: 30, step: 0.5, label: tr('ledSize'), onChange: (v) => set('led_mm', v), width: '6em' })));

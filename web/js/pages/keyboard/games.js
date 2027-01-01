@@ -39,7 +39,7 @@ import { actionText } from '../../lib/actions.js';
 import { onPlace } from '../../lib/board.js';
 import { listText } from '../../lib/format.js';
 import {
-  bound, byGroup, freeKeys, gameToShow, groupColours, heldFirst, holds, inOrder, keysOf, marksChanges, mouseButton, noFree, onKeys, shown,
+  bound, byGroup, freeKeys, gameToShow, groupColours, heldFirst, holds, inOrder, keysOf, marksChanges, modOf, modsOf, mouseButton, noFree, onKeys, shown, signOf,
 } from '../../lib/game-keys.js';
 import { bareKey, hotkeyParts, hotkeyText, keyWord } from '../../lib/hotkey.js';
 import { formatDate, formatList, language, messages } from '../../lib/i18n.js';
@@ -97,6 +97,16 @@ const t = messages('keyboard.games', {
   groups: 'Groups',
   several: 'Several groups',
   onKey: '{binding}: {action}',
+  'sign.ctrl': 'Ctrl',
+  'sign.shift': '⇧',
+  'sign.alt': 'Alt',
+  'sign.meta': 'Win',
+  withHeld: 'With {keys}: only what works with it',
+  stickButton: 'Joystick, button {n}',
+  stickButtonOf: '{device}, button {n}',
+  stickAxis: 'Joystick axis {n}',
+  mouseAxis: 'Mouse axis {n}',
+  keyCode: 'Key {n}',
   hotkey: 'Candela: {key}, {action}',
   free: 'Free',
   freeKeys: 'Free keys',
@@ -157,6 +167,19 @@ function mouseWord(button) {
   return n ? t('mouse.button', { n }) : button;
 }
 
+/** A part that isn't a key, in words: a mouse button, a stick's button or axis, a key by its number. @param {import('../../lib/game-keys.js').Part} p */
+function partText(p) {
+  if ('mouse' in p) return mouseWord(p.mouse);
+  if ('stick' in p) {
+    const { device, button } = p.stick ?? {};
+    return device ? t('stickButtonOf', { device, n: button }) : t('stickButton', { n: button });
+  }
+  if ('stick_axis' in p) return t('stickAxis', { n: p.stick_axis });
+  if ('mouse_axis' in p) return t('mouseAxis', { n: p.mouse_axis });
+  if ('code' in p) return t('keyCode', { n: p.code });
+  return 'other' in p ? String(p.other ?? '') : '';
+}
+
 /** A part of the drawn mouse in a word or two, for its list under "Mouse". @param {string} place */
 const partWord = (place) => (place === 'WheelUp' || place === 'WheelDown' ? mouseWord(mouseButton(place)) : t(/** @type {any} */ (`part.${place}`)));
 
@@ -179,6 +202,7 @@ class CdKeyboardGames extends CdElement {
     action: { state: true },
     unbound: { state: true },
     free: { state: true },
+    held: { state: true },
   };
 
   constructor() {
@@ -210,6 +234,8 @@ class CdKeyboardGames extends CdElement {
     this.unbound = true;
     /** Whether the drawing shows the free keys instead of the game's. */
     this.free = false;
+    /** The modifiers held on the keyboard now (not while typing). @type {import('../../lib/game-keys.js').Mod[]} */
+    this.held = [];
   }
 
   /** Answers of an older load don't count once a newer one is under way. */
@@ -223,6 +249,28 @@ class CdKeyboardGames extends CdElement {
     this.#load();
     window.addEventListener('focus', () => this.#load(), { signal: life });
     onDevices(() => this.#loadBoards(), life);
+    // A modifier held on the keyboard narrows the drawing to what works with it.
+    const follow = (/** @type {KeyboardEvent} */ e) => {
+      const at = /** @type {HTMLElement | undefined} */ (e.composedPath()[0]);
+      const typing = !!at && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName));
+      const held = typing ? [] : /** @type {const} */ ([['alt', e.altKey], ['ctrl', e.ctrlKey], ['meta', e.metaKey], ['shift', e.shiftKey]])
+        .filter(([, on]) => on).map(([m]) => m);
+      if (held.join() !== this.held.join()) this.held = held;
+    };
+    window.addEventListener('keydown', follow, { signal: life });
+    window.addEventListener('keyup', follow, { signal: life });
+    window.addEventListener('blur', () => { if (this.held.length) this.held = []; }, { signal: life });
+  }
+
+  /** The modifiers the drawing and the list are narrowed to: those held, or the one picked on the drawing. */
+  get #mods() {
+    const picked = modOf(this.place);
+    return this.held.length ? this.held : picked ? [picked] : [];
+  }
+
+  /** Modifiers in their signs: "Ctrl ⇧". @param {import('../../lib/game-keys.js').Mod[]} mods */
+  #signs(mods) {
+    return mods.map((m) => t(`sign.${m}`)).join(' ');
   }
 
   /** Another game in the address: what was picked for the last one doesn't fit it. @param {Map<string, unknown>} changed */
@@ -319,7 +367,7 @@ class CdKeyboardGames extends CdElement {
 
   /** A binding's parts, as `cd-keys` shows them, the modifiers first. @param {Binding} binding */
   #parts(binding) {
-    return heldFirst(binding).map((p) => ('key' in p ? { text: this.#keyName(p.key) } : 'mouse' in p ? { text: mouseWord(p.mouse), word: true } : { text: String(p.other ?? ''), word: true }));
+    return heldFirst(binding).map((p) => ('key' in p ? { text: this.#keyName(p.key) } : { text: partText(p), word: true }));
   }
 
   /** A binding in words: "Ctrl+R". @param {Binding} binding */
@@ -413,7 +461,7 @@ class CdKeyboardGames extends CdElement {
     const marks = {};
     const picked = keys.actions.find((a) => a.id === this.action);
     if (picked) {
-      for (const place of keysOf(picked)) marks[place] = { tone: '', word: picked.name, text: picked.name, names: [picked.name] };
+      for (const place of keysOf(picked)) marks[place] = { tone: '', word: picked.name, short: picked.short ?? '', text: picked.name, names: [picked.name] };
       return marks;
     }
     for (const [place, here] of on) {
@@ -425,6 +473,8 @@ class CdKeyboardGames extends CdElement {
         text: here.map((h) => (h.binding.length === 1 ? h.action.name : t('onKey', { binding: this.#bindingText(h.binding), action: h.action.name }))).join('\n'),
         count: these.length,
         word: these.length === 1 ? these[0].name : '',
+        short: these.length === 1 ? these[0].short ?? '' : '',
+        sign: this.#signs(signOf(here, place)),
         color: groups.size === 1 ? colours.get(/** @type {string} */ ([...groups][0])) : undefined,
         names: these.map((a) => a.name),
       };
@@ -474,7 +524,7 @@ class CdKeyboardGames extends CdElement {
         marks[id] = { tone: 'faint' };
         continue;
       }
-      const { word: _, names: __, ...on } = game[id] ?? {};
+      const { word: _, short: ___, names: __, ...on } = game[id] ?? {};
       const mark = this.#withHotkeys(game[id] ? /** @type {MouseMark} */ (on) : undefined, id);
       if (mark) marks[id] = mark;
     }
@@ -528,7 +578,8 @@ class CdKeyboardGames extends CdElement {
     // All of the game's keys count, whatever the list is narrowed to.
     const free = !why && this.free ? freeKeys(board.keys, keys.actions, this.#hotkeyPlaces()) : null;
     const freeIds = new Set(free?.map((k) => k.id));
-    const on = onKeys(actions);
+    const mods = this.#mods;
+    const on = onKeys(actions, mods);
     const colours = this.action || free ? new Map() : groupColours(keys.groups, actions);
     const legend = [...colours].map(([id, color]) => ({ key: id, label: keys.groups.find((g) => g.id === id)?.name ?? id, color }));
     // Keys of actions in several groups have the accent.
@@ -541,7 +592,7 @@ class CdKeyboardGames extends CdElement {
         <cd-keymap label=${t('yours')} .board=${board} .marks=${free ? this.#freeMarks(free) : this.#marks(game, board)}
           .pickable=${free ? (/** @type {BoardKey} */ k) => freeIds.has(k.id) : null} ?disabled=${!!free} .picked=${free ? '' : this.place}
           @key=${pick}></cd-keymap>
-        <cd-toolbar class="kg-under" note=${why}>
+        <cd-toolbar class="kg-under" note=${why || (mods.length && !free && !this.action ? t('withHeld', { keys: this.#signs(mods) }) : '')}>
           ${free ? html`<p class="kg-count">${free.length ? t('freeCount', { n: free.length }) : t('freeNone')}${free.length
             ? html`<span class="kg-sr">: ${listText(free.map((k) => this.#keyName(k.code)))}</span>` : nothing}</p>`
           : legend.length ? html`<cd-legend label=${t('groups')} .items=${[...legend, ...(mixed ? [{ key: '', label: t('several'), color: 0 }] : [])]}></cd-legend>` : nothing}
@@ -603,7 +654,10 @@ class CdKeyboardGames extends CdElement {
 
   /** @param {GameKeys} keys @param {Action[]} actions  Those the group and the search leave. */
   #list(keys, actions) {
-    const rows = actions.filter((a) => (!this.place || holds(a, this.place)) && (this.unbound || bound(a)));
+    // Held on the keyboard: what works with those modifiers.
+    const want = this.held.join('+');
+    const rows = actions.filter((a) => (!this.place || holds(a, this.place)) && (this.unbound || bound(a))
+      && (!want || a.bindings.some((b) => modsOf(b).join('+') === want)));
     const parts = byGroup(keys.groups, rows);
     const changes = marksChanges(keys.actions);
     const key = this.place ? this.#keyName(this.place) : '';

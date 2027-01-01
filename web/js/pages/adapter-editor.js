@@ -4,7 +4,7 @@
 // shows in the other.
 
 import { debounce, enc, isObj, uid } from '../lib/util.js';
-import { jsonErrorText } from '../lib/format.js';
+import { fmtNum, jsonErrorText } from '../lib/format.js';
 import { valueName } from '../lib/reading-names.js';
 import { guideText } from '../lib/guide-words.js';
 import {
@@ -15,7 +15,7 @@ import { api, btn, busy, fill, h, icon, iconBtn, keepFocus, toast } from '../cor
 import { splitPrivate, standIn } from '../lib/private.js';
 import '../kit/input.js';
 import { hidePrivate, secretTip } from '../kit/secret.js';
-import { copyBtn, infoTip, kitRow, note, selectInput, switchInput } from '../ui.js';
+import { copyBtn, infoTip, kitRow, note, selectInput, switchInput, typedNumber } from '../ui.js';
 import { openDialog } from '../kit/dialog.js';
 import '../kit/layout.js';
 import { messages } from '../lib/i18n.js';
@@ -294,13 +294,25 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
     return input;
   }
 
+  /** A field for a number, a comma for decimals read too. `event`: what tells of a step with Up or Down. */
+  function numberBox(value, { step = 1, min, max, unit, event = 'change', ...attrs }) {
+    const shown = (/** @type {unknown} */ v) => fmtNum(v, 12);
+    const input = typedNumber({ value: shown(value), ...attrs },
+      { step, min, max, unit, onStep: (v) => { input.value = shown(v); input.dispatchEvent(new Event(event)); } });
+    return input;
+  }
+
   function numField(value, { label, min, max, placeholder, unit, role }, onChange) {
-    const input = h('input', { type: 'number', value: typeof value === 'number' ? value : '', min, max, step: 1, placeholder, 'aria-label': label, dataset: { role } });
+    const input = numberBox(value, { min, max, unit, placeholder, 'aria-label': label, dataset: { role } });
     input.addEventListener('change', () => {
-      if (input.value === '') { onChange(null); return; }
-      const n = Math.round(Number(input.value));
+      const typed = input.read();
+      if (typed == null) { onChange(null); return; }
+      const n = Math.round(typed);
       if (!Number.isFinite(n)) return;
-      onChange(Math.min(max, Math.max(min, n)));
+      const kept = Math.min(max, Math.max(min, n));
+      // The form shows what the definition below it gets.
+      input.value = String(kept);
+      onChange(kept);
     });
     return unit ? h('span', { class: 'inline' }, input, h('span', { class: 'unit' }, unit)) : input;
   }
@@ -309,12 +321,12 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
   function bindField(bind) {
     const b = parseBind(bind);
     const warn = h('div');
-    const port = h('input', { type: 'number', min: 1, max: 65535, step: 1, value: b.port ?? '', placeholder: '5300', dataset: { role: 'port' }, 'aria-label': tr('port') });
+    const port = numberBox(b.port, { min: 1, max: 65535, placeholder: '5300', dataset: { role: 'port' }, 'aria-label': tr('port') });
     const all = switchInput({ checked: b.all, label: tr('fromOthersLabel'), onChange: () => save() });
     const allText = h('span', { class: 'muted' }, tr('fromOthers'));
     const showWarn = () => { fill(warn, all.checked ? note(tr('fromOthersHelp'), 'warn') : null); warn.hidden = !all.checked; };
     const save = () => {
-      const p = Math.round(Number(port.value));
+      const p = Math.round(Number(port.read()));
       if (!(p >= 1 && p <= 65535)) { showWarn(); return; }
       edit((d) => { d.bind = formatBind(p, all.checked); });
       showWarn();
@@ -342,7 +354,7 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
     });
     const m = parseMagic(v.magic);
     const magicErr = h('p', { class: 'field-error', 'aria-live': 'polite' });
-    const magicOff = h('input', { type: 'number', min: 0, max: 65506, step: 1, value: m.offset, dataset: { role: 'magic-offset' }, 'aria-label': tr('magicAt') });
+    const magicOff = numberBox(m.offset, { min: 0, max: 65506, dataset: { role: 'magic-offset' }, 'aria-label': tr('magicAt') });
     const magicHex = h('input', { type: 'text', value: m.hex, placeholder: 'e.g. 01000000', spellcheck: 'false', autocomplete: 'off', dataset: { role: 'magic-hex' }, 'aria-label': tr('magicLabel') });
     const saveMagic = () => {
       const raw = magicHex.value.trim();
@@ -350,7 +362,7 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
       const hex = hexBytes(raw);
       if (!hex) { magicErr.textContent = tr('magicError'); return; }
       magicErr.textContent = '';
-      const off = Math.max(0, Math.round(Number(magicOff.value) || 0));
+      const off = Math.max(0, Math.round(Number(magicOff.read()) || 0));
       edit((d) => { d.magic = off ? { offset: off, hex } : hex; });
     };
     magicHex.addEventListener('input', saveMagic);
@@ -386,12 +398,12 @@ export function openAdapterEditor({ id, definition, text, isNew, file, adapters,
       const n = i + 1;
       const name = h('input', { type: 'text', value: f?.name ?? '', placeholder: 'rpm', spellcheck: 'false', autocomplete: 'off', 'aria-label': tr('value.name', { n }), dataset: { role: 'name' } });
       name.addEventListener('input', () => set(i, (x) => { x.name = name.value.trim(); }));
-      const offset = h('input', { type: 'number', min: 0, max: 65506, step: 1, value: typeof f?.offset === 'number' ? f.offset : '', 'aria-label': tr('value.offset', { n }), dataset: { role: 'offset' } });
-      offset.addEventListener('input', () => { if (offset.value !== '' && Number.isFinite(Number(offset.value))) set(i, (x) => { x.offset = Math.max(0, Math.round(Number(offset.value))); }); });
+      const offset = numberBox(f?.offset, { min: 0, max: 65506, event: 'input', 'aria-label': tr('value.offset', { n }), dataset: { role: 'offset' } });
+      offset.addEventListener('input', () => { const at = offset.read(); if (at != null && Number.isFinite(at)) set(i, (x) => { x.offset = Math.max(0, Math.round(at)); }); });
       const type = selectInput({ label: tr('value.type', { n }), value: f?.type ?? '', options: f?.type ? typeOpts : [{ value: '', label: tr('choose'), disabled: true }, ...typeOpts], onChange: (t) => set(i, (x) => { x.type = t; }), cls: 'compact' });
       type.dataset.role = 'vtype';
-      const scale = h('input', { type: 'number', step: 'any', value: typeof f?.scale === 'number' ? f.scale : '', placeholder: '1', 'aria-label': tr('value.scale', { n }), dataset: { role: 'scale' } });
-      scale.addEventListener('input', () => set(i, (x) => { if (scale.value === '' || !Number.isFinite(Number(scale.value))) delete x.scale; else x.scale = Number(scale.value); }));
+      const scale = numberBox(f?.scale, { step: 'any', event: 'input', placeholder: '1', 'aria-label': tr('value.scale', { n }), dataset: { role: 'scale' } });
+      scale.addEventListener('input', () => set(i, (x) => { const by = scale.read(); if (by == null || !Number.isFinite(by)) delete x.scale; else x.scale = by; }));
       const unit = h('input', { type: 'text', value: f?.unit ?? '', maxlength: 16, spellcheck: 'false', autocomplete: 'off', 'aria-label': tr('value.unit', { n }), dataset: { role: 'unit' } });
       unit.addEventListener('input', () => set(i, (x) => { if (unit.value.trim()) x.unit = unit.value.trim(); else delete x.unit; }));
       const del = iconBtn('trash', f?.name ? tr('value.removeNamed', { n, name: f.name }) : tr('value.remove', { n }), () => {

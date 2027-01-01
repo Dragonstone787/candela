@@ -4,6 +4,8 @@
 //! kept in the configuration (`alerts_offered`), so one the user deleted stays away,
 //! and an install from before gets it like a new one. Notifications only.
 //!
+//! "A device warns of danger" comes the same way, the first time a device does.
+//!
 //! What such an alert says when it comes on and ends is here too: its signal is one
 //! number, and the alert should name the pin, the drive, the volume or the device.
 
@@ -73,15 +75,47 @@ fn above(id: &str, name: &Text, limit: f64, hysteresis: f64, for_s: f64) -> Aler
     AlertRule { limit, hysteresis, ..default_rule(id, name, Condition::Above, for_s) }
 }
 
+/// Its name in `alerts_offered`.
+const DANGER_KEY: &str = "device_danger";
+
+/// A device warns of danger, at once.
+fn danger(id: &str) -> AlertRule {
+    default_rule(id, &words::DANGER, Condition::Danger, 0.0)
+}
+
 /// The offered alerts' names, as they are saved.
 #[cfg(test)]
 pub(super) fn names() -> Vec<String> {
-    OFFERS.iter().map(|o| (o.rule)("a1").name).collect()
+    OFFERS.iter().map(|o| (o.rule)("a1").name).chain([danger("a1").name]).collect()
+}
+
+/// Adds "A device warns of danger" when `warns` (a device does now) and it was never
+/// added. Whether the configuration changed.
+pub(super) fn offer_danger(cfg: &mut crate::config::Config, warns: bool) -> bool {
+    if !warns || cfg.alerts_offered.contains(DANGER_KEY) {
+        return false;
+    }
+    if !cfg.alerts.iter().any(|r| r.when == Condition::Danger) {
+        if cfg.alerts.len() >= MAX_ALERTS {
+            return false;
+        }
+        let rule = danger(&next_id(&cfg.alerts));
+        tracing::info!("alert {:?} added: a device warns of danger", rule.name);
+        cfg.alerts.push(rule);
+    }
+    cfg.alerts_offered.insert(DANGER_KEY.into());
+    true
 }
 
 /// Adds the alerts whose reading is there for the first time. A rule of the user's
 /// on the same signal is as good; with the list full, there is another look later.
 pub(super) fn look(state: &AppState) {
+    if !lock(&state.config).alerts_offered.contains(DANGER_KEY) {
+        let warns = state.devices.snapshot().iter().any(|s| !s.status.warning_weight.is_hint() && s.status.warning.is_some());
+        if offer_danger(&mut lock(&state.config), warns) {
+            state.save_config();
+        }
+    }
     let mut new: Vec<&Offer> = {
         let cfg = lock(&state.config);
         OFFERS.iter().filter(|o| !cfg.alerts_offered.contains(o.key)).collect()
@@ -221,6 +255,46 @@ pub(super) fn started_text(state: &AppState, lang: Lang, rule: &AlertRule, value
             let text = if free.is_some() { words::VOLUME_FULL_FREE } else { words::VOLUME_FULL };
             let volume = full.label.trim_end_matches(" used");
             Some(lang.say(&text, &[("volume", volume), ("value", &lang.value(full.value, "%")), ("free", &left)]))
+        }
+        _ => None,
+    }
+}
+
+/// What the signal of `rule` says now, as a person would, for the list of alerts:
+/// "Samsung SSD 990 PRO 2TB, 47 °C of 70 °C", "All drives fine", "Mouse, 58 %". None
+/// for another signal, or without a value.
+pub(super) fn value_text(state: &AppState, lang: Lang, rule: &AlertRule, value: Option<f64>) -> Option<String> {
+    let value = value?;
+    let named = |name: &str, v: &str| lang.say(&words::NAMED_VALUE, &[("name", name), ("value", v)]);
+    if rule.signal == LOWEST {
+        let low = state.fans.low_batteries(f64::INFINITY);
+        return low.first().map(|l| named(&l.name, &lang.value(l.percent, "%")));
+    }
+    match rule.signal.as_str() {
+        PIN_MAX => {
+            let busiest = pins(state).into_iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
+            Some(named(&lang.say(&words::ONE_PIN, &[("pin", &busiest.0.to_string())]), &lang.value(busiest.1, "A")))
+        }
+        PINS_IDLE if value < 1.0 => {
+            let n = pins(state).len();
+            (n > 0).then(|| lang.say(&words::ALL_PINS_CARRY, &[("n", &n.to_string())]))
+        }
+        DRIVE_HEAT => {
+            let heat = |d: &DriveTemp| d.reading.value / d.limit;
+            let readings = drives(state);
+            let d = drive_temps(&readings).into_iter().max_by(|a, b| heat(a).total_cmp(&heat(b)))?;
+            let (v, limit) = (lang.value(d.reading.value, "°C"), lang.value(d.limit, "°C"));
+            Some(lang.say(&words::VALUE_OF_LIMIT, &[("name", &d.reading.hardware), ("value", &v), ("limit", &limit)]))
+        }
+        DRIVE_FAULT if value < 1.0 => Some(lang.of_text(&words::ALL_DRIVES_FINE).into()),
+        PINS_IDLE | DRIVE_FAULT => started_text(state, lang, &AlertRule { when: Condition::Above, ..rule.clone() }, value),
+        VOLUME_USED => {
+            let all = drives(state);
+            let full = all
+                .iter()
+                .filter(|r| r.id.starts_with("volume/") && r.id.ends_with("/used"))
+                .max_by(|a, b| a.value.total_cmp(&b.value))?;
+            Some(named(full.label.trim_end_matches(" used"), &lang.value(full.value, "%")))
         }
         _ => None,
     }

@@ -7,7 +7,8 @@
 //
 // What belongs to one PC stays out, on the way out and again on the way in: the ids
 // of devices (some hold a serial number), monitors and microphones, and the names of
-// its sensors. See {@link sceneForOthers}.
+// its sensors. A sensor that has a common name (`gpu.temp`, `GET /api/packs/common_names`)
+// goes out under it, as a screen in a pack does. See {@link sceneForOthers}.
 
 import { isObj } from './util.js';
 import { normHex } from './color.js';
@@ -31,19 +32,40 @@ const MAX_NAME = 64;
 const isOwnSignal = (s) => typeof s === 'string' && (s.startsWith('sensor:') || s.startsWith('audio.src.'));
 
 /**
+ * The common sensor names by sensor id (`GET /api/packs/common_names`).
+ * @typedef {Record<string, string>} CommonNames
+ */
+
+/** What a signal is called on another PC: its common name, or null when it is of this PC only. @param {unknown} s @param {CommonNames} common */
+function travels(s, common) {
+  if (!isOwnSignal(s)) return s;
+  const id = String(s).startsWith('sensor:') ? String(s).slice('sensor:'.length) : '';
+  return id && Object.hasOwn(common, id) && typeof common[id] === 'string' && common[id] ? common[id] : null;
+}
+
+/**
  * A copy of an effect's settings without what names this PC's parts. A binding to
- * one of its sensors keeps its mapping and has no signal (one to be chosen).
- * @param {any} v @param {{ sensors: boolean }} found
+ * one of its sensors goes out under the sensor's common name; one without keeps its
+ * mapping and has no signal (one to be chosen).
+ * @param {any} v @param {{ sensors: boolean }} found @param {CommonNames} common
  * @returns {any}
  */
-function withoutOwn(v, found) {
-  if (Array.isArray(v)) return v.map((x) => withoutOwn(x, found));
+function withoutOwn(v, found, common) {
+  if (Array.isArray(v)) return v.map((x) => withoutOwn(x, found, common));
   if (!isObj(v)) return v;
   /** @type {Record<string, any>} */
   const out = {};
-  for (const [k, x] of Object.entries(v)) out[k] = withoutOwn(x, found);
-  if (isOwnSignal(out.signal)) { out.signal = ''; found.sensors = true; }
-  if (isObj(out.combine) && isOwnSignal(out.combine.with)) { delete out.combine; found.sensors = true; }
+  for (const [k, x] of Object.entries(v)) out[k] = withoutOwn(x, found, common);
+  if (isOwnSignal(out.signal)) {
+    const to = travels(out.signal, common);
+    if (to) out.signal = to;
+    else { out.signal = ''; found.sensors = true; }
+  }
+  if (isObj(out.combine) && isOwnSignal(out.combine.with)) {
+    const to = travels(out.combine.with, common);
+    if (to) out.combine = { ...out.combine, with: to };
+    else { delete out.combine; found.sensors = true; }
+  }
   return out;
 }
 
@@ -55,13 +77,13 @@ const OWN_FIELDS = { screen_ambience: ['screen', 'screen_id', 'map'], audio: ['s
  * without them and switched off, so it doesn't cover the rest until devices are
  * chosen for it; when no other layer shows, it stays on, for every device. A
  * reaction on certain devices is switched off the same way. A value that follows
- * one of this PC's sensors follows none.
- * @param {any} scene
+ * one of this PC's sensors follows its common name in `common`, or none.
+ * @param {any} scene @param {CommonNames} [common]
  * @returns {{ scene: { layers: any[], reactions: any[] }, devices: number, sensors: number }}
  *   `devices`: how many layers and reactions were on certain devices; `sensors`: how
  *   many layers followed a sensor.
  */
-export function sceneForOthers(scene) {
+export function sceneForOthers(scene, common = {}) {
   const layers = (Array.isArray(scene?.layers) ? scene.layers : []).filter((/** @type {any} */ l) => isObj(l) && isObj(l.effect));
   const reactions = (Array.isArray(scene?.reactions) ? scene.reactions : []).filter((/** @type {any} */ r) => isObj(r) && isObj(r.effect));
   const limited = (/** @type {any} */ x) => Array.isArray(x.devices);
@@ -72,7 +94,7 @@ export function sceneForOthers(scene) {
       layers: layers.map((/** @type {any} */ l) => {
         const { id, devices: on, zones, leds, ...rest } = l;
         const found = { sensors: false };
-        const out = withoutOwn(rest, found);
+        const out = withoutOwn(rest, found, common);
         for (const k of OWN_FIELDS[out.effect.type] ?? []) delete out.effect[k];
         if (found.sensors) sensors++;
         if (limited(l)) { devices++; if (others) out.enabled = false; }
@@ -80,8 +102,12 @@ export function sceneForOthers(scene) {
       }),
       reactions: reactions.map((/** @type {any} */ r) => {
         const { id, devices: on, ...rest } = r;
-        const out = withoutOwn(rest, { sensors: false });
-        if (isOwnSignal(out.hold)) delete out.hold;
+        const out = withoutOwn(rest, { sensors: false }, common);
+        if (isOwnSignal(out.hold)) {
+          const to = travels(out.hold, common);
+          if (to) out.hold = to;
+          else delete out.hold;
+        }
         if (limited(r)) { devices++; out.enabled = false; }
         return out;
       }),
@@ -91,11 +117,11 @@ export function sceneForOthers(scene) {
   };
 }
 
-/** A file's text. @param {Partial<Library>} lib */
-export function fileText(lib) {
+/** A file's text. @param {Partial<Library>} lib @param {CommonNames} [common] */
+export function fileText(lib, common = {}) {
   return `${JSON.stringify({
     format: FORMAT,
-    ...(lib.looks?.length ? { looks: lib.looks.map((l) => ({ name: l.name, scene: sceneForOthers(l.scene).scene })) } : {}),
+    ...(lib.looks?.length ? { looks: lib.looks.map((l) => ({ name: l.name, scene: sceneForOthers(l.scene, common).scene })) } : {}),
     ...(lib.palettes?.length ? { palettes: lib.palettes.map((p) => ({ name: p.name, stops: p.stops })) } : {}),
   }, null, 2)}\n`;
 }

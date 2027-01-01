@@ -3,6 +3,21 @@
 //! other programs' services, and opening the app when `candela.exe` is
 //! double-clicked. Elsewhere the functions report that there is nothing to do.
 
+/// Whether a Windows prompt for administrator rights elevates this same account
+/// (`None`: not Windows). Read once: an account's kind doesn't change while it
+/// is signed in.
+pub fn can_elevate() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        static CAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        Some(*CAN.get_or_init(crate::elevation::elevates_as_self))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// Whether this process has administrator rights (`None`: not Windows, where it
 /// doesn't apply the same way).
 pub fn is_admin() -> Option<bool> {

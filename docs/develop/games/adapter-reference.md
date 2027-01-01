@@ -25,6 +25,8 @@ adapter](#fields-of-every-adapter) · types [`http_poll`](#type-http_poll), [`ht
   for a `/` and `~0` for a `~`.
 - `true` counts as 1, `false` as 0, and a text with a number in it (`"42"`) as that number.
 - If a value is missing from a document, the signal keeps its last value and the event waits.
+- With `in_match`, out of a match (in the game's menu) a missing value goes to rest instead: the signal to 0 (or the
+  end of its range nearest to 0), and the state of an `above`, `below` or `match` event off.
 
 ## Fields of every adapter
 
@@ -85,7 +87,8 @@ With several addresses:
 ```
 
 - A name in `urls` has 1 to 32 letters, digits, `_`, `-` or `.`.
-- If the game doesn't answer, Candela only asks every 2 seconds, or every `interval_ms` if that's longer.
+- A game that answered counts as running until it misses three answers in a row. Then Candela only asks every 2
+  seconds, or every `interval_ms` if that's longer.
 - `https://` doesn't work. Candela only reads `http://` addresses.
 
 ## Type `http_push`
@@ -139,6 +142,8 @@ The game sends JSON in UDP datagrams. This type suits mods and export scripts.
   and events by name. Those don't need a `path` in the file.
 - Only one program can listen on a port. If the game already sends to another tool, see whether you can add a second
   target in the game.
+- With `process`, Candela takes the port only while the game runs, and lets it go a minute after the game ended, so
+  other tools can have it meanwhile.
 
 ## Type `udp_binary`
 
@@ -506,6 +511,7 @@ Each entry watches one value and fires when the rule in `on` is met. There can b
 | `description` | text | none | Shown to people, as the event's title. Write what happened: "You got a kill" |
 | `when` | object | always | Only look while a [condition](#conditions-when) holds |
 | `key` | pointer | none | When the value there changes, start over with a new starting point. For counters that begin again each round |
+| `meaning` | text | guessed | What it means for the lights, so that the suggested looks fit: `win`, `good`, `level`, `hit`, `hurt`, `hurt_value` (the value says how much), `low_health`, `warn`, `fire`, `death`, `loss`, `start`, `end` or `other`. Without it, Candela guesses from the name |
 
 | `on` | Fires when | The event's value |
 |---|---|---|

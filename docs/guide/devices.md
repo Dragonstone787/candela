@@ -70,7 +70,8 @@ explains how.
 
 If OpenRGB can light something that Candela can't, start OpenRGB's SDK server, on this PC or on another one. Then add it
 in Candela under **Settings › Connections** with **Add server**. In OpenRGB, leave on only the devices that Candela has
-no driver for, or the two programs fight over the others.
+no driver for, or the two programs fight over the others. A server that starts after Candela is asked again every 30
+seconds until it answers.
 
 ## It is listed but doesn't work
 

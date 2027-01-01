@@ -69,10 +69,12 @@ fn device(i: usize, d: &Value) -> Item {
             it.lines.push(Line::left_out(format!("{k}: {shown}"), None, why));
         }
     };
-    left("equalizer", "Candela never writes a Logitech headset’s HID++ equaliser (logitech-headsets.md 11)", &mut it);
+    // logitech-headsets.md, 11.
+    left("equalizer", "Candela never writes a Logitech headset’s HID++ equaliser", &mut it);
     left("headset-mic-gain", "Candela has no microphone gain setting for this headset", &mut it);
+    // Description 11.
     for k in ["headset-onboard-eq", "headset-advanced-eq", "headset-eq-active-preset"] {
-        left(k, "the headset’s own stored equaliser: never written from an import (11)", &mut it);
+        left(k, "the headset’s own stored equaliser: never written from an import", &mut it);
     }
     for k in ["dpi", "dpi_extended", "report_rate", "report_rate_extended"] {
         left(k, "Candela has no settings for Logitech mice", &mut it);

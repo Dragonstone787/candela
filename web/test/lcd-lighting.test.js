@@ -16,7 +16,7 @@ test('the colours are the service\'s for the same lights', () => {
   // As the renderer's test lights_all_one_orange_red_on_square_gauges (render/lighting.rs) has them.
   const gauges = JSON.parse(readFileSync(new URL('../../crates/candela-lcd/src/render/presets/square_gauges.json', import.meta.url), 'utf8'));
   const now = lightingNow(gauges, { from: 'all', lights: row(16, () => '#ff2000') }, {}, { width: 480, height: 480 });
-  assert.deepEqual(now, { from: 'all', accent: '#ff2000', secondary: '#c51600', amount: 1 });
+  assert.deepEqual(now, { from: 'all', accent: '#ff2000', secondary: '#c41500', amount: 1 });
 });
 
 test('a colour round trip through Oklab', () => {
@@ -112,7 +112,7 @@ test('two lines of a chart stay two colours, each with its dot and title', () =>
   const apart = (/** @type {string} */ p, /** @type {string} */ q) => { const [x, y] = [p, q].map((c) => fromLinear(linear(c))); return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b); };
   assert.ok(apart('#ff2000', red) > 0.1 && apart('#ffffff', white) > 0.1, `${red} ${white}`);
   const alone = { elements: [{ type: 'text', text: 'GPU', color: 'label' }, { type: 'sparkline', value: 'gpu.temp', color: 'good' }] };
-  assert.equal(litLayout(alone, { accent: '#ff2000', secondary: '#c51600', amount: 1 }).elements[1].color, '#ff2000', 'on its own it is the first line');
+  assert.equal(litLayout(alone, { accent: '#ff2000', secondary: '#c41500', amount: 1 }).elements[1].color, '#ff2000', 'on its own it is the first line');
 });
 
 test('the lights as the background: dim, light on light themes, never over a picture', () => {

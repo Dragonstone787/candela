@@ -91,6 +91,7 @@ mod nvml_ids;
 mod probe;
 mod osd;
 mod packs;
+mod pc_power;
 mod pre_release;
 mod profile_devices;
 mod profile_settings;
@@ -146,7 +147,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 const USAGE: &str = "\
-Candela: RGB lighting, hardware monitor and game effects in one service.
+Candela controls the lights, fans and screens in your PC, whichever brands they come from.
 
 Usage: candela [command] [options]
 
@@ -263,6 +264,53 @@ struct Cli {
     after_cancelled_end: bool,
 }
 
+/// The commands `--help` lists (the first word of each line under "Commands").
+fn commands() -> Vec<&'static str> {
+    let list = USAGE.split("\nCommands:\n").nth(1).and_then(|r| r.split("\n\n").next()).unwrap_or("");
+    let mut out: Vec<&str> = list
+        .lines()
+        .filter_map(|l| l.strip_prefix("  "))
+        .filter(|l| l.starts_with(|c: char| c.is_ascii_lowercase()))
+        .filter_map(|l| l.split_whitespace().next())
+        .collect();
+    out.dedup();
+    out
+}
+
+/// One line for a command that doesn't exist, with the nearest one there is: the
+/// whole help would push it out of sight.
+fn unknown_command(typed: &str) -> String {
+    let near = commands().into_iter().map(|c| (typos(typed, c), c)).filter(|(d, c)| *d <= 2 && *d < c.len()).min();
+    match near {
+        Some((_, c)) => format!("unknown command {typed}. Did you mean {c}? `candela --help` lists all."),
+        None => format!("unknown command {typed}. `candela --help` lists all."),
+    }
+}
+
+/// How many letters must be changed, added, removed or swapped with the next to
+/// make `a` into `b`, case aside.
+fn typos(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.to_lowercase().chars().collect(), b.to_lowercase().chars().collect());
+    let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let other = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (d[i - 1][j] + 1).min(d[i][j - 1] + 1).min(d[i - 1][j - 1] + other);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    d[a.len()][b.len()]
+}
+
 fn parse_args() -> Result<Cli, String> {
     let mut args = std::env::args().skip(1).peekable();
     let mut action = Action::Run;
@@ -272,7 +320,7 @@ fn parse_args() -> Result<Cli, String> {
             "install" => Action::Install { user_only: false },
             "uninstall" => Action::Uninstall { keep_shortcut: false },
             "events" => Action::Events { all: false },
-            other => return Err(format!("unknown command {other}\n\n{USAGE}")),
+            other => return Err(unknown_command(other)),
         };
         args.next();
     }
@@ -480,7 +528,8 @@ fn main() {
 ///   (the first six with administrator rights) and exit when done; `--log-window` is the
 ///   log window ("Show terminal"), which runs
 ///   until the service stops feeding it; `--restore-mixes` (Candela's uninstaller, as the user) puts back the
-///   programs' Windows levels the audio mixes changed.
+///   programs' Windows levels the audio mixes changed, and `--restore-startups` other programs' start with
+///   Windows (see vendor_startup.rs).
 #[cfg(windows)]
 fn windows_helpers() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -498,6 +547,9 @@ fn windows_helpers() {
         // Audio mixes: the uninstaller puts back the Windows levels they changed
         // (as the user, once the service has stopped; see mixes.rs).
         Some("--restore-mixes") => std::process::exit(mixes::restore_command()),
+        // Other programs' start with Windows that "Stop and keep off" turned off: the
+        // uninstaller turns it back on (see vendor_startup.rs).
+        Some("--restore-startups") => std::process::exit(vendor_startup::restore_command(&args[1..])),
         // Keyboard layouts: one put on the PC or taken away, with administrator rights
         // (see keyboard/jobs.rs); the uninstaller takes them all away with it.
         Some(keyboard::jobs::ARG) => std::process::exit(keyboard::helper(&args[1..])),
@@ -784,6 +836,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     // Where Candela's Minecraft mod finds this service (see minecraft_file.rs).
     state.minecraft_file.set_place(local_data.as_deref(), addr);
     game_keys::keep_places_in(local_data.as_deref());
+    let held = loaded.held();
     state.config_store.loaded(loaded);
     state.game_log.start(gamelog::path());
     tracing::info!("game log: {}", gamelog::path().display());
@@ -903,13 +956,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     // again when they start or update (Windows; idle while there are none).
     vendor_startup::spawn(Arc::clone(&state));
     // Sensor history: chosen readings logged every second to the data folder.
-    let history_settings = lock(&state.config).history.clone();
-    let history_folder = history::folder(own, &state.config_path);
-    if state.history.open(&history_folder, &history_settings) {
-        // The games' records are kept there too, and made on its thread.
-        state.sessions.open(&history_folder);
-        history::spawn(Arc::clone(&state));
-    }
+    // The games' records are kept there too, and made on its thread.
+    history::start(&state, history::folder(own, &state.config_path), history::OPEN_AGAIN);
     if after_cancelled_end {
         state.history.event(
             history::EventKind::Power,
@@ -924,7 +972,21 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     };
     state.history.event(history::EventKind::Service, "started", started, None);
     update::spawn(Arc::clone(&state));
+    if held {
+        // Another program holds the settings file: once it can be read, Candela
+        // starts again and loads it, as at any start (nothing was saved meanwhile).
+        let st = Arc::downgrade(&state);
+        config::watch_held(state.config_path.clone(), config::HELD_LOOK, move || {
+            let Some(st) = st.upgrade() else { return };
+            match update::Restart::again() {
+                Ok(restart) => *lock(&st.restart) = Some(restart),
+                Err(e) => tracing::error!("Candela can't start again to load its settings: {e}"),
+            }
+            st.stop.notify_one();
+        });
+    }
     makers::spawn(Arc::clone(&state));
+    netlights::keep_changes(&state);
     // A search of the automatic tuning that a crash ended: stock goes back on the
     // card first, and "Apply at start" skips this once.
     gpu_tune::recover(&state);
@@ -1035,8 +1097,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     // The monitors get back what they had before a profile set them; when the
     // session ends, at the next start.
     state.displays.end(state.session.is_ending());
-    // Audio mixes stop: every program's Windows level they changed goes back.
-    state.mixes.stop();
+    // Audio mixes stop: every program's Windows level they changed goes back, after a
+    // level moved in Windows' Volume mixer was taken into the settings.
+    mixes::stop(&state);
     // The Wave Link connection closes; an effect being re-armed is switched back on
     // first.
     state.wavelink.shutdown();
@@ -1061,7 +1124,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         return served;
     }
     if let Some(restart) = lock(&state.restart).take() {
-        tracing::info!("starting the new version");
+        tracing::info!("{}", if restart.is_update() { "starting the new version" } else { "starting again" });
         if let Err(e) = restart.run() {
             tracing::error!("the new version could not be started: {e}");
             return Err(e).context("restarting after the update");
@@ -1248,6 +1311,23 @@ fn same_start(a: &serde_json::Value, b: &serde_json::Value) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_command_answers_in_one_line_with_the_nearest_one() {
+        let all = commands();
+        for c in ["open", "token", "install", "events", "uninstall", "probe", "report", "theme", "keys", "gpu-stock", "do", "agent", "update"] {
+            assert!(all.contains(&c), "{c} in {all:?}");
+        }
+        assert!(!all.contains(&"astral") && !all.contains(&"capture"), "{all:?}");
+        assert_eq!(unknown_command("updaet"), "unknown command updaet. Did you mean update? `candela --help` lists all.");
+        assert_eq!(unknown_command("instal"), "unknown command instal. Did you mean install? `candela --help` lists all.");
+        assert_eq!(unknown_command("Tokne"), "unknown command Tokne. Did you mean token? `candela --help` lists all.");
+        assert_eq!(unknown_command("frobnicate"), "unknown command frobnicate. `candela --help` lists all.");
+        // Two letters are no word to be near.
+        assert_eq!(unknown_command("xy"), "unknown command xy. `candela --help` lists all.");
+        assert!(!unknown_command("stauts").contains('\n'));
+        assert_eq!((typos("stauts", "status"), typos("abc", "abc"), typos("", "do")), (1, 0, 2));
+    }
 
     /// Third fix round, point 2: the Asetek coolers' marks tell a start of the PC by the
     /// service's whole value. A shutdown with Fast Startup (the same tick count, so the

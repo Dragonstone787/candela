@@ -17,7 +17,7 @@ import { html } from '../base/lit.js';
 import { openDialog } from '../kit/dialog.js';
 import { pickRow } from '../kit/list.js';
 import {
-  emptyState, infoTip, needsNewer, note, selectInput, switchInput, textInput,
+  emptyState, infoTip, needsNewer, note, selectInput, switchInput, textInput, typedNumber,
 } from '../ui.js';
 import { KIND_LABEL, loadScene, patchDevice } from '../data.js';
 import { cachedDrawing, deviceThumb, getDrawing, identifyDevice } from '../drawings.js';
@@ -237,17 +237,21 @@ export function arrangeMode(host, focusId = null) {
 
   // Right: inspector
   const fields = {};
+  const placeText = (key, p) => (key === 'rotation' ? fieldNum(num(p?.rotation), 0) : String(Math.round(toMm(p?.[key]))));
   const placeGrid = h('div', { class: 'place-grid' });
   for (const [key, unit] of [['x', 'mm'], ['y', 'mm'], ['w', 'mm'], ['h', 'mm'], ['rotation', '°']]) {
     const label = t(`short.${key}`);
-    const input = h('input', { type: 'number', step: key === 'rotation' ? 1 : 1, 'aria-label': t(`field.${key}`) });
+    const input = typedNumber({ 'aria-label': t(`field.${key}`) }, {
+      unit, step: 1, after: () => placeGrid, onStep: (v) => { input.value = String(v); input.dispatchEvent(new Event('change')); },
+    });
     input.addEventListener('change', () => {
       const s = selected();
-      if (!s || input.value === '') return;
+      const v = input.read();
+      if (!s) return;
+      if (v == null || Number.isNaN(v)) { input.value = placeText(key, stage.rectOf(s.i, s.k)); return; }
       const before = snapshot(s.i);
       const cur = stage.rectOf(s.i, s.k);
       let p = { ...cur };
-      const v = Number(input.value);
       if (key === 'rotation') p.rotation = v;
       else p[key] = fromMm(v);
       if ((lockAspect || fixedShape(s.i, s.k)) && (key === 'w' || key === 'h') && cur.w && cur.h) {
@@ -1029,7 +1033,7 @@ export function arrangeMode(host, focusId = null) {
     if (!s) return;
     const p = stage.rectOf(s.i, s.k);
     for (const [k, input] of Object.entries(fields)) {
-      if (document.activeElement !== input) input.value = k === 'rotation' ? fieldNum(num(p?.rotation), 0) : String(Math.round(toMm(p?.[k])));
+      if (document.activeElement !== input) input.value = placeText(k, p);
     }
     straighten.disabled = !num(p?.rotation);
     mirrorSw.checked = !!p?.mirror;

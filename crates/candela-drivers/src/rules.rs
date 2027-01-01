@@ -241,11 +241,11 @@ const MYSTIC_LIGHT: [(u16, u16, &str); crate::msi_mystic_light::NEVER_OPENED.len
 const CORSAIR_CLOSED: [(u16, u16, &str); crate::corsair_peripherals::CLOSED.len()] = alike_products(
     crate::corsair_peripherals::VID,
     crate::corsair_peripherals::CLOSED,
-    "a Corsair device its description leaves closed: another protocol, or one nobody described",
+    "a Corsair device with another protocol, or one nobody has described",
 );
 const CORSAIR_FOREIGN: [(u16, u16, &str); crate::corsair_peripherals::FOREIGN.len()] = alike(
     crate::corsair_peripherals::FOREIGN,
-    "an id a Corsair headset is seen with in another state, not the headset",
+    "a Corsair headset in another state, where it can't be controlled",
 );
 const WOOTING: [(u16, u16, &str); crate::wooting::UPDATE_MODE.len()] = alike_products(
     crate::wooting::VID_ATMEL,

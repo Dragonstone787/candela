@@ -1,9 +1,9 @@
 // @ts-check
-// The names of the colour roles a theme sets (docs/design/ui-plan.md, 6.1), apart
+// The names of the colour roles a theme sets (docs/develop/themes.md), apart
 // from the engine, so the page can put roles on and take them off without
 // loading it. css/tokens.css sets each of them for Candela Light and Dark.
 
-/** Every colour role, in the order of the plan's table (section 6.1). */
+/** Every colour role, in a fixed order (docs/develop/themes.md). */
 export const ROLES = [
   'canvas', 'nav', 'surface-1', 'surface-2', 'surface-3', 'popover', 'scrim', 'hover', 'press',
   'text', 'text-2', 'text-3', 'line', 'line-strong', 'focus',

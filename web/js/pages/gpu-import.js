@@ -20,7 +20,7 @@ import { onThisPc } from '../shell.js';
 
 const tr = messages('performance.import', {
   open: 'Import from other programs',
-  openTitle: 'Profiles saved by MSI Afterburner or ASUS GPU Tweak III for this card',
+  openTitle: 'Profiles saved by MSI Afterburner for this card (those of ASUS GPU Tweak III are shown, not imported yet)',
   title: 'Import from other programs: {name}',
   help: 'Their files are only read. Each profile you import becomes a preset of this card; nothing is written to the card until you apply one.',
   slidersShown: 'Boost clock, memory clock, power target and temperature target are shown as the file has them, not imported: what GPU Tweak III stores there isn’t confirmed yet.',
@@ -60,7 +60,7 @@ const tr = messages('performance.import', {
   none: 'None',
   noneFound: 'No profiles found for this card',
   searched: 'Candela looked in {folders}.',
-  nameFolder: 'Name the folder MSI Afterburner keeps its profiles in below.',
+  nameFolder: 'Above, name the folder MSI Afterburner keeps its profiles in.',
   unmatched: { one: '{n} other file not for this PC’s cards', other: '{n} other files not for this PC’s cards' },
   tickFirst: 'Tick the profiles to import first.',
   problem: '{profile}: {why}',
@@ -247,7 +247,9 @@ function openImport(id, hooks) {
     /** @type {Map<string, typeof made>} */
     const by = new Map();
     for (const b of made) by.set(String(b.p.program_name), [...(by.get(String(b.p.program_name)) || []), b]);
-    const sections = [...by].map(([program, mine]) => {
+    // Afterburner's first: GPU Tweak III's are shown, not imported yet.
+    const tweakLast = [...by].sort(([, a], [, b]) => Number(a[0].p.program === 'gpu_tweak') - Number(b[0].p.program === 'gpu_tweak'));
+    const sections = tweakLast.map(([program, mine]) => {
       const usable = mine.filter((b) => !b.box.disabled);
       return h('section', { class: 'imp-program', 'data-program': program },
         h('div', { class: 'dlg-part-head' }, h('h3', {}, program), !usable.length ? null : [

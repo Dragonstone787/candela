@@ -75,7 +75,11 @@ pub const LIMITS: &[(&str, Limit)] = &[
 /// than 12 dB, by the gain or by an equaliser band (docs/protocols/windows-render-apo.md,
 /// section 6, whose proposal these are: the gain from -30 to +12 dB, each band
 /// within ±12 dB).
-pub const OUTPUT_LIMITS: &[(&str, Limit)] = &[("eq.gain_db", Limit::new(-12.0, 12.0, 0.5, "dB")), ("gain.db", Limit::new(-30.0, 12.0, 0.5, "dB"))];
+pub const OUTPUT_LIMITS: &[(&str, Limit)] = &[
+    ("eq.gain_db", Limit::new(-12.0, 12.0, 0.5, "dB")),
+    ("gain.db", Limit::new(-30.0, 12.0, 0.5, "dB")),
+    ("pre_gain.db", Limit::new(-30.0, 12.0, 0.5, "dB")),
+];
 
 /// The path `path`'s limits are kept under: a band's value under the entry the
 /// bands share; `None` for a band past the last.

@@ -42,7 +42,7 @@ use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::Engine;
 use candela_lcd::encode::{Subsampling, encode_jpeg};
@@ -96,6 +96,7 @@ pub fn routes() -> Router<Arc<AppState>> {
     let layouts = DefaultBodyLimit::max(MAX_HEAD as usize);
     Router::new()
         .route("/api/packs/export", post(export).layer(layouts))
+        .route("/api/packs/common_names", get(common))
         .route("/api/packs/read", post(read).layer(file))
         .route("/api/packs/add", post(add).layer(file))
         .route("/api/lcd/layout/picture", post(layout_picture))
@@ -227,6 +228,14 @@ async fn export(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<ExportB
         (header::CACHE_CONTROL, "no-store".to_string()),
     ];
     Ok((headers, file).into_response())
+}
+
+/// `GET /api/packs/common_names`: `{"names": {"<sensor id>": "gpu.temp"}}`, the common
+/// name each sensor goes out under in a pack or a look sent to another PC (one that
+/// alone gives that name). A sensor not listed is of this PC only.
+async fn common(State(s): St) -> ApiResult {
+    let names = blocking(move || common_names(&s)).await?;
+    Ok(Json(json!({ "names": names })))
 }
 
 /// The first `max` characters of `text` in one line, trimmed.

@@ -1,4 +1,4 @@
-// The Cooling page (docs/design/ui-plan.md, 8.4) in the whole website: its tabs
+// The Cooling page (docs/develop/website.md, "The pages") in the whole website: its tabs
 // and addresses (#/cooling, #/cooling/<device>/<channel>, #/cooling/curves,
 // #/cooling/safety), the profile strip, the board of fans and pumps (a row per
 // channel with its mode, changed in place, and what it runs on), a row opening
@@ -408,6 +408,99 @@ describe('Cooling', { skip }, () => {
     await context.close();
   });
 
+  test('another sensor for a fan’s own curve draws its chart again, with its name and unit', async () => {
+    const { api, fans } = cooling();
+    /** @type {any} */ (fans).sensors.push({ id: 'gpu.power', name: 'GPU power', unit: 'W', value: 30 });
+    const { page, problems, context } = await h.page({ width: 1600, height: 1000, api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/cooling/virtual%3Ahub/port1`);
+    await shows(page, 'cooling');
+    const title = page.locator('cd-cooling-fans .curve-panel svg .c-title');
+    await until(page, () => /GPU, °C/.test(document.querySelector('cd-cooling-fans .curve-panel svg .c-title')?.textContent || ''));
+    await page.locator('cd-cooling-fans .curve-top select').first().selectOption('gpu.power');
+    await until(page, () => document.querySelector('cd-cooling-fans .curve-panel svg .c-title')?.textContent === 'GPU power, W');
+    assert.equal(await title.count(), 1, 'one chart');
+    assert.equal(await page.locator('cd-cooling-fans .curve-bottom .unit').nth(1).textContent(), 'W', 'the hysteresis in watts');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a curve on watts spans the reading’s usual range, or the day’s highest, not what it draws now', async () => {
+    const { api, fans } = cooling();
+    /** @type {any} */ (fans).sensors.push({ id: 'gpu.power', name: 'GPU power', unit: 'W', value: 30, range: [0, 600] },
+      { id: 'sensor:calc/pump', name: 'Pump power', unit: 'W', value: 3 });
+    /** @type {any} */ (api)['/api/history'] = (/** @type {{ query: URLSearchParams }} */ { query }) => (query?.get('readings') === 'sensor:calc/pump'
+      ? { from: 0, to: 0, step_s: 600, t: [0, 600], readings: [{ name: 'sensor:calc/pump', min: [2, 2], avg: [3, 3], max: [4, 180] }] }
+      : { from: 0, to: 0, step_s: 2, t: [], readings: [] });
+    const { page, problems, context } = await h.page({ width: 1600, height: 1000, api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/cooling/virtual%3Ahub/port1`);
+    await shows(page, 'cooling');
+    const last = () => page.evaluate(() => [...document.querySelectorAll('cd-cooling-fans .curve-panel svg .c-axis:not(.c-title)')]
+      .map((t) => t.textContent || '').filter((t) => !t.endsWith('%')).at(-1));
+    const pick = page.locator('cd-cooling-fans .curve-top select').first();
+    await pick.waitFor();
+    await pick.selectOption('gpu.power');
+    await until(page, () => document.querySelector('cd-cooling-fans .curve-panel svg .c-title')?.textContent === 'GPU power, W');
+    assert.equal(await last(), '600', 'a graphics card draws up to 600 W');
+    await pick.selectOption('sensor:calc/pump');
+    await until(page, () => [...document.querySelectorAll('cd-cooling-fans .curve-panel svg .c-axis')].some((t) => t.textContent === '200'));
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('the ten minutes of a curve on the hottest of two sensors come from the history of both', async () => {
+    const { api } = cooling({ port1: { sensors: ['gpu.temp', 'aio.coolant_temp'], combine: 'max' } });
+    /** @type {any} */ (api)['/api/history'] = () => {
+      const now = Date.now();
+      const t = [now - 6000, now - 4000, now - 2000];
+      return { from: t[0], to: now, step_s: 2, t, latest_ms: now, readings: [
+        { name: 'gpu.temp', v: [40, null, 50] }, { name: 'aio.coolant_temp', v: [45, 31, 30] }] };
+    };
+    const { page, problems, context } = await h.page({ width: 1600, height: 1000, api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/cooling/virtual%3Ahub/port1`);
+    await shows(page, 'cooling');
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-graph.cool-trend'))?.series?.[1]?.data?.count >= 3);
+    const past = await page.evaluate(() => { const d = /** @type {any} */ (document.querySelector('cd-graph.cool-trend')).series[1].data; return [0, 1, 2].map((k) => d.at(k)); });
+    assert.deepEqual(past, [45, 31, 50], 'the hottest of both at each step');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a controller that isn’t there: Reconnect, and Forget, asked first with its fans named', async () => {
+    const { api, fans } = cooling();
+    /** @type {any} */ (fans).missing = [{ device: 'test:gone', device_name: 'Old hub', error: null,
+      channels: [{ channel: 'port1', label: 'Front', managed: true }, { channel: 'port2', label: null, managed: false }] }];
+    /** @type {string[]} */
+    const deleted = [];
+    /** @type {any} */ (api)['/api/fans/test%3Agone'] = (/** @type {{ method: string }} */ { method }) => {
+      deleted.push(method);
+      /** @type {any} */ (fans).missing = [];
+      return { ok: true };
+    };
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    await liveService(page);
+    await page.goto(`${h.url}/#/cooling`);
+    await shows(page, 'cooling');
+    const group = page.locator('cd-cooling-fans section[data-role="absent"]');
+    await group.waitFor();
+    assert.match(await group.innerText(), /Old hub[\s\S]*Not found[\s\S]*Front[\s\S]*port2/);
+    await group.locator('cd-button[data-role="absent-forget"]').click();
+    const dialog = page.locator('dialog[open]');
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /Forget Old hub\?[\s\S]*Front and port2/);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.deepEqual(deleted, [], 'nothing without a yes');
+    await group.locator('cd-button[data-role="absent-forget"]').click();
+    await dialog.getByRole('button', { name: 'Forget' }).click();
+    await group.waitFor({ state: 'detached' });
+    assert.deepEqual(deleted, ['DELETE']);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
   test('a speed typed for one point stays with it when the next point is pressed', async () => {
     const { api } = cooling();
     const { page, problems, context } = await h.page({ width: 1600, height: 1000, api });
@@ -466,6 +559,39 @@ describe('Cooling', { skip }, () => {
     await rowButton(page, 'Pump').click();
     await page.waitForFunction(() => location.hash === '#/cooling');
     assert.equal((await opened(page)).over, 0);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('360 px in German: every profile choice shows whole, a row shows its speed and duty, a point’s buttons stay by its numbers', async () => {
+    const { api } = cooling();
+    const { page, problems, context } = await h.page({ width: 360, height: 780, api, language: 'de-DE' });
+    await liveService(page);
+    await page.goto(`${h.url}/#/cooling`);
+    await shows(page, 'cooling');
+    await page.waitForSelector('cd-channel-row');
+    assert.equal((await opened(page)).over, 0);
+    const cut = await page.evaluate(() => {
+      const seg = /** @type {HTMLElement} */ (document.querySelector('[data-role="cooling-profile"] cd-segmented .seg'));
+      const box = seg.getBoundingClientRect();
+      return [...seg.querySelectorAll('label')].filter((l) => {
+        const r = l.getBoundingClientRect();
+        const text = /** @type {HTMLElement} */ (l.querySelector('.seg-text'));
+        return r.left < box.left - 1 || r.right > box.right + 1 || text.scrollWidth > text.clientWidth + 1;
+      }).length;
+    });
+    assert.equal(cut, 0, 'no choice off to the side or cut');
+    const row = await page.locator('cd-channel-row[heading="Port 1"] .kit-ch-rpm').innerText();
+    assert.match(row.replace(/\s+/g, ' '), /820 rpm · .*40 %/);
+    await rowButton(page, 'Port 1').click();
+    await settingsOf(page, 'Port 1');
+    const tops = await page.evaluate(() => {
+      const f = document.querySelector('cd-cooling-fans .cool-slot .curve-fields');
+      const speed = f?.querySelector('.curve-field-group:last-child input')?.getBoundingClientRect();
+      const del = f?.querySelector('.curve-field-group:last-child button:last-child')?.getBoundingClientRect();
+      return speed && del ? Math.abs(speed.top - del.top) : -1;
+    });
+    assert.ok(tops >= 0 && tops < 8, `the delete button on the line of the speed (${tops})`);
     assert.deepEqual(real(problems), []);
     await context.close();
   });

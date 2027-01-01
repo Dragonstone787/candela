@@ -373,14 +373,15 @@ fn a_refused_login_is_shown_and_tried_again_after_a_growing_pause() {
     second.send(&client_side::connack(5));
     let s = pc.wait_status("the second refusal", |s| s.retry_s == Some(2));
     assert!(s.error.as_deref().unwrap().contains("isn't allowed"), "{s:?}");
-    // Accepted: connected; the pause starts short again.
+    // Accepted: connected.
     let mut third = broker.accept();
     third.welcome();
     pc.wait_status("connected", |s| s.state == "connected");
-    // The broker goes away: the link connects again after a second.
+    // The broker goes away within a minute: the pause goes on growing (only a
+    // minute connected sets it back, see `Pace`).
     drop(third);
     let s = pc.wait_status("the lost connection", |s| s.state == "error");
-    assert_eq!(s.retry_s, Some(1), "{s:?}");
+    assert_eq!(s.retry_s, Some(4), "{s:?}");
     let mut fourth = broker.accept();
     fourth.welcome();
     pc.wait_status("connected again", |s| s.state == "connected");
@@ -409,6 +410,29 @@ fn a_gone_or_silent_broker_holds_nothing_up() {
     assert_eq!(pc.status().state, "off");
     // While off, nothing runs.
     assert!(lock(&pc.state.mqtt.thread).is_none());
+}
+
+#[test]
+fn two_pcs_with_one_device_id_wait_longer_each_time_and_are_told() {
+    use super::bridge::Pace;
+    let mut pace = Pace::new();
+    let second = Some(std::time::Duration::from_secs(1));
+    let mut waits = Vec::new();
+    let mut told = Vec::new();
+    // Thrown out a second after each connect: the pause grows, and the fifth says why.
+    for _ in 0..6 {
+        let (wait, same) = pace.ended(second);
+        waits.push(wait.as_secs());
+        told.push(same);
+    }
+    assert_eq!(waits, [1, 2, 4, 8, 16, 32]);
+    assert_eq!(told, [false, false, false, false, true, true]);
+    // A minute connected sets it back, and so the row ends.
+    assert_eq!(pace.ended(Some(std::time::Duration::from_secs(60))), (std::time::Duration::from_secs(1), false));
+    // A broker that is away isn't another PC.
+    for _ in 0..6 {
+        assert!(!pace.ended(None).1);
+    }
 }
 
 #[test]

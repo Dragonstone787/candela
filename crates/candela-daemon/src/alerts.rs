@@ -38,7 +38,7 @@ use candela_games::AutoProfileRule;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -96,6 +96,10 @@ pub enum Condition {
     /// Candela runs a fan or not (`fans::too_hot`). Never shuts down or suspends for
     /// the CPU alone (`engine.rs`).
     Critical,
+    /// A device warns of danger (`candela_core::Weight`: too much current in a
+    /// power pin, a cooler that doesn't take the speeds, hot liquid, a pump fault)
+    /// for `for_s`. Its driver's sentence is the alert's text.
+    Danger,
 }
 
 /// What an alert does to the PC once its countdown runs out.
@@ -222,7 +226,7 @@ impl AlertRule {
                     return Err(format!("at most {MAX_CHANNELS} fans or pumps, each with its device and channel"));
                 }
             }
-            Condition::Lost | Condition::Critical => {}
+            Condition::Lost | Condition::Critical | Condition::Danger => {}
         }
         if !(0.0..=MAX_FOR_S).contains(&self.for_s) {
             return Err(format!("the time must be 0 to {MAX_FOR_S} seconds"));
@@ -420,6 +424,8 @@ pub struct AlertService {
     /// What turns the PC off: the real thing, the demo's log, a test's fake.
     power: Mutex<Arc<dyn power::Power>>,
     log: Mutex<VecDeque<LogEntry>>,
+    /// The log was filled from the history after a start ([`restore_log`]).
+    restored: AtomicBool,
     /// The profile an alert asks for now, with the alert's name as it is said.
     profile: Mutex<Option<(String, String)>>,
     /// A profile that couldn't be started, so that is logged once.
@@ -453,6 +459,7 @@ impl AlertService {
             engine: Mutex::default(),
             power: Mutex::new(power::for_service(demo)),
             log: Mutex::default(),
+            restored: AtomicBool::new(false),
             profile: Mutex::default(),
             failed: Mutex::default(),
             shown: Mutex::default(),
@@ -491,6 +498,64 @@ impl AlertService {
     }
 }
 
+/// How far back the log looks in the history after a start.
+const RESTORE_BACK_MS: i64 = 30 * 24 * 3600 * 1000;
+
+/// After a start (also one after a shutdown an alert caused) the log shows what the
+/// history kept of the alerts, once the history is open. Older than what was logged
+/// since; texts said in the language of then.
+fn restore_log(state: &AppState, lang: Lang) {
+    let service = &state.alerts;
+    if service.restored.load(Ordering::Relaxed) || !state.history.is_open() {
+        return;
+    }
+    service.restored.store(true, Ordering::Relaxed);
+    let now = crate::history::now_ms();
+    let kinds = [crate::history::EventKind::Alert];
+    let (events, _) = state.history.events_between(now - RESTORE_BACK_MS, now, Some(&kinds), LOG_LEN);
+    let rules = lock(&state.config).alerts.clone();
+    let mut log = lock(&service.log);
+    let first = log.front().map(|e| e.at_ms);
+    let mut kept: Vec<LogEntry> = Vec::new();
+    for e in events {
+        let at_ms = u64::try_from(e.t).unwrap_or(0);
+        if first.is_some_and(|f| at_ms >= f) {
+            continue;
+        }
+        let what = match e.what.as_str() {
+            "raised" => "started",
+            "cleared" => "ended",
+            "waiting" => "waiting",
+            "shutdown" => "shutdown",
+            "suspend" => "suspend",
+            "still_on" => "still_on",
+            _ => continue,
+        };
+        let id = e.subject.unwrap_or_default();
+        let name = rules.iter().find(|r| r.id == id).map_or_else(|| id.clone(), |r| words::name(lang, r));
+        let text = unnamed(&e.text, &name);
+        kept.push(LogEntry { at_ms, alert: id, name, what, text });
+    }
+    for e in kept.into_iter().rev() {
+        log.push_front(e);
+    }
+    while log.len() > LOG_LEN {
+        log.pop_front();
+    }
+}
+
+/// The history's text of an alert without the name in front ("Pump stopped: …"),
+/// where it has the name it has now.
+fn unnamed(text: &str, name: &str) -> String {
+    for pattern in words::NAMED.iter().chain(words::ENDED.iter()) {
+        let prefix = pattern.split("{text}").next().unwrap_or("").replace("{name}", name);
+        if let Some(rest) = text.strip_prefix(&prefix).filter(|_| !prefix.is_empty()) {
+            return rest.to_string();
+        }
+    }
+    text.to_string()
+}
+
 /// Starts the alerts thread: a round every second until shutdown.
 pub fn spawn(state: Arc<AppState>) {
     let result = std::thread::Builder::new()
@@ -523,6 +588,9 @@ pub fn tick(state: &Arc<AppState>) {
         woke(state);
     }
     offered::look(state);
+    // (The language first: `restore_log` takes the configuration's lock itself.)
+    let lang = Lang::of_screen(&lock(&state.config));
+    restore_log(state, lang);
     if tick_at(state, now, state.started.elapsed()) {
         // Over the game also while the display is off or hidden.
         crate::osd::alert_apart(state);
@@ -537,14 +605,65 @@ pub fn woke(state: &AppState) {
 
 /// The fan and pump channels stalled now.
 fn stalled_channels(state: &AppState) -> Vec<(String, String, String)> {
-    let stalled = state
+    let mut stalled: Vec<(String, String)> = state
         .fans
         .live_summary()
         .iter()
         .filter(|c| c["state"] == "stalled")
         .filter_map(|c| Some((c["device"].as_str()?.to_string(), c["channel"].as_str()?.to_string())))
         .collect();
-    named(state, stalled)
+    // A pump its cooler reports failing, whatever its speed says.
+    let failing: Vec<(String, Option<String>)> = state
+        .devices
+        .snapshot()
+        .iter()
+        .filter(|s| s.status.warning_weight == candela_core::Weight::PumpFault)
+        .map(|s| (s.info.id.clone(), s.fan_channels.iter().find(|c| c.kind == candela_core::FanKind::Pump).map(|c| c.id.clone())))
+        .collect();
+    let channels = with_failing_pumps(&mut stalled, &failing);
+    let mut out = named(state, stalled);
+    // A cooler whose pump has modes, not a channel: "Pump (iCUE H150i)".
+    let names = if channels.is_empty() { Vec::new() } else { crate::fans::channel_names(state, &channels) };
+    for ((device, channel), (_, device_name)) in channels.into_iter().zip(names) {
+        out.push((device, channel, format!("Pump ({device_name})")));
+    }
+    out
+}
+
+/// The channel a pump fault is told for on a cooler whose pump is no fan channel.
+const PUMP: &str = "pump";
+
+/// Adds the pumps that `failing` devices report failing (device id, its pump's fan
+/// channel) to `stalled`, once each. Returns those of coolers whose pump is no fan
+/// channel, as [`PUMP`].
+fn with_failing_pumps(stalled: &mut Vec<(String, String)>, failing: &[(String, Option<String>)]) -> Vec<(String, String)> {
+    let mut apart = Vec::new();
+    for (device, pump) in failing {
+        match pump {
+            Some(c) if !stalled.iter().any(|(d, s)| d == device && s == c) => stalled.push((device.clone(), c.clone())),
+            Some(_) => {}
+            None => apart.push((device.clone(), PUMP.to_string())),
+        }
+    }
+    apart
+}
+
+/// The devices whose warning tells of danger now, with the user's names for them.
+fn dangers(state: &AppState) -> Vec<engine::Danger> {
+    let snaps = state.devices.snapshot();
+    let cfg = lock(&state.config);
+    let named = |s: &crate::devices::DeviceSnapshot| cfg.devices.get(&s.info.id).and_then(|d| d.name.clone());
+    snaps
+        .iter()
+        .filter(|s| !s.status.warning_weight.is_hint())
+        .filter_map(|s| {
+            Some(engine::Danger {
+                device: s.info.id.clone(),
+                device_name: named(s).unwrap_or_else(|| s.info.name.clone()),
+                text: s.status.warning.clone()?,
+            })
+        })
+        .collect()
 }
 
 /// Fan and pump channels with their names, "Pump (iCUE H150i)".
@@ -562,32 +681,53 @@ fn named(state: &AppState, channels: Vec<(String, String)>) -> Vec<(String, Stri
 
 /// The fan and pump channels Candela can't control now though it should.
 fn fan_faults(state: &AppState) -> Vec<engine::Fault> {
+    fan_faults_with(state, crate::fans::missing_now(state))
+}
+
+/// [`fan_faults`] with the controllers `missing` now.
+fn fan_faults_with(state: &AppState, missing: Vec<crate::fans::Missing>) -> Vec<engine::Fault> {
     let (channels, whys): (Vec<_>, Vec<_>) = state.fans.faults().into_iter().unzip();
-    if channels.is_empty() {
-        return Vec::new();
+    let mut out: Vec<engine::Fault> = if channels.is_empty() {
+        Vec::new()
+    } else {
+        let names = crate::fans::channel_names(state, &channels);
+        channels
+            .into_iter()
+            .zip(names)
+            .zip(whys)
+            .map(|(((device, channel), (name, device_name)), why)| engine::Fault {
+                device,
+                channel,
+                name,
+                device_name,
+                why,
+            })
+            .collect()
+    };
+    // A controller that isn't found or never opened has no channels in the status.
+    for m in missing {
+        for (channel, label, _) in m.channels.into_iter().filter(|c| c.2) {
+            out.push(engine::Fault {
+                device: m.device.clone(),
+                name: label.unwrap_or_else(|| channel.clone()),
+                channel,
+                device_name: m.device_name.clone(),
+                why: m.error.clone().unwrap_or_else(|| crate::fans::NOT_FOUND.into()),
+            });
+        }
     }
-    let names = crate::fans::channel_names(state, &channels);
-    channels
-        .into_iter()
-        .zip(names)
-        .zip(whys)
-        .map(|(((device, channel), (name, device_name)), why)| engine::Fault {
-            device,
-            channel,
-            name,
-            device_name,
-            why,
-        })
-        .collect()
+    out
 }
 
 /// Whether a signal is a sensor of a device or screen handed back
 /// (`crate::handback`), or taken back less than [`engine::LOST_GRACE`] ago: the
-/// device's sensors (`sensor:<device id>/…`) and the screen's readings.
-fn quiet_signals(state: &AppState, now: Instant) -> Box<dyn Fn(&str) -> bool> {
+/// device's sensors (`sensor:<device id>/…`) and the screen's readings. Also one that
+/// a game's rule stops by keeping Candela off PawnIO, while it does and as long after.
+fn quiet_signals(state: &AppState, now: Instant) -> Box<dyn Fn(&str) -> bool + '_> {
     use crate::handback::Kind;
     let quiet = state.hand_back.quiet(now, engine::LOST_GRACE);
-    if quiet.is_empty() {
+    let kernel = state.fans.kernel_paused(now, engine::LOST_GRACE);
+    if quiet.is_empty() && !kernel {
         return Box::new(|_| false);
     }
     let devices: Vec<String> = quiet
@@ -595,15 +735,19 @@ fn quiet_signals(state: &AppState, now: Instant) -> Box<dyn Fn(&str) -> bool> {
         .filter(|(k, _)| *k == Kind::Device)
         .map(|(_, id)| format!("sensor:{id}/"))
         .collect();
-    let readings: HashSet<String> = state
-        .lcds
-        .snapshot()
-        .into_iter()
-        .filter(|s| quiet.contains(&(Kind::Screen, s.id.clone())))
-        .flat_map(|s| s.readings.into_iter().map(|(name, _)| name))
-        .collect();
+    let readings: HashSet<String> = if quiet.is_empty() {
+        HashSet::new()
+    } else {
+        state
+            .lcds
+            .snapshot()
+            .into_iter()
+            .filter(|s| quiet.contains(&(Kind::Screen, s.id.clone())))
+            .flat_map(|s| s.readings.into_iter().map(|(name, _)| name))
+            .collect()
+    };
     Box::new(move |s: &str| {
-        readings.contains(s) || devices.iter().any(|d| s.starts_with(d.as_str()))
+        readings.contains(s) || devices.iter().any(|d| s.starts_with(d.as_str())) || (kernel && state.fans.read_through_kernel(s))
     })
 }
 
@@ -653,6 +797,11 @@ fn tick_at(state: &AppState, now: Instant, uptime: Duration) -> bool {
         crate::fans::forget_heat(state);
         Vec::new()
     };
+    let dangers = if on(Condition::Danger) {
+        dangers(state)
+    } else {
+        Vec::new()
+    };
     let quiet = quiet_signals(state, now);
     let world = engine::World {
         now,
@@ -663,6 +812,7 @@ fn tick_at(state: &AppState, now: Instant, uptime: Duration) -> bool {
         slower: &slower,
         faults: &faults,
         critical: &critical,
+        dangers: &dangers,
         quiet: &*quiet,
     };
     let (events, profile) = {
@@ -721,10 +871,10 @@ fn wants_app(events: &[engine::Event]) -> bool {
 
 /// Whether `rule`'s alert is of a grave kind, which the on-screen display shows
 /// even while it is off or hidden: a fan or pump that stopped, a part critically
-/// hot, too much current in a power pin. (A countdown is too, whatever its alert.)
+/// hot, too much current in a power pin, a device that warns of danger. (A countdown is too, whatever its alert.)
 fn grave(rule: &AlertRule) -> bool {
     match rule.when {
-        Condition::Stalled | Condition::Critical => true,
+        Condition::Stalled | Condition::Critical | Condition::Danger => true,
         Condition::Above => rule.signal == offered::PIN_MAX,
         _ => false,
     }
@@ -1011,6 +1161,10 @@ fn started_text(state: &AppState, lang: Lang, rule: &AlertRule, seen: &engine::S
         (_, Seen::Faults(faults)) if !faults.is_empty() => {
             lang.say(&words::NO_CONTROL, &[("fans", &faults_text(lang, faults))])
         }
+        (_, Seen::Dangers(dangers)) if !dangers.is_empty() => {
+            let named = |d: &engine::Danger| lang.say(&words::NAMED, &[("name", &d.device_name), ("text", &d.text)]);
+            dangers.iter().map(named).collect::<Vec<_>>().join("; ")
+        }
         (_, Seen::TooHot(parts)) if !parts.is_empty() => {
             let name = |p: &Part| if *p == Part::Coolant { lang.of_text(&words::COOLANT) } else { p.name() };
             let parts: Vec<String> = parts.iter().map(|(p, t)| format!("{} {}", name(p), lang.value(*t, "°C"))).collect();
@@ -1067,6 +1221,7 @@ fn ended_text(state: &AppState, lang: Lang, rule: &AlertRule, last: Option<f64>)
         Condition::NoControl => words::IN_CONTROL,
         Condition::Critical if crate::fans::heat_with_fans(state) => words::COOLED,
         Condition::Critical => words::COOLED_ONLY,
+        Condition::Danger => words::NO_DANGER,
     };
     lang.of_text(&text).into()
 }

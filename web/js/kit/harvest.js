@@ -1,6 +1,6 @@
 // @ts-check
 // <cd-harvest>: a theme's palette, the colours it uses grouped by family
-// (docs/design/ui-plan.md, 6.4 and 6.8).
+// (docs/develop/themes.md).
 //
 //   <cd-harvest label="Dracula's palette" .swatches=${resolved.palette.all}></cd-harvest>
 //   <cd-harvest flat .swatches=${[{ hex: '#282a36' }, { hex: '#bd93f9' }]}></cd-harvest>

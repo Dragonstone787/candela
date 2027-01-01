@@ -1,5 +1,5 @@
 // @ts-check
-// The phone's More sheet (docs/design/ui-plan.md, 3.2): the pages that aren't in
+// The phone's More sheet (docs/develop/website-frame.md, "The frame"): the pages that aren't in
 // the tab bar, under their sections, Modules and Settings, and the Now block.
 // Loaded the first time More is pressed.
 

@@ -73,6 +73,15 @@ pub enum OnExit {
     Duty,
 }
 
+/// What the user says is plugged into a channel ("Connected here").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Connected {
+    Fan,
+    /// A pump: the channel counts as one ([`super::measured::counted`]).
+    Pump,
+}
+
 /// A channel's settings as saved. Unset fields take defaults that depend on the
 /// channel ([`FanConfig::effective`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -81,6 +90,10 @@ pub struct FanConfig {
     pub mode: FanMode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// What is plugged in, as the user says. Unset: a pump if `label` names one
+    /// ([`super::measured::says_pump`]). A header Candela knows to be a pump's stays one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connected: Option<Connected>,
     /// Fixed mode, percent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duty: Option<f64>,
@@ -147,9 +160,10 @@ pub struct BeforeProfile {
 }
 
 /// The fields of [`FanConfig`] a request may set, for rejecting unknown keys in a request.
-pub const FIELDS: [&str; 17] = [
+pub const FIELDS: [&str; 18] = [
     "mode",
     "label",
+    "connected",
     "duty",
     "preset",
     "sensor",
@@ -191,6 +205,7 @@ pub const INPUT_RANGE: [f64; 2] = super::curves::INPUT_RANGE;
 pub struct Effective {
     pub mode: FanMode,
     pub label: Option<String>,
+    pub connected: Option<Connected>,
     pub duty: f64,
     pub preset: String,
     /// The first sensor (what older settings call the sensor).
@@ -344,6 +359,7 @@ impl FanConfig {
         Effective {
             mode: self.mode,
             label: self.label.clone(),
+            connected: self.connected,
             duty: self.duty.unwrap_or(if pump { 70.0 } else { 50.0 }),
             preset,
             sensor,
@@ -508,6 +524,11 @@ impl FanConfig {
             return Err(format!("response_s must be 0 to {MAX_RESPONSE_S} (s)"));
         }
         Ok(self)
+    }
+
+    /// Whether the user says a pump is plugged in ([`super::measured::says_pump`]).
+    pub fn says_pump(&self) -> bool {
+        super::measured::says_pump(self.label.as_deref(), self.connected)
     }
 
     /// This configuration with `patch` merged in: present keys replace values,

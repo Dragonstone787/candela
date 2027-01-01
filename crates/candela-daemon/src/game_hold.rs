@@ -249,8 +249,8 @@ pub(crate) fn game_now(state: &AppState) -> Option<String> {
         return running;
     }
     let processes = &state.game_ctx.processes;
-    if let Some(p) = game_programs(state).into_iter().find(|p| processes.is_running(p)) {
-        return Some(format!("{p} is running"));
+    if let Some(name) = running_game_name(state, |p| processes.is_running(p)) {
+        return Some(format!("{name} is running"));
     }
     // The name is asked for only once a window fills the screen.
     if !candela_osd::foreground::fullscreen_in_front() {
@@ -268,8 +268,8 @@ pub(crate) fn game_name_now(state: &AppState) -> Option<String> {
         return Some(name);
     }
     let processes = &state.game_ctx.processes;
-    if let Some(p) = game_programs(state).into_iter().find(|p| processes.is_running(p)) {
-        return Some(p);
+    if let Some(name) = running_game_name(state, |p| processes.is_running(p)) {
+        return Some(name);
     }
     if !candela_osd::foreground::fullscreen_in_front() {
         return None;
@@ -277,6 +277,12 @@ pub(crate) fn game_name_now(state: &AppState) -> Option<String> {
     let front = candela_osd::foreground::foreground_with(true)?;
     fullscreen_game(&front, |p| crate::programs::may_be_game(processes, p))?;
     Some(front.process.trim().to_string())
+}
+
+/// The name of a game whose program runs (`is_running`), if one does: its
+/// integration's or template's, else its program's.
+fn running_game_name(state: &AppState, is_running: impl Fn(&str) -> bool) -> Option<String> {
+    named_programs(state).into_iter().find(|(p, _)| is_running(p)).map(|(_, name)| name)
 }
 
 /// Why the window in front counts as a game, if it does: it fills the screen and
@@ -608,6 +614,19 @@ mod tests {
         // A rule for a program known to be no game doesn't.
         let but = named_programs_but(&st, &BTreeSet::from(["eldenring".to_string()]));
         assert!(!but.contains_key("eldenring.exe") && but.contains_key(candela_games::WAR_THUNDER_PROCESS));
+        st.devices.stop_all();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_running_game_is_named_by_its_name_where_it_is_known() {
+        let (st, dir) = state("named");
+        lock(&st.config).games.auto_profiles =
+            serde_json::from_value(serde_json::json!([{ "process": "eldenring.exe", "profile": "Default" }])).unwrap();
+        let wt = candela_games::WAR_THUNDER_PROCESS;
+        assert_eq!(running_game_name(&st, |p| p == wt).as_deref(), Some("War Thunder"));
+        assert_eq!(running_game_name(&st, |p| p == "eldenring.exe").as_deref(), Some("eldenring.exe"), "a rule has only its program");
+        assert_eq!(running_game_name(&st, |_| false), None);
         st.devices.stop_all();
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -145,6 +145,36 @@ describe('a game’s keys', { skip }, () => {
     await end();
   });
 
+  test('a key held with a modifier has its sign in the corner; a modifier held or picked leaves only what works with it', async () => {
+    const { page, end } = await site();
+    await drawn(page);
+    const all = await marked(page);
+    assert.equal(await key(page, 'KeyN').locator('.kit-keymap-sign').innerText(), 'Ctrl', 'Night vision is on Ctrl+N');
+    assert.equal(await key(page, 'KeyW').locator('.kit-keymap-sign').count(), 0);
+    // Ctrl held on the keyboard: N and Ctrl itself (Crouch), and the list with them.
+    await page.locator('cd-keyboard-games h2, cd-keyboard-games .kit-section-head').first().click();
+    await page.keyboard.down('Control');
+    await until(page, () => document.querySelectorAll('cd-keyboard-games cd-keymap [data-tone="marked"]').length === 2);
+    assert.deepEqual(await marked(page), ['ControlLeft', 'KeyN']);
+    assert.deepEqual(await rows(page), ['Night vision', 'Crouch']);
+    assert.match(await said(page), /With Ctrl: only what works with it/);
+    await page.keyboard.up('Control');
+    await until(page, (n) => document.querySelectorAll('cd-keyboard-games cd-keymap [data-tone="marked"]').length === n, all.length);
+    // Picked on the drawing, the same.
+    await key(page, 'ControlLeft').click();
+    await until(page, () => document.querySelectorAll('cd-keyboard-games cd-keymap [data-tone="marked"]').length === 2);
+    assert.deepEqual(await marked(page), ['ControlLeft', 'KeyN']);
+    // Typing in the search holds nothing.
+    await key(page, 'ControlLeft').click();
+    const box = page.getByRole('searchbox', { name: 'Search the actions' });
+    await box.focus();
+    await page.keyboard.down('Shift');
+    assert.deepEqual(await page.evaluate(() => /** @type {any} */ (document.querySelector('cd-keyboard-games')).held), []);
+    await page.keyboard.up('Shift');
+    assert.deepEqual(await marked(page), all);
+    await end();
+  });
+
   test('a search and a group narrow the list and the drawing; actions without a key can be left out', async () => {
     const { page, end } = await site();
     await drawn(page);
@@ -381,6 +411,19 @@ describe('a game’s keys', { skip }, () => {
     await end();
   });
 
+  test('the special keys’ names fit their keys, in German and in Spanish, also where the keys are small', async () => {
+    const appearance = /** @type {() => Promise<any>} */ (pretend()['GET /api/appearance']);
+    for (const [language, width] of /** @type {[string, number][]} */ ([['de', 800], ['es', 1024], ['de', 1280]])) {
+      const { page, end } = await site({ games: { elite: MOUSY } }, { width, more: { 'GET /api/appearance': async () => ({ ...(await appearance()), language }) } });
+      await drawn(page);
+      const cut = await page.evaluate(() => [...document.querySelectorAll('cd-keyboard-games cd-keymap [data-key] .kit-keymap-label')]
+        .filter((l) => /** @type {HTMLElement} */ (l).scrollWidth > /** @type {HTMLElement} */ (l).clientWidth + 1).map((l) => l.textContent));
+      assert.deepEqual(cut, [], `${language}, ${width} px`);
+      if (language === 'de') assert.equal(await key(page, 'PageUp').innerText().then((t) => t.split('\n')[0]), 'Bild↑');
+      await end();
+    }
+  });
+
   test('the mouse stands beside the keyboard while the keys keep room for their words, and below it otherwise', async () => {
     /** Where the two are, and how wide a key is. @param {import('playwright-core').Page} page */
     const where = (page) => page.evaluate(() => {
@@ -444,13 +487,32 @@ describe('a game’s keys', { skip }, () => {
     await end();
   });
 
+  test('a name that would be cut stands on its key by its short name; a stick’s button and a key by its number are said in words', async () => {
+    const actions = [
+      ...GAMES.elite.actions.map((a) => (a.id === 'Supercruise' ? { ...a, name: 'Supercruise or hyperspace', short: 'Jump' } : a)),
+      { id: 'ID_PTT', name: 'Push to talk', group: 'ship', changed: true, bindings: [[{ stick: { device: '', button: 41 } }], [{ stick: { device: 'Made-up Stick', button: 5 } }]] },
+      { id: 'ID_SHOT', name: 'Screenshot', group: 'ship', changed: true, bindings: [[{ code: 250 }]] },
+      { id: 'throttle', name: 'Throttle', group: 'ship', changed: true, bindings: [[{ stick_axis: 12 }], [{ mouse_axis: 0 }]] },
+    ];
+    const { page, end } = await site({ games: { elite: { ...GAMES.elite, actions } } }, { width: 390, height: 844, touch: true });
+    await drawn(page);
+    await until(page, () => (document.querySelector('cd-keyboard-games cd-keymap [data-key="KeyJ"] .kit-keymap-word')?.textContent ?? '') !== '');
+    assert.equal(await key(page, 'KeyJ').locator('.kit-keymap-word').innerText(), 'Jump');
+    const keys = (/** @type {string} */ name) => row(page, name).locator('cd-keys').evaluateAll((all) => all.map((k) => /** @type {HTMLElement} */ (k).innerText.trim()));
+    assert.deepEqual(await keys('Push to talk'), ['Joystick, button 41', 'Made-up Stick, button 5']);
+    assert.deepEqual(await keys('Screenshot'), ['Key 250']);
+    assert.deepEqual(await keys('Throttle'), ['Joystick axis 12', 'Mouse axis 0']);
+    await end();
+  });
+
   test('the words on the keys: two lines at most, cut only where a word is too long, and no stub', async () => {
     for (const how of [{ width: 1280 }, { width: 390, height: 844, touch: true }, { width: 900 }]) {
       const { page, end } = await site(undefined, how);
       await drawn(page);
       await page.waitForTimeout(100);
       const words = await page.evaluate(() => [...document.querySelectorAll('cd-keyboard-games .kit-keymap-word')].map((w) => ({
-        word: /** @type {HTMLElement} */ (w).dataset.word, lines: (w.textContent ?? '').split('\n').filter(Boolean), fits: w.scrollWidth <= w.clientWidth + 1,
+        word: /** @type {HTMLElement} */ (w).dataset.short && !(w.textContent ?? '').includes('…') && !(/** @type {HTMLElement} */ (w).dataset.word ?? '').startsWith((w.textContent ?? '').split('\n')[0])
+          ? /** @type {HTMLElement} */ (w).dataset.short : /** @type {HTMLElement} */ (w).dataset.word, lines: (w.textContent ?? '').split('\n').filter(Boolean), fits: w.scrollWidth <= w.clientWidth + 1,
         clear: w.getBoundingClientRect().top >= (w.parentElement?.querySelector('.kit-keymap-label')?.getBoundingClientRect().bottom ?? 0) - 1,
       })));
       assert.ok(words.length > 5, `${how.width}: ${words.length} words`);

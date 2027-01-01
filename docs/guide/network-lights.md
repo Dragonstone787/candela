@@ -25,17 +25,19 @@ nobody has tried them on real lights yet.
 | WiZ | Turn on **Allow local communication** in the WiZ app | One still colour, or two scenes of its own |
 
 A Govee strip shows one colour at first. If the strip works with Govee's DreamView, you can set its number of segments
-on the **LED layout** tab. After you've changed the strip on a WLED controller, click **Read it again** on the
-controller's **About** tab.
+on the **LED layout** tab. After you've changed the strip on a WLED controller or added Nanoleaf panels, click **Read it again** on the
+controller's **About** tab. When a light was added to or taken out of the Hue entertainment area, Candela takes the area
+over as it is now and says how many channels it has.
 
 ## Good to know
 
-Candela doesn't change a light's own settings, rooms or scenes. It searches the network when you ask it to, and once by
-itself for a light that has stopped answering. While it uses a Hue area, the Hue app and Hue Sync can't. Quick flashes in
+Candela doesn't change a light's own settings, rooms or scenes. It searches the network when you ask it to, and by itself
+for a light that has stopped answering. While it uses a Hue area, the Hue app and Hue Sync can't. Quick flashes in
 games may come a bit late, because Wi-Fi is slower than USB.
 
 To give a light back, turn it off in **Devices** or quit Candela. Most lights then return to what they showed before,
-but a WiZ lamp keeps the last colour.
+but a WiZ lamp keeps the last colour. If you turn an Elgato, WiZ or Yeelight light off at its switch or in its own app, it stays
+off and Candela leaves it alone until you take it back.
 
 ## If it doesn't work
 
@@ -45,4 +47,6 @@ in the guest Wi-Fi. Look up the light's address in your router and type it in.
 If Govee doesn't answer, allow Candela in the firewall (UDP port 4002) and check **LAN Control**. A Yeelight that
 changes only once a second also needs Candela allowed in the firewall, because the lamp connects back to the PC.
 
-**Reconnecting** means that the light doesn't answer right now. Candela connects to it again by itself.
+**Reconnecting** means that the light doesn't answer right now. Candela connects to it again by itself. If the router
+gave the light a new address, for example after a power cut, Candela looks for it after 1, 5 and 30 minutes and then
+once an hour, and keeps the new address it finds.

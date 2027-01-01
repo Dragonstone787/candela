@@ -6,6 +6,7 @@
 import { CdElement, icon } from '../base/element.js';
 import { html, nothing, repeat } from '../base/lit.js';
 import { messages } from '../lib/i18n.js';
+import { unitText } from '../lib/format.js';
 import { copyName, copyValue, setActions } from './menu.js';
 
 /** The words it shows, in one place for translations. */
@@ -104,6 +105,9 @@ export function trendPaths(t) {
   return out;
 }
 
+/** A row's class: indented as a summary row's member, marked. @param {ValueRow} r */
+const rowClass = (r) => `${r.member ? 'kit-vt-member' : ''}${r.mark ? ' kit-vt-mark' : ''}`;
+
 /**
  * @typedef {object} ValueRow
  * @property {string} key
@@ -120,6 +124,7 @@ export function trendPaths(t) {
  * @property {{ open: boolean, count: number }} [set] A summary row of `count`
  *   alike values: its label is a button that sends `set-toggle`.
  * @property {boolean} [member] A row of an open summary row's values (indented).
+ * @property {boolean} [mark] Marked for a moment: the row a search result opened.
  *
  * @typedef {object} ValueGroup
  * @property {string} key
@@ -211,7 +216,7 @@ export class CdValueTable extends CdElement {
     if (!r) {
       return this.collapsible ? [{ label: g.collapsed ? t('unfold') : t('fold'), icon: g.collapsed ? 'down' : 'up', run: () => this.#toggle(g) }] : [];
     }
-    const value = `${r.value}${r.unit ? ` ${r.unit}` : ''}`;
+    const value = `${r.value}${r.unit ? ` ${unitText(r.unit)}` : ''}`;
     /** @type {import('./menu.js').MenuItem[]} */
     const items = [];
     if (r.set) items.push({ label: r.set.open ? t('hideAll') : t('showAll'), icon: 'chev', run: () => this.#emit('set-toggle', { key: r.key, open: !r.set?.open }) });
@@ -250,16 +255,16 @@ export class CdValueTable extends CdElement {
     // part costs each row its markers and an update (the Monitor's bench). The pin
     // is drawn by CSS (kit.css): an icon's <use> in each of 400 rows took 50 ms more
     // to open the page.
-    const unit = r.unit ? html`<span class="unit">${r.unit}</span>` : nothing;
+    const unit = r.unit ? html`<span class="unit">${unitText(r.unit)}</span>` : nothing;
     if (r.set) {
       return html`<tr class="kit-vt-sum"><th scope="row" title=${r.title || nothing}><button type="button" class="kit-vt-set" aria-expanded=${r.set.open ? 'true' : 'false'}
         @click=${() => this.#emit('set-toggle', { key: r.key, open: !r.set?.open })}><svg class="i chev" aria-hidden="true"><use href="#i-chev"></use></svg><span class="kit-vt-set-label">${r.label}</span>${r.source ? html`<span class="kit-vt-src">${r.source}</span>` : nothing} <span class="count">${r.set.count}</span></button></th><td class="num val">${r.value}${unit}</td><td class="num mm kit-vt-min">${r.min ?? ''}</td><td class="num mm kit-vt-avg">${r.avg ?? ''}</td><td class="num mm">${r.max ?? ''}</td><td class="kit-vt-trend"><svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path d=${p.line}></path></svg></td>${this.pinnable ? html`<td class="kit-vt-pin-cell"></td>` : nothing}</tr>`;
     }
     if (this.pinnable && r.pinned !== undefined) {
-      return html`<tr class=${r.member ? 'kit-vt-member' : ''}><th scope="row" title=${r.title || nothing}>${r.label}${r.source ? html`<span class="kit-vt-src">${r.source}</span>` : nothing}</th><td class="num val">${r.value}${unit}</td><td class="num mm kit-vt-min">${r.min ?? ''}</td><td class="num mm kit-vt-avg">${r.avg ?? ''}</td><td class="num mm">${r.max ?? ''}</td><td class="kit-vt-trend"><svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path d=${p.line}></path></svg></td><td class="kit-vt-pin-cell"><button type="button" class="kit-vt-pin" title=${t('pin')} aria-label=${t('pinRow', { label: r.label })} aria-pressed=${r.pinned ? 'true' : 'false'}
+      return html`<tr class=${rowClass(r)}><th scope="row" title=${r.title || nothing}>${r.label}${r.source ? html`<span class="kit-vt-src">${r.source}</span>` : nothing}</th><td class="num val">${r.value}${unit}</td><td class="num mm kit-vt-min">${r.min ?? ''}</td><td class="num mm kit-vt-avg">${r.avg ?? ''}</td><td class="num mm">${r.max ?? ''}</td><td class="kit-vt-trend"><svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path d=${p.line}></path></svg></td><td class="kit-vt-pin-cell"><button type="button" class="kit-vt-pin" title=${t('pin')} aria-label=${t('pinRow', { label: r.label })} aria-pressed=${r.pinned ? 'true' : 'false'}
         @click=${() => this.#emit('pin', { key: r.key, pinned: !r.pinned })}></button></td></tr>`;
     }
-    return html`<tr class=${r.member ? 'kit-vt-member' : ''}><th scope="row" title=${r.title || nothing}>${r.label}${r.source ? html`<span class="kit-vt-src">${r.source}</span>` : nothing}</th><td class="num val">${r.value}${unit}</td><td class="num mm kit-vt-min">${r.min ?? ''}</td><td class="num mm kit-vt-avg">${r.avg ?? ''}</td><td class="num mm">${r.max ?? ''}</td><td class="kit-vt-trend"><svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path d=${p.line}></path></svg></td>${this.pinnable ? html`<td class="kit-vt-pin-cell"></td>` : nothing}</tr>`;
+    return html`<tr class=${rowClass(r)}><th scope="row" title=${r.title || nothing}>${r.label}${r.source ? html`<span class="kit-vt-src">${r.source}</span>` : nothing}</th><td class="num val">${r.value}${unit}</td><td class="num mm kit-vt-min">${r.min ?? ''}</td><td class="num mm kit-vt-avg">${r.avg ?? ''}</td><td class="num mm">${r.max ?? ''}</td><td class="kit-vt-trend"><svg class="spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path d=${p.line}></path></svg></td>${this.pinnable ? html`<td class="kit-vt-pin-cell"></td>` : nothing}</tr>`;
   }
 
   render() {

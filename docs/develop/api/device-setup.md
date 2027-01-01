@@ -102,6 +102,11 @@ only name its LEDs.
   - `max_leds` is the most the channel takes, and `min_leds` the fewest when it has any.
   - `fixed: true` is a size the controller keeps (Razer's ARGB channels). The parts may not add up to more, and the LEDs
     they leave are a plain run `"… · Rest of the channel (N LEDs)"`.
+  - `rated_ma`, left out where the maker names none: the current the maker rates the port for (MSI's ARGB headers:
+    3000).
+- `keep_within: true` (optional, on a channel, off by default): every frame that would ask the port for more than its
+  `rated_ma` is dimmed to it on its way to the device, counted at 50 mA an LED at full white. A frame that asks for less
+  is sent as it is. Without a rating it is dropped.
 - `limits.total_leds` (or `null`): the most all channels take together (an ASUS controller's total).
 - `limits.channel_leds`: the largest `max_leds`, for older pages.
 - Over any limit the `PUT` is refused (400) with a message that says by how much: `"ARGB header 1
@@ -223,6 +228,8 @@ for any other):
   nothing.
 - `count`: whether the port's LEDs can be counted (below), up to `max`, else the
   `reason`.
+- `rated_ma` (or `null`) and `keep_within`: the port's rating and whether it is kept within it, as in the setup. The
+  page shows the estimate at white under the port (50 mA an LED), against the rating where there is one.
 
 `POST /api/devices/{id}/ports/{port}/count` with `{"leds": 7}` helps the user find out how many LEDs are plugged in. The
 first 7 LEDs of the port light up white (dimmed to about 2 A in all) and nothing else on the device. Another call with
@@ -324,10 +331,13 @@ device can't tell, isn't running or doesn't answer.
   again). `count` is the fans on a port, where counted.
 
 Every device has `detection: {reads, guided}`. `guided` means its LED channels are set up step by step in the web
-interface instead, which lights LEDs with `POST …/highlight` and asks what lights. Nothing is sent but ordinary colours.
-While that runs, the web interface makes the channel as long as it can be, so every LED it may have can be lit. It does
-so through the requests a manual setup uses: `PUT …/setup` with one strip of `channel_leds`, or `POST …/zones/{zone}`
-with the zone's largest count. It saves what was found the same way, or sets the channel back when the user cancels.
+interface instead, which lights LEDs and asks what lights. Nothing is sent but ordinary colours, dimmed as the count
+light is, so no step asks more than about 2 A of a port. Where a port can be counted (`count.can` in `GET …/ports`), the
+web interface lights its first LEDs through `POST …/ports/{port}/count` and saves nothing until the user saves what was
+found. Elsewhere it lights them with `POST …/highlight` and makes the channel as long as it can be while that runs, so
+every LED it may have can be lit. It does so through the requests a manual setup uses: `PUT …/setup` with one strip of
+`channel_leds`, or `POST …/zones/{zone}` with the zone's largest count. It saves what was found the same way, or sets
+the channel back when the user cancels.
 
 ## Headset settings
 

@@ -174,8 +174,8 @@ pub struct SceneLayout {
 
 /// A layer's own backdrop, or only its text edge on a plate around it (with no
 /// padding of its own: the plate's is around them all).
-fn member_backdrop(m: &Member, inside: bool) -> Backdrop {
-    if inside { m.backdrop.without_plate(0.0) } else { m.backdrop }
+fn member_backdrop(m: &Member, inside: bool, behind: u8) -> Backdrop {
+    if inside { Backdrop { behind, ..m.backdrop.without_plate(0.0) } } else { m.backdrop }
 }
 
 fn finite(v: f32, lo: f32, hi: f32, or: f32) -> f32 {
@@ -211,7 +211,7 @@ fn lay_out_in(scene: &Scene, m: &impl Measure, s: f32, inside: bool, min: (u32, 
                 match &mem.group {
                     Some(g) => Piece::Group(lay_out_in(g, m, ms, inner, want)),
                     None => {
-                        let laid = lay_out_padded(&mem.block, m, ms, member_backdrop(mem, inner).padding);
+                        let laid = lay_out_padded(&mem.block, m, ms, member_backdrop(mem, inner, 0).padding);
                         let (width, height) = (laid.width.max(want.0), laid.height.max(want.1));
                         Piece::Block { laid, width, height }
                     }
@@ -271,22 +271,29 @@ fn lay_out_in(scene: &Scene, m: &impl Measure, s: f32, inside: bool, min: (u32, 
 /// The picture of a laid-out scene; `None` when it has nothing or the size is
 /// absurd.
 pub fn render_scene(scene: &Scene, laid: &SceneLayout, font: &mut Font) -> Option<Pixmap> {
+    render_in(scene, laid, font, 0)
+}
+
+/// [`render_scene`] inside a plate of alpha `behind` drawn around it (0: none).
+fn render_in(scene: &Scene, laid: &SceneLayout, font: &mut Font, behind: u8) -> Option<Pixmap> {
     if scene.members.is_empty() {
         return None;
     }
     let mut pm = Pixmap::new(laid.width, laid.height)?;
+    let mut behind = behind;
     if laid.plate
         && let Some(b) = &scene.stack.backdrop
     {
         draw_plate(&mut pm, b, laid.scale);
+        behind = behind.max(b.fill[3]);
     }
     for (mem, (piece, x, y)) in scene.members.iter().zip(&laid.pieces) {
         let picture = match (piece, &mem.group) {
-            (Piece::Group(g), Some(inner)) => render_scene(inner, g, font),
+            (Piece::Group(g), Some(inner)) => render_in(inner, g, font, behind),
             (Piece::Block { laid: l, width, height }, _) if (*width, *height) != (l.width, l.height) => {
-                filled(l, *width, *height, &member_backdrop(mem, laid.inside), laid, font)
+                filled(l, *width, *height, &member_backdrop(mem, laid.inside, behind), laid, font)
             }
-            (Piece::Block { laid: l, .. }, _) => render_with(l, font, &member_backdrop(mem, laid.inside)),
+            (Piece::Block { laid: l, .. }, _) => render_with(l, font, &member_backdrop(mem, laid.inside, behind)),
             _ => None,
         };
         let Some(picture) = picture else {

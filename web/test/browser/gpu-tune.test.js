@@ -115,7 +115,7 @@ describe('the Performance page’s stability and tuning', { skip }, () => {
     const { page, problems, context, calls } = await h.page({ api });
     await openCard(page, h.url);
     await until(page, () => !!document.querySelector('cd-gpu-tune [data-role="tune-absent"]'), undefined, 8000);
-    await page.locator('.gpu-tabs a', { hasText: 'Start and diagnostics' }).click();
+    await page.locator('.gpu-tabs a', { hasText: 'Diagnostics' }).click();
     await page.waitForSelector('cd-gpu-crashes');
     await page.waitForTimeout(2500);
     assert.deepEqual(calls.filter((c) => /^\/api\/gpu-(tune|test)/.test(c.path)).map((c) => c.path), [], 'no 404 to ask for');
@@ -204,7 +204,7 @@ describe('the Performance page’s stability and tuning', { skip }, () => {
     assert.equal(await text(goal('efficient').locator('[data-role="goal-figures"]')), 'core +90 MHz · limit 1950 MHz · −21 W');
     await goal('efficient').getByRole('button', { name: 'About this result' }).click();
     assert.equal(await text(tip.locator('[data-role="result-line"]')), 'core clock offset +90 MHz, core clock limit 1950 MHz · Full load: the same speed, 21 W less; a game at 60 fps: 21 W less.');
-    assert.match(await text(tip.locator('[data-role="result-when"]')), /^\d+ \w+, \d\d:\d\d$/);
+    assert.match(await text(tip.locator('[data-role="result-when"]')), /^(?:\d+ \w+|\w+ \d+), \d{1,2}:\d\d(?: [AP]M)?$/);
     assert.equal(await text(tip.locator('[data-role="voltage-line"]')), 'Every reading was held against 923 mV, the most this card used at stock.');
     await page.keyboard.press('Escape');
     await tip.waitFor({ state: 'detached' });

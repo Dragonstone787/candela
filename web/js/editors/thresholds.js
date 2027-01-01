@@ -384,8 +384,22 @@ export function thresholdsEditor(ctx) {
     return r;
   }
 
+  /**
+   * The rule `ready` describes (a ready-made one such as "On the beat"), added
+   * without selecting it unless it is there: the rule, or null at the limit.
+   */
+  function addReady(ready) {
+    const had = rules.find((r) => r.signal === ready.signal && r.event === ready.event);
+    if (had) return had;
+    if (rules.length >= MAX_RULES) { toast(tr('atMost', { max: MAX_RULES })); return null; }
+    const r = { enabled: true, ...clone(ready) };
+    rules.push(r);
+    changed({ list: true });
+    return r;
+  }
+
   return {
-    panel, listEl, start, inspector, renderList, showLive, addQuiet,
+    panel, listEl, start, inspector, renderList, showLive, addQuiet, addReady,
     get rules() { return rules; },
     get supported() { return supported; },
     /** The events of the rules, for the reaction picker: [{value, label}]. */

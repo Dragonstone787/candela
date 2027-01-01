@@ -926,3 +926,30 @@ fn keep_stopped_stops_the_program_again_until_it_gives_up() {
     assert_eq!(calls.borrow().len(), before);
     assert!(keep_stopped::set(&state, keep_stopped::Change { app: "explorer".into(), keep_stopped: true }).is_err());
 }
+
+/// Turned back on without administrator rights: the service stays off, and the
+/// choice with its record stays until the next start with them puts it back.
+#[test]
+fn what_couldnt_be_turned_back_on_is_kept_and_put_back_at_the_next_start() {
+    let state = app_state("on-later");
+    let mut pc = icue_pc();
+    let entries = ids(&pc, "iCUE");
+    let change = Change { app: "iCUE".into(), start_with_windows: false, entries, services: Some(ServiceChoice::Disabled) };
+    apply_with(&state, &pc, change).unwrap();
+    pc.admin = false;
+    let change = Change { app: "iCUE".into(), start_with_windows: true, entries: vec![], services: None };
+    let done = apply_with(&state, &pc, change).unwrap();
+    assert!(done["needs_admin"] == true && !done["failed"].as_array().unwrap().is_empty(), "{done}");
+    let kept = lock(&state.config).vendor_autostart.get("iCUE").cloned().unwrap();
+    assert!(!kept.keep_off && kept.services == ServiceChoice::Disabled, "{kept:?}");
+    assert!(kept.changed.iter().any(|r| matches!(r, Record::Service { .. })), "{kept:?}");
+    // The uninstaller's job says what needs the rights.
+    let restored = restore_all(&pc, &lock(&state.config).vendor_autostart);
+    assert!(restored.needs_admin && restored.failed.iter().all(|f| f.starts_with("iCUE: ")), "{restored:?}");
+    // With them, at the next start: back, and the choice forgotten.
+    pc.admin = true;
+    finish_turning_on(&state, &pc);
+    assert_eq!(pc.switch(Kind::Service, "CorsairService"), Switch::Service { start: 2, delayed: true });
+    assert!(lock(&state.config).vendor_autostart.is_empty());
+    assert!(restore_all(&pc, &BTreeMap::new()) == Restored::default());
+}

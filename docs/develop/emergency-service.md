@@ -41,6 +41,11 @@ The guard only writes to the service's log when it does something.
 over (`guard/records.rs`). The entry is written before the first command to the channel and removed when Candela lets go
 of the channel.
 
+Each entry is read for itself. One that this version can't read, because a newer version wrote it, stays in the file as
+it is. A file that can't be read at all is never trusted nor overwritten. At the start, after the rescue has had its own
+look at it, the service moves it aside as `fan-records.json.bad` and begins a new one. A write that fails is tried
+again with the next change, and meanwhile every page says so (`emergency_service` in `GET /api/status`).
+
 An entry says what to do with the channel: `hardware` if the user chose to hand it back when Candela stops, or if the
 channel can only be handed back, and `full` for all others. It also says how the driver can rescue the channel
 (`rescued_by`, see below). Entries from older versions don't have that, so they count as "not known". The guard leaves
@@ -184,4 +189,6 @@ While Setup or the uninstaller stop Candela and change its files, they hold a mu
 `Global\Candela.Guard.StandDown` (`app/candela-setup/src/win/procs.rs`). A guard that sees the mutex ends without doing
 anything. The service doesn't start a new guard, and `--hand-back-fans` does nothing either. The mutex only counts while
 somebody holds it and if it was made by this account, the administrators or the system. Other accounts can look at it
-but can't hold it.
+but can't hold it. One exception: when the uninstaller has to end a service by force (another account's, whose token it doesn't
+have), it lets go of the mutex, ends that service, waits up to 95 seconds for the guard's rescue, and then holds the
+mutex again before it deletes the files (`app/candela-setup/src/stopping.rs`).

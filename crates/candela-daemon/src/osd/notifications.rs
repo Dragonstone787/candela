@@ -122,7 +122,8 @@ impl Notifications {
 
     /// Keeps what a hotkey did, for the overlay to show.
     pub(super) fn say(&self, text: &str) {
-        let text = clip(&in_font(text, &Font::embedded()), MAX_TEXT);
+        let font = Font::embedded();
+        let text = clip(&in_font(text, &|c| font.can_draw(c)), MAX_TEXT);
         *lock(&self.note) = Some((text, Instant::now()));
     }
 
@@ -194,7 +195,7 @@ fn look(weak: &Weak<AppState>, generation: u64) {
         let problem = match looked {
             Ok(new) => {
                 let lang = Lang::of_screen(&lock(&state.config));
-                take(&state, new.into_iter().map(|n| readable(n, &font, lang)).collect());
+                take(&state, new.into_iter().map(|n| readable(n, &|c| font.can_draw(c), lang)).collect());
                 None
             }
             Err(p) => Some(p),
@@ -222,32 +223,33 @@ fn take(state: &AppState, new: Vec<Note>) {
     notifications.take(new);
 }
 
-/// `note` as the OSD can show it: only what its font can draw, cut to a card's
-/// length. What is in another script says no more than that it came.
-fn readable(note: Note, font: &Font, lang: Lang) -> Note {
-    let title = clip(&drawable(&note.title, font), MAX_TITLE);
-    let text = clip(&drawable(&note.text, font), MAX_TEXT);
+/// `note` as the OSD can show it: only what can be drawn (`can`: its font or the
+/// PC's, never an emoji), cut to a card's length. What is in a script no font on
+/// the PC has says no more than that it came.
+fn readable(note: Note, can: &impl Fn(char) -> bool, lang: Lang) -> Note {
+    let title = clip(&drawable(&note.title, can), MAX_TITLE);
+    let text = clip(&drawable(&note.text, can), MAX_TEXT);
     let nothing = title.is_empty() && text.is_empty();
     Note {
-        app: clip(&drawable(&note.app, font), MAX_TITLE),
+        app: clip(&drawable(&note.app, can), MAX_TITLE),
         title: if nothing { lang.of_text(&words::NEW_NOTE).into() } else { title },
         text,
         held_back: note.held_back,
     }
 }
 
-/// The lines of `text` without what `font` lacks (an emoji); nothing when that is
-/// most of its letters.
-fn drawable(text: &str, font: &Font) -> String {
+/// The lines of `text` without what can't be drawn (an emoji); nothing when that
+/// is most of its letters.
+fn drawable(text: &str, can: &impl Fn(char) -> bool) -> String {
     let (known, lost): (Vec<char>, Vec<char>) =
-        text.chars().filter(|c| c.is_alphabetic()).partition(|c| font.has(*c));
-    if lost.len() > known.len() { String::new() } else { in_font(text, font) }
+        text.chars().filter(|c| c.is_alphabetic()).partition(|c| can(*c));
+    if lost.len() > known.len() { String::new() } else { in_font(text, can) }
 }
 
-/// The lines of `text` without what `font` lacks.
-fn in_font(text: &str, font: &Font) -> String {
+/// The lines of `text` without what can't be drawn.
+fn in_font(text: &str, can: &impl Fn(char) -> bool) -> String {
     let line = |l: &str| {
-        let kept: String = l.chars().filter(|c| c.is_whitespace() || font.has(*c)).collect();
+        let kept: String = l.chars().filter(|c| c.is_whitespace() || can(*c)).collect();
         kept.split_whitespace().collect::<Vec<_>>().join(" ")
     };
     text.lines().map(line).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")

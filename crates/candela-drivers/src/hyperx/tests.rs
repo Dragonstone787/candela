@@ -2588,6 +2588,30 @@ fn the_dart_keeps_its_colour_reads_its_battery_and_wakes() {
 }
 
 #[test]
+fn the_darts_level_is_gone_while_it_sleeps_or_is_off() {
+    let io = MockIo::new();
+    io.push_reply(padded(vec![0x51, 0x00, 0x00, 0x03, 0x14, 0x00], 64));
+    let clock = manual_clock();
+    let (mut d, _) = open_on(KINGSTON, 0x16E1, &io, &clock).unwrap();
+    d.write_frame(&[rgb(1, 2, 3), rgb(1, 2, 3)]).unwrap();
+    assert_eq!(d.battery().map(|b| b.percent), Some(20), "level read");
+    // Switched off: a read goes unanswered, and the next one finds that.
+    advance(&clock, Duration::from_secs(60));
+    d.keepalive().unwrap();
+    assert_eq!(d.battery().map(|b| b.percent), Some(20), "one read may still be on its way");
+    advance(&clock, Duration::from_secs(60));
+    d.keepalive().unwrap();
+    assert_eq!(d.battery(), None, "device gone, no level");
+    // Back: its reply brings the level again; going to sleep takes it away.
+    io.push_reply(padded(vec![0x51, 0x00, 0x00, 0x03, 0x13, 0x00], 64));
+    d.keepalive().unwrap();
+    assert_eq!(d.battery().map(|b| b.percent), Some(19));
+    io.push_reply(padded(vec![0xFF, 0x03, 0x01, 0x00, 0x00, 0x00], 64));
+    d.keepalive().unwrap();
+    assert_eq!(d.battery(), None, "asleep");
+}
+
+#[test]
 fn battery_and_event_replies() {
     assert_eq!(
         variant_d::battery_reply(&[0x51, 0x00, 0x00, 0x03, 0x64, 0x00]),

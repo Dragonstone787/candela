@@ -26,6 +26,7 @@ import { highlight } from '../drawings.js';
 import { EDGE_COLORS } from '../lib/color.js';
 import { editHistory } from '../lib/edit-history.js';
 import * as P from '../lib/led-parts.js';
+import { formatNumber } from '../lib/i18n.js';
 import { zoneName } from '../lib/reading-names.js';
 import { debounce, enc, isObj } from '../lib/util.js';
 import { note, saveStateText } from '../ui.js';
@@ -35,9 +36,11 @@ import '../kit/button.js';
 import '../kit/help.js';
 import '../kit/number.js';
 import '../kit/segmented.js';
+import '../kit/switch.js';
 import { partArt } from './part-art.js';
 import { bar } from './part-picker.js';
 import { adapterText, nameOf, openText, partHelp, t, withCount, wrongText } from './port-words.js';
+import { setupWarning } from '../lib/device-words.js';
 
 /** @typedef {import('../lib/led-parts.js').Entry} Entry */
 /** @typedef {import('../lib/led-parts.js').Port} Port */
@@ -399,7 +402,7 @@ export class CdLedPorts extends CdElement {
         ${this.detect}</div>
       ${this.error ? html`<div class="lp-failed" role="alert"><span>${t('loadFailed', { why: this.error })}</span><cd-button small label=${t('tryAgain')} @click=${() => this.#load(true)}></cd-button></div>` : nothing}
       ${this.refused ? html`<div class="lp-note" role="alert">${icon('warn')}<span><strong>${t('notApplied')}</strong> ${this.refused}</span></div>` : nothing}
-      ${this.warnings.map((w) => note(w, 'warn'))}
+      ${this.warnings.map((w) => note(setupWarning(w), 'warn'))}
       ${this.ports && this.cat ? this.#ports.map((p) => this.#port(p)) : nothing}
       <cd-part-picker .to=${this.#to} .cat=${this.cat}
         @pick=${(/** @type {CustomEvent} */ e) => this.#picked(/** @type {any} */ (this.adding).port, e.detail)} @close=${() => { this.adding = null; }}></cd-part-picker>
@@ -432,7 +435,40 @@ export class CdLedPorts extends CdElement {
         <cd-button class="lp-add" small icon="plus" label=${t('add')} full-label=${`${t('add')}: ${zoneName(p.name)}`} ?disabled=${full || !p.max_leds}
           title=${full ? t('full', { n: most }) : ''} @click=${() => this.#open(p.port)}></cd-button></header>
       ${list.length || rest ? html`${this.#chain(p, list, rest)}${list.length ? this.#edit(p, list) : nothing}` : html`<p class="lp-empty">${t('empty')}</p>`}
+      ${this.#amps(p, p.fixed ? p.max_leds : used)}
     </section>`;
+  }
+
+  /**
+   * The current port `p` would give its `leds` LEDs in full white, against its
+   * rating where the maker names one; amber when over it, with the switch that keeps
+   * the port within it. Nothing for a port without LEDs.
+   * @param {Port} p @param {number} leds
+   */
+  #amps(p, leds) {
+    const rated = Number(p.rated_ma) > 0 ? Number(p.rated_ma) : null;
+    const keep = !!this.channels[p.port]?.keep_within;
+    if (!leds && !keep) return nothing;
+    const a = formatNumber(P.whiteAmps(leds), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const max = rated == null ? '' : formatNumber(rated / 1000, { maximumFractionDigits: 1 });
+    const over = rated != null && P.whiteAmps(leds) * 1000 > rated;
+    return html`<div class=${`lp-amps${over ? ' over' : ''}`}>
+      ${over ? icon('warn') : nothing}<span class="tnum">${rated == null ? t('amps', { a }) : t('ampsOf', { a, max })}</span>
+      <cd-help label=${t('ampsAbout', { port: zoneName(p.name) })} text=${t('ampsHelp')}></cd-help>
+      ${rated != null ? html`<span class="lp-grow"></span><cd-switch label=${t('keep', { max })} .checked=${keep}
+        @change=${(/** @type {any} */ e) => this.#keep(p.port, e.target.checked)}></cd-switch>` : nothing}
+    </div>`;
+  }
+
+  /** Port `port` kept within its rating, or not. @param {number} port @param {boolean} on */
+  #keep(port, on) {
+    this.#history.cut();
+    this.#show(this.channels.map((c, i) => {
+      if (i !== port) return c;
+      const { keep_within: _, ...rest } = c;
+      return on ? { ...rest, keep_within: true } : rest;
+    }));
+    this.#history.record(JSON.stringify(this.channels), null);
   }
 
   /** @param {Port} p @param {Entry[]} list @param {number} rest  The LEDs after them that are the controller's own run. */

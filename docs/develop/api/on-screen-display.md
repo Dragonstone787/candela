@@ -179,8 +179,8 @@ cards in all, but at least the latest one always shows.
     while such a layer shows.
   - They are kept in memory for up to 30 s and are in no log, file or answer. The pictures and `POST /api/osd/preview`
     show made-up ones.
-  - Letters the font lacks (emoji, and every script but Latin) are left out. A message of little else is
-    `New notification`.
+  - Letters the display's font lacks come from the PC's own fonts, as on the screens. Emoji and letters no font on
+    the PC has are left out. A message of little else is `New notification`.
 - `sound`: `"none"` (the default), `"windows"` or one of `GET /api/sounds`. It is played at `sound_volume` percent when
   Windows holds a notification back, since that comes without Windows' own sound. A notification that Windows shows
   doesn't play it, and neither do Candela's alerts, which have their own. A new `sound` that doesn't exist gets 400.

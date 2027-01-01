@@ -17,6 +17,7 @@ import { confirmDialog, note } from '../../ui.js';
 import { onThisPc, refreshStatus } from '../../shell.js';
 import { pawnioNotice } from '../../pawnio.js';
 import { panelFirmwareNotice } from '../screens.js';
+import { askForAdmin, canElevate, notAdminText } from '../../admin.js';
 
 const t = messages('devices.notices', {
   dontShow: 'Don’t show again',
@@ -115,7 +116,7 @@ export function mountNotices(root, signal) {
   function renderConflicts() {
     const list = Array.isArray(store.status?.conflicts) ? store.status.conflicts : [];
     const admin = store.status?.admin;
-    const key = JSON.stringify([list, admin]);
+    const key = JSON.stringify([list, admin, canElevate()]);
     if (conflictBox.dataset.key === key) return;
     conflictBox.dataset.key = key;
     const needsAdmin = admin === false;
@@ -138,12 +139,13 @@ export function mountNotices(root, signal) {
       ], 'warn'));
     }
     if (needsAdmin && here) {
-      const run = btn(t('runAdmin'), () => runAsAdmin(run), { sm: true, primary: true });
+      // An account that isn't an administrator gets no button: it can't work there.
+      const run = canElevate() ? btn(t('runAdmin'), () => runAsAdmin(run), { sm: true, primary: true }) : null;
       parts.push(note([
         h('strong', {}, t('noAdmin')),
-        h('span', {}, t('noAdminText')),
-        h('a', { href: '#/settings/general/autostart' }, t('startSettings')),
-        h('div', {}, run),
+        run ? h('span', {}, t('noAdminText')) : h('span', {}, notAdminText()),
+        run ? h('a', { href: '#/settings/general/autostart' }, t('startSettings')) : null,
+        run ? h('div', {}, run) : null,
       ], 'info'));
     }
     fill(conflictBox, h('div', { class: 'stack' }, parts));
@@ -218,7 +220,7 @@ export function mountNotices(root, signal) {
   async function runAsAdmin(button) {
     await busy(button, async () => {
       try {
-        await api.post('/api/admin', {}, { timeout: LONG_TIMEOUT });
+        await askForAdmin();
         toast(t('restarts'), { kind: 'ok', timeout: 6000 });
       } catch (e) { reportError(e, t('restartFailed')); }
     }, t('waiting'));

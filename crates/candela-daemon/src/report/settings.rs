@@ -81,6 +81,7 @@ const TEXTS: &[(&str, Show)] = &[
     ("/fans/*/*/before_profile/mode", Word),
     ("/fans/*/*/before_profile/preset", Word),
     ("/fans/*/*/combine", Word),
+    ("/fans/*/*/connected", Word),
     ("/fans/*/*/curve", Id),
     ("/fans/*/*/curves/*", Id),
     ("/fans/*/*/label", NAME),
@@ -167,6 +168,7 @@ const TEXTS: &[(&str, Show)] = &[
     ("/mqtt/ca_file", Path),
     ("/mqtt/discovery_prefix", NAME),
     ("/mqtt/host", Address),
+    ("/mqtt/known", Count),
     ("/mqtt/name", NAME),
     ("/mqtt/node_id", SERIAL),
     ("/mqtt/password", SECRET),
@@ -219,6 +221,7 @@ const TEXTS: &[(&str, Show)] = &[
     ("/thresholds", Count),
     ("/tray_temps/icon", Id),
     ("/tray_temps/sensors/*", Id),
+    ("/twins", Count),
     // What couldn't be read can be anything: [`section`] names the settings only.
     ("/unreadable", Count),
     ("/updates/channel", Word),

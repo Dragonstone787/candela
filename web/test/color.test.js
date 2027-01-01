@@ -13,7 +13,8 @@ test('hex colours', () => {
 
 test('palettes', () => {
   const stops = paletteStops([{ pos: 0, color: '#000000' }, { pos: 1, color: '#ffffff' }]);
-  assert.equal(sampleStops(stops, 0.5), '#808080');
+  // Half way in OKLab, as the LEDs show it (fixtures/palette-samples.json).
+  assert.equal(sampleStops(stops, 0.5), '#636363');
   assert.equal(sampleStops(stops, -1), '#000000');
   assert.equal(sampleStops(stops, 2), '#ffffff');
   assert.ok(paletteStops('rainbow').length > 2);

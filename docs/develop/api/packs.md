@@ -74,6 +74,11 @@ The header `x-candela-signature` has the code of the key.
 The answer is 400 without a name, with nothing in the pack, with more than it may hold, with a layout, scene, game,
 animation or area that isn't valid, or when the pictures don't fit.
 
+A value a screen or look follows goes out under its common name (`gpu.temp`) when one sensor alone gives that name
+here; another sensor of this PC comes with an empty place, to be chosen on the other PC. `GET /api/packs/common_names`
+answers `{"names": {"<sensor id>": "gpu.temp"}}`, so that the web interface treats looks, in a pack and in a look file,
+as the service treats screens.
+
 ## Opening one
 
 `POST /api/packs/read` with the pack as the body says what it holds and changes nothing:

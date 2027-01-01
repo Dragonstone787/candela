@@ -582,15 +582,20 @@ fn report_descriptor(dev: &hid_util::HidHandle) -> Result<Vec<u8>, String> {
     Ok(desc)
 }
 
+/// A reason a device is left alone in plain words; the details (what of its
+/// description it lacks) go to the log, for a report.
+pub(crate) fn left_alone(detail: impl std::fmt::Display) -> String {
+    tracing::info!("Corsair peripheral left alone: {detail}");
+    "it answers in a way Candela doesn't know, so it is left alone".into()
+}
+
 /// The newer protocol's message length S: the output report without report id of
 /// the FF42 collection (3.2).
 fn newer_len(desc: &[u8]) -> Result<usize, String> {
     match output_len(desc, 0, |p| p == PAGE_NEWER)? {
         Some(len) if len >= gate::MIN_LEN => Ok(len),
-        Some(len) => Err(format!("its FF42 output report is only {len} bytes long")),
-        None => {
-            Err("its FF42 collection has no output report without a report id (section 3.2)".into())
-        }
+        Some(len) => Err(left_alone(format!("its FF42 output report is only {len} bytes long"))),
+        None => Err(left_alone("its FF42 collection has no output report without a report id (section 3.2)")),
     }
 }
 
@@ -615,9 +620,8 @@ fn void_lens(desc: &[u8], leds: u8) -> Result<gate::Void, String> {
 fn model_for(vid: u16, pid: u16, entry_pid: Option<u16>) -> Result<&'static Model, String> {
     let id = entry_pid.unwrap_or(pid);
     if models::never_opened(vid, pid) || models::never_opened(VID, id) {
-        return Err(format!(
-            "{vid:04x}:{pid:04x} is not a device this driver may open (section 2.10 of its description)"
-        ));
+        tracing::info!("{vid:04x}:{pid:04x} is never opened (section 2.10 of the description)");
+        return Err(format!("{vid:04x}:{pid:04x} is a device this driver never opens"));
     }
     let model = if (vid, pid) == (VID, id) { models::find(id) } else { models::find_for_rule(id) };
     model.ok_or_else(|| format!("no Corsair peripheral with id 1b1c:{id:04x}"))
@@ -812,7 +816,7 @@ fn open_report02(
             .map(|(d, notes)| (Box::new(d) as Box<dyn candela_core::Device>, notes));
         }
     }
-    Err("its FF42:0001 collection has no output report 02 (section 3.4); Candela leaves it alone".into())
+    Err(left_alone("its FF42:0001 collection has no output report 02 (section 3.4)"))
 }
 
 fn open_void(api: &HidApi, info: &hidapi::DeviceInfo, model: &'static Model) -> Built {

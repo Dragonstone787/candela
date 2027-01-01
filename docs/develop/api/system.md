@@ -129,6 +129,10 @@ drivers and change what starts with Windows.
     DeepCool's apps and a few others.
   - `on`: an entry Candela can switch starts it now.
   - `keep_off`: the user turned Start with Windows off, and Candela keeps it off (see `POST /api/conflicts/autostart`).
+    Candela keeps its record of what it switched off until every part is back on, so a turn-on that needed
+    administrator rights finishes at the next start. The uninstaller runs `candela.exe --restore-startups`, which turns
+    every recorded entry and service back on, prints `FAILED <program>: <entry>: <why>` for each one it couldn't, and
+    exits with 2 when some need administrator rights (the uninstaller then runs it once more elevated).
   - `services`: `manual` or `disabled`, for its services while it is off. `has_services`: it has some Candela can
     switch.
   - `admin_needed`: Candela runs without administrator rights and some entry needs them.
@@ -208,7 +212,9 @@ app's Run entry and the setting `tray_icon` (saved), and `true` also starts the 
 
 Creating or deleting the login task needs administrator rights. Without them Candela runs itself once more with them,
 which Windows asks the user for. If the user declines, the answer is 400 and nothing changes. The task is registered
-through the Task Scheduler's API from its definition in memory.
+through the Task Scheduler's API from its definition in memory. Afterwards Candela looks whether this account has the
+task on and starting this copy, and answers 400 with the reason if not, since the prompt may have run as another
+account.
 
 Choosing a mode again repairs it. A disabled task is created again, a switched-off entry is switched back on, and a task
 or entry starting another copy, or one whose program can't be read, is pointed at this one.
@@ -284,9 +290,15 @@ being handed back.
   [Other versions](#other-versions)), `downloading` (with `progress` 0..1), `installing` or `restarting` (installed; the
   service shuts down and the new version starts with the same command line).
 - `available`: the newest release of `repo` that is newer than this build and has this platform's `package`, else
-  `null`. It follows the channel (see [Settings](settings.md#settings)): releases only, or pre-releases too. Versions
+  `null`. It follows the channel (see [Settings](settings.md#settings)): releases only, or pre-releases too. A check reads
+  GitHub's last 20 releases, and the last 100 when none of those is on the channel (a stable release behind many betas). Versions
   compare by semver's rules (`rc.10` comes after `rc.9`).
 - `error`: the last check's or install's failure. `updated_from`: the version this run replaced.
+- A download that breaks off stays in the download folder, and the next try asks GitHub only for the rest (`Range`).
+  The checksum and the signature judge the whole file as before: if one that was gone on with doesn't match, it is
+  deleted and fetched whole. A version whose download failed (no connection, a download that broke off or doesn't
+  match) is tried again on its own after 1, 6 and 24 hours, then once a day. A version whose install failed after the
+  download isn't tried again on its own in this run.
 - GitHub is asked without an account, so it allows 60 requests an hour for the whole internet connection, other
   programs and computers on it included. When they are used up (403 or 429), `error` says so and when it works again if
   GitHub tells, and no request goes to GitHub before then. A running Candela asks about six times a day: the check at

@@ -1,5 +1,5 @@
 // @ts-check
-// Audio (docs/design/ui-plan.md 8.12): the PC's sound on one overview page, in
+// Audio (docs/develop/website.md, "The pages"): the PC's sound on one overview page, in
 // rows that share their columns (name, level, Me, Stream, state, the end), so
 // the levels, the sliders and their numbers line up down the page:
 //
@@ -61,7 +61,7 @@ import { isObj } from '../lib/util.js';
 import { formatNumber, language, messages } from '../lib/i18n.js';
 import { soundStatus } from '../lib/service.js';
 import { chosenSources, levelOf, sourceRows, sourcesSummary, toggleSource } from '../lib/audio-sources.js';
-import { audioHref, audioView, chosenDevice, deviceGroups, deviceHref, effectsState, findRow, isWaveMic, overviewDevices } from '../lib/audio.js';
+import { audioHref, audioView, chosenDevice, deviceGroups, deviceHref, effectsState, findRow, isWaveMic, levelsQuery, overviewDevices } from '../lib/audio.js';
 import { PLUGIN_ACTIONS, clippingText, inputPeakDb, isInstalled, moduleOffered } from '../lib/micfx.js';
 import { linkedDevice, linkedHref } from '../lib/audio-apps.js';
 import { poll } from '../ui.js';
@@ -299,6 +299,7 @@ class CdAudio extends CdElement {
     devices: { state: true },
     error: { state: true },
     measure: { state: true },
+    measureOne: { state: true },
     stage: { state: true },
     mode: { state: true },
   };
@@ -313,7 +314,7 @@ class CdAudio extends CdElement {
   #turn = 0;
   /** The device whose settings are open, so another one starts at its chain's first stage. */
   #shown = '';
-  /** The levels were turned on by a microphone's settings opening (not by Show levels): they stop when they close. */
+  /** The one level was turned on by a microphone's settings opening (not by Show level): it stops when they close. */
   #autoMeasure = false;
   /** Hide level was pressed with a microphone's settings open: they don't start by themselves again while the page lives. */
   #measureHidden = false;
@@ -331,8 +332,10 @@ class CdAudio extends CdElement {
     /** GET /api/audio/devices. @type {Record<string, any> | null} */
     this.devices = null;
     this.error = '';
-    /** Whether the microphones' levels show (measuring opens them). */
+    /** Whether the microphones' levels show (measuring opens them), all but those on Bluetooth. */
     this.measure = false;
+    /** The one microphone whose level shows besides, by its id ('' none): opens that one only. */
+    this.measureOne = '';
     /** The stage of the chain whose editor shows in the open settings ('' the first). */
     this.stage = '';
     /** How a device's effects show: Simple or Advanced, remembered in this browser. @type {'simple' | 'advanced'} */
@@ -439,7 +442,7 @@ class CdAudio extends CdElement {
   async #readLevels() {
     let d;
     try {
-      d = await api.get(`/api/audio/devices${this.measure ? '?inputs=true' : ''}`);
+      d = await api.get(`/api/audio/devices${levelsQuery(this.measure, this.measureOne)}`);
     } catch (e) {
       d = e?.missing ? { missing: true } : { supported: false, error: e?.message };
     }
@@ -608,10 +611,32 @@ class CdAudio extends CdElement {
   /** Shows the inputs' levels, or stops (measuring opens the microphones). */
   #toggleMeasure() {
     this.measure = !this.measure;
-    this.#autoMeasure = false;
-    if (!this.measure && this.#open()?.kind === 'input') this.#measureHidden = true;
+    if (!this.measure) {
+      this.measureOne = '';
+      this.#autoMeasure = false;
+      if (this.#open()?.kind === 'input') this.#measureHidden = true;
+    }
     this.#wake?.();
     this.#levels?.now();
+  }
+
+  /** Shows one microphone's level, or stops (opens that one only). @param {ListedDevice} r */
+  #toggleOne(r) {
+    const on = !this.#measuring(r);
+    if (on) this.measureOne = r.id;
+    else {
+      this.measureOne = '';
+      if (!r.bluetooth) this.measure = false;
+      if (this.#open()?.id === r.id) this.#measureHidden = true;
+    }
+    this.#autoMeasure = false;
+    this.#wake?.();
+    this.#levels?.now();
+  }
+
+  /** Whether a microphone's level is measured. @param {ListedDevice} r */
+  #measuring(r) {
+    return this.measureOne === r.id || (this.measure && !r.bluetooth);
   }
 
   /**
@@ -623,12 +648,12 @@ class CdAudio extends CdElement {
   #measureMicrophone(dev) {
     const wants = !!dev && dev.kind === 'input' && dev.connected && here() && !this.#measureHidden
       && !!this.devices && !this.devices.missing && this.devices.supported !== false;
-    if (wants && !this.measure) {
-      this.measure = true;
+    if (wants && !this.#measuring(/** @type {ListedDevice} */ (dev))) {
+      this.measureOne = /** @type {ListedDevice} */ (dev).id;
       this.#autoMeasure = true;
       queueMicrotask(() => { this.#wake?.(); this.#levels?.now(); });
-    } else if (!wants && this.#autoMeasure && this.measure) {
-      this.measure = false;
+    } else if (this.#autoMeasure && (!wants || this.measureOne !== dev?.id)) {
+      this.measureOne = '';
       this.#autoMeasure = false;
     }
   }
@@ -657,7 +682,7 @@ class CdAudio extends CdElement {
 
   /** Whether a device's level shows: connected, and a microphone only while measured. @param {ListedDevice} r */
   #metered(r) {
-    return r.connected && (r.kind === 'output' || this.measure);
+    return r.connected && (r.kind === 'output' || this.#measuring(r));
   }
 
   /**
@@ -742,6 +767,14 @@ class CdAudio extends CdElement {
     this.#toggle(r);
   }
 
+  /** Show level for one microphone: opens that one only. @param {ListedDevice} r */
+  #measureOne(r) {
+    const on = this.#measuring(r);
+    return html`<cd-button class="au-measure-one" small ghost label=${on ? t('hideLevel') : t('showLevel')}
+      full-label=${on ? t('hideLevel') : t('showLevelFull')} pressed=${on ? 'true' : 'false'}
+      data-role="audio-measure-one" @click=${() => this.#toggleOne(r)}></cd-button>`;
+  }
+
   /**
    * One of the two facts: the output you hear on, or the microphone that is
    * your voice; its name, Show level (a microphone's) and Settings, its level,
@@ -756,10 +789,7 @@ class CdAudio extends CdElement {
       return html`<article class=${`au-fact ${which} empty`} data-role=${`au-${which}`}><h2 class="au-fact-key">${key}</h2>
         <p class="settings-muted">${which === 'heard' ? t('noOutput') : t('noInput')}</p></article>`;
     }
-    const measure = r.kind === 'input' && r.connected && this.#canMeasure()
-      ? html`<cd-button class="au-measure-one" small ghost label=${this.measure ? t('hideLevel') : t('showLevel')}
-          full-label=${this.measure ? t('hideLevels') : t('showLevelFull')} pressed=${this.measure ? 'true' : 'false'}
-          data-role="audio-measure-one" @click=${() => this.#toggleMeasure()}></cd-button>` : nothing;
+    const measure = r.kind === 'input' && r.connected && this.#canMeasure() ? this.#measureOne(r) : nothing;
     const inStream = which === 'voice' && this.mixes.installed()
       ? html`<span class="au-fact-item" data-role="au-in-stream">${this.mixes.voiceId() === r.id ? t('inStream') : t('notInStream')}</span>` : nothing;
     const status = [r.default ? t('default') : '', r.connected ? '' : t('notConnected')].filter(Boolean).join(' · ');
@@ -880,7 +910,7 @@ class CdAudio extends CdElement {
         </div>
         <div class="au-level">${r.connected ? levelBar(r.level, r.name, this.#metered(r)) : nothing}</div>
         <div class="au-dev-state">${this.#fxWords(r)}</div>
-        <div class="au-end">${this.#opener(r, open)}</div>
+        <div class="au-end">${r.kind === 'input' && r.bluetooth && this.measure && r.connected && this.#canMeasure() ? this.#measureOne(r) : nothing}${this.#opener(r, open)}</div>
       </li>
       ${open ? html`<li class="au-open-panel">${this.#panel(r)}</li>` : nothing}`;
   }

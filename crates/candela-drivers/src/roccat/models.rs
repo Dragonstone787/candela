@@ -322,14 +322,14 @@ pub(crate) const NEVER_OPEN: &[(u16, u16, &str)] = &[
     (
         TURTLE_BEACH,
         0x5009,
-        "the second Turtle Beach Vulcan II TKL Pro, whose frame layout isn't described",
+        "a newer Turtle Beach Vulcan II TKL Pro: how its keys are lit isn't known",
     ),
     (
         ROCCAT,
         0x305C,
         "the Vulcan 80 AIMO, a first-generation keyboard",
     ),
-    (TURTLE_BEACH, 0x501D, "a Turtle Beach board no source names"),
+    (TURTLE_BEACH, 0x501D, "a Turtle Beach keyboard nobody has named yet"),
     (ROCCAT, 0x303E, "the Horde AIMO, which speaks another protocol"),
     (TURTLE_BEACH, 0x503A, "the Turtle Beach KP7 keypad, which speaks another protocol"),
     (ROCCAT, 0x30D4, "the Arvo, an older keyboard with another protocol"),
@@ -386,8 +386,8 @@ pub(crate) const NEVER_OPEN: &[(u16, u16, &str)] = &[
 const UPDATING: &str = "a ROCCAT device whose firmware is being updated";
 /// Section 17.4: E lights it after page-selector writes, O after a stored write, and
 /// both stay forbidden (17.7).
-const KONE_XP: &str = "the Kone XP mouse: no source lights it with the switch and frames alone, and \
-    the ways the sources use are forbidden (a stored write, the page selector); it needs a test on a mouse";
+const KONE_XP: &str = "the Kone XP mouse: the known ways to light it also change what is saved on \
+    it; it needs a test on a mouse";
 /// Section 17.3 and question M4: the grey, white and black models.
 const KOVA: &str = "a Kova mouse: its live colour comes from one source only, and the same \
     message carries bytes that may change the mouse's own settings";

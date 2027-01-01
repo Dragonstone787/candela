@@ -20,6 +20,11 @@ At the start, only the frame loads. Search, the More sheet on phones and the ele
 needed. A page's address works before the page has loaded, and the old page stays until the new one is ready. If a
 module can't be loaded, for example because the service was updated, Candela says so and offers to reload.
 
+A new address starts at the top. While one scrolls, the router writes the scroll position and the focused control into
+the history entry's `view`, four times a second at most (`keepView()` in `js/core.js`). Back and Forward put both back
+once the page is long enough, two seconds at most, and a scroll or key of the user's on the way ends the wait. Code that
+changes the address with `history.replaceState` passes `history.state` on, so this stays.
+
 If the mouse or the keyboard rests on a link for 65 ms, its page starts loading (`preloadOnIntent()`). In the search,
 the page of the selected result loads ahead too. Nothing loads just because the browser has nothing to do. If there's
 unsaved work, Candela asks about it once the next page has loaded.
@@ -38,6 +43,10 @@ The frame is in `js/shell/` and `css/shell.css`, and `startShell()` in `js/shell
 | under 600 px | Top bar and tab bar | 16 px |
 | from 600 px | Narrow rail, 84 px | 24 px |
 | from 1100 px | Side navigation, 240 px | 32 px |
+
+In a window under 1000 px high the narrow rail shows its icons without names, which its tooltip shows (`SHORT_RAIL`
+in `js/shell/app.js`), and under 760 px its rows are lower still. If a navigation must scroll anyway, `CdNav` marks it
+with `data-more` while more of it lies below, and its lower edge fades.
 
 `NAV` in `js/shell/pages.js` has the icon of each page, the key that opens it after G, and its `section` (`hardware`,
 `system`, `automation`), or `foot: true` if it's at the bottom next to Settings. The names are in `js/shell/words.js` as
@@ -101,7 +110,10 @@ The groups are `pages`, `devices`, `sensors`, `settings` and `actions`. If you r
 again, it replaces the first one. That's also how a page can replace the frame's own providers from
 `js/shell/providers.js`.
 
-The words can be in any order, and each one has to match the start of a word (`js/lib/search.js`).
+The words can be in any order, and each one has to match the start of a word (`js/lib/search.js`). The best result
+stands alone on top and is chosen, so Enter opens it. The groups follow in the order of their best result (`arrange()`
+in `js/shell/search.js`). A reading found by search opens `#/monitor/reading/<id>`, which opens its card and marks its
+row, and an item's `copy` gives it a Copy button and Ctrl+C.
 
 ## Context menus
 

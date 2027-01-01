@@ -69,6 +69,24 @@ pub struct Screens {
     worker: Sender<Cmd>,
 }
 
+/// The lasting id of the monitor shown on display `name` (`\\.\DISPLAY2`): the
+/// device path of the first monitor on it, as the service's displays have it;
+/// empty when Windows gives none.
+fn lasting_id(name: &str) -> String {
+    use windows::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
+    use windows::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
+    use windows::core::PCWSTR;
+    let wide: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
+    let mut device = DISPLAY_DEVICEW { cb: size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+    // SAFETY: `wide` ends in a 0 and outlives the call; `device` is ours, its size set.
+    let found = unsafe { EnumDisplayDevicesW(PCWSTR(wide.as_ptr()), 0, &mut device, EDD_GET_DEVICE_INTERFACE_NAME) };
+    if !found.as_bool() {
+        return String::new();
+    }
+    let id = &device.DeviceID;
+    String::from_utf16_lossy(&id[..id.iter().position(|&c| c == 0).unwrap_or(id.len())])
+}
+
 /// The monitors there are now, as the app sees them and as handles.
 fn read_monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<(Monitor, MonitorHandle)> {
     let primary = target.primary_monitor().and_then(|m| m.name());
@@ -79,6 +97,7 @@ fn read_monitors(target: &EventLoopWindowTarget<UserEvent>) -> Vec<(Monitor, Mon
             let size = handle.size();
             let monitor = Monitor {
                 primary: primary.as_deref() == Some(name.as_str()),
+                id: lasting_id(&name),
                 name,
                 width: size.width,
                 height: size.height,
@@ -210,10 +229,12 @@ impl Screens {
                 continue;
             };
             if let Some(p) = cx.places.iter_mut().find(|p| p.screen == s.screen)
-                && (p.monitor.as_str(), p.width, p.height) != (s.monitor.as_str(), m.0.width, m.0.height)
+                && (p.monitor.as_str(), p.width, p.height, p.monitor_id.as_str())
+                    != (s.monitor.as_str(), m.0.width, m.0.height, m.0.id.as_str())
             {
                 p.monitor.clone_from(&s.monitor);
                 (p.width, p.height) = (m.0.width, m.0.height);
+                p.monitor_id.clone_from(&m.0.id);
                 changed = true;
             }
             if cover && !s.window.is_minimised() && s.window.place() != Some(rect_of(&m.1)) {
@@ -228,16 +249,32 @@ impl Screens {
                 let Some(w) = list.windows.iter().find(|w| w.id == place.screen) else {
                     continue;
                 };
-                let Some(monitor) = screens::remembered_monitor(&self.monitors, &place) else {
+                let Some(monitor) = screens::remembered_monitor(&self.monitors, &place).cloned() else {
                     continue;
                 };
                 let Some((_, handle)) = handles.iter().find(|(m, _)| m.name == monitor.name) else {
                     continue;
                 };
-                if let Err(e) = self.open(cx, w, handle, &place.monitor) {
+                if let Err(e) = self.open(cx, w, handle, &monitor.name) {
                     // Not again every few seconds: the menu shows it anew.
                     log!("cannot show dashboard window {}: {e}", w.id);
                     cx.places.retain(|p| p.screen != place.screen);
+                    changed = true;
+                    continue;
+                }
+                // Found by its id under another number or size, or remembered before
+                // there were ids: remembered as it is now.
+                let now = ScreenPlace {
+                    monitor: monitor.name.clone(),
+                    width: monitor.width,
+                    height: monitor.height,
+                    monitor_id: monitor.id.clone(),
+                    ..place.clone()
+                };
+                if now != place
+                    && let Some(p) = cx.places.iter_mut().find(|p| p.screen == place.screen)
+                {
+                    *p = now;
                     changed = true;
                 }
             }
@@ -289,6 +326,7 @@ impl Screens {
             monitor: monitor.to_string(),
             width: m.width,
             height: m.height,
+            monitor_id: m.id.clone(),
         };
         let changed = match cx.places.iter_mut().find(|p| p.screen == screen) {
             Some(p) if *p == place => false,

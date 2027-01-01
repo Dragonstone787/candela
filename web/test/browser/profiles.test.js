@@ -1,9 +1,8 @@
-// The Profiles page (pages/profiles.js, lib/profiles.js, docs/design/ui-plan.md
-// 8.9) in the whole website: one grid of equal tiles, the running one first,
-// each with its four places (layers, fan channels, cards, the rule that chooses
-// it) and Run; a tile's side sheet at its own address (back, reload, replace,
-// close, a name that isn't there, a profile called "automatic"); new, duplicate,
-// rename and delete, held back for the profile that runs or is chosen; the rules
+// The Profiles page (pages/profiles.js, lib/profiles.js, docs/develop/website.md, "The pages") in
+// the whole website: one grid of equal tiles, the running one first, each with its four places
+// (layers, fan channels, cards, the rule that chooses it) and Run; a tile's side sheet at its own
+// address (back, reload, replace, close, a name that isn't there, a profile called "automatic");
+// new, duplicate, rename and delete, held back for the profile that runs or is chosen; the rules
 // under the grid, each saved at once (add, edit, on and off, reorder by drag and
 // by keyboard, remove, Undo, a failed save); a full-screen game, a device and the
 // microphone as what a rule waits for; nothing but Default; 390 px.
@@ -115,6 +114,14 @@ function service({ profiles = ['Default', 'Night', 'Race', 'Work', 'automatic'],
       if (state.selected === name) state.selected = to;
       return { ok: true, name: to };
     }
+    if (method === 'POST' && what === 'duplicate') {
+      const to = String(body?.to || '').trim();
+      if (state.profiles.includes(to)) return reply(409, { error: `a profile named "${to}" exists already` });
+      state.profiles = [...state.profiles, to];
+      scenes[to] = scenes[name];
+      if (settings[name]) settings[to] = settings[name];
+      return { ok: true, name: to };
+    }
     if (method === 'DELETE' && !what) { state.profiles = state.profiles.filter((n) => n !== name); return { ok: true }; }
     return reply(404, { error: 'not here' });
   };
@@ -137,7 +144,7 @@ function service({ profiles = ['Default', 'Night', 'Race', 'Work', 'automatic'],
     '/api/alerts': () => ({ alerts: [{ id: 'a1', name: 'CPU too hot', title: 'CPU too hot', profile: 'Movie' }, { id: 'a2', name: 'Pump', title: 'Pump stalled', profile: null }] }),
   });
   const api = new Proxy(base, {
-    get: (t, k) => (typeof k === 'string' && /^\/api\/profiles\/[^/]+(\/(settings|activate|rename))?$/.test(k) && k !== '/api/profiles/import' ? profile : t[/** @type {any} */ (k)]),
+    get: (t, k) => (typeof k === 'string' && /^\/api\/profiles\/[^/]+(\/(settings|activate|rename|duplicate))?$/.test(k) && k !== '/api/profiles/import' ? profile : t[/** @type {any} */ (k)]),
   });
   return { api, state, patches, settings };
 }
@@ -458,8 +465,9 @@ describe('Profiles', { skip }, () => {
     assert.equal(await dlg.getByRole('textbox', { name: 'Name of the copy' }).inputValue(), 'Night copy');
     await dlg.getByRole('button', { name: 'Duplicate' }).click();
     await until(page, () => location.hash === '#/profiles/Night%20copy');
-    assert.deepEqual(written().slice(1), ['PUT /api/profiles/Night copy', 'PUT /api/profiles/Night copy/settings']);
-    assert.deepEqual(calls.find((c) => c.method === 'PUT' && c.path.endsWith('/settings'))?.body, { fans: { hub: { p1: { mode: 'fixed', duty: 40 }, p2: { mode: 'fixed', duty: 40 } } }, gpu: { g1: 'quiet' } });
+    // Copied on the service in one step, so a device that isn't plugged in doesn't stop it.
+    assert.deepEqual(written().slice(1), ['POST /api/profiles/Night/duplicate']);
+    assert.deepEqual(calls.find((c) => c.path.endsWith('/duplicate'))?.body, { to: 'Night copy' });
 
     // Rename in the sheet: a taken name is refused, then Race is "Racing", its rule too.
     await page.goto(`${h.url}/#/profiles/Race`);

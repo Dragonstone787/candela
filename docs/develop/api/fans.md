@@ -31,7 +31,7 @@ over them, without changing them (see [Profiles](profiles.md): fans and graphics
   "tick_age_s": 0.4,
   "channels": [
     { "device": "virtual:aio", "device_name": "Galahad II LCD", "channel": "pump", "name": "Pump",
-      "label": null, "kind": "pump", "fans": 1, "has_rpm": true,
+      "label": null, "connected": null, "pump_header": true, "kind": "pump", "fans": 1, "has_rpm": true,
       "rpm": 2650, "duty": 60.0, "temp": 52.0, "state": "ok", "error": null,
       "off": null, "no_test": null, "preset_sensors": ["cpu.temp"],
       "measured": { "at": 1798106400, "controller": "Galahad II LCD", "fans": 1, "fits": true,
@@ -58,9 +58,11 @@ Channels come in device order, and `device_name` is the user's name for the devi
 since fan control last ran its channels, or `null` before its first run. Fan control runs about once a second, so a
 value that keeps growing means it has stopped.
 
-- `label`: the user's name for the channel ("Front intake"), or `null`. `name` is the device's own ("Port 1"). A fan
-  channel whose `label` names a pump ("Pump", "Pompe", "Bomba") counts as one: `kind` is `pump`, `limits.floor` is 50
-  unless its own is higher, and it gets the pump presets and defaults. A stalled one is driven at 100 % only once it
+- `label`: the user's name for the channel ("Front intake"), or `null`. `name` is the device's own ("Port 1").
+- `connected`: what the user says is plugged in, `fan` or `pump` ("Connected here"), or `null`. A fan channel with
+  `pump`, or without a choice and a `label` that names a pump ("Pump", "Pompe", "Bomba"), counts as one: `kind` is
+  `pump`, `limits.floor` is 50 unless its own is higher, and it gets the pump presets and defaults. `fan` doesn't make
+  a pump channel a fan: `pump_header` is `true` for a channel its device itself calls a pump's. A stalled one is driven at 100 % only once it
   has read more than 0 rpm since the start, since a header without a speed signal reads 0 all along.
 - `fans`: how many fans are on the channel. A pump has 1. A hub port has the count set in the hub's options, 0 when
   there are none.
@@ -76,7 +78,7 @@ value that keeps growing means it has stopped.
   - `unmanaged`: not under Candela's control.
   - `ok`.
   - `fallback`: the sensor has had no fresh value for 3 s, so the channel runs at `fallback_duty`. A reading counts as
-    fresh for up to 3 s, so this can be 6 s after the last one. A curve with no value yet since Candela took the channel
+    fresh for up to 3 s (a value pushed with `POST /api/signals` for its own `ttl`), so this can be 6 s after the last one. A curve with no value yet since Candela took the channel
     over, or since fan control's rounds stopped for more than 10 s (a sleep), waits those 3 s for its first one and asks
     for nothing meanwhile. While all of a channel's curves wait, nothing is sent: the state is `ok` and `duty` is what
     the device reports. The too-hot override doesn't wait.
@@ -112,9 +114,9 @@ value that keeps growing means it has stopped.
   is ever sent.
 - `limits.can_stop`: the channel may be sent 0 %, so its fans stop if they can.
 - `limits.can_hand_back: false`: nothing takes over when Candela lets go of the channel. The Commander Pro keeps the
-  last duty, and the wireless SL-INF is no longer refreshed. That's why mode `hardware` is refused there and `on_exit`
-  defaults to `duty` at 100 %. If `on_exit: "hardware"` is already saved, for example copied from another fan, it
-  becomes that default.
+  last duty, and the wireless SL-INF keeps it or goes to a speed of its own. That's why mode `hardware` is refused there
+  and `on_exit` defaults to `duty` at 100 %. If `on_exit: "hardware"` is already saved, for example copied from another
+  fan, it becomes that default.
 - `limits.only_hands_back: true`: the device always takes the channel back by itself, so `on_exit` is always `hardware`
   there and `exit_duty` isn't kept.
 - `limits.left_at_full: true`: the driver always leaves the channel at full speed when Candela lets go, as it does with
@@ -130,6 +132,13 @@ value that keeps growing means it has stopped.
   - `config`: the settings in force, as for `config`. It's `null` while they don't fit, for example because a shared
     curve was deleted. The channel's own settings run then, and `lost` is `true`.
 
+`missing` lists fan controllers that have saved settings (a speed or a name for one of their fans) but aren't there
+for 60 s: not found, or found but not opened (`error` says why). Each has `device`, `device_name`, `error` and its
+`channels` (`channel`, `label`, `managed`). Graphics cards and devices turned off don't count. `DELETE
+/api/fans/{device}` (from this PC only) deletes the saved fan settings of one listed there, so it and its alert go, and
+answers `{"ok": true}`. While the device is there it answers 409 "the device is there, so its fan settings stay", for
+a device without fan settings 404.
+
 `sensors` lists what a curve can follow, with current values, in this order:
 
 - the friendly temperature signals: `cpu.temp` ("CPU"), `gpu.temp`, `gpu.hotspot`, `gpu.vram_temp` and `wireview.temp`
@@ -139,7 +148,9 @@ value that keeps growing means it has stopped.
 - every temperature sensor of the hardware monitor (`sensor:<id>`, named "hardware · label")
 - other signals a channel uses, with `value: null` while they have none
 
-Any signal name works as a sensor, `POST /api/signals` values too. `presets` is `false` for a sensor a preset doesn't
+A published signal also has `range`, its usual span (`gpu.power` 0 to 600 W), which the website takes for the axis of a
+curve on it. For a reading without one in another unit than °C or %, it takes the highest of the last day from the
+history. Any signal name works as a sensor, `POST /api/signals` values too. `presets` is `false` for a sensor a preset doesn't
 run on (see below).
 
 `presets` are Quiet, Balanced, Performance and Full speed, as curves on the CPU temperature (`sensor`). Each exists for
@@ -166,6 +177,7 @@ device or channel returns 404.
 |---|---|---|
 | `mode` | `unmanaged` | `unmanaged`, `hardware` (hand back to the motherboard or the device's own control), `fixed`, `preset`, `curve` |
 | `label` | `null` | up to 64 characters; `""` clears it |
+| `connected` | `null` | `fan` or `pump`: what is plugged in; `null` goes by `label` |
 | `duty` | 50 (pumps 70) | `fixed` mode, 0-100 % |
 | `preset` | `balanced` | a preset id of the channel's kind |
 | `sensor` | `cpu.temp` | a signal name (1-128 characters) for `preset` and `curve` |
@@ -252,6 +264,10 @@ measurement, for every mode but `unmanaged` and `hardware`.
   changes are smoothed over `response_s`. The first command after Candela takes a channel, a fallback and a stalled
   pump's 100 % apply at once. Settings apply when they are saved, so while a curve is being dragged in an editor, send
   it only on Apply.
+- **Steady channels.** Each new speed can be seen in the lighting of Lian Li's wireless fans, so a curve that only
+  hovers doesn't move them. They run at the average of the last 30 s and get a new speed once that is more than 5 %
+  away, a lower one at most once a minute. 15 % more than they run at goes out at once, and more than 5 % after ten
+  seconds. A fixed speed, a lost sensor, a critical temperature and a test run apply as on any other channel.
 - **Exit settings.** When Candela stops managing a channel, it leaves the channel at its exit setting. By default fans
   go back to the motherboard and pumps to 100 %. This happens when the mode goes back to `unmanaged` (then nothing more
   is sent), when the service stops, when the device is disabled, handed back (see [Hand

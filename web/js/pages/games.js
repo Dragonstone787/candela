@@ -4,7 +4,7 @@
 // are adapters.js, the "Game lighting" menu games-integrations.js.
 
 import { clamp, enc, isObj, num } from '../lib/util.js';
-import { fmtNum, fmtValue, humanize } from '../lib/format.js';
+import { fmtFixed, fmtNum, fmtValue, humanize } from '../lib/format.js';
 import { valueName } from '../lib/reading-names.js';
 import {
   api, apiMaybe, btn, busy, emit, fill, h, icon, iconBtn, LONG_TIMEOUT, on, PAGES, reportError, store, toast,
@@ -223,7 +223,8 @@ function gameCard(g, { iconSrc, title = true, onSaved } = {}) {
       const p = clamp((num(v) - lo) / ((hi - lo) || 1), 0, 1);
       return h('tr', {},
         h('td', {}, h('div', { class: 'sig-name' }, k), s?.description ? h('div', { class: 'sig-desc' }, valueName(s.description)) : null),
-        h('td', { class: 'num' }, fmtValue(num(v), s?.unit), s?.unit ? h('span', { class: 'unit' }, s.unit) : null),
+        // "772 km/h", "2129 m": no decimals from 100 on, and the unit apart as on the other pages.
+        h('td', { class: 'num' }, Math.abs(num(v)) >= 100 ? fmtFixed(num(v), 0) : fmtValue(num(v), s?.unit), s?.unit ? h('span', { class: 'unit' }, s.unit) : null),
         h('td', {}, h('div', { class: 'range-bar', 'aria-hidden': 'true' }, h('span', { style: { width: `${p * 100}%` } }))));
     })))));
   };

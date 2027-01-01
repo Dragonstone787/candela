@@ -86,6 +86,8 @@ describe('Audio', { skip }, () => {
 
     // The facts: the default output, and the microphone the stream mix goes out of; how each stands in words.
     assert.deepEqual(await fact(page, 'heard'), { name: 'Speakers', line: ['Default', 'No effects'], state: 'off' });
+    // A long name takes two lines on a wide window too, as on a phone.
+    assert.equal(await page.locator('[data-role="au-heard"] .au-fact-name').evaluate((el) => getComputedStyle(el).webkitLineClamp), '2');
     assert.deepEqual(await fact(page, 'voice'), { name: 'Microphone (Wave:3)', line: ['Default', 'In the stream mix', 'No effects'], state: 'off' });
     // Other devices: the rest, by group, each with its effects' words.
     assert.deepEqual(await others(page), ['Playback', ['Headset Earphone', '', 'No effects'], 'Recording', ['Microphone', '', 'No effects']]);

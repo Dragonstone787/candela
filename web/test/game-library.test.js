@@ -268,3 +268,23 @@ test('the address of a game’s side sheet, and back', () => {
   assert.equal(sheetOf(['wt']), '', 'a game’s own page');
   assert.equal(sheetOf([]), '');
 });
+
+test('every event of every built-in game has its looks in a table: none is left to the guess', async () => {
+  const { GAME_PACKS } = await import('../js/lib/game-library.js');
+  const { readFileSync } = await import('node:fs');
+  // The service's templates, as the demo recorded them (GET /api/adapters/templates).
+  const { templates } = JSON.parse(readFileSync(new URL('../demo/data/adapters-templates.json', import.meta.url), 'utf8'));
+  assert.ok(templates.length >= 10);
+  const missing = templates.flatMap((/** @type {any} */ t) => (t.events || []).filter((/** @type {any} */ e) => !GAME_PACKS[t.id]?.[e.name]).map((/** @type {any} */ e) => `${t.id}.${e.name}`));
+  assert.deepEqual(missing, []);
+});
+
+test('good news isn’t an alarm: shields back on, and an adapter’s own meaning before the guess', async () => {
+  const { lookFor } = await import('../js/lib/game-library.js');
+  assert.equal(lookFor('elite_journal', { name: 'elite_journal.shields_up' }, 'recommended'), null, 'shields back: no amber');
+  assert.equal(lookFor('elite_journal', { name: 'elite_journal.shields_down' }, 'recommended')?.id, 'amber_pulses');
+  assert.equal(lookFor('dcs', { name: 'dcs.high_g' }, 'recommended')?.id, 'amber_pulses', 'over-G as in War Thunder');
+  // A game the user added: its own word, else the guess.
+  assert.equal(lookFor('mine', { name: 'mine.shields_back', meaning: 'good' }, 'recommended')?.id, 'gold_ring');
+  assert.equal(lookFor('mine', { name: 'mine.shields_back' }, 'recommended')?.id, 'amber_pulses');
+});

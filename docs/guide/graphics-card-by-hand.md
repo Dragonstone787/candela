@@ -33,4 +33,4 @@ Set the values the game should run with and click **Save as preset** on the **Pr
 
 ## Take over profiles from another program
 
-The **Presets** tab can import your profiles from MSI Afterburner and ASUS GPU Tweak III.
+The **Presets** tab can import your profiles from MSI Afterburner. Those of ASUS GPU Tweak III are shown, not imported yet.

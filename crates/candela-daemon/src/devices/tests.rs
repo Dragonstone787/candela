@@ -904,6 +904,37 @@ fn a_device_that_fails_each_time_it_is_opened_waits_longer_then_is_given_up() {
     m.stop_all();
 }
 
+/// A device Candela gave up gets one more try after a sleep, not at once; if it
+/// doesn't open then, it is given up again.
+#[test]
+fn devices_given_up_get_one_more_try_after_a_sleep_one_after_another() {
+    let m = manager();
+    let ids = HashSet::from([(0x0cf2, 0xa102)]);
+    for _ in 0..4 {
+        wait_until("due", || m.lock().is_empty() || m.reconnect_due(Instant::now(), &ids, false));
+        assert!(closes_at_a_timeout(&m, "test:back", false));
+        wait_until("the handle let go", || !m.lock()[0].running());
+    }
+    assert_eq!(m.snapshot()[0].status.health, Health::Failed);
+    m.wake_all();
+    let s = m.snapshot()[0].status.clone();
+    assert_eq!(s.health, Health::Reconnecting);
+    assert!(!m.reconnect_due(Instant::now(), &ids, false), "not at once");
+    assert!(m.reconnect_due(Instant::now() + WAKE_TRY_EVERY, &ids, false));
+    // It isn't there when its try comes: given up again, and no more tries.
+    std::thread::sleep(WAKE_TRY_EVERY);
+    assert!(!m.settle(Vec::new(), &Config::default(), false, &HashMap::new(), None, &mut Vec::new()));
+    assert_eq!(m.snapshot()[0].status.health, Health::Failed);
+    assert!(!m.reconnect_due(Instant::now() + Duration::from_secs(600), &ids, false));
+    // After the next sleep it is there, and runs.
+    m.wake_all();
+    std::thread::sleep(WAKE_TRY_EVERY);
+    assert!(m.reconnect_due(Instant::now(), &ids, false));
+    assert!(closes_at_a_timeout(&m, "test:back", true));
+    wait_until("running", || m.snapshot()[0].status.state == WorkerState::Running);
+    m.stop_all();
+}
+
 /// A device Candela gave up is opened again once it was unplugged and is back.
 #[test]
 fn a_device_given_up_is_opened_again_once_replugged() {
@@ -929,10 +960,10 @@ fn a_device_given_up_is_opened_again_once_replugged() {
     m.stop_all();
 }
 
-/// Two devices of one model that report the same serial number: one is driven, and
-/// the scan says that the other isn't.
+/// Two devices of one model that report the same serial number: both are driven, the
+/// first under the serial's id, the other with its USB port added, and both say so.
 #[test]
-fn a_second_device_with_the_same_serial_number_is_named_in_the_scans_notes() {
+fn a_second_device_with_the_same_serial_number_is_told_apart_by_its_port() {
     let m = manager();
     let hid = |path: &str| {
         let mut dev = Flaky::new("test:twin").0;
@@ -953,14 +984,129 @@ fn a_second_device_with_the_same_serial_number_is_named_in_the_scans_notes() {
         m.settle(found, &Config::default(), true, &HashMap::new(), None, &mut notes);
         notes
     };
-    let notes = scan(vec![hid("/dev/hidraw1"), hid("/dev/hidraw2")]);
-    assert_eq!((m.len(), notes.len()), (1, 1), "{notes:?}");
-    assert!(notes[0].contains("same serial number"), "{notes:?}");
-    // The second one found alone, while the first runs, too; the same one isn't.
-    wait_until("running", || m.snapshot()[0].status.state == WorkerState::Running);
-    assert_eq!(scan(vec![hid("/dev/hidraw2")]).len(), 1);
-    assert!(scan(vec![hid("/dev/hidraw1")]).is_empty());
+    // Paths that don't exist: the port is the path then.
+    let (one, two) = ("/dev/no-such-hid-1", "/dev/no-such-hid-2");
+    let second = twin::id("test:twin", two);
+    assert_eq!(second, twin::id("test:twin", two), "the same after a restart");
+    assert!(scan(vec![hid(one), hid(two)]).is_empty());
+    let ids = |m: &DeviceManager| m.snapshot().into_iter().map(|d| d.info.id).collect::<Vec<_>>();
+    assert_eq!(ids(&m), ["test:twin".to_string(), second.clone()], "the first keeps its id");
+    for d in m.snapshot() {
+        assert!(d.caps.notes.contains(&twin::note(&d.info.name)), "{:?}", d.caps.notes);
+    }
+    // The second one found alone, while the first runs, is told apart too; the same
+    // one again changes nothing.
+    wait_until("running", || m.snapshot().iter().all(|d| d.status.state == WorkerState::Running));
+    assert!(scan(vec![hid(two)]).is_empty());
+    assert!(scan(vec![hid(one)]).is_empty());
+    assert_eq!(ids(&m), ["test:twin".to_string(), second]);
     m.stop_all();
+}
+
+/// Twins whose port id the settings know keep their ids whatever order the system lists
+/// them in, also one found alone; in one run an id given out stays too.
+#[test]
+fn twins_keep_their_ids_in_any_order_and_alone() {
+    let hid = |path: &str| {
+        let mut dev = Flaky::new("test:twin").0;
+        dev.locate(path);
+        Found {
+            device: Box::new(dev) as Box<dyn Device>,
+            source: DeviceSource::Hid,
+            origin: Origin::Hid { path: path.into(), ids: (0x0cf2, 0xa102), experimental: true, rule: None },
+        }
+    };
+    let (one, two) = ("/dev/no-such-hid-1", "/dev/no-such-hid-2");
+    let second = twin::id("test:twin", two);
+    let mut cfg = Config::default();
+    cfg.devices.insert(second.clone(), Default::default());
+    let by_place = |m: &DeviceManager| {
+        let mut ids: Vec<(String, String)> = m.snapshot().into_iter().map(|d| (d.info.location, d.info.id)).collect();
+        ids.sort();
+        ids
+    };
+    let both = vec![(one.to_string(), "test:twin".to_string()), (two.to_string(), second.clone())];
+    for paths in [vec![one, two], vec![two, one], vec![two]] {
+        let m = manager();
+        let mut notes = Vec::new();
+        m.settle(paths.iter().map(|p| hid(p)).collect(), &cfg, true, &HashMap::new(), None, &mut notes);
+        let want: Vec<_> = both.iter().filter(|(at, _)| paths.contains(&at.as_str())).cloned().collect();
+        assert_eq!(by_place(&m), want, "{paths:?}");
+        m.stop_all();
+    }
+    // Without the settings: the first found keeps the id, and in this run the two keep
+    // theirs when listed the other way round.
+    let m = manager();
+    let mut notes = Vec::new();
+    m.settle(vec![hid(one), hid(two)], &Config::default(), true, &HashMap::new(), None, &mut notes);
+    assert_eq!(by_place(&m), both);
+    wait_until("running", || m.snapshot().iter().all(|d| d.status.state == WorkerState::Running));
+    m.settle(vec![hid(two), hid(one)], &Config::default(), true, &HashMap::new(), None, &mut notes);
+    assert_eq!(by_place(&m), both);
+    m.stop_all();
+}
+
+/// A twin without a setting of its own keeps its id over a restart: the ids given out
+/// go into the settings, saved and read again, and the next start, with the list the
+/// other way round, gives out the same ones.
+#[test]
+fn twins_without_settings_keep_their_ids_over_a_restart() {
+    let hid = |path: &str| {
+        let mut dev = Flaky::new("test:twin").0;
+        dev.locate(path);
+        Found {
+            device: Box::new(dev) as Box<dyn Device>,
+            source: DeviceSource::Hid,
+            origin: Origin::Hid { path: path.into(), ids: (0x0cf2, 0xa102), experimental: true, rule: None },
+        }
+    };
+    let (one, two) = ("/dev/no-such-hid-1", "/dev/no-such-hid-2");
+    let by_place = |m: &DeviceManager| {
+        let mut ids: Vec<(String, String)> = m.snapshot().into_iter().map(|d| (d.info.location, d.info.id)).collect();
+        ids.sort();
+        ids
+    };
+    let mut notes = Vec::new();
+    let first = manager();
+    first.settle(vec![hid(one), hid(two)], &Config::default(), true, &HashMap::new(), None, &mut notes);
+    let ids = by_place(&first);
+    assert_eq!(first.twin_ids(), BTreeSet::from([twin::id("test:twin", two)]));
+    let cfg = Config { twins: first.twin_ids(), ..Config::default() };
+    first.stop_all();
+    let cfg: Config = serde_json::from_value(serde_json::to_value(&cfg).unwrap()).unwrap();
+    assert!(cfg.devices.is_empty() && cfg.fans.is_empty(), "nothing else in the settings");
+    let again = manager();
+    again.settle(vec![hid(two), hid(one)], &cfg, true, &HashMap::new(), None, &mut notes);
+    assert_eq!(by_place(&again), ids);
+    again.stop_all();
+    // Without twins the settings stay as they were: nothing is written for them.
+    let text = serde_json::to_value(Config::default()).unwrap();
+    assert!(text.get("twins").is_none(), "{text}");
+}
+
+/// Each twin's id, by its port and by what is known, in [`twin::assign`] alone.
+#[test]
+fn a_known_port_id_is_kept_and_only_an_unknown_one_becomes_the_plain_id() {
+    let seen = |paths: &[&str]| -> Vec<(String, String, Option<String>)> {
+        paths.iter().map(|p| ("hub".to_string(), p.to_string(), Some(p.to_string()))).collect()
+    };
+    let (a, b) = ("/dev/no-such-a", "/dev/no-such-b");
+    let port_b = twin::id("hub", b);
+    let nothing = |_: &str, _: &str| false;
+    assert_eq!(twin::assign(&seen(&[a, b]), nothing, |_| false, nothing), [Some("hub".into()), Some(port_b.clone())]);
+    let kb = port_b.clone();
+    let knows_b = move |port: &str| port == kb;
+    assert_eq!(twin::assign(&seen(&[b, a]), nothing, &knows_b, nothing), [Some(port_b.clone()), Some("hub".into())]);
+    assert_eq!(twin::assign(&seen(&[b]), nothing, &knows_b, nothing), [Some(port_b.clone())]);
+    assert_eq!(twin::assign(&seen(&[a]), nothing, &knows_b, nothing), [None], "one alone, not a known twin, is just itself");
+    // Not a HID device of Candela's own drivers: never a twin.
+    let other = vec![("hub".to_string(), a.to_string(), None), ("hub".to_string(), b.to_string(), None)];
+    assert_eq!(twin::assign(&other, nothing, |_| true, |_, _| true), [None, None]);
+    // Known as the plain one by its place: it keeps the id, found second or alone.
+    let pa = twin::id("hub", a);
+    let at_a = move |_: &str, port: &str| port == pa;
+    assert_eq!(twin::assign(&seen(&[b, a]), nothing, |_| false, &at_a), [Some(port_b.clone()), Some("hub".into())]);
+    assert_eq!(twin::assign(&seen(&[a]), nothing, |_| false, &at_a), [None]);
 }
 
 /// The presence check asks hidapi, which opens every HID device on Windows, only
@@ -1954,6 +2100,38 @@ fn openrgb_devices_that_appear_later_are_opened_and_running_ones_go_on() {
 }
 
 #[test]
+fn an_openrgb_server_that_starts_later_is_asked_every_30_seconds_until_it_answers() {
+    let server = FakeOpenRgb::new(&[GPU]);
+    server.down.store(true, std::sync::atomic::Ordering::SeqCst);
+    let m = server.manager();
+    let (cfg, ov) = openrgb_settings(&["127.0.0.1"]);
+    let auto = || ScanKind::Auto { new: BTreeSet::new() };
+    let servers = ov.openrgb(&cfg);
+    m.scan(&cfg, &ov, &[], &ScanKind::User);
+    assert_eq!(*server.asked.lock().unwrap(), ["127.0.0.1:6742 (down)"]);
+    // Not again at once.
+    assert!(!m.openrgb_due(&servers, Instant::now()));
+    m.scan(&cfg, &ov, &[], &auto());
+    assert_eq!(server.asked.lock().unwrap().len(), 1);
+    // 30 seconds later the presence check searches, and the search asks it, still down.
+    m.openrgb_asked_ago(Duration::from_secs(30));
+    assert!(m.openrgb_due(&servers, Instant::now()));
+    m.scan(&cfg, &ov, &[], &auto());
+    assert_eq!(server.asked.lock().unwrap().len(), 2);
+    assert!(!m.openrgb_due(&servers, Instant::now()));
+    // It runs now: the next try opens its devices, and then it isn't asked any more.
+    server.down.store(false, std::sync::atomic::Ordering::SeqCst);
+    m.openrgb_asked_ago(Duration::from_secs(30));
+    m.scan(&cfg, &ov, &[], &auto());
+    wait_until("the GPU runs", || starts_stops(&server, GPU[0]) == [(1, 0)]);
+    m.openrgb_asked_ago(Duration::from_secs(300));
+    assert!(!m.openrgb_due(&servers, Instant::now()));
+    m.scan(&cfg, &ov, &[], &auto());
+    assert_eq!(server.asked.lock().unwrap().len(), 3);
+    m.stop_all();
+}
+
+#[test]
 fn an_openrgb_device_that_lost_its_connection_is_opened_again_while_the_others_run() {
     let server = FakeOpenRgb::new(&[GPU, RAM]);
     let m = server.manager();
@@ -2695,6 +2873,12 @@ fn runs(m: &DeviceManager, id: &str) -> bool {
     m.lock().iter().any(|d| d.info.id == id && d.running())
 }
 
+/// The card and the memory run and were started, once each: a device counts as
+/// running before its thread got to its start, which can take a while on a busy PC.
+fn both_started(m: &DeviceManager, bus: &FakeSmbus) -> bool {
+    [ENE.0, DRAM.0].iter().all(|id| runs(m, id) && smbus_starts_stops(bus, id) == [(1, 0)])
+}
+
 /// The newest device the stand-in SMBus made for `id` loses its bus at its next
 /// write, for `why` (what its driver would say), and gets a frame to write.
 fn lose_bus(m: &DeviceManager, bus: &FakeSmbus, id: &str, why: Option<String>) {
@@ -2715,7 +2899,7 @@ fn a_lost_graphics_card_bus_is_opened_afresh_alone_after_its_pause() {
     let m = bus.manager();
     let (cfg, ov) = smbus_settings();
     m.scan(&cfg, &ov, &[], &ScanKind::User);
-    wait_until("both run", || runs(&m, ENE.0) && runs(&m, DRAM.0));
+    wait_until("both run", || both_started(&m, &bus));
     // The NVIDIA driver invalidated the card's handle (a driver reset in a game).
     let why = candela_smbus::nvapi::lost_because(-10).unwrap();
     lose_bus(&m, &bus, ENE.0, Some(why.clone()));
@@ -2758,7 +2942,7 @@ fn a_bus_that_stays_lost_waits_longer_each_time_then_is_given_up() {
     let m = bus.manager();
     let (cfg, ov) = smbus_settings();
     m.scan(&cfg, &ov, &[], &ScanKind::User);
-    wait_until("both run", || runs(&m, ENE.0) && runs(&m, DRAM.0));
+    wait_until("both run", || both_started(&m, &bus));
     lose_bus(&m, &bus, ENE.0, None);
     assert!(status_of(&m, ENE.0).error.unwrap().contains("device disconnected"));
     // The card stays gone: every look finds nothing.
@@ -2806,7 +2990,7 @@ fn a_lost_bus_waits_for_a_games_hold_to_end() {
     let m = bus.manager();
     let (cfg, ov) = smbus_settings();
     m.scan(&cfg, &ov, &[], &ScanKind::User);
-    wait_until("both run", || runs(&m, ENE.0) && runs(&m, DRAM.0));
+    wait_until("both run", || both_started(&m, &bus));
     lose_bus(&m, &bus, ENE.0, None);
     // A card waiting for its bus counts as one to hold still.
     let held = m.smbus_lighting();
@@ -2930,7 +3114,7 @@ fn a_users_rescan_opens_afresh_a_card_that_starts_again_on_the_same_handle() {
     });
     let (cfg, ov) = smbus_settings();
     m.scan(&cfg, &ov, &[], &ScanKind::User);
-    wait_until("both run", || runs(&m, ENE.0) && runs(&m, DRAM.0));
+    wait_until("both run", || both_started(&m, &bus));
     assert_eq!(bus.fresh.lock().unwrap().last(), Some(&false), "nothing was in trouble");
     fail_frames_until(&m, &bus, ENE.0, |s| s.health == Health::Reconnecting);
     assert!(runs(&m, ENE.0), "its worker waits 30 s to start the same handle again");
@@ -2978,7 +3162,7 @@ fn reconnect_closes_one_device_and_the_rescan_opens_it_afresh() {
     let m = bus.manager();
     let (cfg, ov) = smbus_settings();
     m.scan(&cfg, &ov, &[], &ScanKind::User);
-    wait_until("both run", || runs(&m, ENE.0) && runs(&m, DRAM.0));
+    wait_until("both run", || both_started(&m, &bus));
     assert!(m.close_to_reconnect("nothing", true).is_err());
     assert!(m.close_to_reconnect(ENE.0, false).unwrap_err().contains("turned off"));
     assert!(runs(&m, ENE.0), "refusals change nothing");
@@ -3128,4 +3312,20 @@ fn the_reading_before_the_first_search_does_not_use_up_the_second_look() {
     m.forget_presence();
     assert_eq!(read(&["mouse"]), 1);
     assert_eq!(read(&["mouse", "cooler"]), 2);
+}
+
+/// With the lights off, a device paused for another program keeps its own
+/// lighting: it is named, so the page can say so.
+#[test]
+fn a_paused_device_is_named_as_lit_anyway() {
+    let m = manager();
+    let dev = VirtualDevice::fan("pump", "Pump head");
+    m.adopt(Box::new(dev), &DeviceSettings::default());
+    wait_until("running", || m.snapshot()[0].status.state == WorkerState::Running);
+    assert!(m.lit_anyway().is_empty());
+    m.set_paused(&[m.snapshot()[0].info.id.clone()].into());
+    assert_eq!(m.lit_anyway(), ["Pump head"]);
+    m.set_paused(&Default::default());
+    assert!(m.lit_anyway().is_empty());
+    m.stop_all();
 }

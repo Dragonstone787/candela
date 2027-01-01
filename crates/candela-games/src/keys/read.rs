@@ -89,6 +89,10 @@ pub(crate) enum RawPart {
     Name(String),
     /// Words to show as they are (a stick's button), not counted as unknown.
     Words(String),
+    /// A part as it is (a stick's button by its number), not counted as unknown.
+    Part(Part),
+    /// A key by the game's number: looked up as `Key {n}`; unknown, it stays a number.
+    KeyNumber(u32),
 }
 
 /// Reads `bytes` as `desc` says.
@@ -154,6 +158,14 @@ fn build(desc: &Description, raw: Raw, in_use: &Letters) -> GameKeys {
     let mut part = |p: &RawPart| -> Part {
         match p {
             RawPart::Words(w) => Part::Other(w.clone()),
+            RawPart::Part(p) => p.clone(),
+            RawPart::KeyNumber(n) => {
+                let name = format!("Key {n}");
+                name_to_part(desc, &name, letters.as_deref(), signs).unwrap_or_else(|| {
+                    unknown.insert(name);
+                    Part::Code(*n)
+                })
+            }
             RawPart::Name(name) => match name_to_part(desc, name, letters.as_deref(), signs) {
                 Some(p) => p,
                 None => {
@@ -191,7 +203,14 @@ fn build(desc: &Description, raw: Raw, in_use: &Letters) -> GameKeys {
                 }
             }
         }
-        actions.push(Some(Action { name: desc.name_of(&a.id), group: desc.group_of(&a.id, a.section.as_deref()), id: a.id.clone(), changed, bindings }));
+        actions.push(Some(Action {
+            name: desc.name_of(&a.id),
+            group: desc.group_of(&a.id, a.section.as_deref()),
+            id: a.id.clone(),
+            changed,
+            bindings,
+            short: desc.short_of(&a.id),
+        }));
     }
     let mut actions: Vec<Action> = actions.into_iter().flatten().collect();
     if let Some(d) = defaults {
@@ -203,6 +222,7 @@ fn build(desc: &Description, raw: Raw, in_use: &Letters) -> GameKeys {
                     id: id.clone(),
                     changed: false,
                     bindings: default_bindings(default),
+                    short: desc.short_of(id),
                 });
             }
         }
@@ -261,7 +281,7 @@ fn device_of(p: &Part) -> Device {
     match p {
         Part::Key(_) => Device::Keyboard,
         Part::Mouse(_) => Device::Mouse,
-        Part::Other(_) => Device::Other,
+        Part::Other(_) | Part::Stick { .. } | Part::StickAxis(_) | Part::MouseAxis(_) | Part::Code(_) => Device::Other,
     }
 }
 

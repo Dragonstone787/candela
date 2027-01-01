@@ -1345,6 +1345,42 @@ fn g19_to_g21_a_receiver_and_the_mouse_behind_it() {
     );
 }
 
+/// A device that connects to the receiver after it was opened opens the receiver
+/// again, once for its slot; one Candela didn't open at the opening never does.
+#[test]
+fn a_device_that_connects_late_opens_the_receiver_again_once() {
+    let (mut dev, io, _, t) = newer_device(0x1BA6, S64, &slipstream_open_replies());
+    let ok = |p: u8, c: u8| reply64(&[p, c, 0x00]);
+    exchange(&io, &[ok(0x08, 0x01), ok(0x09, 0x01), ok(0x09, 0x0D)], || dev.start().unwrap());
+    assert!(dev.lost_because().is_none());
+    // 10 s later the slots are read: one more in slot 2.
+    advance(&t, Duration::from_secs(10));
+    let late = exchange(&io, &[reply64(&[0x08, 0x02, 0x00, 0x06])], || {
+        assert!(matches!(dev.keepalive(), Err(DeviceError::Disconnected)));
+    });
+    assert_eq!(late, vec![msg64(&[0x08, 0x02, 0x36, 0x00])], "only the slots read");
+    assert!(dev.lost_because().is_some_and(|w| w.contains("opened again")));
+    assert!(dev.capabilities().notes.iter().any(|n| n.starts_with("A device in slot 2 was asleep")));
+
+    // Opened with a device it doesn't know in slot 2: that one stays alone.
+    let mut replies = slipstream_open_replies();
+    replies[2] = reply64(&[0x08, 0x02, 0x00, 0x06, 0x00, 0x00, 0x00]);
+    replies.splice(
+        7..7,
+        [reply64(&[0x0A, 0x02, 0x00, 0x34, 0x12]), reply64(&[0x0A, 0x02, 0x00, 0x78, 0x56])],
+    );
+    let (mut dev, io, notes, t) = newer_device(0x1BA6, S64, &replies);
+    assert!(notes.iter().any(|n| n.contains("slot 2")), "{notes:?}");
+    exchange(&io, &[ok(0x08, 0x01), ok(0x09, 0x01), ok(0x09, 0x0D)], || dev.start().unwrap());
+    for _ in 0..3 {
+        advance(&t, Duration::from_secs(10));
+        exchange(&io, &[reply64(&[0x08, 0x02, 0x00, 0x06]), ok(0x08, 0x12), ok(0x09, 0x12)], || {
+            dev.keepalive().unwrap();
+        });
+    }
+    assert!(dev.lost_because().is_none(), "no loop");
+}
+
 #[test]
 fn a_receiver_with_only_unknown_devices_is_left_alone() {
     let result = try_newer(
@@ -1598,6 +1634,39 @@ fn void_status_values() {
         void::parse_firmware(&[0x66, 0x01, 0x02, 0x00, 0x00]),
         Some(("1.2".to_string(), None))
     );
+}
+
+#[test]
+fn a_void_put_on_its_cable_keeps_the_level_it_had_while_the_charging_level_reads_at_its_cap() {
+    let charging = |percent| Battery {
+        percent,
+        charging: true,
+    };
+    // At the cap (100, so 46 % or more) the level before the cable stands if it is higher.
+    assert!(void::charging_at_cap(&[0x64, 0x00, 0x64, 0xB1, 0x05]));
+    assert!(void::charging_at_cap(&[0x64, 0x00, 0xE4, 0xB1, 0x05]), "with the boom up");
+    assert!(!void::charging_at_cap(&[0x64, 0x00, 0x5A, 0xB1, 0x05]));
+    assert!(!void::charging_at_cap(&[0x64, 0x00, 0x64, 0xB1, 0x01]), "not charging");
+    assert_eq!(void::while_charging(charging(46), true, Some(80)), charging(80));
+    // Without a higher one it can't be told: charging, and no number.
+    assert_eq!(void::while_charging(charging(46), true, Some(30)), Battery::charging_unknown());
+    assert_eq!(void::while_charging(charging(46), true, None), Battery::charging_unknown());
+    // Below the cap the level reads as the description says.
+    assert_eq!(void::while_charging(charging(36), false, Some(80)), charging(36));
+
+    // The headset at 80 %, then on its cable, then full.
+    let (mut dev, io, _) = void_device(0x0A14, VOID_LENS, &[vec![0x66, 0x01, 0x02, 0x03, 0x04]]);
+    let status = |dev: &mut VoidDevice<MockIo>, report: Vec<u8>| {
+        exchange(&io, &[report], || dev.refresh().unwrap());
+        dev.battery()
+    };
+    assert_eq!(status(&mut dev, vec![0x64, 0x00, 0x50, 0xB1, 0x01]).map(|b| b.percent), Some(80));
+    assert_eq!(status(&mut dev, vec![0x64, 0x00, 0x64, 0xB1, 0x05]), Some(charging(80)));
+    assert_eq!(status(&mut dev, vec![0x64, 0x00, 0x64, 0xB1, 0x04]).map(|b| (b.percent, b.charging)), Some((100, false)));
+    // One that is on its cable from the start: charging, at a level that can't be told.
+    let (mut dev, io, _) = void_device(0x0A14, VOID_LENS, &[vec![0x66, 0x01, 0x02, 0x03, 0x04]]);
+    exchange(&io, &[vec![0x64, 0x00, 0x64, 0xB1, 0x05]], || dev.refresh().unwrap());
+    assert_eq!(dev.battery(), Some(Battery::charging_unknown()));
 }
 
 #[test]
@@ -2822,4 +2891,24 @@ fn keepalives_follow_section_7() {
     assert_eq!(dev.capabilities().keepalive_ms, Some(20_000));
     let (dev, _, _) = older_device(0x1B33, &[g1_reply()]);
     assert_eq!(dev.capabilities().keepalive_ms, None);
+}
+
+/// Whether `why` names a chapter of a protocol description ("section 4.8"), which
+/// only the log may.
+fn cites_a_section(why: &str) -> bool {
+    why.match_indices("section ").any(|(i, m)| why[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()))
+}
+
+#[test]
+fn reasons_for_leaving_a_device_alone_name_no_chapter() {
+    assert!(cites_a_section("no C9 report (section 4.8)") && !cites_a_section("a section of it"));
+    let reasons = [
+        newer_len(&[]).unwrap_err(),
+        model_for(VID, CLOSED[0], None).unwrap_err(),
+        super::left_alone("it doesn't answer the way this model should (section 7.12)"),
+    ];
+    for why in &reasons {
+        assert!(!cites_a_section(why), "{why}");
+    }
+    assert!(reasons[1].contains("never opens"), "{}", reasons[1]);
 }

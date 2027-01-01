@@ -5,13 +5,17 @@
 // what is put together elsewhere.
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LANGUAGES, setLanguage } from '../js/lib/i18n.js';
-import { optionName, optionText, sleepNote } from '../js/lib/device-words.js';
+import { catalogue, LANGUAGES, setLanguage } from '../js/lib/i18n.js';
+import { optionName, optionText, setupWarning, sleepNote } from '../js/lib/device-words.js';
 import de from '../js/i18n/de/drivers.js';
 import es from '../js/i18n/es/drivers.js';
 import fr from '../js/i18n/fr/drivers.js';
 import pt from '../js/i18n/pt-BR/drivers.js';
 import readingsDe from '../js/i18n/de/readings.js';
+import devicesDe from '../js/i18n/de/devices.js';
+import devicesEs from '../js/i18n/es/devices.js';
+import devicesFr from '../js/i18n/fr/devices.js';
+import devicesPt from '../js/i18n/pt-BR/devices.js';
 import { zoneName } from '../js/lib/reading-names.js';
 import { items, read, shipped, sources, tokens } from './rust-source.js';
 
@@ -153,6 +157,26 @@ test('what a device shows while the PC sleeps is in words', () => {
   assert.ok(sleep.notes.size > 15 && sleep.effects.size > 3, `${sleep.notes.size} notes, ${sleep.effects.size} effects`);
   assert.deepEqual([...sleep.notes].filter((text) => sleepNote(text) === text), []);
   assert.deepEqual([...sleep.effects].filter((text) => optionText(text) === text), []);
+});
+
+test('what the service warns of in a setup just typed is in words: strips longer than the edge, a layout gone', () => {
+  const corsair = read('candela-core/src/products/corsair.rs'), channels = read('candela-core/src/products/channels.rs').replace(/\\\n\s*/g, '');
+  // The sentences as the service puts them together.
+  for (const part of ['"{}: {total} mm of strips on the {}{} edge, which is {len:.0} mm long"', '["left monitor\'s ", "right monitor\'s "]', 'Edge::Top => "top"', 'Edge::Left => "left"']) assert.ok(corsair.includes(part), part);
+  assert.ok(channels.includes('"{}: the layout {component} is missing (its file deleted?); it is lit as a plain strip of {} LEDs"'));
+  // Every language has each, with the places of the English.
+  const english = /** @type {Record<string, string>} */ (catalogue()['devices.setupWarnings']);
+  const places = (/** @type {string} */ text) => [...new Set(text.match(/\{\w+\}/g) ?? [])].sort().join();
+  for (const words of [devicesDe, devicesEs, devicesFr, devicesPt]) {
+    const own = words['devices.setupWarnings'];
+    assert.deepEqual(Object.keys(own).sort(), Object.keys(english).sort());
+    assert.deepEqual(Object.keys(own).filter((k) => places(own[k]) !== places(english[k])), []);
+  }
+  setLanguage('de', { ...devicesDe, 'readings.zones': { 'Port 2': 'Anschluss 2' } });
+  assert.equal(setupWarning('Lighting Channel 1: 700 mm of strips on the top edge, which is 597 mm long'), 'Lighting Channel 1: 700 mm Streifen am oberen Rand, der 597 mm lang ist');
+  assert.equal(setupWarning('Lighting Channel 2: 400 mm of strips on the right monitor\'s left edge, which is 336 mm long'), 'Lighting Channel 2: 400 mm Streifen am linken Rand des rechten Monitors, der 336 mm lang ist');
+  assert.equal(setupWarning('Port 2: the layout my-ring is missing (its file deleted?); it is lit as a plain strip of 12 LEDs'), 'Anschluss 2: Das Layout my-ring fehlt (seine Datei gelöscht?); es leuchtet als einfacher Streifen mit 12 LEDs');
+  assert.equal(setupWarning('A warning of next year'), 'A warning of next year');
 });
 
 test('the zones of the devices are named in words', () => {

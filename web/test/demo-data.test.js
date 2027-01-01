@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DemoService } from '../demo/service.js';
 import { ROUTES } from '../demo/routes.js';
-import { assets, demoPage } from '../demo/tools/build.js';
+import { asVersion, assets, cargoVersion, demoPage } from '../demo/tools/build.js';
 import { OWN_FILES, PLAN } from '../demo/tools/plan.js';
 import { privateIn, thisMachine } from '../demo/tools/privacy.js';
 import { getRoutes } from '../demo/tools/routes.js';
@@ -24,6 +24,11 @@ describe('the recorded data', () => {
     const found = [];
     for (const [path, k] of Object.entries(api)) found.push(...privateIn(k.file ? JSON.parse(read(k.file)) : k, machine, path));
     assert.deepEqual(found, []);
+  });
+
+  test('the graphics cards don’t say how they were recorded', () => {
+    const gpu = api['/api/gpu'].is;
+    assert.deepEqual([gpu.notes, gpu.start_switch], [[], null]);
   });
 
   test('that check finds what it should', () => {
@@ -44,6 +49,8 @@ describe('the recorded data', () => {
     const live = Object.entries(PLAN).filter(([r, how]) => 'live' in how && r !== '/api/live').map(([r]) => r);
     for (const r of live) assert.ok(ROUTES.some(([m, p]) => m === 'GET' && p.test(r.replaceAll(/\{\w+\}/g, 'x'))), `${r} is worked out in the browser`);
     for (const r of Object.keys(PLAN).filter((x) => 'keep' in PLAN[x])) assert.ok(api[r], `${r} is recorded`);
+    // What is made up is what the recorder writes, not a line put into its file by hand.
+    for (const [r, how] of Object.entries(PLAN)) if ('made' in how) assert.deepEqual(api[r]?.is, how.made((p) => api[p].is), `${r}: ${RECORD}`);
     for (const path of Object.keys(api)) {
       const a = await s.answer('GET', path);
       assert.equal(a.status, api[path].status ?? 200, path);
@@ -80,4 +87,11 @@ describe('Candela and its demo', () => {
     assert.ok(page.indexOf('src="demo/demo.js"') > page.indexOf('Content-Security-Policy') && page.indexOf('src="demo/demo.js"') < page.indexOf('src="js/main.js"'));
     assert.equal(page.match(/<script type="module"/g)?.length, 2);
   });
+});
+
+test('the built demo calls itself the version in Cargo.toml', async () => {
+  const v = await cargoVersion();
+  assert.match(v, /^\d+\.\d+\.\d+/);
+  const text = JSON.stringify({ '/api/status': { is: { version: '0.1.0-beta.1' } }, '/api/update': { is: { current: '0.1.0-beta.1' } } });
+  assert.deepEqual(JSON.parse(asVersion(text, v)), { '/api/status': { is: { version: v } }, '/api/update': { is: { current: v } } });
 });

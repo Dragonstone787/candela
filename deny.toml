@@ -5,13 +5,15 @@
 # them (`private`).
 
 [graph]
-# Candela is built for Linux and Windows only; the dependency graph is checked for
-# those targets, so crates only other systems use (macOS, Android) don't count.
+# Candela is built for Linux, Windows and macOS; the dependency graph is checked for
+# those targets, so crates only other systems use (Android) don't count.
 targets = [
     "x86_64-unknown-linux-gnu",
     "x86_64-pc-windows-gnu",
     "i686-pc-windows-gnu",
     "x86_64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
 ]
 all-features = false
 

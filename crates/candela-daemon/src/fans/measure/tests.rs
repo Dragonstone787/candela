@@ -40,7 +40,7 @@ impl Fan {
 /// many seconds it took.
 fn run(ch: &FanChannel, fan: &mut Fan) -> (Next, Probe, Vec<f64>, u64) {
     let t0 = Instant::now();
-    let mut p = Probe::new(t0, ch, Role::of(ch, None));
+    let mut p = Probe::new(t0, ch, Role::of(ch, false));
     let mut duties = Vec::new();
     for s in 0..TIME_LIMIT.as_secs() {
         if duties.last() != Some(&p.duty) {
@@ -172,7 +172,7 @@ fn a_pump_that_stands_ends_the_run_and_one_bad_reading_doesnt() {
     assert!(p.points.iter().all(|[_, rpm]| *rpm > 2000.0), "{:?}", p.points);
     // The same on a header the user calls the pump.
     let named = FanChannel::fan("fan2", "Fan 2", 1);
-    let mut p = Probe::new(Instant::now(), &named, Role::of(&named, Some("AIO pump")));
+    let mut p = Probe::new(Instant::now(), &named, Role::of(&named, true));
     let t = Instant::now();
     assert_eq!([p.saw(t, Some(0)), p.saw(t, Some(0))], [Next::Going, Next::Stalled]);
 }

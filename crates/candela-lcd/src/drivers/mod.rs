@@ -36,6 +36,7 @@ pub mod lianli_usb_link;
 pub mod msi_coreliquid_lcd;
 pub mod nzxt_kraken_lcd;
 mod picture_screen;
+pub mod rgb565;
 pub mod steelseries_base_screen;
 pub mod thermalright_digital;
 pub mod thermalright_disk_lcd;

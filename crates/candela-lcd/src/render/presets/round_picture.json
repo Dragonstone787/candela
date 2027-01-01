@@ -11,7 +11,7 @@
     { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.335, 0.6], "size": 0.05, "color": "text/75" },
     { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.335, 0.7], "size": 0.15, "unit": "°" },
     { "type": "rect", "rect": [0.497, 0.57, 0.006, 0.17], "fill": "text/22" },
-    { "type": "text", "group": "CPU", "text": "GPU", "pos": [0.665, 0.6], "size": 0.05, "color": "text/75" },
+    { "type": "text", "group": "GPU", "text": "GPU", "pos": [0.665, 0.6], "size": 0.05, "color": "text/75" },
     { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.665, 0.7], "size": 0.15, "unit": "°" },
     { "type": "text", "group": "Clock", "text": "{time}", "pos": [0.5, 0.845], "size": 0.055, "color": "text/78" }
   ]

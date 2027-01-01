@@ -139,16 +139,24 @@ fn windows_notifications_show_for_their_seconds() {
 #[test]
 fn a_notification_is_put_the_way_the_font_can_draw_it() {
     let font = Font::embedded();
+    // A PC with Cyrillic and Japanese fonts, and none for Hebrew.
+    let can = |c: char| {
+        !candela_lcd::render::text::emoji(c)
+            && (font.has(c) || ('\u{400}'..='\u{4ff}').contains(&c) || ('\u{3040}'..='\u{9fff}').contains(&c))
+    };
     let read = |title: &str, text: &str| {
-        let n = readable(Note { app: "Chat 💬".into(), title: title.into(), text: text.into(), held_back: true }, &font, Lang::En);
+        let n = readable(Note { app: "Chat 💬".into(), title: title.into(), text: text.into(), held_back: true }, &can, Lang::En);
         assert_eq!((n.app.as_str(), n.held_back), ("Chat", true));
         (n.title, n.text)
     };
     let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
     assert_eq!(read("Grüße 😀", "Bis\tgleich! 👍👍\n\n um 8"), pair("Grüße", "Bis gleich!\num 8"));
-    // In another script there is nothing to read: only that it came.
-    assert_eq!(read("Привет", "Ты придёшь сегодня?"), pair("New notification", ""));
-    assert_eq!(read("Alex", "今日はどうですか"), pair("Alex", ""));
+    // Other scripts come from the PC's fonts: who wrote and what.
+    assert_eq!(read("Привет", "Ты придёшь сегодня?"), pair("Привет", "Ты придёшь сегодня?"));
+    assert_eq!(read("Alex", "今日はどうですか"), pair("Alex", "今日はどうですか"));
+    assert_eq!(read("Дмитрий 👋", "田中 😀"), pair("Дмитрий", "田中"));
+    // In a script no font has there is nothing to read: only that it came.
+    assert_eq!(read("שלום", "מה שלומך"), pair("New notification", ""));
     assert_eq!(read("👍", "ok"), pair("", "ok"));
     let (title, text) = read(&"long ".repeat(100), &"text ".repeat(300));
     assert_eq!(title.chars().count(), MAX_TITLE);
@@ -388,8 +396,12 @@ fn a_hotkeys_note_goes_with_the_group_and_stays_away_from_a_blocked_program() {
 #[test]
 fn a_hotkeys_note_leaves_out_what_the_font_lacks() {
     let n = Notifications::default();
-    n.say("Look: Neon 👍 夜");
+    n.say("Look: Neon 👍");
     assert_eq!(n.said(NOTE_FOR).as_deref(), Some("Look: Neon"));
+    // A profile's name in another script, when the PC has a font for it.
+    n.say("Profile: Игра");
+    let cyrillic = Font::embedded().can_draw('И');
+    assert_eq!(n.said(NOTE_FOR).as_deref(), Some(if cyrillic { "Profile: Игра" } else { "Profile:" }));
 }
 
 /// Every character of the alerts' texts has a glyph in the overlay's font: none would

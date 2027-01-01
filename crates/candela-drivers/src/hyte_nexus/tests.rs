@@ -496,10 +496,20 @@ fn the_pump_never_gets_less_than_its_floor() {
     assert_eq!(r.d.port_duty(2), 70);
     r.d.set_fan("port2", FanSet::Duty(100.0)).unwrap();
     assert_eq!(r.d.port_duty(2), 100);
+    // What is shown is what goes out, and why.
+    r.d.set_fan("port2", FanSet::Duty(90.0)).unwrap();
+    r.d.set_fan("pump", FanSet::Duty(90.0)).unwrap();
+    let shown = |r: &mut Rig, ch: &str| r.d.fan_readings().into_iter().find(|f| f.channel == ch).and_then(|f| f.duty);
+    assert_eq!(shown(&mut r, "port2"), Some(70.0));
+    let pump = shown(&mut r, "pump").unwrap();
+    assert!(pump < 90.0 && pump_value(pump as u8) <= 55, "{pump}");
+    assert!(r.d.capabilities().notes.iter().any(|n| n == NOTE_TURBO_OFF));
     // With turbo on, nothing is capped.
     r.d.status.as_mut().unwrap().extra.as_mut().unwrap().turbo = 0;
     r.d.set_fan("pump", FanSet::Duty(90.0)).unwrap();
     assert_eq!(r.d.main_value(), 81);
+    assert_eq!(shown(&mut r, "pump"), Some(90.0));
+    assert!(!r.d.capabilities().notes.iter().any(|n| n == NOTE_TURBO_OFF));
     assert!((0..=255).all(|d| pump_value(d) >= PUMP_VALUE_MIN));
 }
 

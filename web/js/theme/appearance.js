@@ -1,5 +1,5 @@
 // @ts-check
-// How the website looks (Settings → Appearance; docs/design/ui-plan.md, 6.7–6.9):
+// How the website looks (Settings → Appearance; docs/develop/themes.md):
 // the settings the service keeps (GET /api/appearance), and the theme on show,
 // put on the page.
 //

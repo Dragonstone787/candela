@@ -336,6 +336,9 @@ pub struct ActionDef {
     pub name: Option<String>,
     #[serde(default)]
     pub group: Option<String>,
+    /// A shorter name for a drawn key, where a word of the name doesn't fit (at most 8 letters).
+    #[serde(default)]
+    pub short: Option<String>,
 }
 
 /// The defaults of one preset.
@@ -634,6 +637,11 @@ fn check(desc: &Description) -> Result<(), String> {
         {
             return Err(format!("actions.{id}: no group `{g}`"));
         }
+        if let Some(s) = &a.short
+            && (s.trim().is_empty() || s.chars().count() > 8)
+        {
+            return Err(format!("actions.{id}: short `{s}`: 1 to 8 letters"));
+        }
     }
     if !desc.defaults.is_empty() && desc.holds == Holds::All {
         return Err("defaults: only for a file that holds changes".into());
@@ -697,6 +705,11 @@ impl Description {
             _ => id,
         };
         self.actions.get(id).and_then(|a| a.name.clone()).unwrap_or_else(|| super::tidy(own, &self.strip))
+    }
+
+    /// An action's shorter name, if the description has one.
+    pub(crate) fn short_of(&self, id: &str) -> Option<String> {
+        self.actions.get(id).and_then(|a| a.short.clone())
     }
 }
 

@@ -17,6 +17,12 @@ pub(crate) const ISA_MUTEX_NAME: &str = "Global\\Access_ISABUS.HTP.Method";
 /// How long a step waits for the mutex (3.5).
 pub(crate) const HOLD_WAIT: Duration = candela_smbus::sysmutex::LOCK_TIMEOUT;
 
+/// What a refused port means for people. Which call and port, and that the module
+/// is the PawnIO.Modules release Candela ships, go to the log (and so to a problem
+/// report); a newer release may not cure it (3.1, open question 33).
+pub(crate) const DENIED: &str = "Candela can't read this board's fan chip: PawnIO doesn't allow access to its address";
+/// Said after [`DENIED`] where Candela hadn't taken a fan of the board yet.
+pub(crate) const BOARD_KEEPS: &str = "Its fans stay under the board's control.";
 const SELECT_SLOT: &str = "ioctl_select_slot";
 const FIND_BARS: &str = "ioctl_find_bars";
 const SUPERIO_INB: &str = "ioctl_superio_inb";
@@ -120,10 +126,7 @@ impl std::fmt::Display for LpcError {
             LpcError::Busy => {
                 f.write_str("another program kept the ISA mutex for more than 250 ms")
             }
-            LpcError::Denied(what) => write!(
-                f,
-                "PawnIO module refuses this board's base ({what}); a PawnIO.Modules release after 0.2.12 fixes this"
-            ),
+            LpcError::Denied(_) => f.write_str(DENIED),
             LpcError::Failed(what) => write!(f, "the LpcIO module failed: {what}"),
             LpcError::Refused(why) => f.write_str(why),
             LpcError::Echo(reg) => write!(
@@ -212,11 +215,11 @@ impl Io<'_> {
     fn call(&mut self, function: &'static str, input: &[u64], output: &mut [u64]) -> LpcResult<()> {
         match self.exec.execute(function, input, output) {
             Ok(_) => Ok(()),
-            Err(hr) if hr as u32 == E_ACCESSDENIED => Err(LpcError::Denied(format!(
-                "{} {:X?}: access denied",
-                function.trim_start_matches("ioctl_"),
-                input
-            ))),
+            Err(hr) if hr as u32 == E_ACCESSDENIED => {
+                let what = format!("{} {:X?}: access denied", function.trim_start_matches("ioctl_"), input);
+                tracing::warn!("motherboard: the PawnIO LpcIO module (the release Candela ships) refuses {what}");
+                Err(LpcError::Denied(what))
+            }
             Err(hr) => Err(LpcError::Failed(format!(
                 "{} {:X?}: 0x{:08X}",
                 function.trim_start_matches("ioctl_"),

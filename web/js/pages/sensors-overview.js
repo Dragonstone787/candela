@@ -37,8 +37,8 @@ import '../kit/button.js';
 import '../kit/card.js';
 import '../kit/display.js';
 import '../kit/layout.js';
-import { fmtValue } from '../lib/format.js';
-import { MAX_ADDED, PLACES, addedTo, keptName, readingChoices, readingNames, scalesOf } from '../lib/chart-readings.js';
+import { fmtValue, unitText } from '../lib/format.js';
+import { MAX_ADDED, PLACES, addedTo, keptName, liveOrNone, readingChoices, readingNames, scalesOf } from '../lib/chart-readings.js';
 import { bandOf, combineReadings, getHistory, getHistoryReadings, getHistorySettings, MAX_ASKED, putHistorySettings, stepTimes } from '../lib/history.js';
 import { HistoryRange } from '../lib/history-range.js';
 import { formatList, messages } from '../lib/i18n.js';
@@ -46,9 +46,11 @@ import { channelName, originName, partName, readingName, sensorNameOf } from '..
 import {
   isWireView, kindName, loggedNames, marginText, PANEL_KINDS, partsOf, powerDraw, powerLine, roleName, tightTitle, titleText,
 } from '../lib/sensor-parts.js';
+import { slowestFirst } from '../lib/fans.js';
 import { Series } from '../lib/series.js';
 import { isObj } from '../lib/util.js';
 import { loadFans } from '../data.js';
+import { onThisPc } from '../shell.js';
 import { poll } from '../ui.js';
 import { eventsTitle } from './sensors-events.js';
 import { followSensors, sensors, status } from '../state.js';
@@ -65,6 +67,8 @@ const t = messages('monitor.overview', {
   min: 'Min',
   max: 'Max',
   pump: 'Pump',
+  // One of several pumps: "Pump · Port 2".
+  pumpOf: 'Pump · {name}',
   coolant: 'Coolant',
   radiator: 'Radiator fans',
   fastest: 'Fastest',
@@ -76,6 +80,7 @@ const t = messages('monitor.overview', {
   sinceReset: 'Since Candela started or the last reset',
   // Other readings on a card's graph.
   add: 'Add a reading to this graph',
+  addTo: 'Add a reading to this graph: {name}',
   addTitle: 'Add a reading',
   addUnits: 'In {units}',
   addFull: 'This graph has {n} readings, the most there can be',
@@ -128,8 +133,6 @@ const MAX_QUICK = 32;
 /** The friendly signals asked for each second: an AIO's, for Cooling without a cooling part, the drives' and the network's (docs/develop/api/signals.md, Signals). */
 const QUICK = ['coolant', 'aio.pump_rpm', 'aio.fan_rpm', 'disk.temp', 'disk.read', 'disk.write', 'disk.used', 'net.down', 'net.up'];
 
-/** A graphics card's own fans by their device or its name: not the case's. */
-const GPU_NAME = /nvidia|geforce|quadro|radeon|\brx\s?\d|\brtx\b|\bgtx\b|\barc\b|graphics|gpu/i;
 
 /** The panels' order by kind. */
 const ORDER = ['processor', 'graphics_card', 'cooling', 'fans', 'memory', 'power', 'storage', 'network', 'events'];
@@ -358,6 +361,8 @@ export class MonOverview extends CdElement {
   #catalogue = new Map();
   /** When the values came last (a page that was hidden has missed some). */
   #ticked = 0;
+  /** Steps went without a value as the service didn't answer: the history fills them once it does. */
+  #gap = false;
   /** The panels as they showed last (their lines' values are read each second). @type {Panel[]} */
   #panels = [];
   /** The panels' keys sent last with `panels`. */
@@ -404,13 +409,21 @@ export class MonOverview extends CdElement {
     } catch { /* the parts' figures still come */ }
     if (this.life.aborted) return;
     const now = Date.now();
+    // The last answers are old (the service stopped): no value, not the last one again.
+    const answered = sensors.value?.at ?? 0;
+    const fresh = liveOrNone(1, answered, performance.now()) !== null;
     const values = new Map();
     for (const p of this.#panels) if (p.line) values.set(p.line.key, p.line.value());
     for (const id of this.pins) values.set(`pin:${id}`, valueOf(id));
-    // Hidden, the page asked for nothing: the history has what it missed.
-    if (this.#ticked && now - this.#ticked > 5000 && this.#lines.size) this.#askShort([...this.#lines.values()]);
+    // Hidden, the page asked for nothing; or the service didn't answer for a while: the history has what it missed.
+    if (this.#lines.size && ((this.#ticked && now - this.#ticked > 5000) || (fresh && this.#gap))) this.#askShort([...this.#lines.values()]);
     this.#ticked = now;
-    for (const [key, line] of this.#lines) line.live.push((key.startsWith('add:') ? this.#valueNow(key.slice(4)) : values.get(key)) ?? null, now);
+    // Before the first answer there is no gap: the history is asked for anyway.
+    this.#gap = !fresh && answered > 0;
+    for (const [key, line] of this.#lines) {
+      const value = (key.startsWith('add:') ? this.#valueNow(key.slice(4)) : values.get(key)) ?? null;
+      line.live.push(fresh ? value : null, now);
+    }
     this.#range.follow();
     this.requestUpdate();
   }
@@ -474,13 +487,24 @@ export class MonOverview extends CdElement {
     // The fan channels (not a graphics card's own), with their speed now.
     const channels = (store.fans?.channels || []).filter((/** @type {any} */ c) => isObj(c) && c.device && c.channel);
     const rpmOf = (/** @type {any} */ c) => num(store.fanLive.get(`${c.device}/${c.channel}`)?.rpm ?? c.rpm);
-    const pump = channels.find((/** @type {any} */ c) => c.kind === 'pump');
+    const dutyOf = (/** @type {any} */ c) => num(store.fanLive.get(`${c.device}/${c.channel}`)?.duty ?? c.duty);
+    // Every pump, the slowest against its usual speed first: one that fails isn't hidden behind another.
+    const pumps = slowestFirst(channels.filter((/** @type {any} */ c) => c.kind === 'pump'), rpmOf, dutyOf);
+    const pump = pumps[0];
 
-    // Cooling: the coolant, the pump and the radiator's fans.
+    // Cooling: the coolant, the pumps and the radiator's fans.
     if (!out.some((p) => p.kind === 'cooling')) {
-      const pumpFig = this.#fig('aio.pump_rpm', t('pump')) || (pump && rpmOf(pump) !== null ? { key: 'pump', label: t('pump'), value: rpmOf(pump), unit: 'RPM', kind: 'fan' } : null);
+      /** @param {any} c @returns {Figure} */
+      const pumpOf = (c) => {
+        const name = channelName(c);
+        // "Pump 2" says it already; "Port 3" becomes "Pump · Port 3".
+        const label = name.toLowerCase().startsWith(t('pump').toLowerCase()) ? name : t('pumpOf', { name });
+        return { key: `pump:${c.device}/${c.channel}`, label, value: rpmOf(c), unit: 'RPM', kind: 'fan' };
+      };
+      const several = pumps.length > 1 ? pumps.map(pumpOf) : null;
+      const pumpFig = several ? several[0] : this.#fig('aio.pump_rpm', t('pump')) || (pump && rpmOf(pump) !== null ? { key: 'pump', label: t('pump'), value: rpmOf(pump), unit: 'RPM', kind: 'fan' } : null);
       const coolant = this.#fig('coolant', t('coolant'));
-      const figures = take([coolant, pumpFig, this.#fig('aio.fan_rpm', t('radiator'))]);
+      const figures = several ? [...(coolant ? [coolant] : []), ...several] : take([coolant, pumpFig, this.#fig('aio.fan_rpm', t('radiator'))]);
       if (coolant || pumpFig) {
         const line = coolant
           ? { key: 'coolant', names: ['coolant'], label: t('coolant'), unit: coolant.unit, kind: 'temperature', value: () => this.#quick.get('coolant')?.value ?? null }
@@ -490,7 +514,8 @@ export class MonOverview extends CdElement {
     }
 
     // Fans: the fastest, their average and how many turn.
-    const fans = channels.filter((/** @type {any} */ c) => c.kind !== 'pump' && !GPU_NAME.test(c.device_name || '') && !/^(nvml|adl|demo:gpu)/.test(c.device));
+    // Not a graphics card's own: the service marks those with `gpu`.
+    const fans = channels.filter((/** @type {any} */ c) => c.kind !== 'pump' && !isObj(c.gpu));
     if (fans.length) {
       const known = fans.map((/** @type {any} */ c) => rpmOf(c)).filter((/** @type {number | null} */ v) => v !== null);
       const fast = known.length ? Math.max(...known) : null;
@@ -726,12 +751,12 @@ export class MonOverview extends CdElement {
       @view=${(/** @type {CustomEvent} */ e) => { if (long) this.#range.zoom(e.detail.view, Math.round(e.detail.width) || 320); }}
       @remove=${(/** @type {CustomEvent<{ key: string }>} */ e) => this.#remove(key, e.detail.key.slice(4), /** @type {HTMLElement} */ (e.currentTarget))}></cd-graph>`;
     const note = missing.length ? html`<p class="mon-pin-note">${missing.length === 1 && !missing[0].place ? t('sinceOpened') : t('sinceOpenedOf', { names: formatList(missing.map((d) => d.label)) })}
-      <cd-button small ghost label=${t('logIt')} @click=${(/** @type {Event} */ e) => this.#log(missing.flatMap((d) => (d.place ? [d.name] : d.line.names.filter(unlogged))), /** @type {any} */ (e.currentTarget))}></cd-button></p>` : nothing;
-    return { graph, note, add: this.#adder(key, drawn) };
+      ${onThisPc() ? html`<cd-button small ghost label=${t('logIt')} @click=${(/** @type {Event} */ e) => this.#log(missing.flatMap((d) => (d.place ? [d.name] : d.line.names.filter(unlogged))), /** @type {any} */ (e.currentTarget))}></cd-button>` : nothing}</p>` : nothing;
+    return { graph, note, add: this.#adder(key, drawn, spec.label) };
   }
 
-  /** The button that puts another reading on a card's graph, with the chooser. @param {string} key @param {Drawn[]} drawn */
-  #adder(key, drawn) {
+  /** The button that puts another reading on a card's graph, with the chooser. @param {string} key @param {Drawn[]} drawn @param {string} name  The graph's. */
+  #adder(key, drawn, name) {
     const full = drawn.length > MAX_ADDED;
     const units = scalesOf(drawn.map((d) => d.unit));
     /** Its values are new each second while it is open, its readings every few. @type {AbortController | null} */
@@ -749,7 +774,8 @@ export class MonOverview extends CdElement {
         <cd-reading-picker .items=${readingChoices(this.signals, this.#catalogue, this.#fans(), drawn.flatMap((d) => [d.name, ...d.line.names]), units)}
           @pick=${(/** @type {CustomEvent} */ e) => this.#add(key, e.detail.value)}></cd-reading-picker>
       </div>`}>
-      <cd-button ghost small icon-only icon="plus" ?disabled=${full} label=${full ? t('addFull', { n: drawn.length }) : t('add')}></cd-button>
+      <cd-button ghost small icon-only icon="plus" ?disabled=${full} label=${full ? t('addFull', { n: drawn.length }) : t('add')}
+        full-label=${full ? nothing : t('addTo', { name })}></cd-button>
     </cd-popover>`;
   }
 
@@ -785,7 +811,7 @@ export class MonOverview extends CdElement {
     const text = f.text ?? fmtValue(f.value, f.unit, f.kind);
     return html`<div class="mon-fig" ?data-lead=${lead} data-tone=${f.tone || nothing} title=${f.title || nothing}>
       <span class="mon-fig-k"><span>${f.label}</span></span>
-      <span class="mon-fig-v"><b>${text}</b>${f.unit && f.value !== null ? html`<span class="unit">${f.unit}</span>` : nothing}${f.extra ? html`<span class="mon-fig-x">${f.extra}</span>` : nothing}</span>
+      <span class="mon-fig-v"><b>${text}</b>${f.unit && f.value !== null ? html`<span class="unit">${unitText(f.unit)}</span>` : nothing}${f.extra ? html`<span class="mon-fig-x">${f.extra}</span>` : nothing}</span>
     </div>`;
   }
 
@@ -793,17 +819,17 @@ export class MonOverview extends CdElement {
   #panel(p) {
     const l = p.line ? this.#lines.get(p.line.key) : null;
     const hide = () => this.dispatchEvent(new CustomEvent('hide', { detail: { key: p.key } }));
-    const values = p.figures.map((f) => `${f.label} ${f.text ?? `${fmtValue(f.value, f.unit, f.kind)} ${f.unit}`}${f.extra ? ` ${f.extra}` : ''}`.trim()).join(', ');
+    const values = p.figures.map((f) => `${f.label} ${f.text ?? `${fmtValue(f.value, f.unit, f.kind)} ${unitText(f.unit)}`}${f.extra ? ` ${f.extra}` : ''}`.trim()).join(', ');
     const menu = { name: p.heading, items: () => [...(l ? this.#addItem(p.key) : []), { label: t('hideIt'), icon: 'x', run: hide }, ...(values ? [copyValue(values)] : [])] };
     // The cards as one: the hottest and the total beside the title, each card on a line, in the room the figures and the graph take elsewhere.
-    const hint = p.rows ? [p.hint, ...p.figures.map((f) => `${f.text ?? fmtValue(f.value, f.unit, f.kind)} ${f.unit}`.trim())].join(' · ') : p.hint;
+    const hint = p.rows ? [p.hint, ...p.figures.map((f) => `${f.text ?? fmtValue(f.value, f.unit, f.kind)} ${unitText(f.unit)}`.trim())].join(' · ') : p.hint;
     const list = p.rows ? html`<ul class="mon-cards">${p.rows.map((r) => html`<li data-card=${r.key}>
         <span class="mon-cards-n"><span class="kit-card-main">${r.name}</span>${r.place ? html`<span class="kit-card-sub">${' · '}${r.place}</span>` : nothing}</span>
-        ${r.figures.map((f) => html`<span class="mon-cards-v" data-tone=${f.tone || nothing} title=${f.title || f.label}>${f.text ?? fmtValue(f.value, f.unit, f.kind)}<small>${f.unit}</small>${f.extra
+        ${r.figures.map((f) => html`<span class="mon-cards-v" data-tone=${f.tone || nothing} title=${f.title || f.label}>${f.text ?? fmtValue(f.value, f.unit, f.kind)}<small>${unitText(f.unit)}</small>${f.extra
           ? html`<small>${f.extra}</small>` : nothing}</span>`)}
       </li>`)}</ul>` : nothing;
     const g = l && p.line ? this.#graph(p.key, l, { name: p.line.names.length === 1 ? p.line.names[0] : '', ...p.line }, { min: floorOf(p.line.kind), max: p.line.kind === 'load' ? 100 : NaN }) : null;
-    return html`<cd-card class="mon-panel" data-panel=${p.key} data-card=${p.key} level="3" heading=${p.heading} hint=${hint} hint-sub=${p.place || nothing} .help=${p.help || ''} ${actions(menu)}
+    return html`<cd-card class="mon-panel" data-panel=${p.key} data-card=${p.key} heading=${p.heading} hint=${hint} hint-sub=${p.place || nothing} .help=${p.help || ''} ${actions(menu)}
       .actions=${html`${g?.add ?? nothing}<cd-button ghost small icon-only icon="x" label=${t('hide', { name: p.heading })} @click=${hide}></cd-button>`}>
       ${p.kind === 'events' ? html`<cd-mon-events span=${this.span}></cd-mon-events>` : list === nothing
         ? html`<div class="mon-figs">${p.figures.map((f, i) => this.#figure(f, i === 0 && !!p.line))}</div>${g?.graph ?? nothing}`
@@ -837,7 +863,7 @@ export class MonOverview extends CdElement {
       { key: 'min', label: t('min'), value: num(r?.min), unit, kind, title: t('sinceReset') },
       { key: 'max', label: t('max'), value: num(r?.max), unit, kind, title: t('sinceReset') },
     ];
-    return html`<cd-card class="mon-panel mon-pin" data-pin=${id} data-card=${pinCard(id)} level="3" heading=${label} hint=${hint} ${actions(menu)}
+    return html`<cd-card class="mon-panel mon-pin" data-pin=${id} data-card=${pinCard(id)} heading=${label} hint=${hint} ${actions(menu)}
       .actions=${html`${g?.add ?? nothing}<cd-button ghost small icon-only icon="x" label=${t('unpinIt', { name: label })} @click=${unpin}></cd-button>`}>
       <div class="mon-figs">${figs.map((f, i) => this.#figure(f, i === 0))}</div>
       ${g?.graph ?? nothing}

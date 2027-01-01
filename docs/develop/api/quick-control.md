@@ -203,7 +203,7 @@ devices' buttons and of the keys that only a keyboard tells of are below.
 `GET /api/hotkeys`, with `?language=de` for `last.text` in that language (`en`, `de`, `fr`, `es`, `pt-BR`):
 
 ```json
-{ "supported": true, "note": true, "talk_muted": false,
+{ "supported": true, "note": true, "talk_muted": false, "admin": false,
   "hotkeys": [
     { "id": "k1", "key": "Ctrl+Alt+Oem3", "sign": "Ö", "do": { "action": "profile", "name": "Gaming" },
       "name": "Profile: Gaming", "what": "Gaming", "on": true, "state": "works",
@@ -235,6 +235,11 @@ devices' buttons and of the keys that only a keyboard tells of are below.
   or the display is off. Exclusive fullscreen covers it.
 - `talk_muted`: hold to talk keeps the microphone muted, and every key for it is on a device that is gone. Candela
   leaves it muted and shows one note; `POST /api/quick` with `{"action": "microphone_toggle"}` turns it on.
+- Hold to talk asks whether its key is down once as it is pressed, before the microphone opens. When the key reads up
+  then, Windows hides it (a window with administrator rights is in front, and the service has none): that press works
+  as an on/off switch, the next one mutes again, and the first time a note says so.
+- `admin`: whether the service has administrator rights (Windows; null elsewhere). Without them, the hotkey dialog
+  says that hold to talk works as a switch over a window that has them.
 - `display`: the on-screen display's key. It is set with `PUT /api/osd`.
 
 Everything below is for this PC only. The first three answer like the `GET`, once Windows has taken or refused the keys
@@ -250,6 +255,7 @@ Everything below is for this PC only. The first three answer like the `GET`, onc
 - 400 for a key that can't be one. A key set before one of these rules goes on working.
   - One that types something without Ctrl, Alt or Win, and one like Insert without any modifier.
   - F12, which Windows keeps for debuggers, and Windows' own (Alt+Tab, Ctrl+Alt+Delete, Alt+F4, Win+L).
+  - Pause or Scroll Lock with Ctrl: the keyboard sends Break instead, so the key never comes.
   - A turn of a dial for `microphone_talk`, which has to be held.
   - The left or right mouse button.
 
@@ -267,11 +273,15 @@ With `"press": true` the key is one for a hotkey to press. The answer is then `k
   "taken": false, "heard": null, "device": null, "shared": false }
 ```
 
-- `problem`: why it can't be a hotkey: `types`, `alone`, `debugger`, `windows` (as above) or `unknown` (no key Candela
-  knows, with `key` `null`).
+- `problem`: why it can't be a hotkey: `types`, `alone`, `debugger`, `windows`, `break` (as above) or `unknown` (no key
+  Candela knows, with `key` `null`).
 - `used_by`: the hotkey that has it (`id`, `do`, `name`, `what`; `id` `osd` for the display). `taken`: another program
   has it.
 - `common`: most programs do something with it themselves (Ctrl+C).
+- A digit of the number pad is another key to Windows while Num Lock is off (Numpad1 is End, Numpad2 Down …). A hotkey
+  on one registers that key with the same modifiers too while Num Lock is off (on, it stays free for other programs),
+  unless another hotkey has it: then `num_lock` (`{"key": "Ctrl+End", "name": "Next profile"}`) says that it works with
+  Num Lock on only.
 - `heard`: `null` for a key Windows knows. For one that only a keyboard tells of, whether one does now; for a numbered
   button, whether its device can be read now.
 - `device`: what the device of a numbered button is called.
@@ -373,6 +383,8 @@ one is on (`tray`). It does so with its other questions every 10 seconds and whe
 
 - `sensors`: the values in the tooltip, in order; empty for `defaults`. `lines`: the tooltip's lines now, without values
   that have none.
+- `lines`, `icon_value.label`, `.text` and `.tooltip` are in the interface's language, with its decimal mark
+  (`"Kühlmittel 31,5 °C"`). A sensor's own label stays as the sensor names it. `GET /api/quick` keeps the English names.
 - `icon_value.text`: what fits a 16-pixel icon (`"54"`, `"105"`, `"4.8k"`). It is `null` while there is no value, and
   the app then shows Candela's own icon.
 

@@ -58,6 +58,7 @@ const ADVANCED: &[(&str, &str)] = &[
     ("screen_ambience", "unmapped"),
     ("screen_ambience", "letterbox"),
     ("audio", "smoothing_ms"),
+    ("audio", "rise_ms"),
     ("*", "background"),
 ];
 

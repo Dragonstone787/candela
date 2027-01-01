@@ -64,6 +64,8 @@ pub const DEFAULTS: &[&str] = &[
     "gpu.power",
     "gpu.clock",
     quick::COOLANT,
+    "mem.load",
+    crate::pc_power::PC_POWER,
     "wireview.power",
     "disk.temp",
     "disk.read",
@@ -236,6 +238,11 @@ pub struct HistoryService {
 }
 
 impl HistoryService {
+    /// Whether its folder is open, so that what it kept can be read.
+    pub fn is_open(&self) -> bool {
+        lock(&self.inner).is_some()
+    }
+
     /// The logging's state now.
     pub fn status(&self) -> Status {
         lock(&self.status).clone()
@@ -265,8 +272,15 @@ impl HistoryService {
                 true
             }
             Err(e) => {
-                tracing::warn!("history: cannot open {}: {e}", dir.display());
-                lock(&self.status).error = Some(format!("the history's folder can't be used: {e}"));
+                let error = format!("the history's folder can't be used: {e}");
+                let mut status = lock(&self.status);
+                // Said once while it stays the same: it is tried again every minute.
+                if status.error.as_deref() == Some(error.as_str()) {
+                    tracing::debug!("history: still cannot open {}: {e}", dir.display());
+                } else {
+                    tracing::warn!("history: cannot open {}: {e}; tried again every minute", dir.display());
+                }
+                status.error = Some(error);
                 false
             }
         }
@@ -300,6 +314,40 @@ impl HistoryService {
     fn with<T>(&self, f: impl FnOnce(&mut Inner) -> T) -> Option<T> {
         lock(&self.inner).as_mut().map(f)
     }
+}
+
+/// How often a history folder that can't be opened is tried again.
+pub const OPEN_AGAIN: Duration = Duration::from_secs(60);
+
+/// Opens the history's folder and starts logging there, with the games' records;
+/// when it can't be opened (a full drive at the start), tries again every `every`
+/// until it can or the service stops. True when it opened at once.
+pub fn start(state: &Arc<AppState>, folder: PathBuf, every: Duration) -> bool {
+    let open = move |state: &Arc<AppState>| {
+        let settings = lock(&state.config).history.clone();
+        if !state.history.open(&folder, &settings) {
+            return false;
+        }
+        state.sessions.open(&folder);
+        spawn(Arc::clone(state));
+        true
+    };
+    if open(state) {
+        return true;
+    }
+    let st = Arc::clone(state);
+    let spawned = std::thread::Builder::new().name("history-open".into()).spawn(move || {
+        while st.shutdown.wait_until(Instant::now() + every) {
+            if open(&st) {
+                tracing::info!("history: the folder can be used now");
+                return;
+            }
+        }
+    });
+    if let Err(e) = spawned {
+        tracing::error!("cannot start trying the history's folder again: {e}");
+    }
+    false
 }
 
 /// Starts logging: a sample every second until shutdown. Call after

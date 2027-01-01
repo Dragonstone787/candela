@@ -68,7 +68,7 @@ use crate::hid_util::{self, HidIo};
 use crate::{Opened, SupportedDevice};
 use candela_core::{
     Capabilities, Device, DeviceError, DeviceInfo, DeviceKind, DeviceOption, DeviceResult,
-    FanChannel, FanReading, FanSet, Rgb, SensorKind, SensorReading, ZoneInfo, ZoneLayout,
+    FanChannel, FanReading, FanSet, Rgb, SensorKind, SensorReading, Weight, ZoneInfo, ZoneLayout,
 };
 use gate::{FAN_MIN_PERCENT, Gate};
 use hidapi::HidApi;
@@ -118,10 +118,9 @@ const NOTE_ICUE: &str = "iCUE doesn't wait for other programs while it talks to 
     some readings may be skipped, and the last program to write sets the lighting and the fans.";
 const NOTE_ONE_FAN: &str =
     "Its controller has two fan channels, though the kit comes with one fan.";
-const NOTE_PUMP_FAULT: &str =
-    "The cooler reports a PUMP FAULT. Check that the pump runs and is powered.";
-const NOTE_SENSOR_FAULT: &str = "The cooler reports a fault of its liquid temperature sensor, so Candela shows no \
-    liquid temperature.";
+const PUMP_FAULT: &str = "The cooler reports a pump fault: check that the pump runs and is powered.";
+const SENSOR_FAULT: &str = "The cooler reports a fault of its liquid temperature sensor.";
+const OTHER_FAULT: &str = "The cooler reports an error (status 30).";
 const NOTE_SAVING: &str = "The cooler reported saving its settings: another program asked it to (Candela never \
     does).";
 
@@ -507,10 +506,10 @@ impl<I: HidIo> Hydro<I> {
         let name = &self.info.name;
         match s.code {
             code::FINE => tracing::info!("{name}: the cooler reports no fault"),
-            code::SENSOR_FAULT => tracing::warn!("{name}: {NOTE_SENSOR_FAULT}"),
-            code::PUMP_FAULT => tracing::warn!("{name}: {NOTE_PUMP_FAULT}"),
+            code::SENSOR_FAULT => tracing::warn!("{name}: {SENSOR_FAULT}"),
+            code::PUMP_FAULT => tracing::warn!("{name}: {PUMP_FAULT}"),
             code::SAVING => tracing::warn!("{name}: {NOTE_SAVING}"),
-            code::OTHER => tracing::warn!("{name}: the cooler reports an error (status 30)"),
+            code::OTHER => tracing::warn!("{name}: {OTHER_FAULT}"),
             c => tracing::info!("{name}: the cooler reports status {c:02X}"),
         }
     }
@@ -621,6 +620,11 @@ impl<I: HidIo> Hydro<I> {
 }
 
 impl<I: HidIo> Device for Hydro<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // Every one of them reads its coolant's temperature.
+        candela_core::Facts { coolant: true, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -629,13 +633,27 @@ impl<I: HidIo> Device for Hydro<I> {
         &self.zones
     }
 
+    fn warning(&self) -> Option<String> {
+        let text = match self.link.heard.map(|(s, _)| s.code)? {
+            code::PUMP_FAULT => PUMP_FAULT,
+            code::SENSOR_FAULT => SENSOR_FAULT,
+            code::OTHER => OTHER_FAULT,
+            _ => return None,
+        };
+        Some(text.into())
+    }
+
+    fn warning_weight(&self) -> Weight {
+        match self.link.heard.map(|(s, _)| s.code) {
+            Some(code::PUMP_FAULT) => Weight::PumpFault,
+            _ => Weight::Hint,
+        }
+    }
+
     fn capabilities(&self) -> Capabilities {
         let mut caps = Capabilities::live(MAX_FPS).with_keepalive(KEEPALIVE);
-        match self.link.heard.map(|(s, _)| s.code) {
-            Some(code::PUMP_FAULT) => caps = caps.with_note(NOTE_PUMP_FAULT),
-            Some(code::SENSOR_FAULT) => caps = caps.with_note(NOTE_SENSOR_FAULT),
-            Some(code::SAVING) => caps = caps.with_note(NOTE_SAVING),
-            _ => {}
+        if self.link.heard.is_some_and(|(s, _)| s.code == code::SAVING) {
+            caps = caps.with_note(NOTE_SAVING);
         }
         if !self.fans_allowed {
             caps = caps.with_note(format!(

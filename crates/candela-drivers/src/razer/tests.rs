@@ -1752,6 +1752,22 @@ fn asleep_basilisk(battery: u8) -> Rig {
 }
 
 #[test]
+fn a_battery_is_gone_while_its_device_sleeps() {
+    let script = |s: &[u8]| match cmd_of(s) {
+        Cmd::BATTERY => vec![reply(s, status::OK, &[0, 0x33])],
+        _ => echo(s),
+    };
+    let mut rig = connect(0x00AB, script).unwrap();
+    rig.dev.start().unwrap();
+    assert_eq!(rig.dev.battery().map(|b| b.percent), Some(20), "level read");
+    rig.io.answer(always(status::TIMEOUT));
+    let frame = rig.blank();
+    rig.dev.write_frame(&frame).unwrap();
+    assert!(rig.dev.targets[0].asleep.is_some(), "device gone");
+    assert_eq!(rig.dev.battery(), None, "no level");
+}
+
+#[test]
 fn a_device_without_a_battery_reading_is_still_seen_waking() {
     let mut rig = asleep_basilisk(status::UNSUPPORTED);
     rig.dev.keepalive().unwrap();

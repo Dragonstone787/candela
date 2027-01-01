@@ -6,6 +6,7 @@
 // setup" and "Profiles"); their reasons stay as the service words them.
 
 import { formatDate, formatList, formatNumber, messages, said } from '../../lib/i18n.js';
+import { serviceNote } from '../../lib/service-notes.js';
 import { isObj, num } from '../../lib/util.js';
 
 const t = messages('settings.backup', {
@@ -129,9 +130,6 @@ const t = messages('settings.backup', {
   'said.alertLeftOut': 'the alert {name} was left out: {why}',
   'said.sensorLeftOut': 'the calculated sensor {name} was left out: {why}',
   'said.notWritten': 'the settings couldn\'t be written to disk yet: Candela keeps trying by itself',
-  'said.mayReachComputer': '`{key}` may reach another computer: Candela can\'t tell which one `{shown}` is',
-  'said.onShare': '`path` is on a network share ({path})',
-  'said.mayBeOnShare': '`path` may be on a network share: Candela can\'t tell where %{name}% is',
   'said.isLink': 'it is a link, which Candela doesn\'t follow',
   'said.unreadableWhy': 'it can\'t be read: {why}',
   'said.unreadable': 'it can\'t be read',
@@ -154,7 +152,12 @@ const t = messages('settings.backup', {
 });
 
 /** A sentence of the service's, in the language on show. @param {unknown} text */
-const saidText = (text) => said('settings.backup', 'said.', String(text ?? ''));
+const saidText = (text) => {
+  const english = String(text ?? '');
+  const own = said('settings.backup', 'said.', english, saidText);
+  // What every import warns of (another computer, a network share) is in one table.
+  return own === english ? serviceNote(english) : own;
+};
 
 /** The parts of a setup, in the service's order. */
 export const PARTS = /** @type {const} */ ([
@@ -415,7 +418,7 @@ export function profileImportLines(r, name) {
   const others = skipped.filter((/** @type {any} */ s) => s?.what !== 'fans');
   if (others.length) {
     more.push(t('profileSkipped', {
-      list: others.map((/** @type {any} */ s) => t('profileSkippedOne', { what: String(s?.id || s?.what || ''), why: String(s?.why ?? '') })).join('; '),
+      list: others.map((/** @type {any} */ s) => t('profileSkippedOne', { what: String(s?.id || s?.what || ''), why: serviceNote(s?.why) })).join('; '),
     }));
   }
   if (more.length) lines.push(more.join(' '));

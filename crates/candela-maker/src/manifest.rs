@@ -520,7 +520,7 @@ impl UsbMatch {
 fn closed(page: Option<u16>, usage: Option<u16>) -> bool {
     match page {
         Some(1) => matches!(usage, Some(2 | 6 | 7)),
-        Some(page) => matches!(page, 0xF1D0 | 0x8C | 0x8E),
+        Some(page) => candela_drivers::PRIVATE_PAGES.contains(&page),
         None => false,
     }
 }

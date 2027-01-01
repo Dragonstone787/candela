@@ -272,9 +272,9 @@ describe('Manufacturers’ packages', { skip }, () => {
 
   /** `GET /api/firmware`'s versions of the pretended hub, newest first. */
   const FW = [
-    { version: '1.4.0', kind: 'security', date: '2026-12-20', notes: 'The pump starts more quietly.', page: 'https://example.com/support', from: null, withdrawn: null, cannot: null, installed: false },
-    { version: '1.3.0', kind: 'normal', date: '2026-10-02', notes: '', page: '', from: null, withdrawn: null, cannot: null, installed: true },
-    { version: '1.2.0', kind: 'normal', date: '2026-08-02', notes: '', page: '', from: null, withdrawn: null, cannot: null, installed: false },
+    { version: '1.4.0', kind: 'security', date: '2026-12-20', notes: 'The pump starts more quietly.', page: 'https://example.com/support', from: null, withdrawn: null, cannot: null, installed: false, older: false },
+    { version: '1.3.0', kind: 'normal', date: '2026-10-02', notes: '', page: '', from: null, withdrawn: null, cannot: null, installed: true, older: false },
+    { version: '1.2.0', kind: 'normal', date: '2026-08-02', notes: '', page: '', from: null, withdrawn: null, cannot: null, installed: false, older: true },
   ];
   const HUB = 'maker_example:1';
   /** A service with one such device. @param {Record<string, any>} [d] @param {Record<string, any>} [more] */
@@ -362,6 +362,58 @@ describe('Manufacturers’ packages', { skip }, () => {
     assert.equal(await page.getByText('isn’t installed').count(), 0, 'once');
     assert.deepEqual(problems, []);
     await context.close();
+  });
+
+  test('a version newer than the installed one is installed, not gone back to; the one the newest needs first is the row’s button', async () => {
+    // 1.1.0 is installed; 1.4.0 needs 1.2.0 first; 1.3.0 is newer too; 1.0.0 is a step back.
+    const v = (/** @type {string} */ version, /** @type {Record<string, any>} */ more = {}) => ({ ...FW[2], version, older: false, ...more });
+    const { s } = withFirmware({ installed: '1.1.0', versions: [
+      v('1.4.0', { cannot: 'not_for_it', from: '1.2' }), v('1.3.0'), v('1.2.0'), v('1.1.0', { installed: true }), v('1.0.0', { older: true }),
+    ] });
+    const { page, problems, calls, context } = await open('#/settings/updates', s, { wait: '[data-firmware]' });
+    const row = page.locator('[data-firmware]');
+    assert.match(await row.innerText(), /Needs version 1\.2 first/);
+    await row.getByRole('button', { name: 'More for Hub Pro' }).click();
+    const items = await page.getByRole('menuitem').allInnerTexts();
+    assert.deepEqual(items.filter((i) => /1\.[0-4]/.test(i)), ['Install 1.3.0', 'Go back to 1.0.0']);
+    await page.getByRole('menuitem', { name: 'Install 1.3.0' }).click();
+    await page.getByRole('dialog', { name: 'Install firmware 1.3.0 on Hub Pro?' }).getByRole('button', { name: 'Cancel' }).click();
+    await row.getByRole('button', { name: 'Install 1.2.0' }).click();
+    await page.getByRole('dialog', { name: 'Install firmware 1.2.0 on Hub Pro?' }).getByRole('button', { name: 'Install' }).click();
+    await page.getByText('Hub Pro: installing firmware 1.2.0, 43 %').waitFor();
+    assert.deepEqual(changes(calls), ['POST /api/firmware/install {"maker":"example","product":"hub_pro","version":"1.2.0"}']);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
+  test('a cut-off update of a device that is gone: put away after one question, from this PC only', async () => {
+    const { s, f } = withFirmware({}, {
+      'POST /api/firmware/forget': (/** @type {{ body: any }} */ { body }) => {
+        f.interrupted = f.interrupted.filter((b) => b.product !== body.product);
+        return f;
+      },
+    });
+    // No version left to go on with: the way out is still there.
+    f.interrupted = [{ maker: 'example', product: 'hub_pro', name: 'Hub Pro', to: null, at: 5 }];
+    const { page, problems, calls, context } = await open('#/modules', s);
+    await page.getByText('The update of Hub Pro was cut off').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Dismiss' }).count(), 0, 'no cross');
+    await page.getByRole('button', { name: 'I don’t have it any more' }).click();
+    const ask = page.getByRole('dialog', { name: 'Forget the update of Hub Pro?' });
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    assert.deepEqual(changes(calls), []);
+    await page.getByRole('button', { name: 'I don’t have it any more' }).click();
+    await page.getByRole('dialog', { name: 'Forget the update of Hub Pro?' }).getByRole('button', { name: 'Forget it' }).click();
+    await until(page, () => !/was cut off/.test(document.body.textContent ?? ''));
+    assert.deepEqual(changes(calls), ['POST /api/firmware/forget {"maker":"example","product":"hub_pro"}']);
+    assert.deepEqual(problems, []);
+    await context.close();
+    const far = withFirmware({}, { '/api/status': { this_pc: false, version: '0.2.0', platform: 'windows' } });
+    far.f.interrupted = [{ maker: 'example', product: 'hub_pro', name: 'Hub Pro', to: '1.4.0', at: 5 }];
+    const b = await open('#/modules', far.s);
+    await b.page.getByText('The update of Hub Pro was cut off').waitFor();
+    assert.equal(await b.page.getByRole('button', { name: 'I don’t have it any more' }).count(), 0);
+    await b.context.close();
   });
 
   test('what Candela can’t install has the maker’s page or the reason; nothing from another PC', async () => {

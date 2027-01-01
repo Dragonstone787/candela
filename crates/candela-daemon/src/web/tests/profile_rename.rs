@@ -147,3 +147,32 @@ async fn the_list_says_what_each_profile_sets() {
     assert_eq!(p["summary"].as_object().map(|m| m.len()), Some(3));
     assert_eq!(p["auto_index"], Value::Null);
 }
+
+#[tokio::test]
+async fn a_copy_keeps_the_settings_of_devices_that_are_not_plugged_in() {
+    let app = TestApp::new("profile-duplicate");
+    night(&app).await;
+    {
+        // A mouse that isn't plugged in now: setting it anew is refused.
+        let mut cfg = lock(&app.state.config);
+        let night = cfg.profile_settings.get_mut("Night").unwrap();
+        night.devices = serde_json::from_value(json!({ "gone:mouse": { "dpi": 1600 } })).unwrap();
+    }
+    let (status, v) = app.send("POST", "/api/profiles/Night/duplicate", json!({ "to": " Night 2 " })).await;
+    assert_eq!((status, &v["name"]), (OK, &json!("Night 2")), "{v}");
+    assert_eq!(app.get("/api/profiles/Night%202").await["layers"][0]["name"], "Warm");
+    let s = app.get("/api/profiles/Night%202/settings").await;
+    assert_eq!(s["fans"]["virtual:hub"]["port2"]["duty"], 40);
+    assert_eq!(s["gpu"], json!({ "demo:gpu0": "default" }));
+    assert_eq!(s["devices"]["gone:mouse"]["dpi"], 1600);
+    // The original is as it was, and what switches to it still does.
+    assert_eq!(app.get("/api/profiles/Night/settings").await["devices"]["gone:mouse"]["dpi"], 1600);
+    let saved = Config::load(&app.dir.join("config.json")).unwrap();
+    assert!(saved.profiles.contains_key("Night 2") && saved.profile_settings.contains_key("Night 2"));
+    assert!(saved.games.auto_profiles.iter().all(|r| r.profile != "Night 2"));
+    // A taken name, an unknown profile, a bad name.
+    let (status, _) = app.send("POST", "/api/profiles/Night/duplicate", json!({ "to": "Default" })).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(app.send("POST", "/api/profiles/Nope/duplicate", json!({ "to": "X" })).await.0, NOT_FOUND);
+    assert_eq!(app.send("POST", "/api/profiles/Night/duplicate", json!({ "to": "" })).await.0, BAD);
+}

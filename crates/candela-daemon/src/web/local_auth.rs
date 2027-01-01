@@ -13,6 +13,20 @@
 //! A browser gets its session from a one-time ticket: a program that has the token
 //! asks `POST /api/local/ticket` for one and opens `/local?ticket=…`, which sets
 //! the cookie and goes on to the website (the address's `#/route`, if any, stays).
+//!
+//! The cookie is only half. Browsers send it to every port of this PC, so a server
+//! on another one (another account's, one in a container or behind a forwarded
+//! port) could take it and send its own requests with it. The page that `/local`
+//! opens also gets a key (`local_token::LocalToken::page_key`) and keeps it in its
+//! own storage, which is separate for each port. It sends the key as the header
+//! `X-Candela-Key`, as the WebSocket subprotocol `candela-key.<key>` (with
+//! `candela`, which the service answers with), and in the address as `candela_key`
+//! where a link can carry no header (a download). A cookie without the key is good
+//! only for the website's files and a few pictures that hold nothing private
+//! ([`picture`]). The token as Bearer needs nothing else, for every route and for
+//! `/api/live`. A session from before pages had a key trades itself for a key and a
+//! new session (`POST /api/local/key`), so a page that was open during the update
+//! goes on by itself.
 //! A ticket works once and for 10 seconds. On a PC that several accounts use, the
 //! link is in the browser's command line while it starts (`candela open`, the tray
 //! app's "open in the browser"), where the other accounts' programs can read it in
@@ -48,7 +62,7 @@ use crate::state::AppState;
 use axum::extract::{ConnectInfo, Query, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::Next;
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -70,7 +84,89 @@ pub(super) fn routes() -> Router<Arc<AppState>> {
         .route("/api/local", get(view))
         .route("/api/local/ticket", post(ticket))
         .route("/api/local/rotate", post(rotate))
+        .route("/api/local/key", post(trade))
         .route("/local", get(sign_in))
+}
+
+/// The header a page sends its key in.
+pub(crate) const KEY_HEADER: &str = "x-candela-key";
+/// The WebSocket subprotocol the website asks for, which the service answers with.
+pub(crate) const LIVE_PROTOCOL: &str = "candela";
+/// What the WebSocket subprotocol that carries the page's key starts with.
+const KEY_PROTOCOL: &str = "candela-key.";
+/// The address's parameter that carries the page's key where a link can carry no header.
+const KEY_PARAM: &str = "candela_key";
+
+/// How a request from this PC signs in (see the module notes).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Access {
+    /// The token as Bearer, or a session with its page's key: the whole API.
+    Full,
+    /// A session alone: the website's files and the pictures of [`picture`].
+    Half,
+    /// A session from before pages had a key: only to trade for one.
+    Older,
+    /// Nothing that counts.
+    Out,
+}
+
+/// How `req` signs in with `local`'s token. A Bearer value that is no token (a
+/// pairing code, a session) doesn't hide the cookie; a wrong token does.
+fn access(req: &Request, local: &crate::local_token::LocalToken) -> Access {
+    let headers = req.headers();
+    if let Some(token) = bearer(headers).filter(|b| crate::local_token_file::valid(b)) {
+        return if local.accepts(&token) { Access::Full } else { Access::Out };
+    }
+    let Some(cookie) = cookie_value(headers, &cookie_name(headers)) else {
+        return Access::Out;
+    };
+    if local.accepts_session(&cookie) {
+        let get = req.method() == axum::http::Method::GET;
+        if page_key(req).is_some_and(|key| local.accepts_page_key(&key)) || get && picture(req.uri().path()) {
+            Access::Full
+        } else {
+            Access::Half
+        }
+    } else if local.older_session_age(&cookie, crate::local_token::today()).is_some() {
+        Access::Older
+    } else {
+        Access::Out
+    }
+}
+
+/// The page's key a request carries: the header, the WebSocket subprotocol, or (a
+/// GET's link) the address's parameter.
+fn page_key(req: &Request) -> Option<String> {
+    let headers = req.headers();
+    let header = headers.get(KEY_HEADER).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let protocol = || {
+        headers
+            .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .flat_map(|v| v.split(','))
+            .find_map(|p| p.trim().strip_prefix(KEY_PROTOCOL).map(str::to_string))
+    };
+    let param = || {
+        (req.method() == axum::http::Method::GET)
+            .then(|| req.uri().query())
+            .flatten()
+            .and_then(|q| q.split('&').find_map(|pair| pair.strip_prefix(KEY_PARAM)?.strip_prefix('=')))
+            .map(str::to_string)
+    };
+    header.or_else(protocol).or_else(param)
+}
+
+/// Pictures a page shows as `<img>`, which can carry no header: those of the
+/// makers' packages, games' and programs' icons and art. Nothing private: what a
+/// cookie alone may still read.
+fn picture(path: &str) -> bool {
+    let under = |prefix: &str| path.strip_prefix(prefix).is_some_and(|rest| !rest.is_empty());
+    (path.starts_with("/api/makers/") && path.split('/').nth(4) == Some("files"))
+        || under("/api/games/icons/")
+        || under("/api/games/art/")
+        || under("/api/programs/icons/")
+        || path.strip_prefix("/api/audio/apps/").is_some_and(|rest| rest.ends_with("/icon") && rest.len() > "/icon".len())
 }
 
 /// Whether `path` stays open to this PC without the token (see the module's
@@ -87,9 +183,13 @@ pub(super) async fn middleware(State(s): St, mut req: Request, next: Next) -> Re
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
         .is_some_and(|ConnectInfo(addr)| on_this_pc(addr));
-    let path = req.uri().path();
-    let signed_in = !here || s.local_token.is_open() || signs_in(req.headers(), &s.local_token);
-    if signed_in {
+    let path = req.uri().path().to_string();
+    let access = if !here || s.local_token.is_open() { Access::Full } else { access(&req, &s.local_token) };
+    if access == Access::Older && path == "/api/local/key" {
+        req.extensions_mut().insert(OlderSession);
+        return next.run(req).await;
+    }
+    if access == Access::Full {
         // A browser's session made on an earlier day: today's in its place, so only
         // one left unused for a month ends.
         // Made before the request runs, so a new token meanwhile ends this one too.
@@ -108,7 +208,7 @@ pub(super) async fn middleware(State(s): St, mut req: Request, next: Next) -> Re
         }
         return response;
     }
-    if open(path) {
+    if open(&path) {
         return next.run(req).await;
     }
     if bearer(req.headers()).is_some() {
@@ -130,15 +230,9 @@ pub(super) async fn middleware(State(s): St, mut req: Request, next: Next) -> Re
         .into_response()
 }
 
-/// Whether a request carries the token as `Authorization: Bearer <token>`, or else
-/// a session of it in this service's cookie. A Bearer value that is no token (a
-/// pairing code, a session) doesn't hide the cookie; a wrong token does.
-fn signs_in(headers: &HeaderMap, local: &crate::local_token::LocalToken) -> bool {
-    match bearer(headers).filter(|b| crate::local_token_file::valid(b)) {
-        Some(token) => local.accepts(&token),
-        None => cookie_value(headers, &cookie_name(headers)).is_some_and(|c| local.accepts_session(&c)),
-    }
-}
+/// A request with a session from before pages had a key, let through to trade it.
+#[derive(Clone, Copy, Debug)]
+struct OlderSession;
 
 /// The cookie's name, with the service's port: browsers keep cookies per host, not
 /// per port, and two services on one PC (two accounts') each have their own token.
@@ -194,7 +288,9 @@ async fn rotate(State(s): St, peer: Option<Peer>, headers: HeaderMap) -> Respons
             s.live_ends[1].fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             tracing::info!("a new local token: browsers and scripts on this PC sign in again");
             let file = s.local_token.file().map(|f| f.display().to_string());
-            let body = Json(json!({ "ok": true, "file": file }));
+            // The page that asked keeps working: a key of the new token with its new session.
+            let key = s.local_token.page_key();
+            let body = Json(json!({ "ok": true, "file": file, "key": key }));
             match crate::local_token::new_session(&token) {
                 Some(session) => ([(header::SET_COOKIE, cookie(&headers, &session))], body).into_response(),
                 None => body.into_response(),
@@ -206,6 +302,27 @@ async fn rotate(State(s): St, peer: Option<Peer>, headers: HeaderMap) -> Respons
         )
         .into_response(),
         Err(e) => ApiError::internal(format!("cannot make a new local token: {e}")).into_response(),
+    }
+}
+
+/// `POST /api/local/key`: a page's key. With a session from before pages had a key
+/// (see the module notes), also a session of today in the cookie, in place of that
+/// one; with the token, or a session and its key, a key alone. A session alone gets
+/// none: the middleware refuses it. From this PC only.
+async fn trade(State(s): St, peer: Option<Peer>, headers: HeaderMap, older: Option<axum::Extension<OlderSession>>) -> Response {
+    if let Err(e) = from_this_pc(peer) {
+        return e.into_response();
+    }
+    let Some(key) = s.local_token.page_key() else {
+        return ApiError::bad("the local API is open in this run (--open-local-api): pages need no key").into_response();
+    };
+    let body = Json(json!({ "key": key }));
+    match older.and_then(|_| s.local_token.session()) {
+        Some(session) => {
+            tracing::info!("a page signed in before pages had a key got one");
+            ([(header::SET_COOKIE, cookie(&headers, &session))], body).into_response()
+        }
+        None => body.into_response(),
     }
 }
 
@@ -228,10 +345,27 @@ async fn sign_in(State(s): St, peer: Option<Peer>, headers: HeaderMap, Query(q):
         tracing::info!("a sign-in link with a wrong or used ticket was opened");
         return (StatusCode::SEE_OTHER, to_site).into_response();
     }
-    match s.local_token.session() {
-        Some(session) => (StatusCode::SEE_OTHER, [(header::SET_COOKIE, cookie(&headers, &session))], to_site).into_response(),
+    match s.local_token.session().zip(s.local_token.page_key()) {
+        Some((session, key)) => (
+            [(header::SET_COOKIE, cookie(&headers, &session)), (header::CACHE_CONTROL, "no-store".to_string())],
+            Html(key_page(&key)),
+        )
+            .into_response(),
         None => (StatusCode::SEE_OTHER, to_site).into_response(),
     }
+}
+
+/// Where the page's key is kept in the browser (`web/js/lib/page-key.js`).
+pub(crate) const KEY_STORE: &str = "candela.pageKey";
+
+/// The page `/local` answers with: it keeps the page's `key` in the browser's storage
+/// of this address and goes on to the website, the route in the address's `#…` too.
+/// The key is hex and a dot: nothing in it can end the script.
+fn key_page(key: &str) -> String {
+    format!(
+        "<!doctype html><meta charset=\"utf-8\"><title>Candela</title>\
+         <script>try{{localStorage.setItem(\"{KEY_STORE}\",\"{key}\")}}catch(e){{}}location.replace(\"/\"+location.hash)</script>"
+    )
 }
 
 #[cfg(test)]
@@ -259,41 +393,72 @@ mod tests {
         }
     }
 
+    /// A request from this PC with `headers` (name, value) to `uri`.
+    fn req(method: &str, uri: &str, headers: &[(&str, String)]) -> Request {
+        let mut b = Request::builder().method(method).uri(uri).header(header::HOST, "127.0.0.1:7733");
+        for (k, v) in headers {
+            b = b.header(*k, v.as_str());
+        }
+        b.body(axum::body::Body::empty()).unwrap()
+    }
+
     #[test]
-    fn the_token_as_bearer_or_a_session_in_this_services_cookie() {
+    fn the_token_alone_or_a_session_with_its_pages_key() {
         let token = "ab".repeat(32);
         let local = crate::local_token::LocalToken::open();
         local.require(token.clone(), None);
         let session = local.session().unwrap();
-        let mut h = HeaderMap::new();
-        h.insert(header::HOST, "127.0.0.1:7733".parse().unwrap());
-        assert!(!signs_in(&h, &local));
-        h.insert(
-            header::COOKIE,
-            format!("candela_pairing_7733=CODE; candela_local_7734=WRONG; candela_local_7733={session}").parse().unwrap(),
-        );
-        assert!(signs_in(&h, &local));
-        // A pairing code or a session as Bearer (no token) doesn't hide the cookie.
+        let key = local.page_key().unwrap();
+        let jar = format!("candela_pairing_7733=CODE; candela_local_7734=WRONG; candela_local_7733={session}");
+        let cookie = ("cookie", jar.clone());
+        assert_eq!(access(&req("GET", "/api/devices", &[]), &local), Access::Out);
+        assert_eq!(access(&req("GET", "/api/devices", std::slice::from_ref(&cookie)), &local), Access::Half, "the cookie is half");
+        let with_key = [cookie.clone(), ("x-candela-key", key.clone())];
+        assert_eq!(access(&req("POST", "/api/devices", &with_key), &local), Access::Full);
+        let live = [cookie.clone(), ("sec-websocket-protocol", format!("candela, candela-key.{key}"))];
+        assert_eq!(access(&req("GET", "/api/live", &live), &local), Access::Full);
+        let link = format!("/api/setup/backups/a.candela-setup?x=1&candela_key={key}");
+        assert_eq!(access(&req("GET", &link, std::slice::from_ref(&cookie)), &local), Access::Full);
+        assert_eq!(access(&req("POST", &link, std::slice::from_ref(&cookie)), &local), Access::Half, "in the address for links only");
+        // Another token's key, or the session as key: half.
+        let other = format!("{}.{}", &key[..24], "0".repeat(64));
+        assert_eq!(access(&req("GET", "/api/devices", &[cookie.clone(), ("x-candela-key", other)]), &local), Access::Half);
+        assert_eq!(access(&req("GET", "/api/devices", &[cookie.clone(), ("x-candela-key", session.clone())]), &local), Access::Half);
+        // A key without the session: nothing.
+        assert_eq!(access(&req("GET", "/api/devices", &[("x-candela-key", key.clone())]), &local), Access::Out);
+        // Pictures a page shows as <img>: with the cookie alone.
+        for path in ["/api/games/icons/x", "/api/games/art/x/hero", "/api/programs/icons/steam/1", "/api/audio/apps/a.exe/icon?v=1", "/api/makers/m/files/a.png"] {
+            assert_eq!(access(&req("GET", path, std::slice::from_ref(&cookie)), &local), Access::Full, "{path}");
+            assert_eq!(access(&req("DELETE", path, std::slice::from_ref(&cookie)), &local), Access::Half, "{path}");
+        }
+        for path in ["/api/lcd/pictures/x", "/api/makers/m", "/api/games/icons/", "/api/audio/apps/icon", "/api/micfx/test-recording/a.wav"] {
+            assert_eq!(access(&req("GET", path, std::slice::from_ref(&cookie)), &local), Access::Half, "{path}");
+        }
+        // The token as Bearer: alone; a pairing code or a session as Bearer doesn't hide the cookie.
+        let bearer = |b: String| ("authorization", b);
+        assert_eq!(access(&req("GET", "/api/devices", &[bearer(format!("Bearer {token}"))]), &local), Access::Full);
         for b in ["Bearer ABCD-EFGH".to_string(), format!("Bearer {session}")] {
-            h.insert(header::AUTHORIZATION, b.parse().unwrap());
-            assert!(signs_in(&h, &local));
+            assert_eq!(access(&req("GET", "/api/devices", &[bearer(b.clone()), with_key[0].clone(), with_key[1].clone()]), &local), Access::Full);
+            assert_eq!(access(&req("GET", "/api/devices", &[bearer(b)]), &local), Access::Out);
         }
         // A wrong token does.
-        h.insert(header::AUTHORIZATION, format!("bearer {}", "cd".repeat(32)).parse().unwrap());
-        assert!(!signs_in(&h, &local));
-        h.insert(header::AUTHORIZATION, format!("bearer {token}").parse().unwrap());
-        assert!(signs_in(&h, &local));
-        // The token in the cookie is no session; a session as Bearer is no token.
+        assert_eq!(access(&req("GET", "/api/devices", &[bearer(format!("bearer {}", "cd".repeat(32))), with_key[0].clone(), with_key[1].clone()]), &local), Access::Out);
+        // The token in the cookie is no session.
+        assert_eq!(access(&req("GET", "/api/devices", &[("cookie", format!("candela_local_7733={token}"))]), &local), Access::Out);
+        // A session from before pages had a key: only to trade.
+        let id = crate::local_token::session_id(crate::local_token::today(), &"4".repeat(24));
+        let older = format!("candela_local_7733={}", crate::local_token::older_session_of(&token, &id));
+        assert_eq!(access(&req("GET", "/api/devices", &[("cookie", older), ("x-candela-key", key)]), &local), Access::Older);
         let mut h = HeaderMap::new();
         h.insert(header::HOST, "127.0.0.1:7733".parse().unwrap());
-        h.insert(header::COOKIE, format!("candela_local_7733={token}").parse().unwrap());
-        assert!(!signs_in(&h, &local));
-        let mut h = HeaderMap::new();
-        h.insert(header::AUTHORIZATION, format!("Bearer {session}").parse().unwrap());
-        assert!(!signs_in(&h, &local));
-        let mut h = HeaderMap::new();
-        h.insert(header::HOST, "127.0.0.1:7733".parse().unwrap());
-        assert!(cookie(&h, &session).starts_with(&format!("candela_local_7733={session}; Path=/;")));
-        assert!(cookie(&h, &session).ends_with("HttpOnly; SameSite=Strict"));
+        assert!(super::cookie(&h, &session).starts_with(&format!("candela_local_7733={session}; Path=/;")));
+        assert!(super::cookie(&h, &session).ends_with("HttpOnly; SameSite=Strict"));
+    }
+
+    #[test]
+    fn the_sign_in_page_keeps_the_key_and_goes_on() {
+        let page = key_page("00ff.ab");
+        assert!(page.contains("localStorage.setItem(\"candela.pageKey\",\"00ff.ab\")"), "{page}");
+        assert!(page.contains("location.replace(\"/\"+location.hash)"), "{page}");
     }
 }

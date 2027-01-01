@@ -639,6 +639,15 @@ pub fn down_view() -> serde_json::Value {
     view(lock(&GUARD).down.as_ref(), Instant::now())
 }
 
+/// [`down_view`], or while it runs but the channels fan control took over can't be
+/// recorded for it (`guard::records`): `why` `records`, with the `error`.
+pub fn status_view(state: &AppState) -> serde_json::Value {
+    match (down_view(), state.fans.records_trouble()) {
+        (serde_json::Value::Null, Some(error)) => serde_json::json!({ "why": "records", "error": error }),
+        (down, _) => down,
+    }
+}
+
 fn view(down: Option<&Down>, now: Instant) -> serde_json::Value {
     match down {
         None => serde_json::Value::Null,

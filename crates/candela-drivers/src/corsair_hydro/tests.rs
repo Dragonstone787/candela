@@ -595,8 +595,8 @@ fn status_codes_of_section_5_2() {
     let mut h = open_fake(&fake, PLATINUM);
     let sensors = h.sensor_readings();
     assert!(sensors.iter().all(|r| !r.id.ends_with("/liquid")));
-    assert!(h.capabilities().notes.iter().any(|n| n.contains("sensor")));
-    // 02: the pump fault shows in its reading and the notes.
+    assert_eq!(h.warning().as_deref(), Some("The cooler reports a fault of its liquid temperature sensor."));
+    // 02: the pump fault shows in its reading and the warning.
     let fake = FakeHydro::new();
     fake.state().code = code::PUMP_FAULT;
     let mut h = open_fake(&fake, PLATINUM);
@@ -606,20 +606,23 @@ fn status_codes_of_section_5_2() {
             .iter()
             .any(|r| r.id.ends_with("/pump") && r.label.contains("fault"))
     );
-    assert!(
-        h.capabilities()
-            .notes
-            .iter()
-            .any(|n| n.contains("PUMP FAULT"))
-    );
-    // 08 and 30: reported, and Candela carries on.
-    for c in [code::SAVING, code::OTHER] {
+    assert!(h.warning().is_some_and(|w| w.contains("pump fault")));
+    assert_eq!(h.warning_weight(), Weight::PumpFault);
+    assert!(!h.capabilities().notes.iter().any(|n| n.contains("pump fault")), "said once");
+    // 08 and 30: reported, and Candela carries on; 30 is a warning.
+    for (c, warns) in [(code::SAVING, false), (code::OTHER, true)] {
         let fake = FakeHydro::new();
         fake.state().code = c;
         let mut h = open_fake(&fake, PLATINUM);
         h.start().unwrap();
         assert!(h.write_frame(&frame(BLUE, BLUE, BLUE, 4)).is_ok());
+        assert_eq!(h.warning().is_some(), warns, "{c:02X}");
+        assert_eq!(h.warning_weight(), Weight::Hint);
     }
+    // A good status clears it.
+    let fake = FakeHydro::new();
+    let h = open_fake(&fake, PLATINUM);
+    assert_eq!(h.warning(), None);
 }
 
 #[test]

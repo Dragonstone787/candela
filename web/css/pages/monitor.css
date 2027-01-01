@@ -1,4 +1,5 @@
-/* Monitor (js/pages/sensors.js, sensors-overview.js; ui-plan 8.6): the
+/* Monitor (js/pages/sensors.js, sensors-overview.js;
+   docs/develop/website.md, "The pages"): the
    overview's panels and pinned tiles on top, each with its key figures large and
    a graph; all readings below, a folded card per part of the PC with its
    headline values; the sources at the foot. Calm: no colour but the graph's
@@ -106,6 +107,22 @@ cd-mon-events > h3 { margin: 0 0 var(--sp-6); font: var(--type-label); }
 .mon-hw .kit-card-toggle > span:not(.hint), .mon-calc .kit-card-toggle > span:not(.hint) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mon-hw .kit-card-toggle .hint, .mon-calc .kit-card-toggle .hint { display: flex; align-items: baseline; gap: var(--sp-16); flex: none; margin-left: auto; }
 .mon-hw .kit-card-actions, .mon-calc .kit-card-actions { flex: none; flex-wrap: nowrap; }
+/* A card's name keeps a least width: before it is cut, the count goes, "Belongs to" becomes its
+   icon (its words stay for screen readers), then the second value goes; the values give way last. */
+.mon-hw, .mon-calc { container: mon-card / inline-size; }
+.mon-hw .kit-card-toggle > span:not(.hint), .mon-calc .kit-card-toggle > span:not(.hint) { flex: 0 1 auto; min-width: min(16ch, 40%); }
+.mon-hw .kit-card-toggle .hint { flex-shrink: 0.001; min-width: 0; overflow: hidden; }
+@container mon-card (max-width: 720px) {
+  .mon-hw:has(.mon-pick) .mon-hn { display: none; }
+  .mon-pick cd-button button > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container mon-card (max-width: 520px) {
+  .mon-calc .kit-card-actions cd-button button > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@container mon-card (max-width: 600px) {
+  .mon-hw .mon-hn { display: none; }
+  .mon-hw:has(.mon-pick) .mon-hv:nth-child(n + 2) { display: none; }
+}
 .mon-hvs { display: flex; gap: var(--sp-16); color: var(--text-2); font: var(--type-body); font-variant-numeric: tabular-nums; }
 .mon-hv { min-width: 9ch; text-align: right; white-space: nowrap; }
 .mon-hv small { margin-left: 3px; color: var(--text-3); font: var(--type-caption); }

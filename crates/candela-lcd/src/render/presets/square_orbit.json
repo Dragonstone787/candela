@@ -2,7 +2,7 @@
   "name": "Orbit",
   "background": { "type": "radial_gradient", "center": [0.5, 0.5], "radius": 0.72,
     "stops": [ { "pos": 0, "color": "background" }, { "pos": 0.6, "color": "background/87" },
-               { "pos": 1, "color": "background/34" } ] },
+               { "pos": 1, "color": "background_end" } ] },
   "groups": [ { "name": "CPU" }, { "name": "GPU" } ],
   "elements": [
     { "type": "particles", "group": "CPU", "center": [0.5, 0.47], "radius": 0.36, "spread": 0.035, "count": 130,

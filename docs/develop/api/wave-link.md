@@ -35,7 +35,8 @@ added or removed and plugins' parameters are never touched.
   first sees them, once its lists have settled. After that they are as switched on the card. Switching an effect in Wave
   Link itself doesn't change what Candela keeps.
 - A re-arm switches each effect that should be on off and on again, if Wave Link lists it and can run it. Then the
-  switches are read back, and one that came up off is switched on again after 5, 15 and 45 s.
+  switches are read back, and one that came up off is switched on again after 5, 15 and 45 s. When the connection
+  breaks between an effect's off and on, the next connection switches it on first, also with re-arms by themselves off.
 - Channels and inputs can be left out of re-arms (`excluded` in the configuration and below, by ids; on the card
   **Re-arm** unticked for an input or channel). No re-arm switches their effects or waits for them, whether it comes by
   itself or on request, and a retry under way drops them too. Their effects stay remembered and can still be switched.

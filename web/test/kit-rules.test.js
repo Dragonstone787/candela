@@ -45,8 +45,12 @@ test('each colour role is set for the light theme, the dark theme and a dark sys
 
 /** Properties that take a colour, alone or with a width and a style. */
 const COLOUR = /^(color|background(-color)?|border(-(top|right|bottom|left|block|inline)(-(start|end))?)?(-color)?|outline(-color)?|box-shadow|text-shadow|fill|stroke|caret-color|accent-color|text-decoration(-color)?|column-rule(-color)?|scrollbar-color)$/;
-/** What else such a value may hold besides var(), numbers and lengths. */
-const WORDS = new Set(['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'none', 'solid', 'dashed', 'dotted', 'double', 'inset', 'auto', '!important']);
+/**
+ * What else such a value may hold besides var(), numbers and lengths; the system
+ * colours are for forced colours (a Windows contrast theme), where the roles are gone.
+ */
+const WORDS = new Set(['transparent', 'currentcolor', 'inherit', 'initial', 'unset', 'revert', 'none', 'solid', 'dashed', 'dotted', 'double', 'inset', 'auto', '!important',
+  'canvas', 'canvastext', 'highlight', 'highlighttext', 'mark', 'marktext', 'graytext', 'linktext', 'buttonface', 'buttontext', 'buttonborder']);
 
 /**
  * What breaks the colour rules in a sheet: literal colours, mixes, gradients,
@@ -90,8 +94,9 @@ test('the components’ own sheets (css/) follow the same colour rules', () => {
   const all = sheets().filter((p) => p !== 'css/tokens.css' && p !== 'css/safety.css');
   assert.ok(['graph', 'device-art', 'popover'].every((c) => all.includes(`css/kit/${c}.css`)), `found: ${all.join(', ')}`);
   const bad = all.flatMap((p) => colourProblems(read(p)).map((b) => `${p}: ${b}`));
-  // The one use of a blur: over the stand-in of private text.
-  assert.deepEqual(bad, ['css/kit/secret.css: filter: blur(4px)']);
+  // The one use of a blur: over the stand-in of private text. The one gradient is
+  // a mask, no colour: the navigation's lower edge fades while more of it lies below.
+  assert.deepEqual(bad, ['css/kit/secret.css: filter: blur(4px)', 'css/shell.css: mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent)']);
 });
 
 test('the safety layer writes out Candela’s problem colours, readable in light and dark, and the QR code’s plate', () => {
@@ -145,6 +150,26 @@ test('Lit code sets no style attribute and uses neither styleMap nor unsafeHTML'
       const code = line.replace(/\/\/.*$/, '');
       // `.style=${…}` (a property, through the CSSOM) is fine; `style=` (the attribute) is blocked.
       if (/(?<![.\w-])style=/.test(code) || /\b(styleMap|unsafeHTML|unsafeSVG|unsafeCSS)\b/.test(code)) bad.push(`${p}:${i + 1}: ${line.trim()}`);
+    });
+  }
+  assert.deepEqual(bad, []);
+});
+
+// --accent is made for areas (a button, a selection); text and small signs on the
+// page take --accent-text, which stays readable with a light accent of one's own.
+test('text and signs take the accent’s text colour, never the area’s', () => {
+  const all = ['kit.css', 'style.css', ...sheets().filter((p) => p !== 'css/tokens.css' && p !== 'css/safety.css')];
+  const bad = all.flatMap((p) => [...uncommented(read(p)).matchAll(/(?<![\w-])color\s*:\s*var\(--accent\)/g)].map((m) => `${p}: ${m[0]}`));
+  assert.deepEqual(bad, []);
+});
+
+// Pause promises that what stops can go on later: a button that stops for good
+// (a stress test, a capture) shows the stop sign.
+test('a Stop button shows the stop sign, not pause', () => {
+  const bad = [];
+  for (const p of modules()) {
+    read(p).split('\n').forEach((line, i) => {
+      if (/icon(=|: )["']?pause\b|'pause'/.test(line) && /\bstop/i.test(line)) bad.push(`${p}:${i + 1}: ${line.trim()}`);
     });
   }
   assert.deepEqual(bad, []);

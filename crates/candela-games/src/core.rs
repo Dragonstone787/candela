@@ -264,6 +264,11 @@ pub(crate) mod tests {
 
     /// A core for adapter `t` of the given type with extra definition fields.
     pub(crate) fn core(kind: &str, extra: Value) -> AdapterCore {
+        core_with(kind, extra, ProcessWatcher::spawn(Duration::from_secs(60)))
+    }
+
+    /// The same with the processes of `processes`.
+    pub(crate) fn core_with(kind: &str, extra: Value, processes: Arc<ProcessWatcher>) -> AdapterCore {
         let mut def = json!({ "id": "t", "type": kind });
         match kind {
             "script" => def["command"] = json!(["x"]),
@@ -281,7 +286,7 @@ pub(crate) mod tests {
             RuleEngine::new(d.rules),
             d.stale,
             d.process,
-            ProcessWatcher::spawn(Duration::from_secs(60)),
+            processes,
         )
     }
 

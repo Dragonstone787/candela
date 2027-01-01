@@ -59,6 +59,8 @@ pub mod pipewire;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod resample;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod rest;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod stereo;
 /// The ring's format, shared with Candela's audio plugin (the same file).
 #[allow(dead_code)]

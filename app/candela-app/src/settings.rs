@@ -51,6 +51,10 @@ pub struct ScreenPlace {
     pub monitor: String,
     pub width: u32,
     pub height: u32,
+    /// The monitor's lasting id (its device path), which stays when Windows numbers
+    /// its monitors anew; empty when Windows gives none, or remembered before.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub monitor_id: String,
 }
 
 /// Where the window was: the outer position in physical pixels (virtual-screen
@@ -165,6 +169,7 @@ mod tests {
                 monitor: r"\\.\DISPLAY2".into(),
                 width: 1920,
                 height: 480,
+                monitor_id: r"\\?\DISPLAY#DEL1234#5&abc&0&UID4352#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}".into(),
             }],
             backgrounds: {
                 let mut b = Backgrounds::default();

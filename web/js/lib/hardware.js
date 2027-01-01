@@ -30,15 +30,16 @@ export const searchHit = (query, ...texts) => {
  * What a search finds in the hardware: every supported device of every module
  * (on or off), the device rules on this PC and the sensor sources. A USB id that is no known model but has the maker's id of a
  * module's devices is possibly supported when that module takes device rules.
- * Returns `[{ name, vendor, usb, verdict, reason, module, here, family, rule, sensor }]`,
+ * Returns `[{ name, vendor, usb, verdict, reason, module, here, family, rule, sensor, why }]`,
  * best first; `verdict` is `supported` (tested), `possible` (untested, or through
- * a device rule) or `unknown`; `reason` says why: `tested`, `untested`, `rule` (a
- * device rule on this PC), `sensor`, `version` (an unknown model a device rule may
- * open) or `maker` (only the maker is known).
+ * a device rule), `unknown` or `left_out` (a driver leaves it out on purpose: `why`
+ * says why, and no device rule may take it); `reason` says why: `tested`, `untested`,
+ * `rule` (a device rule on this PC), `sensor`, `version` (an unknown model a device
+ * rule may open), `maker` (only the maker is known) or `left_out`.
  * @param {string} query
- * @param {{ modules?: any[], rules?: any[], sensors?: any[] }} [from]
+ * @param {{ modules?: any[], rules?: any[], sensors?: any[], leftOut?: any[] }} [from]  `leftOut`: `GET /api/modules`' `left_out`
  */
-export function hardwareSearch(query, { modules = [], rules = [], sensors = [] } = {}) {
+export function hardwareSearch(query, { modules = [], rules = [], sensors = [], leftOut = [] } = {}) {
   const q = query.trim();
   if (q.length < 2) return [];
   const out = [];
@@ -70,6 +71,14 @@ export function hardwareSearch(query, { modules = [], rules = [], sensors = [] }
       out.push({ name: s.name, vendor: s.vendor, usb: '', module: null, here: false, sensor: true, verdict: 'supported', reason: 'sensor' });
     }
   }
+  // What a driver leaves out on purpose: by its id, or by its name.
+  for (const x of leftOut) {
+    const usb = usbId(x);
+    if (!(asked ? usbHit(x.vid, x.pid) : !byId && x.name && searchHit(q, x.name))) continue;
+    if (out.some((y) => y.usb === usb)) continue;
+    const m = modules.find((y) => y.id === x.module) || null;
+    out.push({ name: x.name || usb, vendor: x.name ? m?.vendor || '' : '', usb, module: m, here: false, verdict: 'left_out', reason: 'left_out', why: String(x.why || '') });
+  }
   // A USB id that is no known model, from a maker a module speaks to.
   if (asked && !out.length) {
     for (const m of modules.filter((x) => !isTool(x) && (x.devices || []).some((d) => d.vid === asked.vid))) {
@@ -80,7 +89,7 @@ export function hardwareSearch(query, { modules = [], rules = [], sensors = [] }
       });
     }
   }
-  const rank = { supported: 0, possible: 1, unknown: 2 };
+  const rank = { supported: 0, possible: 1, unknown: 2, left_out: 3 };
   return out.sort((a, b) => Number(b.here) - Number(a.here) || rank[a.verdict] - rank[b.verdict] || `${a.vendor} ${a.name}`.localeCompare(`${b.vendor} ${b.name}`));
 }
 

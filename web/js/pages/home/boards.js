@@ -1,5 +1,5 @@
 // @ts-check
-// Home's saved dashboards (docs/design/ui-plan.md, 4.7): `GET /api/dashboards`
+// Home's saved dashboards (docs/develop/website.md, "Home"): `GET /api/dashboards`
 // once Home opens, again when another page or phone saved them (the live
 // `dashboards` message, and when the live connection opens again), and `PUT` to
 // save them all at once: read again right before, with only the page's change put

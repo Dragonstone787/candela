@@ -32,8 +32,9 @@ impl Batteries {
     pub fn look(&mut self, devices: &[DeviceSnapshot], sensors: &mut Vec<SensorReading>) {
         self.now.clear();
         for d in devices.iter().filter(|d| d.status.state == WorkerState::Running && !d.handed_back) {
-            let Some(b) = d.battery else { continue };
-            let percent = f64::from(b.percent);
+            // One charging at a level that can't be told has no reading, and no alert is about it.
+            let Some((b, level)) = d.battery.and_then(|b| Some((b, b.level()?))) else { continue };
+            let percent = f64::from(level);
             let id = format!("{}/battery", d.info.id);
             let own = |r: &&SensorReading| r.id.starts_with(&id) && r.unit == "%";
             let known = self.now.len();

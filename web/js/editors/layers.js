@@ -10,7 +10,7 @@ import { signalName, signalOptions } from '../lib/signals.js';
 import { offCanvas, rowDevices, shownRects } from '../lib/space.js';
 import { accentKey, shownEffect } from '../lib/accent.js';
 import { profileWithPart, putBack, takeOut, undoTarget } from '../lib/scenes.js';
-import { flashesTooFast, inferParam, layerClipText, layersFor, parseLayerClip, testEventName } from '../lib/layers.js';
+import { flashesTooFast, inferParam, layerFlashesTooFast, oneGaugeStep, otherMonitor, layerClipText, layersFor, parseLayerClip, testEventName } from '../lib/layers.js';
 import {
   api, apiMaybe, append, btn, busy, closePopups, fill, guardUnsaved, h, icon, iconBtn, loadDevices, loadEffects,
   on, reducedMotion, reportError, setProps, storage, store, svg, toast, vh,
@@ -54,6 +54,17 @@ import { flatStack, LINKED, sceneOfStack } from '../pages/devices/model.js';
 import '../kit/swatches.js';
 import '../kit/switch.js';
 import { menuItems, setActions } from '../kit/menu.js';
+
+/**
+ * Ready-made signal events of the event picker, by its value: the beat and the
+ * music starting after a quiet spell. A rule on a sound value fires at most 3
+ * times a second.
+ * @type {Record<string, { signal: string, above: number, hysteresis: number, event: string }>}
+ */
+const READY_EVENTS = {
+  __beat: { signal: 'audio.beat', above: 0.5, hysteresis: 0.3, event: 'on_beat' },
+  __music: { signal: 'audio.level', above: 0.15, hysteresis: 0.1, event: 'music_starts' },
+};
 
 const tr = messages('lighting.layers', {
   keptDevice: 'The device keeps running its last effects that worked.',
@@ -191,6 +202,8 @@ const tr = messages('lighting.layers', {
   everyProfileStay: 'in every profile · can stay on while it lasts',
   newRule: 'A reading crosses a value…',
   newRuleExample: 'GPU over 80 °C, say',
+  music: 'Music',
+  threeASecond: 'At most 3 times a second',
   anyEvent: 'Any event',
   anyEventText: 'Whatever any game or tool sends',
   usedInThisProfile: 'Used in this profile',
@@ -246,6 +259,7 @@ const tr = messages('lighting.layers', {
   withSound: 'Lights up with the sound',
   audioPage: 'Audio page',
   lookingScreens: 'Looking for screens…',
+  oneMonitor: 'Only one monitor at a time',
   withScreen: 'Matches the screen',
   screenSettings: 'Screen settings',
   soundFrom: 'Sound from',
@@ -270,6 +284,7 @@ const tr = messages('lighting.layers', {
   sameEverywhere: 'A reading crossing a value, the same in every profile. ',
   changeTheValue: 'Change the value',
   strobeWarning: 'Flashing more than 3 times a second can trigger seizures in people with photosensitive epilepsy (WCAG 2.3.1).',
+  oneStep: 'One step on this device',
   skippedDevices: 'Devices with game effects turned off in their settings are always skipped.',
   eventValue: 'Event value',
   scaleBy: 'Scale the strength by the event value',
@@ -793,7 +808,7 @@ export function sceneEditor({
     return [
       { label: tr('moveUp'), icon: 'up', disabled: i === L.length - 1, run: () => moveLayer(i, 1, true) },
       { label: tr('moveDown'), icon: 'down', disabled: i === 0, run: () => moveLayer(i, -1, true) },
-      { label: L[i]?.enabled === false ? tr('show') : tr('hide'), icon: L[i]?.enabled === false ? 'sun' : 'moon', run: () => sw.click() },
+      { label: L[i]?.enabled === false ? tr('show') : tr('hide'), icon: L[i]?.enabled === false ? 'eye' : 'eye-off', run: () => sw.click() },
       { label: tr('duplicate'), icon: 'dup', run: () => duplicateLayer(i) },
       { label: tr('copy'), icon: 'copy', detail: tr('ctrlC'), run: () => copyLayer(i) },
       { label: tr('pasteAbove'), icon: 'paste', detail: clip ? tr('pasteKey', { name: clipName(clip) }) : tr('nothingCopiedYet'), disabled: !clip, run: () => pasteLayers(i, clip) },
@@ -1524,12 +1539,20 @@ export function sceneEditor({
     const sensors = (signalEvents?.supported ? signalEvents.rules : []).filter((r) => r.event).map((r) => { seen.add(r.event); return item(r.event, { detail: tr('everyProfileStay') }); });
     if (signalEvents?.supported) sensors.push({ value: '__new_rule', label: tr('newRule'), detail: tr('newRuleExample'), icon: 'plus' });
     if (sensors.length) groups.push({ key: 'sensors', label: tr('sensors'), items: sensors });
+    if (signalEvents?.supported) {
+      const music = Object.entries(READY_EVENTS).filter(([, r]) => !seen.has(r.event)).map(([value, r]) => ({ value, label: ruleWords(r), detail: tr('threeASecond'), icon: 'music', ready: true }));
+      if (music.length) groups.push({ key: 'music', label: tr('music'), items: music });
+    }
     const other = [{ value: '*', label: tr('anyEvent'), detail: tr('anyEventText') }];
     for (const r of S.scene.reactions || []) if (r.event && !seen.has(r.event) && r.event !== '*') { seen.add(r.event); other.push(item(r.event, { detail: tr('usedInThisProfile') })); }
     for (const e of store.events) { const n = e.event?.name; if (n && !seen.has(n)) { seen.add(n); other.push(item(n, { detail: tr('seenLately') })); } }
     other.push({ value: '__name', label: tr('byName'), detail: tr('byNameText'), icon: 'edit' });
     groups.push({ key: 'other', label: tr('other'), items: other });
     return groups;
+  }
+  /** The signal event a ready-made pick of the event picker stands for, made if need be. @param {string} picked */
+  function readyRule(picked) {
+    return signalEvents?.addReady(READY_EVENTS[picked]) ?? null;
   }
   /** The events the "When" field's suggestions offer (its details: any name). */
   function knownEvents() {
@@ -1549,8 +1572,8 @@ export function sceneEditor({
       const mine = only ? all.filter((g) => g.key === only) : all;
       const picked = await openEventPicker(anchor, { groups: mine.length ? mine : all, title: tr('whenThis') });
       if (!picked || signal.aborted) return;
-      if (picked === '__new_rule') {
-        const rule = signalEvents?.addQuiet();
+      if (picked === '__new_rule' || READY_EVENTS[picked]) {
+        const rule = READY_EVENTS[picked] ? readyRule(picked) : signalEvents?.addQuiet();
         if (!rule) return;
         name = rule.event;
       } else if (picked === '__name') { name = ''; named = true; } else name = picked;
@@ -1722,11 +1745,20 @@ export function sceneEditor({
           || (si && typeof si.key === 'string' && Array.isArray(si.values) ? (e) => si.values.includes(e[si.key]) : null);
         if (p.key === accented) deps.push({ els: [els].flat(), when: (e) => !layer.accent && (!when || when(e)) });
         else if (when) deps.push({ els: [els].flat(), when });
+        // A gauge filled across a device's LEDs that lie in a row has one step: it shows the colour at the value.
+        if (device && layer.effect?.type === 'gauge' && p.key === 'direction') {
+          const one = h('p', { class: 'help full' }, tr('oneStep'));
+          deps.push({ els: [one], when: (e) => (e.mode ?? 'fill') === 'fill' && oneGaugeStep(store.layout, deviceId, e.direction) });
+          return [...[els].flat(), one];
+        }
         return els;
       };
       if (colourParams.length) body.append(section(tr('colours'), [...(accented ? [colourSwitch(layer, 'accent', syncDeps), colourSwitch(layer, 'album', syncDeps)] : []), ...colourParams.map(row)]));
       if (motion.length) body.append(section(tr('motion'), motion.map(row)));
-      if (otherParams.length) body.append(section(tr('settings'), otherParams.map(row)));
+      // An audio pulse without its flash limit warns as a strobe does.
+      const flashWarn = h('div', { class: 'full' }, note(tr('strobeWarning'), 'warn'));
+      deps.push({ els: [flashWarn], when: layerFlashesTooFast });
+      if (otherParams.length) body.append(section(tr('settings'), [...otherParams.map(row), flashWarn]));
       if (advanced.length) body.append(section(tr('moreSettings'), advanced.map(row), { collapsible: true, open: false }));
       if (!params.length) body.append(h('p', { class: 'help' }, tr('nothingToSet')));
       syncDeps();
@@ -1936,7 +1968,11 @@ export function sceneEditor({
       const picked = await openEventPicker(whenBtn, { groups: eventGroups(), title: tr('whenThis') });
       if (!picked || signal.aborted) return;
       if (picked === '__name') { evDetails.open = true; evInput.focus(); return; }
-      if (picked === '__new_rule') { const rule = signalEvents?.addQuiet(); if (!rule) return; r.event = rule.event; } else r.event = picked;
+      if (picked === '__new_rule' || READY_EVENTS[picked]) {
+        const rule = READY_EVENTS[picked] ? readyRule(picked) : signalEvents?.addQuiet();
+        if (!rule) return;
+        r.event = rule.event;
+      } else r.event = picked;
       evInput.value = r.event;
       changed({ list: true });
       renderInspector();
@@ -2438,9 +2474,12 @@ export function sceneEditor({
         }));
         if (away) wrap.append(h('p', { class: 'help warn-text' }, tr('monitorAwayText', { name: stand?.name || tr('screenN', { n: index + 1 }) })));
       }
-      if (isObj(S.screens.capture)) wrap.append(capLine = captureLine(S.screens.capture));
+      if (isObj(S.screens.capture)) wrap.append(capLine = captureLine(S.screens.capture), oneLine = oneMonitorLine(S.screens));
     };
+    /** "Only one monitor at a time" while another layer's monitor is the one captured (in the profile running). */
+    const oneMonitorLine = (s) => h('p', { class: 'help warn-text', hidden: !(key === 'screen' && (!profile || profile === running()) && otherMonitor(target, s.capture, Array.isArray(s.screens) ? s.screens : [])) }, tr('oneMonitor'));
     let capLine = null;
+    let oneLine = null;
     let ticks = 0;
     render();
     ensureScreens().then(() => { if (!signal.aborted) render(); });
@@ -2456,6 +2495,9 @@ export function sceneEditor({
         const next = captureLine(fresh.capture || {});
         capLine.replaceWith(next);
         capLine = next;
+        const one = oneMonitorLine(fresh);
+        oneLine?.replaceWith(one);
+        oneLine = one;
       } catch { /* keep the last state */ }
     });
     return wrap;

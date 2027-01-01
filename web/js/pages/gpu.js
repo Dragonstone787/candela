@@ -1,4 +1,4 @@
-// Performance page: GPU tuning (docs/design/ui-plan.md 8.5). One graphics card
+// Performance page: GPU tuning (docs/develop/website.md, "The pages"). One graphics card
 // at a time, its power limit, clock offsets and whatever else its driver offers,
 // within the card's own limits:
 //
@@ -110,7 +110,7 @@ const t = messages('performance', {
   tabManual: 'Set by hand',
   tabPresets: 'Presets',
   tabBench: 'Benchmark',
-  tabStart: 'Start and diagnostics',
+  tabStart: 'Diagnostics',
   notApplied: { one: '{n} change not applied', other: '{n} changes not applied' },
   proposalWaits: 'A proposal after a crash waits',
   runs: 'A search or a test runs',
@@ -224,6 +224,8 @@ const t = messages('performance', {
   turnsOff: 'Apply turns it off',
   byCandela: 'set by Candela',
   byOther: 'set by another program or before Candela started',
+  byTrial: 'on trial',
+  byTuning: 'set by automatic tuning',
   notOfferedList: 'This card or its driver doesn’t offer: {list}.',
   noFps: 'No frame rate target here.',
   whyNoFps: 'Why there is no frame rate target',
@@ -1495,14 +1497,17 @@ class PerformancePage extends CdElement {
   }
 
   /**
-   * Who set a changed value on the card: the running profile's preset,
-   * Candela, or another program; null at stock or when the driver doesn't say.
+   * Who set a changed value on the card: a trial or the automatic tuning (as On
+   * the card says), the running profile's preset, Candela, or another program;
+   * null at stock or when the driver doesn't say.
    * @param {any} g @param {any} c
    */
   #setBy(g, c) {
-    return c.changed && !c.unreported
-      ? (setByProfile(this.data, g.id, c) || (typeof c.saved === 'number' && sameValue(c.saved, c.current, c.step) ? t('byCandela') : t('byOther')))
-      : null;
+    if (!c.changed || c.unreported) return null;
+    if (secondsLeft(this.data?.trials?.[g.id]) !== null) return t('byTrial');
+    const live = this.tune?.live;
+    if (live?.tune && live.card_id === g.id && GOING.has(live.state)) return t('byTuning');
+    return setByProfile(this.data, g.id, c) || (typeof c.saved === 'number' && sameValue(c.saved, c.current, c.step) ? t('byCandela') : t('byOther'));
   }
 
   /**

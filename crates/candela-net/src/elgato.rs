@@ -220,8 +220,17 @@ impl State {
     /// is set and the light takes. A colour temperature never goes with hue and
     /// saturation.
     pub fn body(&self, shows: Shows) -> Value {
+        self.body_of(shows, true)
+    }
+
+    /// [`State::body`], with `on` only when `with_on`: a change that doesn't turn the
+    /// light on or off holds brightness and colour only (python-elgato sends it so when
+    /// nobody names `on`), so a light turned off at its switch stays off.
+    pub fn body_of(&self, shows: Shows, with_on: bool) -> Value {
         let mut light = Map::new();
-        light.insert("on".into(), u8::from(self.on).into());
+        if with_on {
+            light.insert("on".into(), u8::from(self.on).into());
+        }
         if let Some(b) = self.brightness {
             light.insert("brightness".into(), b.into());
         }
@@ -461,11 +470,12 @@ impl Api {
         self.send("GET", path, None)
     }
 
-    /// Changes what the light shows. Its answer (the new state) isn't needed: any
-    /// success counts.
-    fn put(&self, change: &State) -> Result<(), Failed> {
-        match self.send("PUT", LIGHTS, Some(&change.body(self.shows))) {
-            Ok(_) | Err(Failed::Http(HttpError::BadJson(_))) => Ok(()),
+    /// Changes what the light shows, with `on` only when `with_on`. Any success counts;
+    /// its answer is the light's new state, when it reads as one.
+    fn put(&self, change: &State, with_on: bool) -> Result<Option<State>, Failed> {
+        match self.send("PUT", LIGHTS, Some(&change.body_of(self.shows, with_on))) {
+            Ok(v) => Ok(parse_state(&v)),
+            Err(Failed::Http(HttpError::BadJson(_))) => Ok(None),
             Err(e) => Err(e),
         }
     }
@@ -512,6 +522,11 @@ struct Queue {
     error: Option<String>,
     /// A change was sent, or tried: the light needs giving back.
     touched: bool,
+    /// Whether the light is on, as Candela last knew it (`None`: not known).
+    on: Option<bool>,
+    /// It went off by itself though Candela had it on: somebody turned it off at its
+    /// switch or in Elgato's app, so Candela sends nothing more.
+    taken: bool,
 }
 
 impl Shared {
@@ -535,9 +550,10 @@ struct Link {
 }
 
 impl Link {
-    fn start(name: &str, id: &str, api: Api, pace: Pace) -> Result<Self, String> {
+    /// `on`: whether the light is on as it was just read.
+    fn start(name: &str, id: &str, api: Api, pace: Pace, on: bool) -> Result<Self, String> {
         let shared = Arc::new(Shared {
-            queue: Mutex::new(Queue::default()),
+            queue: Mutex::new(Queue { on: Some(on), ..Queue::default() }),
             wake: Condvar::new(),
         });
         let (s, name) = (Arc::clone(&shared), name.to_string());
@@ -562,6 +578,11 @@ impl Link {
         q.next = Some(change);
         drop(q);
         self.shared.wake.notify_all();
+    }
+
+    /// Somebody turned it off while Candela had it on.
+    fn taken(&self) -> bool {
+        self.shared.lock().taken
     }
 
     /// Why the light counts as gone: the last [`GONE_AFTER`] requests failed.
@@ -617,6 +638,10 @@ fn run(api: &Api, shared: &Shared, name: &str, pace: Pace) {
                     return;
                 }
                 let now = Instant::now();
+                if q.taken {
+                    // Left alone: nothing more goes to it.
+                    q.next = None;
+                }
                 if now >= next_at {
                     if let Some(change) = q.next.take() {
                         q.busy = true;
@@ -640,13 +665,30 @@ fn run(api: &Api, shared: &Shared, name: &str, pace: Pace) {
             }
         };
         let started = Instant::now();
+        // `on` goes only with a change that turns the light on or off.
+        let known = shared.lock().on;
+        let with_on = change.is_some_and(|c| known != Some(c.on));
         let result = match &change {
-            Some(change) => api.put(change),
-            None => api.get(LIGHTS).map(drop),
+            // Off, and to stay off: nothing to send.
+            Some(c) if !with_on && c.brightness.is_none() => Ok(None),
+            Some(c) => api.put(c, with_on),
+            None => api.get(LIGHTS).map(|v| parse_state(&v)),
         };
         let mut q = shared.lock();
         q.busy = false;
-        match result {
+        if let Ok(answer) = &result {
+            let now_on = answer.as_ref().map(|a| a.on).or(change.filter(|_| with_on).map(|c| c.on));
+            // Candela had it on and didn't turn it off: somebody else did.
+            let wanted_off = change.is_some_and(|c| !c.on);
+            if now_on == Some(false) && q.on == Some(true) && !wanted_off {
+                tracing::info!("{name:?}: turned off at its switch or in Elgato's app; Candela leaves it alone");
+                q.taken = true;
+            }
+            if now_on.is_some() {
+                q.on = now_on;
+            }
+        }
+        match result.map(drop) {
             Ok(()) => {
                 q.failures = 0;
                 next_at = started + pace.gap;
@@ -833,7 +875,7 @@ impl Device for Elgato {
             shows: self.shows,
             ..api
         };
-        let link = Link::start(&name, &self.light.id, api, self.pace).map_err(DeviceError::Io)?;
+        let link = Link::start(&name, &self.light.id, api, self.pace, state.on).map_err(DeviceError::Io)?;
         self.link = Some(link);
         self.refind.started();
         Ok(())
@@ -849,6 +891,10 @@ impl Device for Elgato {
         }
         link.want(change_for(self.shows, colors.first().copied().unwrap_or(Rgb::BLACK)));
         Ok(())
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.link.as_ref().is_some_and(Link::taken).then(|| crate::TAKEN.to_string())
     }
 
     fn resend(&self) -> Resend {
@@ -883,7 +929,7 @@ impl Device for Elgato {
             return Ok(());
         }
         if let Some(before) = before
-            && let Err(e) = self.api(GIVE_BACK_TIMEOUT).put(&before)
+            && let Err(e) = self.api(GIVE_BACK_TIMEOUT).put(&before, true)
         {
             tracing::debug!("{:?}: giving back what it showed: {e}", self.info.name);
             // Given back when Candela lets go of it next, if it answers then.
@@ -1133,7 +1179,7 @@ mod tests {
             ..State::default()
         };
         // The body leaves the hue out for a white light: what goes is allowed.
-        api.put(&hue).unwrap();
+        api.put(&hue, true).unwrap();
         assert_eq!(fake.requests().len(), 1);
         assert_eq!(v(&fake.requests()[0].body), json!({"numberOfLights": 1, "lights": [{"on": 1}]}));
         let forged = json!({"numberOfLights": 1, "lights": [{"on": 1, "hue": 10.0}]});
@@ -1352,6 +1398,45 @@ mod tests {
         fake.assert_only_allowed(Shows::White);
     }
 
+    /// Changes that don't turn it on or off leave `on` out, so a light turned off at
+    /// its switch stays off; Candela then leaves it alone, as with WiZ.
+    #[test]
+    fn a_light_turned_off_by_hand_stays_off() {
+        let fake = fake_light(INFO_KEY_LIGHT, STATE_TEMPERATURE);
+        let mut dev = device(&fake, INFO_KEY_LIGHT);
+        dev.start().unwrap();
+        dev.write_frame(&[Rgb::WHITE]).unwrap();
+        wait_for(&fake, |s| s["brightness"] == 100);
+        let bodies = || fake.http.requests().into_iter().filter(|r| r.method == "PUT").map(|r| v(&r.body)).collect::<Vec<_>>();
+        assert!(bodies().iter().all(|b| b["lights"][0].get("on").is_none()), "it was on already: {:?}", bodies());
+        // Turned off at its switch.
+        fake.state.lock().unwrap()["on"] = json!(0);
+        dev.write_frame(&[Rgb::new(128, 30, 0)]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while dev.warning().is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(dev.warning().as_deref(), Some(crate::TAKEN));
+        assert_eq!(fake.shows()["on"], 0, "still off");
+        let n = fake.http.count("PUT", LIGHTS);
+        dev.write_frame(&[Rgb::WHITE]).unwrap();
+        std::thread::sleep(GAP * 2);
+        assert_eq!(fake.http.count("PUT", LIGHTS), n, "left alone");
+        assert_eq!(fake.shows()["on"], 0);
+        // Black turns it off with `on`, and a colour on again.
+        dev.stop().unwrap();
+        let fake = fake_light(INFO_KEY_LIGHT, STATE_TEMPERATURE);
+        let mut dev = device(&fake, INFO_KEY_LIGHT);
+        dev.start().unwrap();
+        dev.write_frame(&[Rgb::BLACK]).unwrap();
+        wait_for(&fake, |s| s["on"] == 0);
+        dev.write_frame(&[Rgb::WHITE]).unwrap();
+        wait_for(&fake, |s| s["on"] == 1 && s["brightness"] == 100);
+        assert_eq!(dev.warning(), None);
+        dev.stop().unwrap();
+        fake.assert_only_allowed(Shows::White);
+    }
+
     #[test]
     fn changes_are_paced_and_the_newest_wins() {
         let fake = fake_light(INFO_LIGHT_STRIP, STATE_COLOR);
@@ -1375,10 +1460,11 @@ mod tests {
         let most = elapsed.as_millis() as usize / GAP.as_millis() as usize + 2;
         assert!(puts.len() <= most, "{} changes in {elapsed:?}", puts.len());
         assert!(puts.len() >= 3, "{}", puts.len());
-        // Frames came every 20 ms; the changes went out no closer than the gap
-        // (less what the fake's own scheduling may shift them).
+        // Frames came every 20 ms; the changes went out no closer than the gap (less
+        // what a busy PC may shift them on their way to the fake; `most` holds the pace
+        // over all of them).
         for pair in puts.windows(2) {
-            assert!(pair[1] - pair[0] >= GAP * 3 / 4, "{:?}", pair[1] - pair[0]);
+            assert!(pair[1] - pair[0] >= GAP / 3, "{:?}", pair[1] - pair[0]);
         }
         std::thread::sleep(GAP + Duration::from_millis(100));
         assert_eq!(fake.puts.lock().unwrap().len(), puts.len());

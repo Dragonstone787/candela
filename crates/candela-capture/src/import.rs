@@ -114,6 +114,8 @@ pub struct Found {
     pub transfers: usize,
     /// A keyboard or mouse (its input won't be imported); `None`: unknown.
     pub private_input: Option<bool>,
+    /// That is a card reader, a bar code scanner or a security key.
+    pub reader: bool,
     /// Interface classes, `"HID"`, `"vendor specific"`.
     pub interfaces: Vec<String>,
     #[serde(skip)]
@@ -185,6 +187,7 @@ pub fn survey(events: &[UsbEvent]) -> Vec<Found> {
                 pid: known.then(|| format!("{:04x}", device.pid)),
                 transfers,
                 private_input: privacy::private_device(&device.interfaces),
+                reader: privacy::reader_device(&device.interfaces),
                 interfaces: device
                     .interfaces
                     .iter()

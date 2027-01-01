@@ -2,7 +2,7 @@
 // and profiles: the clipboard text, and the layers made fit for where they go.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flashesTooFast, layerClipText, layersFor, parseLayerClip } from '../js/lib/layers.js';
+import { flashesTooFast, layerClipText, layerFlashesTooFast, oneGaugeStep, otherMonitor, layersFor, parseLayerClip } from '../js/lib/layers.js';
 
 const wave = { name: 'Wave', enabled: true, effect: { type: 'rainbow_wave', speed: 0.2 }, blend: 'add', opacity: 0.5, devices: ['kbd', 'ram1'], zones: null };
 const ownLayer = { name: 'Row', enabled: false, effect: { type: 'solid', color: '#ff0000' }, blend: 'normal', opacity: 1, zones: [1], leds: [[0, 9]] };
@@ -93,4 +93,38 @@ test('a reaction that can flash everything more than 3 times a second is told ap
   assert.equal(flashesTooFast(r({ type: 'flash', duration_ms: 150 }, 'wt.overg')), true);
   assert.equal(flashesTooFast(r({ type: 'flash', duration_ms: 450 }, 'wt.overg')), false);
   for (const type of ['ripple', 'sweep', 'solid']) assert.equal(flashesTooFast(r({ type, duration_ms: 100 }, 'x')), false, type);
+});
+
+test('an audio pulse on the beat warns only with its flash limit switched off', () => {
+  assert.equal(layerFlashesTooFast({ type: 'audio', mode: 'pulse', flash_limit: false }), true);
+  assert.equal(layerFlashesTooFast({ type: 'audio', mode: 'pulse', pulse: 'beat', flash_limit: true }), false);
+  assert.equal(layerFlashesTooFast({ type: 'audio', mode: 'pulse' }), false);
+  assert.equal(layerFlashesTooFast({ type: 'audio', mode: 'pulse', pulse: 'level', flash_limit: false }), false);
+  assert.equal(layerFlashesTooFast({ type: 'audio', mode: 'level', flash_limit: false }), false);
+});
+
+test('a gauge across a flat strip has one step on it, along it many', () => {
+  const layout = {
+    devices: [{ id: 'strip' }, { id: 'fan' }],
+    leds: [[0, 0, 0, -1, 0.1, 0.5], [0, 0, 0, -1, 0.5, 0.5], [0, 0, 0, -1, 0.9, 0.5], [0, 0, 1, -1, 0.5, 0.1], [0, 0, 1, -1, 0.9, 0.5]],
+  };
+  assert.equal(oneGaugeStep(layout, 'strip', 'bottom_to_top'), true);
+  assert.equal(oneGaugeStep(layout, 'strip', 'top_to_bottom'), true);
+  assert.equal(oneGaugeStep(layout, 'strip', 'left_to_right'), false);
+  assert.equal(oneGaugeStep(layout, 'strip', 'along'), false);
+  assert.equal(oneGaugeStep(layout, 'fan', 'bottom_to_top'), false);
+  assert.equal(oneGaugeStep(layout, 'gone', 'bottom_to_top'), false);
+  assert.equal(oneGaugeStep(null, 'strip', 'bottom_to_top'), false);
+});
+
+test('a screen layer on another monitor than the one captured is told only one is', () => {
+  const screens = [{ index: 0, id: 'left' }, { index: 1, id: 'right' }];
+  const capture = { state: 'ok', screen: 0, screen_id: 'left' };
+  assert.equal(otherMonitor({ type: 'screen_ambience', screen: 0, screen_id: 'left' }, capture, screens), false);
+  assert.equal(otherMonitor({ type: 'screen_ambience', screen: 1, screen_id: 'right' }, capture, screens), true);
+  // By its place when it has no id, or its monitor isn't connected.
+  assert.equal(otherMonitor({ type: 'screen_ambience', screen: 1 }, capture, screens), true);
+  assert.equal(otherMonitor({ type: 'screen_ambience', screen: 0, screen_id: 'gone' }, capture, screens), false);
+  // Nothing captured: nothing to say.
+  assert.equal(otherMonitor({ type: 'screen_ambience', screen: 1 }, { state: 'idle' }, screens), false);
 });

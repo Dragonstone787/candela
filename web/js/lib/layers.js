@@ -75,6 +75,49 @@ export function flashesTooFast(r) {
   }
 }
 
+/**
+ * Whether a layer's effect `e` can flash everything more than {@link SAFE_FLASHES}
+ * times a second: an audio pulse on the beat with its flash limit switched off.
+ * @param {any} e
+ */
+export function layerFlashesTooFast(e) {
+  return e?.type === 'audio' && e.mode === 'pulse' && (e.pulse ?? 'beat') === 'beat' && e.flash_limit === false;
+}
+
+/**
+ * Whether a screen-ambience layer (its `effect`) follows another monitor than
+ * the one captured: only one monitor is captured at a time, the first such
+ * layer's (`GET /api/screens`: its `capture` and `screens`).
+ * @param {any} effect @param {any} capture @param {any[]} [screens]
+ */
+export function otherMonitor(effect, capture, screens = []) {
+  if (!capture || !['ok', 'black', 'lost'].includes(capture.state) || typeof capture.screen !== 'number') return false;
+  const id = typeof effect?.screen_id === 'string' && effect.screen_id ? effect.screen_id : null;
+  const byId = id ? screens.find((sc) => sc?.id === id) : null;
+  if (byId && typeof capture.screen_id === 'string' && capture.screen_id) return capture.screen_id !== id;
+  const index = byId ? byId.index : effect?.screen;
+  return (Number.isInteger(index) ? index : 0) !== capture.screen;
+}
+
+/**
+ * Whether a gauge filled in `direction` has only one step on device `deviceId`:
+ * its LEDs lie in a row across that direction (a flat strip filled bottom to
+ * top), going by their places in the device's own space (`lx`, `ly` of
+ * `GET /api/layout`). The service then shows the colour at the value.
+ * @param {any} layout @param {string} deviceId @param {unknown} direction
+ */
+export function oneGaugeStep(layout, deviceId, direction) {
+  const across = direction === 'bottom_to_top' || direction === 'top_to_bottom' ? 5
+    : direction === 'left_to_right' || direction === 'right_to_left' ? 4 : -1;
+  const devices = Array.isArray(layout?.devices) ? layout.devices : [];
+  const i = devices.findIndex((/** @type {any} */ d) => d?.id === deviceId);
+  if (across < 0 || i < 0 || !Array.isArray(layout?.leds)) return false;
+  const at = layout.leds.filter((/** @type {any} */ l) => Array.isArray(l) && l[2] === i).map((/** @type {any[]} */ l) => Number(l[across]));
+  if (at.length < 2 || at.some((v) => !Number.isFinite(v))) return false;
+  // Closer than this they count as level, as the service has it.
+  return Math.max(...at) - Math.min(...at) <= 0.004;
+}
+
 export function testEventName(pattern) {
   const p = String(pattern || '').trim();
   if (!p || p === '*') return 'test.event';

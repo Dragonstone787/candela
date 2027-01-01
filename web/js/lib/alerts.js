@@ -30,6 +30,7 @@ const t = messages('monitor.alert-words', {
   'when.no_control': 'A fan or pump can’t be controlled',
   'when.slower': 'A fan runs slower than measured',
   'when.critical': 'A part gets critically hot',
+  'when.danger': 'A device warns of danger',
   wireviewFault: 'The WireView reports a fault',
   pinAbove: 'A 12V pin of the graphics card above {limit}',
   pinIdle: 'A 12V pin of the graphics card without current while the others carry much',
@@ -153,6 +154,7 @@ export const CONDITIONS = Object.freeze([
   { value: 'no_control', get label() { return t('when.no_control'); } },
   { value: 'slower', get label() { return t('when.slower'); } },
   { value: 'critical', get label() { return t('when.critical'); } },
+  { value: 'danger', get label() { return t('when.danger'); } },
 ]);
 
 /** Whether a condition watches a sensor. @param {unknown} when */
@@ -226,6 +228,7 @@ function conditionOnly(r, name, unit, channel) {
       return r.when === 'stalled' ? t('stops', { fan }) : r.when === 'slower' ? t('slower', { fan }) : t('noControl', { fan });
     }
     case 'critical': return t('when.critical');
+    case 'danger': return t('when.danger');
     default: return String(r?.when || '');
   }
 }

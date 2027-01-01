@@ -63,7 +63,9 @@ so on), and `other` always has to be there.
   different word order.
 - For lists, numbers and dates there are `formatList`, `formatNumber` and `formatDate` in `js/lib/i18n.js`.
 - For readings, use `fmtValue`, `fmtNum` or `fmtFixed` from `js/lib/format.js` and not `toFixed`, because some languages
-  write a comma. Only the value of an `<input type="number">` needs a point, and `fieldNum` gives you that.
+  write a comma. Only the value of an `<input type="number">` needs a point, and `fieldNum` gives you that. The kit's
+  number fields and those of `js/ui.js` are text fields that read a point or a comma with `readNumber` from
+  `js/lib/number.js`, so use them for numbers people type.
 - Call `t()` when you draw something, not at the top of a module that loads at the start. That's why a table of labels
   has to be a function or use getters.
 - Each scope belongs to one module. If your page imports a module from another area, add that area to `PAGE_AREAS` in
@@ -112,9 +114,11 @@ Don't call `said` or `served` directly, because these modules do it for you:
 | Drivers and programs Candela needs, and installing them | `system-words.js` |
 | Options of devices and screens: labels, choices, units, help | `device-words.js`, `optionText(text)`, `optionName(option)` |
 | What a device can show while the PC sleeps | `device-words.js`, `sleepNote(text)` |
+| Warnings about a setup just typed: strips longer than the edge, a layout gone | `device-words.js`, `setupWarning(text)` |
 | Effects: names, descriptions, settings | `effect-catalogue.js` (area `effects`) |
 | Events of games | `event-words.js` |
-| Importing audio settings: what to know about the other programs | `audio.js`, `importText(text)` |
+| Importing audio settings: what to know about the other programs, fixed reasons, unreadable files | `audio.js`, `importText(text)` |
+| Importing lighting: the warning, why something is left out, how a device was matched | `lighting-import.js`, `importSaid(text)` |
 | Graphics cards: warnings, reasons, results | `gpu-words.js`, `gpuSaid(text)` |
 | Why a game has no data | `game-diagnostics.js` |
 
@@ -197,5 +201,8 @@ Windows cuts off titles after 63 characters and texts after 255, so a test check
 4. Add the files to `crates/candela-daemon/src/web/assets.rs`.
 5. Add a sixth text everywhere in `alerts/words.rs`, `quick/words.rs`, `osd/words.rs` and in the `words/` of the tray
    app and Setup, and an entry in `Lang`. The compiler tells you what's missing.
-6. Run `npm --prefix web run check`, which compares the keys and placeholders with the English ones and lists what isn't
+6. The website takes its languages from the same list, so from step 1 on it can't be built without
+   `site/i18n/<language>.mjs`: the site's texts with their translations, as in `site/i18n/de.mjs`. Whole pages of the
+   guide can follow in `site/i18n/<language>/guide/`. `node site/build.mjs /tmp/site` names every text still missing.
+7. Run `npm --prefix web run check`, which compares the keys and placeholders with the English ones and lists what isn't
    translated yet.

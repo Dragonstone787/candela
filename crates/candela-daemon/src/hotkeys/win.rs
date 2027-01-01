@@ -25,10 +25,10 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::PCWSTR;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD,
+    GetAsyncKeyState, GetKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD,
     KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, MAPVK_VK_TO_CHAR, MAPVK_VK_TO_VSC,
     MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK, SendInput, MOD_NOREPEAT, MapVirtualKeyExW, RegisterHotKey, ToUnicodeEx, UnregisterHotKey,
-    VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LWIN, VK_MENU, VK_RMENU, VK_RWIN, VK_SHIFT,
+    VIRTUAL_KEY, VK_CONTROL, VK_LCONTROL, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_RMENU, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, KillTimer, MSG, PM_NOREMOVE, PeekMessageW,
@@ -39,6 +39,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 const WM_RELOAD: u32 = WM_APP + 0x51;
 /// Let go of the keys and end.
 const WM_STOP: u32 = WM_APP + 0x52;
+/// How often Num Lock is looked at while a hotkey is on a digit of the number pad.
+const NUM_LOCK_LOOK: Duration = Duration::from_millis(500);
 
 /// The running threads.
 pub(super) struct Running {
@@ -116,6 +118,12 @@ impl Keys for WinKeys {
         // SAFETY: a key this thread registered.
         let _ = unsafe { UnregisterHotKey(None, number) };
     }
+
+    fn num_lock(&self) -> bool {
+        // SAFETY: a plain call. The lowest bit says a lock key is on; this thread reads its
+        // messages, so it is told of a change made in another program too.
+        unsafe { GetKeyState(i32::from(VK_NUMLOCK.0)) & 1 != 0 }
+    }
 }
 
 /// A timer of the calling thread, which gets `WM_TIMER` until it is dropped.
@@ -148,7 +156,12 @@ fn run(state: &Arc<AppState>, presses: &Arc<Presses>, ready: &mpsc::Sender<u32>)
     let mut keys = WinKeys;
     let mut registered = Registered::default();
     let mut look = |registered: &mut Registered| super::reload(state, registered, &mut keys).map(Timer::after);
+    // Num Lock as the keys were registered by, and what looks at it, while a digit of the
+    // number pad is among them.
+    let digits = |registered: &Registered| registered.has_digit().then(|| Timer::after(NUM_LOCK_LOOK));
+    let mut num_lock = WinKeys.num_lock();
     let mut again = look(&mut registered);
+    let mut pad = digits(&registered);
     loop {
         // SAFETY: a local MSG; this thread's own queue.
         let got = unsafe { GetMessageW(&mut msg, None, 0, 0) };
@@ -164,10 +177,12 @@ fn run(state: &Arc<AppState>, presses: &Arc<Presses>, ready: &mpsc::Sender<u32>)
                     press::pressed(state, presses, press.clone(), is_down);
                 }
             }
-            WM_RELOAD => again = look(&mut registered),
-            WM_TIMER if again.is_some() => {
-                drop(again.take());
+            WM_TIMER if pad.as_ref().is_some_and(|t| t.0 == msg.wParam.0) && WinKeys.num_lock() == num_lock => {}
+            WM_RELOAD | WM_TIMER => {
+                num_lock = WinKeys.num_lock();
+                drop((again.take(), pad.take()));
                 again = look(&mut registered);
+                pad = digits(&registered);
             }
             WM_STOP => break,
             _ => {}

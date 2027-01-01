@@ -8,6 +8,7 @@
 
 use crate::animation::{Animation, Lights, Load, Motion, Placed, Room, Track, canvas_cell};
 use crate::color::{BlendMode, Color, Rgb, blend};
+use crate::effects::{Band, neighbour_gap};
 use crate::layout::LedPoint;
 use crate::signals::{Event, SignalBus, event_matches};
 use serde::{Deserialize, Serialize};
@@ -270,13 +271,13 @@ impl ReactionSpec {
     /// Opacity for `led` at `elapsed` seconds into an animation that holds,
     /// released at `released` (see [`ReactionSpec::held_end`]): a flash eases in
     /// and stays lit until it fades out, the others repeat.
-    fn held_alpha(&self, elapsed: f32, released: Option<f32>, led: &LedPoint) -> f32 {
+    fn held_alpha(&self, elapsed: f32, released: Option<f32>, led: &LedPoint, band: Option<Band>) -> f32 {
         match *self {
             ReactionSpec::Flash { .. } => {
                 let once = self.duration_s();
                 let peak = FLASH_ATTACK * once;
                 if elapsed < peak {
-                    return self.alpha(elapsed, led);
+                    return self.alpha(elapsed, led, band);
                 }
                 match released.map(|r| r.max(peak)) {
                     Some(from) if elapsed >= from => {
@@ -288,14 +289,17 @@ impl ReactionSpec {
             }
             ReactionSpec::Solid { .. } => steady(elapsed, self.held_end(released), self.fade_held_s()),
             // Their own clock repeats them already.
-            ReactionSpec::Pulse { .. } | ReactionSpec::Strobe { .. } => self.alpha(elapsed, led),
-            ReactionSpec::Ripple { .. } | ReactionSpec::Sweep { .. } => self.alpha(elapsed % self.duration_s(), led),
+            ReactionSpec::Pulse { .. } | ReactionSpec::Strobe { .. } => self.alpha(elapsed, led, band),
+            ReactionSpec::Ripple { .. } | ReactionSpec::Sweep { .. } => {
+                self.alpha(elapsed % self.duration_s(), led, band)
+            }
             ReactionSpec::Animation(_) => 0.0,
         }
     }
 
-    /// Opacity for `led` at `elapsed` seconds into the animation.
-    fn alpha(&self, elapsed: f32, led: &LedPoint) -> f32 {
+    /// Opacity for `led` at `elapsed` seconds into the animation. `band`: a ring or
+    /// band fitted to the LEDs it crosses (see [`ReactionSpec::band`]), else as set.
+    fn alpha(&self, elapsed: f32, led: &LedPoint, band: Option<Band>) -> f32 {
         let t = (elapsed / self.duration_s()).clamp(0.0, 1.0);
         match *self {
             ReactionSpec::Flash { .. } => {
@@ -309,11 +313,10 @@ impl ReactionSpec {
                     f * f
                 }
             }
-            ReactionSpec::Ripple { width, origin, .. } => {
-                let [ox, oy] = origin.unwrap_or([0.5, 0.5]);
-                let dist = ((led.x - ox).powi(2) + (led.y - oy).powi(2)).sqrt();
+            ReactionSpec::Ripple { width, .. } => {
+                let Band { width, peak } = band.unwrap_or(Band { width: width.max(0.01), peak: 1.0 });
                 let radius = t * 1.2;
-                (1.0 - (dist - radius).abs() / width.max(0.01)).max(0.0) * (1.0 - t)
+                (1.0 - (self.reach(led) - radius).abs() / width).max(0.0) * (1.0 - t) * peak
             }
             ReactionSpec::Pulse { period_ms, .. } => {
                 let period = (period_ms as f32 / 1000.0).max(0.01);
@@ -327,20 +330,37 @@ impl ReactionSpec {
                     0.0
                 }
             }
-            ReactionSpec::Sweep { angle, width, .. } => {
+            ReactionSpec::Sweep { width, .. } => {
+                let Band { width: w, peak } = band.unwrap_or(Band { width: width.max(0.01), peak: 1.0 });
+                let center = -w + t * (1.0 + 2.0 * w);
+                (1.0 - (self.reach(led) - center).abs() / w).max(0.0) * peak
+            }
+            ReactionSpec::Solid { .. } => steady(elapsed, Some(self.duration_s()), self.fade_once_s()),
+            // Drawn light by light through its placed map (see `ReactionRuntime::draw`).
+            ReactionSpec::Animation(_) => 0.0,
+        }
+    }
+}
+
+impl ReactionSpec {
+    /// How far along its way a ripple's ring or a sweep's band is at `led` when
+    /// it reaches it: the distance from the ripple's origin, the place across the
+    /// canvas (0..=1) for a sweep.
+    fn reach(&self, led: &LedPoint) -> f32 {
+        match *self {
+            ReactionSpec::Ripple { origin, .. } => {
+                let [ox, oy] = origin.unwrap_or([0.5, 0.5]);
+                ((led.x - ox).powi(2) + (led.y - oy).powi(2)).sqrt()
+            }
+            ReactionSpec::Sweep { angle, .. } => {
                 let (s, c) = angle.to_radians().sin_cos();
                 let proj = led.x * c + led.y * s;
                 let corners = [0.0, c, s, c + s];
                 let lo = corners.iter().copied().fold(f32::INFINITY, f32::min);
                 let hi = corners.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-                let pos = (proj - lo) / (hi - lo).max(1e-6);
-                let w = width.max(0.01);
-                let center = -w + t * (1.0 + 2.0 * w);
-                (1.0 - (pos - center).abs() / w).max(0.0)
+                (proj - lo) / (hi - lo).max(1e-6)
             }
-            ReactionSpec::Solid { .. } => steady(elapsed, Some(self.duration_s()), self.fade_once_s()),
-            // Drawn light by light through its placed map (see `ReactionRuntime::draw`).
-            ReactionSpec::Animation(_) => 0.0,
+            _ => 0.0,
         }
     }
 
@@ -358,6 +378,16 @@ impl ReactionSpec {
             Some(r) => (ms, true, (1.0 - (elapsed - r) / ANIMATION_FADE_S).clamp(0.0, 1.0)),
             None => (ms, true, 1.0),
         })
+    }
+
+    /// A ripple's ring or a sweep's band fitted to the LEDs `lit` (see
+    /// [`Band`]); `None` for the others.
+    fn band(&self, leds: &[LedPoint], lit: impl Fn(usize) -> bool) -> Option<Band> {
+        let width = match *self {
+            ReactionSpec::Ripple { width, .. } | ReactionSpec::Sweep { width, .. } => width.max(0.01),
+            _ => return None,
+        };
+        Some(Band::fit(width, neighbour_gap(leds, lit, |led| self.reach(led))))
     }
 }
 
@@ -415,6 +445,50 @@ fn plays_on(old: &ReactionRule, new: &ReactionRule) -> bool {
     new.enabled && new.event == old.event && new.effect == old.effect && new.hold == old.hold && new.under == old.under
 }
 
+/// A flash, pulse or strobe whose rule fires again sooner than this after it
+/// last did (seconds) doesn't start anew: the one running goes back up to full
+/// and stays there until this long after the last event, then fades once. So
+/// a burst of hits is one glow, never more than three flashes a second.
+const BURST_GAP: f64 = 1.0 / 3.0;
+/// How long the light takes to go back up to full in a burst (seconds).
+const BURST_RISE: f32 = 0.06;
+
+/// Where animations that light everything at once are looked at.
+const CENTRE: LedPoint = LedPoint {
+    x: 0.5,
+    y: 0.5,
+    device: 0,
+    zone: 0,
+    index: 0,
+    zone_len: 1,
+};
+
+/// A running animation kept at full by a burst of events (see [`BURST_GAP`]).
+#[derive(Clone, Copy)]
+struct Lift {
+    /// When it began to go back up, and from what opacity.
+    from: f64,
+    alpha: f32,
+    /// Full until then; then it fades once.
+    until: f64,
+}
+
+impl ReactionSpec {
+    /// Whether a burst of events keeps this animation lit rather than starting it
+    /// anew each time: those that light everything at once.
+    fn lifts(&self) -> bool {
+        matches!(self, ReactionSpec::Flash { .. } | ReactionSpec::Pulse { .. } | ReactionSpec::Strobe { .. })
+    }
+
+    /// How long it fades out at the end of a burst (seconds).
+    fn burst_fade_s(&self) -> f32 {
+        match *self {
+            ReactionSpec::Pulse { .. } | ReactionSpec::Strobe { .. } => self.round_s() / 2.0,
+            _ => (1.0 - FLASH_ATTACK) * self.duration_s(),
+        }
+    }
+}
+
 struct Active {
     rule: usize,
     start: f64,
@@ -422,12 +496,20 @@ struct Active {
     /// For a rule that holds: when its signal was first seen off (`None` while
     /// it holds).
     released: Option<f64>,
+    /// When its rule last fired it (its start, or a later event of a burst).
+    last: f64,
+    lift: Option<Lift>,
+    /// Started for a state that was on already (see [`STATE_LOOK`]): it fades in.
+    fades_in: bool,
 }
 
 impl Active {
     /// Whether it still plays at `now`.
     fn plays(&self, rule: &ReactionRule, now: f64) -> bool {
         let elapsed = (now - self.start) as f32;
+        if let Some(lift) = self.lift {
+            return now < lift.until + f64::from(rule.effect.burst_fade_s());
+        }
         if rule.hold.is_none() {
             return elapsed < rule.effect.duration_s();
         }
@@ -435,16 +517,25 @@ impl Active {
         rule.effect.held_end(released).is_none_or(|end| elapsed < end)
     }
 
-    /// Its opacity for `led` at `now`.
-    fn alpha(&self, rule: &ReactionRule, now: f64, led: &LedPoint) -> f32 {
+    /// Its opacity for `led` at `now`, its ring or band fitted to the LEDs as `band`.
+    fn alpha(&self, rule: &ReactionRule, now: f64, led: &LedPoint, band: Option<Band>) -> f32 {
         let elapsed = (now - self.start).max(0.0) as f32;
-        let alpha = if rule.hold.is_some() {
+        let alpha = if let Some(lift) = self.lift {
+            if now < lift.until {
+                let x = (((now - lift.from) as f32) / BURST_RISE).clamp(0.0, 1.0);
+                lift.alpha + (1.0 - lift.alpha) * x * x * (3.0 - 2.0 * x)
+            } else {
+                let f = (1.0 - ((now - lift.until) as f32) / rule.effect.burst_fade_s().max(0.01)).max(0.0);
+                f * f
+            }
+        } else if rule.hold.is_some() {
             let released = self.released.map(|r| (r - self.start).max(0.0) as f32);
-            rule.effect.held_alpha(elapsed, released, led)
+            rule.effect.held_alpha(elapsed, released, led, band)
         } else {
-            rule.effect.alpha(elapsed, led)
+            rule.effect.alpha(elapsed, led, band)
         };
-        alpha * self.strength
+        let fade = if self.fades_in { ease(elapsed / STATE_FADE) } else { 1.0 };
+        alpha * self.strength * fade
     }
 
     /// For an animation: the moment of it to draw at `now` (see
@@ -464,6 +555,20 @@ impl Active {
     }
 }
 
+/// For this long after the rules change (a profile switch, an edit, a start of
+/// the service), a rule that holds for a state starts by itself if that state is
+/// on, with no event: "Low health" shows also when the health was low already
+/// (seconds). Its signal may come a moment later than the rules.
+const STATE_LOOK: f64 = 5.0;
+/// Such a reaction fades in over this long, never flashing (seconds).
+const STATE_FADE: f32 = 0.5;
+
+/// Smoothstep of `x` clamped to 0..1.
+fn ease(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
 /// Holds the rules and the animations currently playing.
 #[derive(Default)]
 pub struct ReactionRuntime {
@@ -473,9 +578,15 @@ pub struct ReactionRuntime {
     /// For each rule that plays an animation: where its tracks draw, laid over the
     /// LEDs when they or the rules change (see [`ReactionRuntime::resolve_masks`]).
     placed: Vec<Option<Placed>>,
+    /// Per rule: its ripple's ring or sweep's band fitted to the LEDs it lights,
+    /// worked out with the masks.
+    bands: Vec<Option<Band>>,
     active: Vec<Active>,
     /// When the reactions were last brought up to date (see [`ReactionRuntime::update`]).
     now: f64,
+    /// Rules that hold for a state start by themselves while their state is on
+    /// until then (see [`STATE_LOOK`]); `Some(None)` until the next render.
+    look_for_states: Option<Option<f64>>,
 }
 
 impl ReactionRuntime {
@@ -512,7 +623,35 @@ impl ReactionRuntime {
             .collect();
         self.masks = vec![None; rules.len()];
         self.placed = vec![None; rules.len()];
+        self.bands = vec![None; rules.len()];
+        self.look_for_states = rules.iter().any(|r| r.hold.is_some()).then_some(None);
         self.rules = rules;
+    }
+
+    /// Starts every rule that holds for a state that is on and doesn't play yet,
+    /// fading in, while the rules are new (see [`STATE_LOOK`]).
+    fn start_states(&mut self, now: f64, signals: &SignalBus) {
+        let Some(until) = self.look_for_states else { return };
+        let until = until.unwrap_or(now + STATE_LOOK);
+        self.look_for_states = (now < until).then_some(Some(until));
+        if now >= until {
+            return;
+        }
+        for (i, rule) in self.rules.iter().enumerate() {
+            let Some(signal) = rule.hold.as_deref().filter(|_| rule.enabled) else { continue };
+            if self.active.iter().any(|a| a.rule == i && a.released.is_none()) || !signals.holds(signal) {
+                continue;
+            }
+            self.active.push(Active {
+                rule: i,
+                start: now,
+                strength: 1.0,
+                released: None,
+                last: now,
+                lift: None,
+                fades_in: true,
+            });
+        }
     }
 
     pub fn rules(&self) -> &[ReactionRule] {
@@ -531,6 +670,14 @@ impl ReactionRuntime {
             .map(|r| {
                 let filter = crate::engine::device_mask(r.devices.as_deref(), leds, device_ids);
                 crate::engine::linked_mask(filter, quiet)
+            })
+            .collect();
+        self.bands = self
+            .rules
+            .iter()
+            .zip(&self.masks)
+            .map(|(r, mask)| {
+                r.effect.band(leds, |i| mask.as_ref().is_none_or(|m| m.get(i).copied().unwrap_or(false)))
             })
             .collect();
         self.placed = self
@@ -575,11 +722,40 @@ impl ReactionRuntime {
             } else {
                 1.0
             };
+            // Soon after the last one: the one running stays lit instead.
+            let burst = rule.hold.is_none() && rule.effect.lifts();
+            if let Some(a) = self
+                .active
+                .iter_mut()
+                .rev()
+                .find(|a| burst && a.rule == i && now >= a.last && now - a.last < BURST_GAP)
+            {
+                let lift = match a.lift {
+                    Some(lift) if now < lift.until => lift,
+                    _ => Lift {
+                        from: now,
+                        alpha: a.alpha(rule, now, &CENTRE, None) / a.strength.max(1e-6),
+                        until: now,
+                    },
+                };
+                a.lift = Some(Lift {
+                    until: now + BURST_GAP,
+                    ..lift
+                });
+                a.last = now;
+                a.strength = a.strength.max(strength);
+                let lit = self.masks.get(i).and_then(|m| m.as_ref()).map(|m| m.iter().filter(|b| **b).count());
+                started.push(describe(rule, a.strength, lit));
+                continue;
+            }
             self.active.push(Active {
                 rule: i,
                 start: now,
                 strength,
                 released: None,
+                last: now,
+                lift: None,
+                fades_in: false,
             });
             let lit = match self.placed.get(i).and_then(Option::as_ref) {
                 Some(placed) => Some(placed.lights().len()),
@@ -622,6 +798,8 @@ impl ReactionRuntime {
     /// Brings the reactions to `now`: those that hold learn whether their state
     /// lasts from `signals`, the finished ones go.
     pub fn update(&mut self, now: f64, signals: &SignalBus) {
+
+        self.start_states(now, signals);
         for a in &mut self.active {
             let Some(signal) = &self.rules[a.rule].hold else { continue };
             if a.released.is_none() && !signals.holds(signal) {
@@ -659,11 +837,12 @@ impl ReactionRuntime {
             }
             let color = self.colors[a.rule];
             let mask = self.masks.get(a.rule).and_then(|m| m.as_ref());
+            let band = self.bands.get(a.rule).copied().flatten();
             for (i, (dst, led)) in canvas.iter_mut().zip(leds).enumerate() {
                 if mask.is_some_and(|m| !m.get(i).copied().unwrap_or(false)) {
                     continue;
                 }
-                let alpha = a.alpha(rule, now, led);
+                let alpha = a.alpha(rule, now, led, band);
                 if alpha > 0.0 {
                     *dst = blend(*dst, color.with_alpha(alpha), BlendMode::Normal, 1.0);
                 }
@@ -711,7 +890,7 @@ impl ReactionRuntime {
             }
             let color = self.colors[a.rule];
             for (dst, led) in canvas.iter_mut().zip(points) {
-                let alpha = a.alpha(rule, now, led);
+                let alpha = a.alpha(rule, now, led, None);
                 if alpha > 0.0 {
                     *dst = blend(*dst, color.with_alpha(alpha), BlendMode::Normal, 1.0);
                 }
@@ -813,6 +992,70 @@ mod tests {
         assert_eq!(rt.active_count(), 0, "finished reactions are dropped");
     }
 
+    /// The light of rule `effect` over three seconds at 60 frames a second, with
+    /// an event every `gap` frames for the first two.
+    fn burst(effect: ReactionSpec, gap: usize) -> Vec<f32> {
+        let mut rt = ReactionRuntime::new();
+        rt.set_rules(vec![rule("cs2.damage", effect)]);
+        let leds = [led(0.5, 0.5)];
+        (0..180)
+            .map(|f| {
+                let now = f as f64 / 60.0;
+                if f < 120 && f % gap == 0 {
+                    rt.trigger(&Event::new("cs2.damage"), now);
+                }
+                let mut canvas = [Color::BLACK];
+                rt.render(now, &leds, &mut canvas, &SignalBus::new());
+                canvas[0].r
+            })
+            .collect()
+    }
+
+    /// How many times the light goes up again after it fell, in each second.
+    fn dips_per_second(light: &[f32]) -> Vec<usize> {
+        let mut dips = vec![0; light.len().div_ceil(60)];
+        let mut falling = false;
+        for (f, w) in light.windows(2).enumerate() {
+            if w[1] < w[0] - 0.01 {
+                falling = true;
+            } else if w[1] > w[0] + 0.01 && falling {
+                dips[(f + 1) / 60] += 1;
+                falling = false;
+            }
+        }
+        dips
+    }
+
+    #[test]
+    fn a_burst_of_events_is_one_glow_not_a_stutter() {
+        let flash = ReactionSpec::Flash {
+            color: Rgb::WHITE,
+            duration_ms: 450,
+        };
+        let pulse = ReactionSpec::Pulse {
+            color: Rgb::WHITE,
+            count: 1,
+            period_ms: 300,
+        };
+        let strobe = ReactionSpec::Strobe {
+            color: Rgb::WHITE,
+            duration_ms: 300,
+            hz: 3.0,
+        };
+        for effect in [flash.clone(), pulse, strobe] {
+            // Ten events in two seconds.
+            let light = burst(effect.clone(), 12);
+            let dips = dips_per_second(&light);
+            assert!(dips.iter().all(|&d| d <= 3), "{effect:?}: {dips:?}");
+            // Lit through the burst, dark a while after the last event.
+            assert!(light[60..115].iter().all(|&v| v > 0.95), "{effect:?}: {light:?}");
+            assert!(light[179] < 0.01, "{effect:?}: {}", light[179]);
+        }
+        // Events further apart than a third of a second each flash on their own.
+        let apart = burst(flash, 30);
+        assert_eq!(dips_per_second(&apart)[..2], [1, 2], "{apart:?}");
+    }
+
     #[test]
     fn ripple_reaches_edges_later_than_centre() {
         let spec = ReactionSpec::Ripple {
@@ -821,9 +1064,9 @@ mod tests {
             width: 0.1,
             origin: None,
         };
-        let centre = spec.alpha(0.02, &led(0.5, 0.5));
-        let edge_early = spec.alpha(0.02, &led(0.95, 0.5));
-        let edge_late = spec.alpha(0.38, &led(0.95, 0.5));
+        let centre = spec.alpha(0.02, &led(0.5, 0.5), None);
+        let edge_early = spec.alpha(0.02, &led(0.95, 0.5), None);
+        let edge_late = spec.alpha(0.38, &led(0.95, 0.5), None);
         assert!(centre > edge_early);
         assert!(edge_late > edge_early);
     }
@@ -835,11 +1078,12 @@ mod tests {
             "*",
             ReactionSpec::Flash {
                 color: Rgb::WHITE,
-                duration_ms: 5000,
+                duration_ms: 60_000,
             },
         )]);
+        // Far enough apart that each starts one of its own.
         for i in 0..100 {
-            rt.trigger(&Event::new("x"), i as f64 * 0.001);
+            rt.trigger(&Event::new("x"), i as f64 * 0.4);
         }
         assert_eq!(rt.active_count(), MAX_ACTIVE);
     }
@@ -899,6 +1143,32 @@ mod tests {
 
     fn red_flash(ms: u32) -> ReactionSpec {
         ReactionSpec::Flash { color: Rgb::new(255, 0, 0), duration_ms: ms }
+    }
+
+    #[test]
+    fn a_state_that_is_on_already_lights_after_a_change_of_rules_fading_in() {
+        let mut rt = ReactionRuntime::new();
+        let on = state("low_health", true);
+        rt.set_rules(vec![holding("low_health", red_flash(300)), rule("kill", flash(Rgb::WHITE))]);
+        // No event: the state was on before the profile switched.
+        let mut prev = 0.0;
+        for f in 0..=30 {
+            let c = shown_with(&mut rt, 10.0 + f as f64 / 60.0, &on);
+            assert!(c.r >= prev - 1e-6 && c.r - prev < 0.15, "frame {f}: {prev} -> {}", c.r);
+            prev = c.r;
+        }
+        assert!(solid_red(shown_with(&mut rt, 11.0, &on)));
+        assert_eq!(rt.active_count(), 1, "once, and the kill rule doesn't start");
+        // A signal that comes a moment after the rules counts too; later only events do.
+        let mut rt = ReactionRuntime::new();
+        rt.set_rules(vec![holding("low_health", red_flash(300))]);
+        let off = state("low_health", false);
+        shown_with(&mut rt, 0.0, &off);
+        shown_with(&mut rt, 2.0, &on);
+        assert_eq!(rt.active_count(), 1);
+        shown_with(&mut rt, 3.0, &off);
+        shown_with(&mut rt, 7.0, &on);
+        assert_eq!(rt.active_count(), 0, "after the first seconds a new state needs its event");
     }
 
     #[test]
@@ -980,6 +1250,34 @@ mod tests {
     }
 
     #[test]
+    fn a_thin_ring_or_band_never_falls_between_the_leds() {
+        // Eight LEDs a seventh apart; ring and band are far thinner than that.
+        let leds: Vec<LedPoint> = (0..8u16)
+            .map(|index| LedPoint { x: f32::from(index) / 7.0, y: 0.5, device: 0, zone: 0, index, zone_len: 8 })
+            .collect();
+        let ring = ReactionSpec::Ripple { color: Rgb::WHITE, duration_ms: 1000, width: 0.02, origin: Some([0.0, 0.5]) };
+        let band = ReactionSpec::Sweep { color: Rgb::WHITE, duration_ms: 1000, angle: 0.0, width: 0.02 };
+        for spec in [ring, band] {
+            let mut rt = ReactionRuntime::new();
+            rt.set_rules(vec![rule("hit", spec.clone())]);
+            rt.resolve_masks(&leds, &["fan".to_string()], None, None);
+            rt.trigger(&Event::new("hit"), 0.0);
+            // While it crosses the LEDs, one of them always shows it.
+            let (mut dark, mut light) = (0, 0.0);
+            for f in 6..45 {
+                let mut canvas = vec![Color::BLACK; leds.len()];
+                rt.render(f64::from(f) / 60.0, &leds, &mut canvas, &SignalBus::new());
+                let most = canvas.iter().map(|c| c.r).fold(0.0, f32::max);
+                dark += usize::from(most < 0.02);
+                light += canvas.iter().map(|c| c.r).sum::<f32>();
+            }
+            assert_eq!(dark, 0, "{spec:?} fell between the LEDs");
+            // Dimmer for being wider: no brighter than a band a step wide at full.
+            assert!(light / 39.0 < 1.0, "{spec:?}: {light}");
+        }
+    }
+
+    #[test]
     fn without_its_state_a_holding_reaction_plays_once() {
         // A test event: nothing holds it, so it is the flash it would be anyway.
         let mut rt = ReactionRuntime::new();
@@ -1050,7 +1348,15 @@ mod tests {
         // A kill after it would draw over it; the warning stays on top.
         rt.trigger(&Event::new("kill"), 0.0);
         assert!(solid_red(shown_with(&mut rt, 0.15, &on)));
-        // Many events at once drop the oldest reactions, never the state's.
+        // Many events at once drop the oldest reactions, never the state's. (Bands:
+        // a flash's burst would be one.)
+        let band = ReactionSpec::Sweep {
+            color: Rgb::WHITE,
+            duration_ms: 1000,
+            angle: 0.0,
+            width: 0.2,
+        };
+        rt.set_rules(vec![holding("over", red_flash(600)), rule("kill", flash(Rgb::WHITE)), rule("kill", band.clone())]);
         for i in 0..2 * MAX_ACTIVE {
             rt.trigger(&Event::new("kill"), 0.2 + i as f64 * 0.001);
         }
@@ -1059,7 +1365,7 @@ mod tests {
         // A rule that holds for another signal now is another reaction: it stops.
         let mut other = holding("over", red_flash(600));
         other.hold = Some("under".into());
-        rt.set_rules(vec![other, rule("kill", flash(Rgb::WHITE))]);
+        rt.set_rules(vec![other, rule("kill", flash(Rgb::WHITE)), rule("kill", band)]);
         assert_eq!(rt.active_count(), MAX_ACTIVE - 1);
     }
 
@@ -1087,10 +1393,10 @@ mod tests {
     #[test]
     fn a_steady_colours_fade_is_at_most_half_its_length_and_may_be_none() {
         let short = red_steady(200, 1000);
-        assert!((short.alpha(0.1, &led(0.5, 0.5)) - 1.0).abs() < 1e-6, "the middle of a short one is on");
+        assert!((short.alpha(0.1, &led(0.5, 0.5), None) - 1.0).abs() < 1e-6, "the middle of a short one is on");
         let hard = red_steady(500, 0);
-        assert_eq!(hard.alpha(0.0, &led(0.5, 0.5)), 1.0, "no fade: on at once");
-        assert_eq!(hard.alpha(0.499, &led(0.5, 0.5)), 1.0);
+        assert_eq!(hard.alpha(0.0, &led(0.5, 0.5), None), 1.0, "no fade: on at once");
+        assert_eq!(hard.alpha(0.499, &led(0.5, 0.5), None), 1.0);
     }
 
     #[test]

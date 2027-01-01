@@ -34,6 +34,12 @@
 //!   (it records it) is held out of the stream mix while it does, and so is
 //!   a whole output while such a program has a session on it; the microphone
 //!   can't be its own channel.
+//! - **Resting** (`rest.rs`): after 30 seconds in which nobody hears the mix
+//!   (no program records the microphone or the cable's recording end, the
+//!   plugin reads no ring, the Mixer's meters aren't asked for), the captures
+//!   and the cable's playback close; the recording end is looked at every half
+//!   second then, and they open again as soon as a program records. While
+//!   Windows' sessions can't be read, they stay open.
 //!
 //! The log answers the description's open questions a test on Windows needs
 //! (section 14): per-app capture on this build (1), what a capture does when its
@@ -48,6 +54,7 @@ use super::journal::{self, Journal, Sessions, Volume};
 use super::levels::{self, Capture, Fader, SAME_LEVEL, SESSION_RAMP_MS};
 use super::mixer::{Fifo, MIX_CHANNELS, MIX_RATE, Mixer};
 use super::ring::{self, Region, Writer};
+use super::rest::{Heard, Rest};
 use super::section;
 use super::stereo;
 use super::{
@@ -316,6 +323,21 @@ fn recorders(enumerator: &IMMDeviceEnumerator, mic: &str, procs: &[Process]) -> 
     out.dedup();
     out
 }
+
+/// Whether the sessions on device `id` can be read at all (else who records it
+/// can't be told).
+fn sessions_readable(enumerator: &IMMDeviceEnumerator, id: &str) -> bool {
+    let Some(d) = device(enumerator, id) else { return false };
+    // SAFETY: COM calls on valid interfaces.
+    unsafe { d.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None).and_then(|m| m.GetSessionEnumerator()).is_ok() }
+}
+
+/// What a resting capture says.
+const RESTING: &str = "No program records the stream mix now; it opens again as soon as one does";
+/// How often the recording end is looked at while the captures rest.
+const REST_LOOK: Duration = Duration::from_millis(500);
+/// How long the Mixer's meters count as somebody listening after they were asked for.
+const METERS_HEARD: Duration = Duration::from_secs(5);
 
 /// Windows' sessions for the journal: found by output and identifier.
 struct WinSessions<'a> {
@@ -898,6 +920,8 @@ struct Shared {
     published: Mutex<Published>,
     /// The loudest samples since the last read, by channel, and the mix's.
     peaks: Mutex<(BTreeMap<String, f32>, f32)>,
+    /// When the Mixer's meters were last asked for.
+    meters_asked: Mutex<Option<Instant>>,
 }
 
 impl Shared {
@@ -924,6 +948,10 @@ struct Run {
     cable_retry: Instant,
     cable_underruns: u64,
     recorders: Vec<String>,
+    /// Whether `recorders` could be read.
+    recorders_known: bool,
+    rest: Rest,
+    next_listen: Instant,
     idle_at: Instant,
     idle_frames: f64,
     buf: Vec<f32>,
@@ -1196,7 +1224,7 @@ impl Run {
     /// compensation and the meters.
     fn sessions(&mut self, now: Instant) {
         let procs = processes();
-        self.recorders = recorders(&self.enumerator, self.cfg.recorded().0, &procs);
+        self.read_recorders(&procs);
         let all = list_sessions(&self.enumerator, eRender, None, &procs);
         for chan in self.chans.values_mut() {
             if let Source::Output { id: dev } = &chan.cfg.source {
@@ -1279,15 +1307,69 @@ impl Run {
         }
     }
 
+    fn read_recorders(&mut self, procs: &[Process]) {
+        let mic = self.cfg.recorded().0;
+        self.recorders_known = !mic.is_empty() && sessions_readable(&self.enumerator, mic);
+        self.recorders = recorders(&self.enumerator, mic, procs);
+    }
+
+    /// Whether somebody hears the mix: closes the captures after
+    /// [`super::rest::REST_AFTER`] without anybody, opens them again when
+    /// somebody is there. Returns whether they run.
+    fn listen(&mut self, now: Instant) -> bool {
+        let was = self.rest.resting();
+        if was && now >= self.next_listen {
+            self.next_listen = now + REST_LOOK;
+            let procs = processes();
+            self.read_recorders(&procs);
+        }
+        if let Some(rings) = &mut self.rings {
+            rings.look(now);
+        }
+        let ring_read = self.rings.as_ref().is_some_and(|r| r.route != "none");
+        let meters = lock(&self.shared.meters_asked).is_some_and(|at| now.saturating_duration_since(at) < METERS_HEARD);
+        let heard = Heard::of(ring_read, self.recorders_known.then_some(self.recorders.as_slice()), meters);
+        let runs = self.rest.step(heard, now);
+        if was == runs {
+            if was {
+                tracing::info!("audio mixes: somebody hears the stream mix again; its captures open");
+                for chan in self.chans.values_mut() {
+                    if chan.state == "resting" {
+                        chan.state = "waiting";
+                        chan.why = None;
+                        chan.retry_at = now;
+                    }
+                }
+                if self.cable_state == "resting" {
+                    self.cable_state = "waiting";
+                    self.cable_why = None;
+                }
+                self.cable_retry = now;
+            } else {
+                tracing::info!("audio mixes: nobody has heard the stream mix for 30 s; its captures rest");
+                for (id, chan) in &mut self.chans {
+                    if chan.stream.is_some() || chan.state == "waiting" {
+                        chan.close("resting", Some(RESTING.to_string()));
+                        self.mixer.remove(id);
+                    }
+                }
+                if self.cfg.to_cable().is_some() {
+                    self.cable = None;
+                    self.cable_state = "resting";
+                    self.cable_why = Some(RESTING.to_string());
+                }
+                self.next_listen = now + REST_LOOK;
+            }
+        }
+        runs
+    }
+
     /// Writes the mix into the ring the plugin reads, or, while nobody reads,
     /// runs the mixer at the clock's pace and drops its sound.
     fn pump(&mut self, now: Instant) {
         if self.cfg.to_cable().is_some() {
             self.pump_cable(now);
             return;
-        }
-        if let Some(rings) = &mut self.rings {
-            rings.look(now);
         }
         let format = self.rings.as_ref().and_then(Rings::writer).and_then(Writer::microphone);
         let Some((rate, _)) = format else {
@@ -1607,6 +1689,9 @@ fn run(shared: Arc<Shared>, build: Option<u32>) {
         cable_retry: now,
         cable_underruns: 0,
         recorders: Vec::new(),
+        recorders_known: false,
+        rest: Rest::default(),
+        next_listen: now,
         idle_at: now,
         idle_frames: 0.0,
         buf: Vec::new(),
@@ -1624,7 +1709,13 @@ fn run(shared: Arc<Shared>, build: Option<u32>) {
         }
         handles.extend(r.chans.values().filter_map(|c| c.stream.as_ref()?.ready_handle()));
         handles.truncate(64);
-        let wait = if timer.is_some() { 20 } else { TICK_MS as u32 };
+        let resting = r.rest.resting();
+        if resting
+            && let Some(t) = &timer
+        {
+            handles.retain(|h| *h != t.0);
+        }
+        let wait = if resting { REST_LOOK.as_millis() as u32 / 5 } else if timer.is_some() { 20 } else { TICK_MS as u32 };
         if handles.is_empty() {
             std::thread::sleep(Duration::from_millis(u64::from(wait)));
         } else {
@@ -1639,8 +1730,11 @@ fn run(shared: Arc<Shared>, build: Option<u32>) {
             let cfg = lock(&shared.cfg).clone();
             r.reconcile(cfg);
         }
-        r.open_due(now);
-        r.capture(now);
+        let runs = r.listen(now);
+        if runs {
+            r.open_due(now);
+            r.capture(now);
+        }
         if now >= r.next_apps {
             r.next_apps = now + APP_CHECK;
             r.check_apps();
@@ -1649,7 +1743,9 @@ fn run(shared: Arc<Shared>, build: Option<u32>) {
             r.next_sessions = now + SESSION_CHECK;
             r.sessions(now);
         }
-        r.pump(now);
+        if runs {
+            r.pump(now);
+        }
         if now >= r.next_publish {
             r.next_publish = now + PUBLISH;
             r.publish(now);
@@ -1693,6 +1789,7 @@ impl WindowsEngine {
                 journal: Mutex::new(journal.map_or_else(Journal::in_memory, Journal::open)),
                 published: Mutex::new(Published::default()),
                 peaks: Mutex::new((BTreeMap::new(), 0.0)),
+                meters_asked: Mutex::new(None),
             }),
             thread: None,
             build,
@@ -1777,6 +1874,7 @@ impl Engine for WindowsEngine {
     }
 
     fn levels(&mut self) -> Levels {
+        *lock(&self.shared.meters_asked) = Some(Instant::now());
         let mut peaks = lock(&self.shared.peaks);
         let (channels, mix) = std::mem::take(&mut *peaks);
         Levels { channels: channels.into_iter().map(|(id, p)| (id, crate::meter(p))).collect(), mix: crate::meter(mix) }

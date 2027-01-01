@@ -76,3 +76,6 @@ button.ap-orb:focus-visible { outline: 2px solid var(--focus); outline-offset: 3
   .ap-theme[data-used] { outline: 2px solid; outline-offset: -2px; }
   .ap-orb.on { outline: 2px solid; outline-offset: 2px; }
 }
+
+/* Under the search's results: how many it left out for their licence. */
+.theme-closed { margin: var(--sp-2) 0 0; color: var(--text-2); font: var(--type-small); }

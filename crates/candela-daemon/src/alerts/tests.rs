@@ -701,6 +701,55 @@ fn the_tray_app_is_wanted_for_a_notification_or_a_countdown() {
     assert!(!wants_app(&[Event::Ended { rule: hot_rule(PowerAction::None), last: None, changed: false }]));
 }
 
+/// A game's rule that keeps Candela off PawnIO stops the CPU temperature on purpose: an
+/// own "no value" alert stays quiet then, and for the grace time after, so it never
+/// shuts the PC down in the game.
+#[test]
+fn a_cpu_temperature_a_games_rule_pauses_isnt_lost() {
+    let lost = AlertRule { when: Condition::Lost, signal: "cpu.temp".into(), ..hot_rule(PowerAction::Shutdown) };
+    let rig = Rig::new("kernel-paused", false, vec![lost]);
+    rig.state.fans.set_game_cpu(true);
+    for s in [0, 10, 30] {
+        rig.round(s, None);
+    }
+    assert!(rig.log().is_empty(), "paused on purpose");
+    rig.state.fans.set_game_cpu(false);
+    rig.round(31, None);
+    rig.round(40, None);
+    assert!(rig.log().is_empty(), "the grace time after the pause");
+    rig.round(62, None);
+    rig.round(67, None);
+    assert_eq!(rig.log()[0], "started", "lost for real after it");
+}
+
+/// A pump its cooler reports failing is a stopped pump, once, also where it is no
+/// fan channel.
+#[test]
+fn a_pump_fault_counts_as_a_stopped_pump() {
+    let key = |d: &str, c: &str| (d.to_string(), c.to_string());
+    let mut stalled = vec![key("hub", "fan1"), key("kraken", "pump")];
+    let failing = [("kraken".to_string(), Some("pump".to_string())), ("h150i".to_string(), None), ("x".to_string(), Some("p".to_string()))];
+    let apart = with_failing_pumps(&mut stalled, &failing);
+    assert_eq!(stalled, [key("hub", "fan1"), key("kraken", "pump"), key("x", "p")]);
+    assert_eq!(apart, [key("h150i", "pump")]);
+}
+
+/// A device that warns of danger is said by its name with its driver's sentence.
+#[test]
+fn the_danger_alert_names_the_device() {
+    use engine::{Danger, Seen};
+    let rig = Rig::new("danger-text", false, Vec::new());
+    let rule = AlertRule { when: Condition::Danger, signal: String::new(), ..hot_rule(PowerAction::None) };
+    let d = |name: &str, text: &str| Danger { device: name.into(), device_name: name.into(), text: text.into() };
+    let seen = Seen::Dangers(vec![d("MPG A1000GS", "12V-2x6 connector 1: one pin carries more than its limit."), d("MAG CoreLiquid", "The liquid is hot.")]);
+    assert_eq!(
+        started_text(&rig.state, Lang::En, &rule, &seen),
+        "MPG A1000GS: 12V-2x6 connector 1: one pin carries more than its limit.; MAG CoreLiquid: The liquid is hot."
+    );
+    assert!(grave(&rule));
+    assert_eq!(ended_text(&rig.state, Lang::De, &rule, None), "kein Gerät warnt mehr vor Gefahr");
+}
+
 /// Candela's own alerts say what to do now, after what happened, unless both don't fit
 /// a notification: then what to do comes first. The user's own on a reading don't.
 #[test]
@@ -726,4 +775,54 @@ fn safety_alerts_say_what_to_do_now() {
     assert!(said(Lang::Es, &lost, &Seen::Faults(Vec::new())).ends_with(". Pulsa “Reconectar” en la página del dispositivo."));
     // The user's own, on a reading: only what happened.
     assert_eq!(said(Lang::En, &hot_rule(PowerAction::None), &Seen::Value(46.0)), "test.temp at 46, above 45 for 5 s");
+}
+
+#[test]
+fn what_alerts_reported_is_shown_again_after_a_restart() {
+    let rig = Rig::new("restored", true, vec![hot_rule(PowerAction::None)]);
+    let history = rig.dir.join("history");
+    assert!(rig.state.history.open(&history, &crate::history::HistorySettings::default()));
+    let event = |what: &str, text: &str| rig.state.history.event(crate::history::EventKind::Alert, what, text, Some("a1"));
+    event("raised", "Loop too warm: test.temp is 61 °C");
+    event("shutdown", "Loop too warm: Shutting down now");
+    event("profile", "not one of the log's");
+    rig.state.history.write_now();
+    // The service starts again: its log is empty until the history is read.
+    assert!(lock(&rig.state.alerts.log).is_empty());
+    // A round of the service reads it (and doesn't hang on a lock of its own).
+    let (done, finished) = std::sync::mpsc::channel();
+    let state = Arc::clone(&rig.state);
+    std::thread::spawn(move || {
+        tick(&state);
+        let _ = done.send(());
+    });
+    finished.recv_timeout(Duration::from_secs(20)).expect("a round ends");
+    let log: Vec<(String, &str, String)> =
+        lock(&rig.state.alerts.log).iter().take(2).map(|e| (e.name.clone(), e.what, e.text.clone())).collect();
+    assert_eq!(
+        log,
+        [
+            ("Loop too warm".to_string(), "started", "test.temp is 61 °C".to_string()),
+            ("Loop too warm".to_string(), "shutdown", "Shutting down now".to_string()),
+        ]
+    );
+    let before = lock(&rig.state.alerts.log).len();
+    restore_log(&rig.state, Lang::En);
+    assert_eq!(lock(&rig.state.alerts.log).len(), before, "once");
+}
+
+#[test]
+fn a_forgotten_controller_is_no_fan_fault_any_more() {
+    let rig = Rig::new("forgotten", true, Vec::new());
+    lock(&rig.state.config).fans.entry("test:gone".into()).or_default().insert(
+        "port1".into(),
+        crate::fans::FanConfig { mode: crate::fans::FanMode::Fixed, duty: Some(40.0), ..Default::default() },
+    );
+    let faults = || {
+        let missing = crate::fans::missing(&lock(&rig.state.config), &rig.state.devices.snapshot());
+        fan_faults_with(&rig.state, missing).into_iter().map(|f| (f.device, f.channel)).collect::<Vec<_>>()
+    };
+    assert_eq!(faults(), [("test:gone".to_string(), "port1".to_string())]);
+    crate::fans::forget_missing(&rig.state, "test:gone").unwrap();
+    assert_eq!(faults(), []);
 }

@@ -725,7 +725,7 @@ fn the_entries_are_the_lead_s_six_mice() {
 #[test]
 fn the_mice_left_out_are_never_opened_and_say_why() {
     let reasons = [
-        (0x2C8B, "Kone XP mouse: no source lights it with the switch and frames alone"),
+        (0x2C8B, "Kone XP mouse: the known ways to light it also change what is saved on it"),
         (0x2CEE, "Kova mouse: its live colour comes from one source only"),
         (0x2CEF, "Kova mouse: its live colour comes from one source only"),
         (0x2CF0, "Kova mouse: its live colour comes from one source only"),
@@ -739,7 +739,6 @@ fn the_mice_left_out_are_never_opened_and_say_why() {
         assert!(crate::roccat::admit(ROCCAT, pid).is_err());
         assert!(NEVER_OPEN.iter().any(|&(v, p, _)| (v, p) == (ROCCAT, pid)));
     }
-    assert!(models::never_open(ROCCAT, 0x2C8B).unwrap().contains("page selector"));
     assert!(models::never_open(ROCCAT, 0x2CEE).unwrap().contains("mouse's own settings"));
 }
 

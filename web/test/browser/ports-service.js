@@ -156,6 +156,7 @@ export function controller(o) {
       ports: o.ports.map((p, i) => ({
         port: i, name: p.name, min_leds: p.min ?? 0, max_leds: p.max, fixed: !!p.fixed, used: used(i), free: Math.max(0, p.max - used(i)), unfit: {},
         count: p.count ?? { can: !p.fixed, max: p.max, reason: p.fixed ? 'The controller reports its size itself' : null },
+        rated_ma: p.rated ?? null,
       })),
       total_leds: o.total ?? null, used_leds: o.ports.reduce((n, _, i) => n + used(i), 0), plug: o.plug, adapters: ADAPTERS[o.plug], counting: null,
     }),

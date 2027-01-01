@@ -1,5 +1,5 @@
 // @ts-check
-// Settings › General › Backup (ui-plan.md 8.11), its rows and its two side
+// Settings › General › Backup, its rows and its two side
 // sheets (the backups; the parts of a setup file): the whole setup exported to
 // one file (passwords and pairing only when asked), a setup file imported in
 // two steps (read, then the parts ticked), and the backups the service keeps
@@ -7,6 +7,7 @@
 // by hand), each restored the same way, downloaded or deleted. The routes are
 // this PC's only ("Whole setup" in docs/develop/api/settings.md); the words are backup-words.js's.
 
+import { keyed } from '../../lib/page-key.js';
 import { html, nothing, repeat, signal } from '../../base/lit.js';
 import { api, LONG_TIMEOUT } from '../../lib/api.js';
 import { enc } from '../../lib/util.js';
@@ -90,7 +91,7 @@ const MAX_BYTES = 256 << 20;
 /** Starts a download of `href` (the service names the file, unless `name` does). @param {string} href @param {string} [name] */
 function download(href, name = '') {
   const a = document.createElement('a');
-  a.href = href;
+  a.href = keyed(href);
   a.download = name;
   document.body.append(a);
   a.click();

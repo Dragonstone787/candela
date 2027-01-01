@@ -5,6 +5,7 @@
 import { html, nothing, svg } from '../base/lit.js';
 import { CdReading, tileText, fmtNumber, tileHead } from './tile.js';
 import { messages } from '../lib/i18n.js';
+import { unitText } from '../lib/format.js';
 
 /** The arc: 240°, from the lower left, over the top, to the lower right. */
 const CX = 60, CY = 58, R = 46, FROM = 150, SWEEP = 240;
@@ -60,7 +61,7 @@ export class CdGauge extends CdReading {
   }
 
   #valueText() {
-    const fmt = (/** @type {number} */ v) => `${fmtNumber(v, { digits: this.digits, unit: this.unit, kind: this.kind })}${this.unit ? ` ${this.unit}` : ''}`;
+    const fmt = (/** @type {number} */ v) => `${fmtNumber(v, { digits: this.digits, unit: this.unit, kind: this.kind })}${this.unit ? ` ${unitText(this.unit)}` : ''}`;
     const parts = [this.spoken()];
     if (typeof this.warn === 'number' && Number.isFinite(this.warn)) parts.push(t('warnAt', { v: fmt(this.warn) }));
     if (typeof this.limit === 'number' && Number.isFinite(this.limit)) parts.push(t('limitAt', { v: fmt(this.limit) }));
@@ -83,7 +84,7 @@ export class CdGauge extends CdReading {
         <p class="kit-gauge-read" aria-hidden="true">${this.loading
           ? html`<span class="kit-skeleton kit-gauge-num"></span>`
           : html`<span class="kit-gauge-num" data-part="stat-value">${this.shown}</span>${this.unit
-            ? html`<span class="kit-gauge-unit" data-part="stat-unit">${this.unit}</span>` : nothing}`}</p>
+            ? html`<span class="kit-gauge-unit" data-part="stat-unit">${unitText(this.unit)}</span>` : nothing}`}</p>
       </div>
       ${sub ? html`<p class="kit-gauge-sub">${sub}</p>` : nothing}
       ${this.loading ? html`<span class="vh">${tileText('loading')}</span>` : nothing}`;

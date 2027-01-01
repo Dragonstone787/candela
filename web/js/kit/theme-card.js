@@ -1,6 +1,6 @@
 // @ts-check
 // <cd-theme-card>: a theme in a gallery, as a miniature of Candela drawn in the
-// theme's own colours (docs/design/ui-plan.md, 6.8).
+// theme's own colours (docs/develop/themes.md).
 
 import { CdElement } from '../base/element.js';
 import { html, live, nothing } from '../base/lit.js';
@@ -106,7 +106,7 @@ export class CdThemeCard extends CdElement {
 }
 customElements.define('cd-theme-card', CdThemeCard);
 
-/** A miniature of Candela: the navigation, a heading, four cards in the series colours and a button; paint() gives it a theme's colours. */
+/** A miniature of Candela: the navigation, a heading, four cards in the series colours, OK, warning and problem as dots and a button; paint() gives it a theme's colours. */
 function mini() {
   return html`<span class="kit-theme-mini kit-theme-empty" aria-hidden="true">
     <span class="kit-theme-nav"><i class="on"></i><i></i><i></i><i></i></span>
@@ -118,7 +118,7 @@ function mini() {
         <span class="kit-theme-tile"><b class="s3"></b><i></i></span>
         <span class="kit-theme-tile"><b class="s4"></b><i></i></span>
       </span>
-      <span class="kit-theme-button"></span>
+      <span class="kit-theme-foot"><span class="kit-theme-states"><i class="ok"></i><i class="warn"></i><i class="bad"></i></span><span class="kit-theme-button"></span></span>
     </span>
   </span>`;
 }

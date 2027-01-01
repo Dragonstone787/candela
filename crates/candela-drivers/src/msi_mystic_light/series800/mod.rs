@@ -586,18 +586,12 @@ impl<I: HidIo> Device for Series800<I> {
     }
 
     fn capabilities(&self) -> Capabilities {
-        let mut caps = Capabilities::live(MAX_FPS).with_note(
+        let caps = Capabilities::live(MAX_FPS).with_note(
             "Set each header's LED count. MSI rates a JARGB_V2 header for 180 LEDs and 3 A. With \
              more than 128 LEDs on all headers together, some boards stall for seconds.",
         );
-        for h in &self.gen2 {
-            caps = caps.with_note(format!(
-                "{} has Gen2 devices: it may not follow Candela.",
-                h.name()
-            ));
-        }
         if self.held() == Some(Held::Unknown) {
-            caps = caps.with_note(
+            return caps.with_note(
                 "Another program had set the lighting when Candela took the board, so its own \
                  lighting isn't known: the last colours stay until the PC's power is cut.",
             );
@@ -692,8 +686,18 @@ impl<I: HidIo> Device for Series800<I> {
                 "The board's lighting is switched off. Turn Mystic Light on in MSI Center.".into(),
             );
         }
-        remember(&self.info.id, |r| r.series800.stalled_at)
-            .map(|leds| format!("The board stalls with {leds} LEDs. Set fewer on its headers."))
+        if let Some(leds) = remember(&self.info.id, |r| r.series800.stalled_at) {
+            return Some(format!("The board stalls with {leds} LEDs. Set fewer on its headers."));
+        }
+        // Read when Candela took the board: changing it is a setting the board keeps.
+        let gen2: Vec<&str> = self.gen2.iter().map(|h| h.name()).collect();
+        (!gen2.is_empty()).then(|| {
+            format!(
+                "{} {} Gen2 devices and may not follow Candela.",
+                gen2.join(", "),
+                if gen2.len() == 1 { "has" } else { "have" }
+            )
+        })
     }
 
     fn detection(&self) -> Detection {

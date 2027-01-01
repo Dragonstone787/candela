@@ -202,6 +202,18 @@ describe('Settings', { skip }, () => {
     await old.context.close();
   });
 
+  test('“Look again” beside the WireView’s port tries again a port left alone, at once', async () => {
+    const { api } = service({ settings: { optional_modules: ['wireview'] } });
+    /** @type {any} */ (api)['POST /api/sensors/look-again'] = { ok: true };
+    const { page, problems, context, calls } = await h.page({ width: 1600, height: 1000, api });
+    await openTab(page, h.url, 'pc');
+    await page.locator('#setting-wireview-port cd-button[label="Look again"] button').click();
+    await until(page, () => /Looking for the WireView again/.test(document.body.textContent ?? ''));
+    assert.ok(calls.some((c) => c.method === 'POST' && c.path === '/api/sensors/look-again'));
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   test('settings that restart part of the service wait for Apply in the card’s head, which says what it restarts; Cancel drops them', async () => {
     const { api, state } = service();
     const { page, problems, context, calls } = await h.page({ width: 1600, height: 1000, api });

@@ -1,5 +1,5 @@
 // @ts-check
-// Settings → Appearance → Parts of "<theme>" (docs/design/ui-plan.md, 6.8): the
+// Settings → Appearance → Parts of "<theme>" (docs/develop/themes.md): the
 // theme's two colours, with "Make my own from these"; the palette found in it;
 // what each part of Candela uses, where each colour came from and whether it was
 // made readable. Any colour can be changed, from the palette or any colour: it

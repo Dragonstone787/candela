@@ -57,7 +57,9 @@ pub(super) enum Look {
     /// `per_led` rainbows per LED of the zone (the Effects Plugin's wave,
     /// 6.2, worked out on the Candela zone).
     Wave { speed: f32, scale: f32, per_led: Option<f32>, angle: f32, shape: WaveShape },
-    Sweep { color: Rgb, background: Rgb, speed: f32 },
+    /// `tail`: the glow behind the band, as a share of the way across; `bounce`:
+    /// there and back (a scanner) instead of starting again on the first side.
+    Sweep { color: Rgb, background: Rgb, speed: f32, tail: f32, bounce: bool },
     /// Colours LED by LED. `zone_counts`: the other program's LED count per
     /// zone, which must equal Candela's zone by zone (5.1); `names`: its LED
     /// names, which must agree with Candela's where both have them.
@@ -204,7 +206,13 @@ impl Look {
                 },
                 num(*angle)
             ),
-            Look::Sweep { color, background, speed } => format!("Sweep {} over {}, {} per second", hex(*color), hex(*background), num(*speed)),
+            Look::Sweep { color, background, speed, bounce, .. } => format!(
+                "Sweep {} over {}, {} per second{}",
+                hex(*color),
+                hex(*background),
+                num(*speed),
+                if *bounce { ", there and back" } else { "" }
+            ),
             Look::Picture { spots, .. } => {
                 let mut colors: Vec<Rgb> = spots.iter().map(|(_, c)| *c).collect();
                 colors.sort_by_key(|c| (c.r, c.g, c.b));
@@ -359,8 +367,8 @@ fn effect(look: &Look, across: usize) -> EffectSpec {
             }
             e
         }
-        Look::Sweep { color, background, speed } => {
-            let v = serde_json::json!({"type": "sweep", "color": color, "background": background, "speed": speed});
+        Look::Sweep { color, background, speed, tail, bounce } => {
+            let v = serde_json::json!({"type": "sweep", "color": color, "background": background, "speed": speed, "tail": tail, "bounce": bounce});
             serde_json::from_value(v).unwrap_or(EffectSpec::Solid { color: *color })
         }
         Look::Picture { .. } => EffectSpec::Solid { color: Rgb::BLACK },

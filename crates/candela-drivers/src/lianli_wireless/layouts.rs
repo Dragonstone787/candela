@@ -26,8 +26,8 @@
 
 use super::kinds::{Kind, WATER_BLOCK_LEDS, WaterBlock};
 use candela_core::products::component::{self, ComponentDef, Fit};
-use candela_core::products::svg::Path;
-use candela_core::products::{Model, ModelBuilder, PathRole, ZoneSpec};
+use candela_core::products::lianli::universal_screen;
+use candela_core::products::{Model, ModelBuilder, ZoneSpec};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -185,59 +185,18 @@ pub fn case(v150: bool) -> Option<Look> {
 const SCREEN_ID: &str = "lianli.universal_screen_88_wireless";
 /// The ring's LEDs (lian-li-linux `total_led_count_override`).
 const SCREEN_LEDS: usize = 88;
-/// The screen, 8.8″ across at 4:1, and the ring's inset round it, mm.
-const SCREEN_MM: [f32; 2] = [217.0, 54.0];
-const SCREEN_RING_INSET: f32 = 4.0;
 
-/// The Universal Screen 8.8″ Wireless's LED ring: 88 LEDs evenly round the
-/// screen's edge from its top-left corner, clockwise (lian-li-linux
-/// `screen_edge`).
+/// The Universal Screen 8.8″ Wireless's LED ring: 88 LEDs round the screen's edge,
+/// drawn as the version by cable is ([`universal_screen`]).
 pub fn screen_ring() -> Option<Look> {
-    let [sw, sh] = SCREEN_MM;
-    let (w, h) = (sw + 2.0 * SCREEN_RING_INSET, sh + 2.0 * SCREEN_RING_INSET);
-    let perimeter = 2.0 * (sw + sh);
-    let points: Vec<[f32; 2]> = (0..SCREEN_LEDS)
-        .map(|i| {
-            let d = perimeter * (i as f32 + 0.5) / SCREEN_LEDS as f32;
-            let (x, y) = if d < sw {
-                (d, 0.0)
-            } else if d < sw + sh {
-                (sw, d - sw)
-            } else if d < 2.0 * sw + sh {
-                (2.0 * sw + sh - d, sh)
-            } else {
-                (0.0, perimeter - d)
-            };
-            [x + SCREEN_RING_INSET, y + SCREEN_RING_INSET]
-        })
-        .collect();
-    let ring = part(
-        &format!("{SCREEN_ID}.ring"),
-        "Screen ring",
-        "other",
-        [w, h],
-        json!([{ "name": "LED", "shape": "points", "points": points, "led_mm": 3.0 }]),
-    )?;
     let name = Kind::ScreenRing.name();
-    let mut b = ModelBuilder::generic(SCREEN_ID, name, [w, h]);
-    let z = b.zone(placed(&ring, "Screen Ring", 0.0, 0.0));
-    ring.draw(&mut b, 0.0, 0.0, z, false);
-    let inset = SCREEN_RING_INSET + 2.5;
-    b.path(
-        PathRole::Screen,
-        1,
-        Path::new()
-            .round_rect(inset, inset, w - 2.0 * inset, h - 2.0 * inset, 2.0)
-            .build(),
-    );
     Some(Look {
         product: SCREEN_ID.into(),
         name: name.into(),
-        model: b.build(),
+        model: universal_screen::model(SCREEN_ID, name, "Screen Ring", SCREEN_LEDS)?,
         note: format!(
-            "LED layout: {SCREEN_LEDS} LEDs, drawn evenly round the screen from its top-left corner, \
-             clockwise: a guess, since lian-li-linux has no order for them yet. The screen itself needs \
-             its USB cable and isn't driven here."
+            "{} The screen itself needs its USB cable and isn't driven here.",
+            universal_screen::note(SCREEN_LEDS)
         ),
     })
 }
@@ -306,6 +265,7 @@ pub fn water_block(wb: WaterBlock, fans: u8) -> Option<Look> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use candela_core::products::PathRole;
     use crate::lianli_wireless::kinds::Family;
 
     fn leds(look: &Look) -> Vec<usize> {

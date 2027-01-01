@@ -65,7 +65,8 @@ shows effects then reads its part again and compares the tag.
   - `along` (the default): each zone fills from its first LED to its last.
   - `left_to_right`, `right_to_left`, `bottom_to_top`, `top_to_bottom`: one bar across all the LEDs the layer lights, by
     where they sit. LEDs level with each other light together. That can be one row of a keyboard picked with `leds`, or
-    RAM sticks side by side through a linked layer's `devices`.
+    RAM sticks side by side through a linked layer's `devices`. When all the LEDs sit level in that direction, as on a
+    flat strip filled bottom to top, there is only one step: every LED shows the palette's colour at the value.
   - `custom`: the LEDs fill one at a time in `order`, which is picked on the device. It lists `[from, to]` runs of LED
     indices, counted from 0 across the device's zones and running backwards when `from > to`. LEDs that aren't in the
     order aren't part of the gauge and show the layers below. On a layer that covers several devices, each fills in that
@@ -73,16 +74,23 @@ shows effects then reads its part again and compares the tag.
     from its near end.
 - `sweep` takes `tail` (0 to 1, the glow behind the band), and `chase` takes `count` (1 to 8 on a zone at once). Both
   take `bounce` (there and back). Without these fields they look as they always did.
+- A band narrower than the step between neighbouring LEDs of a zone in its direction would fall between them: the
+  `sweep` effect, and the `ripple` and `sweep` reactions, draw it at least that wide and dimmer to match, worked out
+  once for each layout. The saved `width` stays as it is.
 - The `chase` effect laps each zone. Its last LED and its first are one step apart like any other two, so a comet runs
   evenly round a fan ring (and round each `ring` part, see [Parts](device-placement.md#parts)).
 - The `audio` effect lights to the sound the PC plays (see [Sound and the song playing](sound.md)):
-  `{"type": "audio", "mode": "spectrum", "palette": "heat", "direction": "along", "pulse": "beat", "sensitivity": 1.0, "smoothing_ms": 0.0, "background": "#000000"}`.
+  `{"type": "audio", "mode": "spectrum", "palette": "heat", "direction": "along", "pulse": "beat", "sensitivity": 1.0, "smoothing_ms": 0.0, "rise_ms": 0.0, "flash_limit": true, "background": "#000000"}`.
   `{"type": "audio"}` alone is valid too.
   - `mode`: `level` is a bar that fills with `audio.level`, coloured along the palette. `spectrum` spreads the 16 bands
     along the bar, bass first. `pulse` lights every LED with `audio.beat`, or with `audio.level` if `"pulse": "level"`
     is set, and spreads the palette across the LEDs.
   - `direction` works as in the gauge.
-  - `sensitivity` (0.25 to 4) multiplies the values, and `smoothing_ms` (0 to 1000) adds fall time.
+  - `sensitivity` (0.25 to 4) multiplies the values, `smoothing_ms` (0 to 1000) adds fall time and `rise_ms` (0 to
+    300) rise time.
+  - `flash_limit` (default `true`) keeps a pulse on the beat to at most three flashes a second, each rising over 60 ms
+    and never below 35 % of its peak while beats keep coming. Only `false` shows every beat as it comes. A binding to
+    `audio.beat` (or a source's `beat`) always goes through the same limit.
   - `background` is the colour of the unlit part, and of all LEDs while nothing plays.
   - `source` gives the layer a source of its own, one of those of `GET /api/audio/devices`
     (`{"kind": "input", "id": "…", "name": "…"}`, see [Sound and the song playing](sound.md)). The layer then reads
@@ -105,6 +113,9 @@ shows effects then reads its part again and compares the tag.
 - `under: true` on a reaction (left out when `false`) draws it beneath what a game lights itself, in place of over it.
 - `game_effects`: animations shown from a game's values, such as a heartbeat while health is low. They are drawn over
   the layers and beneath the reactions, see [Game effects](animations.md#game-effects).
+- A `flash`, `pulse` or `strobe` without `hold` whose event comes again less than a third of a second after the last
+  one doesn't start anew: the one running goes back up to full, stays there until a third of a second after the last
+  event, and fades out once. A burst of hits is one glow, at most three flashes a second.
 - `scale_by_value`: the event's `value` (0 to 1) scales the reaction's strength.
 - `hold` (optional, a signal's name, at most 128 characters): the reaction lasts while that signal is on (above 0.5).
   It's for a state rather than a moment, such as War Thunder's `wt.overspeed` and `wt.overg`. Without `hold` the
@@ -121,6 +132,9 @@ shows effects then reads its part again and compares the tag.
   - The reaction always plays at least once, whatever the signal, so a test event plays like any other reaction. However
     often the event comes while it lasts, it plays only one at a time. It draws over the reactions that don't hold, so a
     flood of hits can't hide it.
+  - A state that is on already when the scene starts (a profile switch, an edit, a start of the service) starts its
+    reaction without an event, fading in over half a second, so "Low health" shows whichever came first. This goes for
+    the first 5 seconds after the change, so a signal that comes a moment later counts too.
 
 A scene is checked before it runs. A number that its field can't hold gives 400 naming the place,
 `layers[0].effect.angle: 1e+39 is out of range`, and the previous scene keeps running. For example, `1e39` in a field
@@ -210,7 +224,10 @@ More about a device's own effects:
 
 - A device's layers are positioned in the device's own space. Its zones are stacked as bands in a unit square, as if the
   device filled the whole canvas, and its placement, rotation, mirror and parts don't matter. So a rainbow wave crosses
-  the device once wherever it sits on the canvas. `lx, ly` in `GET /api/layout` are these positions.
+  the device once wherever it sits on the canvas. `lx, ly` in `GET /api/layout` are these positions. Shapes keep the
+  device's true proportions, from the width and height of its placement: rings and spirals stay round, plasma and
+  watercolour blotches aren't stretched, and an angle such as 45° is one on the device. Positions and speeds stay as
+  they are, so left to right and top to bottom look the same as before.
 - A layer's `zones` (zone indices) limits it to those zones of the device; `null` means all zones. A layer's `devices`
   is ignored here.
 - A layer's `leds` limits it to those LEDs of the device, such as one row of a keyboard: `"leds": [[17, 37]]`. Each

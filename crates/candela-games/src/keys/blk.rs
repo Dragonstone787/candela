@@ -15,7 +15,7 @@
 //! belongs to (`deviceMapping`).
 
 use super::read::{Raw, RawAction, RawPart, too_many_actions};
-use super::{KeysError, MAX_ACTIONS, quoted};
+use super::{KeysError, MAX_ACTIONS, Part, quoted};
 use std::collections::{HashMap, HashSet};
 
 /// How deep blocks may stand in each other. `machine.blk` is four deep.
@@ -339,9 +339,9 @@ pub(crate) fn read(text: &str) -> Result<Raw, KeysError> {
                 let Item::Param { name, value, .. } = item else { continue };
                 let Ok(n) = value.trim().parse::<i64>() else { continue };
                 match name.as_str() {
-                    "keyboardKey" => parts.push(RawPart::Name(format!("Key {n}"))),
+                    "keyboardKey" => parts.push(u32::try_from(n).map_or_else(|_| RawPart::Name(format!("Key {n}")), RawPart::KeyNumber)),
                     "mouseButton" => parts.push(RawPart::Name(format!("Mouse {n}"))),
-                    "joyButton" => parts.push(RawPart::Words(joy_button(&devices, n))),
+                    "joyButton" => parts.push(RawPart::Part(joy_button(&devices, n))),
                     // `gesture`, `activationType` and the like: not a part.
                     _ => {}
                 }
@@ -373,10 +373,10 @@ pub(crate) fn read(text: &str) -> Result<Raw, KeysError> {
             let mouse = b.number("mouseAxisId").filter(|n| *n >= 0);
             let mut bindings: Vec<Vec<RawPart>> = Vec::new();
             if let Some(n) = stick {
-                bindings.push(vec![RawPart::Words(format!("Joystick axis {n}"))]);
+                bindings.push(vec![RawPart::Part(Part::StickAxis(u32::try_from(n).unwrap_or(u32::MAX)))]);
             }
             if let Some(n) = mouse {
-                bindings.push(vec![RawPart::Words(format!("Mouse axis {n}"))]);
+                bindings.push(vec![RawPart::Part(Part::MouseAxis(u32::try_from(n).unwrap_or(u32::MAX)))]);
             }
             if !bindings.is_empty() && taken.insert(&b.name) {
                 if raw.actions.len() >= MAX_ACTIONS {
@@ -413,13 +413,14 @@ impl Joystick {
     }
 }
 
-/// A stick's button in words: the device it belongs to and its own number.
-fn joy_button(devices: &[Joystick], n: i64) -> String {
-    match devices.iter().find(|d| d.offset <= n && n < d.offset.saturating_add(d.count)) {
-        Some(d) if !d.name.is_empty() => format!("{}, button {}", d.name, n - d.offset + 1),
-        Some(d) => format!("Joystick, button {}", n - d.offset + 1),
-        None => format!("Joystick, button {}", n.saturating_add(1)),
-    }
+/// A stick's button: the device it belongs to (its name, '' where the file names none)
+/// and its own number, 1 first.
+fn joy_button(devices: &[Joystick], n: i64) -> Part {
+    let (device, number) = match devices.iter().find(|d| d.offset <= n && n < d.offset.saturating_add(d.count)) {
+        Some(d) => (d.name.clone(), n - d.offset + 1),
+        None => (String::new(), n.saturating_add(1)),
+    };
+    Part::Stick { device, button: u32::try_from(number).unwrap_or(u32::MAX) }
 }
 
 #[cfg(test)]

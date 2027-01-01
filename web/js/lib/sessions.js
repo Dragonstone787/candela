@@ -6,7 +6,7 @@
 
 import { api } from './api.js';
 import { fmtUptime } from './format.js';
-import { formatDate, formatNumber, language, messages } from './i18n.js';
+import { formatDate, formatNumber, formatTime, language, messages } from './i18n.js';
 import { sensorName } from './reading-names.js';
 import { enc } from './util.js';
 
@@ -27,6 +27,9 @@ const t = messages('sessions.lib', {
   gpuTemp: 'GPU temperature',
   hotspot: 'GPU hot spot',
   cpuTemp: 'CPU temperature',
+  // The highest temperature of a session, as the headline gives it.
+  gpuMax: 'GPU at most',
+  cpuMax: 'CPU at most',
   coolant: 'Coolant',
   fan: 'Fastest fan',
   gpuPower: 'GPU power',
@@ -39,6 +42,9 @@ const t = messages('sessions.lib', {
   better: 'better',
   worse: 'worse',
   same: 'same',
+  // A difference to the last time as a screen reader says it: "1 °C more".
+  more: '{amount} more',
+  less: '{amount} less',
   // What the graphics card ran with, in "Since then: driver 576.02 → 581.15, preset Default → Quiet".
   driver: 'driver {from} → {to}',
   preset: 'preset {from} → {to}',
@@ -113,22 +119,26 @@ export const lengthOf = (s) => fmtUptime(s.played_ms / 1000);
 /** @param {number} time */
 const midnight = (time) => new Date(time).setHours(0, 0, 0, 0);
 
-/** A day: today and yesterday by name, the year only when it is another. @param {number} time @param {number} [now] */
-export function dayOf(time, now = Date.now()) {
+/**
+ * A day: today and yesterday by name, the year only when it is another. `within`: for
+ * the middle of a sentence ("Since yesterday"), where the word keeps the language's own case.
+ * @param {number} time @param {number} [now] @param {{ within?: boolean }} [how]
+ */
+export function dayOf(time, now = Date.now(), how = {}) {
   const back = Math.round((midnight(now) - midnight(time)) / 86_400_000);
   if (back === 0 || back === 1) {
     const s = new Intl.RelativeTimeFormat(language(), { numeric: 'auto' }).format(-back, 'day');
-    return s.charAt(0).toUpperCase() + s.slice(1);
+    return how.within ? s : s.charAt(0).toUpperCase() + s.slice(1);
   }
   const year = new Date(time).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric';
   return formatDate(time, { day: 'numeric', month: 'short', year });
 }
 
 /** @param {number} time */
-export const timeOf = (time) => formatDate(time, { hour: '2-digit', minute: '2-digit' });
+export const timeOf = (time) => formatTime(time);
 
-/** When it began: "Yesterday, 20:14". @param {number} time @param {number} [now] */
-export const whenOf = (time, now) => t('dayTime', { day: dayOf(time, now), time: timeOf(time) });
+/** When it began: "Yesterday, 20:14". @param {number} time @param {number} [now] @param {{ within?: boolean }} [how] */
+export const whenOf = (time, now, how) => t('dayTime', { day: dayOf(time, now, how), time: timeOf(time) });
 
 /** What the processor and the graphics card drew on average together, as far as both are known. @param {Session} s */
 export function powerOf(s) {
@@ -139,9 +149,10 @@ export function powerOf(s) {
 
 /**
  * A figure, now and the last time: `value` and `was` as they are shown (rounded),
- * `text`s with the unit, `diff` the difference of the two that are shown.
+ * `text`s with the unit, `diff` the difference of the two that are shown, `spoken` as
+ * a screen reader says it ("1 °C more").
  * `verdict`: better or worse, where one is and it is more than chance.
- * @typedef {{ key: string, label: string, value: number, unit: string, text: string, note: string, was: string, diff: string, verdict: '' | 'better' | 'worse', word: string }} Figure
+ * @typedef {{ key: string, label: string, value: number, unit: string, text: string, note: string, was: string, diff: string, verdict: '' | 'better' | 'worse', word: string, spoken: string }} Figure
  */
 
 /**
@@ -178,7 +189,7 @@ const GROUPS = [
     { key: 'coolant', label: 'coolant', ...TEMP, of: stat('coolant', 'max') },
     { key: 'gpuPowerMax', label: 'gpuPower', unit: 'W', of: stat('gpu.power', 'max') },
     { key: 'cpuPowerMax', label: 'cpuPower', unit: 'W', of: stat('cpu.power', 'max') },
-    { key: 'fan', label: 'fan', unit: 'RPM', of: stat('fan', 'max'), note: (s) => sensorName(s.readings.fan?.of ?? '') },
+    { key: 'fan', label: 'fan', unit: 'rpm', of: stat('fan', 'max'), note: (s) => sensorName(s.readings.fan?.of ?? '') },
   ] },
   { key: 'average', title: 'group.average', figures: [
     { key: 'gpuAvg', label: 'gpuTemp', ...TEMP, of: stat('gpu.temp', 'avg') },
@@ -190,7 +201,7 @@ const GROUPS = [
     { key: 'gpuLoad', label: 'gpuLoad', unit: '%', of: stat('gpu.load', 'avg') },
     { key: 'cpuLoad', label: 'cpuLoad', unit: '%', of: stat('cpu.load', 'avg') },
     { key: 'gpuClock', label: 'gpuClock', unit: 'MHz', of: stat('gpu.clock', 'avg') },
-    { key: 'fanAvg', label: 'fan', unit: 'RPM', of: stat('fan', 'avg') },
+    { key: 'fanAvg', label: 'fan', unit: 'rpm', of: stat('fan', 'avg') },
   ] },
 ];
 /** @type {Spec} */
@@ -207,17 +218,18 @@ function figure(spec, s, previous) {
   /** As it is shown, so that the difference is that of the two one sees. @param {number} x @param {number} d */
   const round = (x, d) => Number(x.toFixed(d));
   const value = round(v, digits);
-  const out = /** @type {Figure} */ ({ key: spec.key, label: t(spec.label), value, unit: spec.unit, text: `${written(value, digits)} ${spec.unit}`, note: spec.note?.(s) ?? '', was: '', diff: '', verdict: '', word: '' });
+  const out = /** @type {Figure} */ ({ key: spec.key, label: t(spec.label), value, unit: spec.unit, text: `${written(value, digits)} ${spec.unit}`, note: spec.note?.(s) ?? '', was: '', diff: '', verdict: '', word: '', spoken: '' });
   const old = previous ? spec.of(previous) : null;
   if (typeof old !== 'number' || !Number.isFinite(old)) return out;
   const oldDigits = spec.digits?.(old) ?? 0, before = round(old, oldDigits);
   out.was = `${written(before, oldDigits)} ${spec.unit}`;
   const most = Math.max(digits, oldDigits), diff = round(value - before, most);
   if (!diff) {
-    out.diff = t('same');
+    out.diff = out.spoken = t('same');
     return out;
   }
   out.diff = `${diff > 0 ? '+' : '−'}${written(Math.abs(diff), most)}`;
+  out.spoken = t(diff > 0 ? 'more' : 'less', { amount: `${written(Math.abs(diff), most)} ${spec.unit}` });
   if (spec.good && Math.abs(diff) >= Math.max(spec.least ?? 0, (spec.share ?? 0) * before)) {
     out.verdict = Math.sign(diff) === spec.good ? 'better' : 'worse';
     out.word = t(out.verdict);
@@ -238,7 +250,7 @@ export function headlineOf(s, previous = null) {
   const power = powerOf(s);
   /** @type {Spec[]} */
   const specs = [
-    { ...GROUPS[0].figures[0], label: 'fps' }, GROUPS[0].figures[1], GROUPS[1].figures[0], GROUPS[1].figures[2],
+    { ...GROUPS[0].figures[0], label: 'fps' }, GROUPS[0].figures[1], { ...GROUPS[1].figures[0], label: 'gpuMax' }, { ...GROUPS[1].figures[2], label: 'cpuMax' },
     // Beside a session that knew less of it the sum says nothing.
     ...(power ? [/** @type {Spec} */ ({ key: 'power', label: power.of === 'both' ? 'bothPower' : power.of === 'gpu' ? 'gpuPower' : 'cpuPower', unit: 'W', of: (x) => { const p = powerOf(x); return p?.of === power.of ? p.watts : null; } })] : []),
   ];

@@ -135,13 +135,20 @@ pub fn is_vendor_page(page: u16) -> bool {
 
 /// A collection whose input is what a person types or how they move a pointer:
 /// Generic Desktop pointer, mouse, keyboard or keypad, and anything on the
-/// Digitizer page (pens, touch screens, touch pads).
+/// Digitizer page (pens, touch screens, touch pads); or what a card reader, a bar
+/// code scanner or a security key reads ([`is_reader`]).
 pub fn is_private(c: &Collection) -> bool {
     match c.page {
         0x01 => matches!(c.usage, 0x01 | 0x02 | 0x06 | 0x07),
         0x0D => true,
-        _ => false,
+        _ => is_reader(c),
     }
+}
+
+/// A card reader (page 8E), a bar code scanner (8C) or a security key (F1D0): the pages
+/// no device rule and no package opens ([`candela_drivers::PRIVATE_PAGES`]).
+pub fn is_reader(c: &Collection) -> bool {
+    candela_drivers::PRIVATE_PAGES.contains(&c.page)
 }
 
 /// A human name for a collection: `"keyboard"`, `"vendor FF00"`.

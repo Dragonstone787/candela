@@ -426,6 +426,11 @@ impl<E: Ear> Meter<E> {
 }
 
 impl<E: Ear> Source for Meter<E> {
+    fn facts(&self) -> candela_core::Facts {
+        let coolant = self.layout.fields.iter().any(|f| f.key == "coolant");
+        candela_core::Facts { coolant, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }

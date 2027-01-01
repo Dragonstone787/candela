@@ -41,6 +41,9 @@ cd-command-palette { display: contents; }
 .shell-palette-title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-palette-sub { color: var(--text-3); font: var(--type-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-palette-keys { color: var(--text-2); }
+/* A reading's Copy button: on the row pointed at or chosen (always on a touch screen). */
+.shell-palette-copy { opacity: 0; }
+.shell-palette-item:is(:hover, [aria-selected="true"]) .shell-palette-copy, .shell-palette-copy:focus-visible { opacity: 1; }
 .shell-palette-empty { padding: 16px; color: var(--text-2); }
 .shell-palette-foot {
   display: flex; flex-wrap: wrap; gap: 6px 16px; flex: none;
@@ -57,7 +60,8 @@ cd-command-palette { display: contents; }
 }
 @media (pointer: coarse) {
   .shell-palette-item { min-height: 48px; }
-  .shell-palette-close { width: 44px; height: 44px; }
+  .shell-palette-close, .shell-palette-copy { width: 44px; height: 44px; }
+  .shell-palette-copy { opacity: 1; }
 }
 @media (forced-colors: active) {
   .shell-palette-item[aria-selected="true"] { outline: 2px solid currentcolor; outline-offset: -2px; }

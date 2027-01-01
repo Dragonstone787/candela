@@ -20,8 +20,10 @@
 // LED from one point on and asks whether anything lights, halving the range each
 // time (8 questions for a channel of 204 LEDs).
 //
-// Nothing but ordinary colours is sent; the result is the channel's device list,
-// saved as the manual setup saves it.
+// Nothing but ordinary colours is sent, dimmed as the count light is; the result is
+// the channel's device list, saved as the manual setup saves it. Where the service
+// can count a port, its first LEDs are lit instead (`firstLeds`): then nothing is
+// saved before the end, and the answers are about where the light ends.
 
 import { EDGE_COLORS } from './color.js';
 import { messages } from './i18n.js';
@@ -245,8 +247,28 @@ export function suggestions(g, kinds) {
 }
 
 /**
+ * The share of full white a lit LED gets when `n` LEDs are lit: as the service's
+ * count light (count_white), bright enough to see and together no more than about
+ * 2 A at 50 mA an LED.
+ * @param {number} n
+ */
+export const litShare = (n) => Math.min(0.4, 40 / Math.max(1, n));
+
+/** `hex` as it is lit with `n` LEDs lit in all. @param {string} hex @param {number} n */
+export const dimmed = (hex, n) => dim(hex, litShare(n));
+
+/** `hex` dimmed to `share` of it (a lit channel keeps at least 8). @param {string} hex @param {number} share */
+function dim(hex, share) {
+  const v = parseInt(hex.slice(1), 16);
+  const ch = (/** @type {number} */ c) => (c ? Math.max(8, Math.floor(c * share)) : 0);
+  return `#${[v >> 16, (v >> 8) & 255, v & 255].map((c) => ch(c).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
  * What to light at the guide's step, with the channel starting at LED `base` of the
- * device; every other LED of the device is dark.
+ * device; every other LED of the device is dark. Every colour is dimmed by the
+ * number of LEDs lit (`litShare`), so no step asks a header for more than the
+ * count light does.
  * - check: exactly the LEDs of the device being checked, its last LED white;
  * - count and end: every LED from the point asked about (the end check: after the
  *   last device) to the end of the channel, white;
@@ -258,18 +280,20 @@ export function lights(g, base) {
   /** @type {Lights['ranges']} */
   const ranges = [];
   const white = '#ffffff';
+  let n;
   if (g.step === 'check' && g.trying) {
-    const n = g.trying.leds;
+    n = g.trying.leds;
     const start = base + g.at;
     if (n > 1) ranges.push({ start, count: n - 1, color: deviceColor(devicesIn(g.found)) });
     ranges.push({ start: start + n - 1, count: 1, color: white });
   } else if (g.step === 'count' || g.step === 'end') {
     const from = g.step === 'count' ? countFrom(g) : 0;
-    const count = room(g) - from;
-    if (count > 0) ranges.push({ start: base + g.at + from, count, color: white });
+    n = room(g) - from;
+    if (n > 0) ranges.push({ start: base + g.at + from, count: n, color: white });
   } else {
     let at = base;
     let k = 0;
+    n = g.at;
     for (const f of g.found) {
       for (let i = 0; i < f.count; i++) {
         ranges.push({ start: at, count: f.leds, color: deviceColor(k) });
@@ -279,7 +303,25 @@ export function lights(g, base) {
       }
     }
   }
-  return { ranges, fill: '#000000' };
+  const share = litShare(n);
+  return { ranges: ranges.map((r) => ({ ...r, color: dim(r.color, share) })), fill: '#000000' };
+}
+
+/**
+ * How many of the channel's first LEDs to light at the guide's step, for a port the
+ * service counts (`POST /api/devices/{id}/ports/{port}/count`: the first LEDs white,
+ * dimmed, nothing saved):
+ * - check: everything up to the end of the device being checked;
+ * - count: everything up to the point asked about;
+ * - end: every LED the channel takes;
+ * - pick and done: the devices found.
+ * @param {Guide} g
+ */
+export function firstLeds(g) {
+  if (g.step === 'check' && g.trying) return g.at + g.trying.leds;
+  if (g.step === 'count') return g.at + countFrom(g);
+  if (g.step === 'end') return g.max;
+  return g.at;
 }
 
 /**

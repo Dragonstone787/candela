@@ -920,6 +920,21 @@ impl AppState {
         self.rescan_as(&ScanKind::Auto { new })
     }
 
+    /// Twins' port ids given out that the settings don't have yet are saved, so each
+    /// twin keeps its id at the next start.
+    fn keep_twins(&self) {
+        let twins = self.devices.twin_ids();
+        let new = {
+            let mut cfg = lock(&self.config);
+            let before = cfg.twins.len();
+            cfg.twins.extend(twins);
+            cfg.twins.len() != before
+        };
+        if new {
+            self.save_config();
+        }
+    }
+
     fn rescan_as(&self, kind: &ScanKind) -> Vec<String> {
         let _guard = lock(&self.rescan_lock);
         if self.shutdown.load(Ordering::SeqCst) {
@@ -985,6 +1000,7 @@ impl AppState {
         self.lcds.make_room(&makers);
         let scanned = self.devices.scan(&cfg, &self.overrides, &rules, kind);
         notes.extend(scanned.notes);
+        self.keep_twins();
         // What is handed back follows the devices this scan listed and the paths it
         // saw, before the screens are looked for.
         crate::handback::after_scan(self);

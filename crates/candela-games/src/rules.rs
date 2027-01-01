@@ -4,7 +4,9 @@
 //! Semantics, as documented for adapter files:
 //! - Signals read the number at `path` (numbers, booleans as 0/1, numeric strings)
 //!   and publish `value * scale + offset`. A document without the value leaves
-//!   the signal at its last value.
+//!   the signal at its last value, but out of a match (`in_match` false) puts it
+//!   at rest: 0, or the end of its range nearest to 0. A state without a value
+//!   is off then.
 //! - The first document after a start (or [`RuleEngine::reset`]) only sets the
 //!   baseline of every event rule, so connecting mid-match fires nothing. The same
 //!   happens per rule when its `when` condition starts to hold again and when the
@@ -44,6 +46,12 @@ use std::time::Instant;
 /// the adapter stops. The signals its definition declares (at most 512) are always
 /// kept on top.
 pub(crate) const MAX_SIGNALS_PER_ADAPTER: usize = 512;
+
+/// A signal's value at rest: 0, or the end of its range nearest to it.
+fn rest(range: [f32; 2]) -> f32 {
+    let (lo, hi) = if range[0] <= range[1] { (range[0], range[1]) } else { (range[1], range[0]) };
+    0f32.clamp(lo, hi)
+}
 
 /// What one event rule remembers between documents.
 #[derive(Clone, Debug, Default)]
@@ -190,6 +198,7 @@ impl RuleEngine {
                     name: r.name.clone(),
                     description: r.description.clone(),
                     state: self.state_of(i),
+                    meaning: r.meaning.clone(),
                 }),
             }
         }
@@ -201,7 +210,8 @@ impl RuleEngine {
         // `decode`, `select` and `divide` first.
         let prepared = self.rules.prepare.apply(doc);
         let doc: &Value = &prepared;
-        for s in &self.rules.signals {
+        let mut set = vec![false; self.rules.signals.len()];
+        for (s, set) in self.rules.signals.iter().zip(set.iter_mut()) {
             let Some(path) = &s.path else { continue };
             if s.when.as_ref().is_some_and(|c| !c.holds(doc)) {
                 continue;
@@ -210,6 +220,7 @@ impl RuleEngine {
                 let out = (v * s.scale + s.offset) as f32;
                 if out.is_finite() {
                     self.values.insert(s.name.clone(), out);
+                    *set = true;
                 }
             }
         }
@@ -218,6 +229,16 @@ impl RuleEngine {
             let v = doc.pointer(p);
             if !records || v.is_some() {
                 self.in_match = Some(json::truthy(v));
+            }
+        }
+        // Out of a match (a game's menu), what the document doesn't say is at rest:
+        // a look "while health is low" or a gauge of the last match doesn't stay.
+        let resting = !records && self.rules.in_match.is_some() && self.in_match == Some(false);
+        if resting {
+            for (s, _) in self.rules.signals.iter().zip(&set).filter(|(s, set)| !**set && s.path.is_some()) {
+                if self.values.contains_key(&s.name) {
+                    self.values.insert(s.name.clone(), rest(s.range));
+                }
             }
         }
         if let Some(p) = &self.rules.detail {
@@ -238,7 +259,10 @@ impl RuleEngine {
                 Some(on) => {
                     self.values.insert(rule.name.clone(), f32::from(u8::from(on)));
                 }
-                // No value: as it was (off until there is one).
+                // No value: off out of a match, else as it was (off until there is one).
+                None if resting => {
+                    self.values.insert(rule.name.clone(), 0.0);
+                }
                 None => {
                     self.values.entry(rule.name.clone()).or_insert(0.0);
                 }
@@ -432,6 +456,38 @@ mod tests {
 
     fn fired(e: &mut RuleEngine, docs: &[Value]) -> Vec<String> {
         run(e, docs).into_iter().flatten().collect()
+    }
+
+    #[test]
+    fn out_of_a_match_what_isnt_sent_is_at_rest() {
+        let mut e = engine_with(json!({
+            "in_match": "/round/phase",
+            "signals": [
+                { "name": "health", "path": "/player/health", "scale": 0.01, "range": [0, 1] },
+                { "name": "tilt", "path": "/player/tilt", "range": [-1, 1] },
+                { "name": "heat", "path": "/heat", "range": [20, 90] }
+            ],
+            "events": [ { "name": "low_health", "path": "/player/health", "on": "below", "threshold": 30 } ]
+        }));
+        let playing = json!({ "round": { "phase": "live" }, "player": { "health": 20, "tilt": 0.5 }, "heat": 60 });
+        let t0 = Instant::now();
+        e.apply(&playing, t0);
+        assert_eq!((e.value("t.health"), e.value("t.low_health")), (Some(0.2), Some(1.0)));
+        // A round's end without the player: in the match still, so as it was.
+        e.apply(&json!({ "round": { "phase": "over" } }), t0);
+        assert_eq!((e.value("t.health"), e.value("t.low_health")), (Some(0.2), Some(1.0)));
+        // The menu: no round, no player.
+        e.apply(&json!({ "heat": 40 }), t0);
+        assert_eq!(e.in_match(), Some(false));
+        assert_eq!((e.value("t.health"), e.value("t.low_health"), e.value("t.tilt")), (Some(0.0), Some(0.0), Some(0.0)));
+        assert_eq!(e.value("t.heat"), Some(40.0), "what is sent counts");
+        e.apply(&json!({}), t0);
+        assert_eq!(e.value("t.heat"), Some(20.0), "the end of its range nearest to 0");
+        // Without in_match, a missing value stays.
+        let mut plain = engine(json!([{ "name": "health", "path": "/h" }]), json!([]));
+        plain.apply(&json!({ "h": 5 }), t0);
+        plain.apply(&json!({}), t0);
+        assert_eq!(plain.value("t.health"), Some(5.0));
     }
 
     #[test]
@@ -741,6 +797,16 @@ mod tests {
         assert_eq!(ev[0].name, "t.hurt");
         assert_eq!(ev[0].description, "You took damage");
         assert_eq!(ev[1].description, "A kill");
+    }
+
+    #[test]
+    fn an_event_says_what_it_means_for_the_lights_and_an_unknown_meaning_is_refused() {
+        let e = engine(json!([]), json!([{ "name": "shields_back", "path": "/s", "on": "increase", "meaning": "good" }, { "name": "x", "path": "/x", "on": "increase" }]));
+        let ev = e.event_descs();
+        assert_eq!((ev[0].meaning.as_deref(), ev[1].meaning.as_deref()), (Some("good"), None));
+        let bad = json!({ "id": "t", "type": "http_push", "events": [{ "name": "x", "path": "/x", "on": "increase", "meaning": "great" }] });
+        let why = parse(&bad, None).unwrap_err();
+        assert!(why.contains("unknown meaning `great`"), "{why}");
     }
 
     #[test]

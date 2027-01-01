@@ -34,6 +34,7 @@ import { Source } from './source.js';
 import { t as words, here, save, setSetting, value } from './store.js';
 import { valueOptions, valuePicker } from './values.js';
 import { formatList, messages } from '../../lib/i18n.js';
+import { askForAdmin } from '../../admin.js';
 
 const tr = messages('settings.system', {
   startAtLogin: 'Start at login',
@@ -339,7 +340,7 @@ function setTrayIcon(on, undo = true) {
 
 /** Starts Candela again with administrator rights; Windows asks. */
 const adminButton = () => html`<cd-button small label=${tr('restartAdminShort')} full-label=${tr('restartAdmin')} busy-label=${tr('restartingAdmin')} ?disabled=${!here()}
-  @click=${(/** @type {Event} */ e) => /** @type {any} */ (e.currentTarget).run(() => save('admin', () => api.post('/api/admin', {}, { timeout: LONG_TIMEOUT }), { done: tr('restartedAdmin') }))}></cd-button>`;
+  @click=${(/** @type {Event} */ e) => /** @type {any} */ (e.currentTarget).run(() => save('admin', askForAdmin, { done: tr('restartedAdmin') }))}></cd-button>`;
 
 /** What is wrong with the start, under its row; null when nothing is. @param {any} a  `autostart` of /api/system. */
 function autostartNotes(a) {
@@ -664,7 +665,11 @@ async function autostartSet(p, on, services, toggle) {
     const failed = Array.isArray(r?.failed) ? r.failed : [];
     if (failed.length) toast(`${p.app}: ${failed.map((/** @type {any} */ f) => systemSaid(String(f))).join('; ')}`, { kind: 'warn', timeout: 12000 }); // i18n-ignore
     return r;
-  }, { done: () => (services ? tr(services === 'disabled' ? 'servicesSaidDisabled' : 'servicesSaidManual') : on ? tr('onSaid', { app: p.app }) : tr('offSaid', { app: p.app })) });
+  }, {
+    // Something failed: the warning above says what, and no "done" says otherwise.
+    done: (/** @type {any} */ r) => (Array.isArray(r?.failed) && r.failed.length ? ''
+      : services ? tr(services === 'disabled' ? 'servicesSaidDisabled' : 'servicesSaidManual') : on ? tr('onSaid', { app: p.app }) : tr('offSaid', { app: p.app })),
+  });
   await system.refresh();
   const now = (system.value?.programs || []).find((/** @type {any} */ x) => x.app === p.app);
   if (toggle && now?.autostart) toggle.checked = !now.autostart.keep_off;

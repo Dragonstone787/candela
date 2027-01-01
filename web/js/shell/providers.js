@@ -9,6 +9,7 @@ import { apiMaybe, deviceHref, loadDevices, store } from '../core.js';
 import { KIND_LABEL, lcdFor, loadLcds } from '../data.js';
 import { brandList, brandsOf, OWN } from '../lib/brands.js';
 import { modulesHref } from '../lib/hardware.js';
+import { pageHref } from '../lib/route.js';
 import { formatNumber } from '../lib/i18n.js';
 import { sayModules } from '../lib/module-words.js';
 import { partName, sensorNameOf } from '../lib/reading-names.js';
@@ -180,14 +181,19 @@ registerSearchProvider({
     // A device's update rate ("Update rate" of each device Candela drives) only
     // while Settings › Expert shows it.
     const rates = showsRate();
-    return readings.filter((r) => isObj(r) && r.id && r.label && (rates || !/^candela\/.+\/update_rate$/.test(String(r.id)))).map((r) => ({
-      id: `sensors:${r.id}`,
-      title: sensorNameOf(String(r.id), String(r.label)),
-      sub: [partName(String(r.hardware ?? '')), typeof r.value === 'number' ? `${formatNumber(r.value, { maximumFractionDigits: 1 })}${r.unit ? ` ${r.unit}` : ''}` : ''].filter(Boolean).join(' · '),
-      href: '#/monitor',
-      icon: 'sensors',
-      keywords: [String(r.label), String(r.kind ?? ''), String(r.hardware ?? '')],
-    }));
+    return readings.filter((r) => isObj(r) && r.id && r.label && (rates || !/^candela\/.+\/update_rate$/.test(String(r.id)))).map((r) => {
+      const value = typeof r.value === 'number' ? `${formatNumber(r.value, { maximumFractionDigits: 1 })}${r.unit ? ` ${r.unit}` : ''}` : '';
+      return {
+        id: `sensors:${r.id}`,
+        title: sensorNameOf(String(r.id), String(r.label)),
+        sub: [partName(String(r.hardware ?? '')), value].filter(Boolean).join(' · '),
+        // Monitor opens the reading's card and marks its row.
+        href: pageHref('monitor', 'reading', String(r.id)),
+        icon: 'sensors',
+        keywords: [String(r.label), String(r.kind ?? ''), String(r.hardware ?? '')],
+        copy: value || undefined,
+      };
+    });
   },
 }, { fallback: true });
 
@@ -200,7 +206,7 @@ registerSearchProvider({
     const block = /** @type {HTMLElement | null} */ (document.getElementById('shell-now'));
     const monitors = here && block ? (await apiMaybe('/api/displays/brightness?fresh=false').catch(() => null))?.monitors : null;
     return [
-      ...(here ? [{ id: 'actions:lights', title: brightness > 0.001 ? t('search.lightsOff') : t('search.lightsOn'), icon: 'power', keywords: ['lights', 'brightness', 'off', 'on'], run: toggleLights }] : []),
+      ...(here ? [{ id: 'actions:lights', title: brightness > 0.001 ? t('search.lightsOff') : t('search.lightsOn'), icon: brightness > 0.001 ? 'lighting-off' : 'lighting', keywords: ['lights', 'brightness', 'off', 'on'], run: toggleLights }] : []),
       ...(monitors?.length ? [{ id: 'actions:monitors', title: t('search.monitors'), icon: 'sun', keywords: ['screen', 'display', 'ddc', 'dim', 'brighter', 'darker'], run: () => { if (!block?.matches(':popover-open')) block?.showPopover(); } }] : []),
       ...profiles.filter((p) => p !== active).map((p) => ({ id: `actions:profile:${p}`, title: t('search.switchTo', { profile: p }), icon: 'profiles', keywords: ['profile'], run: () => activateProfile(p) })),
     ];

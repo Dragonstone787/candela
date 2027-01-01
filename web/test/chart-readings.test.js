@@ -2,7 +2,7 @@
 // and keep, what can be added to a graph, and what each is called.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_ADDED, PLACES, addedTo, keptName, readingChoices, readingNames, scalesOf, withReading, withoutReading } from '../js/lib/chart-readings.js';
+import { MAX_ADDED, PLACES, STALE_MS, addedTo, keptName, liveOrNone, readingChoices, readingNames, scalesOf, withReading, withoutReading } from '../js/lib/chart-readings.js';
 
 /** @param {string} name @param {string} unit @param {any} [more] */
 const entry = (name, unit, more = {}) => ({ name, label: name, unit, group: '', default: false, logged: false, available: true, stored: false, ...more });
@@ -56,7 +56,7 @@ test('what can be added: what the history can keep and isn’t on the graph unde
   assert.deepEqual(names(['gpu.temp'], ['°C']).sort(), ['cpu.load', 'fan:hub/1', 'sensor:nvml/pci-1-0-0/power', 'sensor:nvml/pci-2-0-0/temp', 'sensor:system/cpu/load']);
   assert.deepEqual(names(['gpu.temp', 'fan:hub/1'], ['°C', 'RPM']), ['sensor:nvml/pci-2-0-0/temp']);
   const fan = readingChoices(signals, catalogue, fans, [], []).find((it) => it.value === 'fan:hub/1');
-  assert.deepEqual([fan?.title, fan?.group, fan?.part, fan?.now, fan?.detail], ['Rear', 'UNI HUB', 'dev:hub', 900, '900 RPM']);
+  assert.deepEqual([fan?.title, fan?.group, fan?.part, fan?.now, fan?.detail], ['Rear', 'UNI HUB', 'dev:hub', 900, '900 rpm']);
 });
 
 test('each is called by what it reads and of which device, two cards of one model by their places', () => {
@@ -77,4 +77,10 @@ test('the history keeps a reading under the name that is logged', () => {
   assert.equal(keptName('mem.load', more, logged), 'sensor:system/mem/load');
   assert.equal(keptName('sensor:nvml/pci-2-0-0/temp', more, logged), 'sensor:nvml/pci-2-0-0/temp');
   assert.equal(keptName('fan:hub/2', more, logged), 'fan:hub/2');
+});
+
+test('a graph takes no value from an old answer: a stopped service draws no flat line', () => {
+  assert.equal(liveOrNone(54, 1000, 1000 + STALE_MS), 54);
+  assert.equal(liveOrNone(54, 1000, 1001 + STALE_MS), null);
+  assert.equal(liveOrNone(54, undefined, 1000), null, 'no answer yet');
 });

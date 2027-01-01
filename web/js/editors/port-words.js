@@ -36,6 +36,11 @@ export const t = messages('devices.ports', {
   overAll: { one: '{n} LED too many in all', other: '{n} LEDs too many in all' },
   few: 'At least {n} LEDs',
   full: 'At most {n} entries on a port',
+  amps: 'About {a} A at white',
+  ampsOf: 'About {a} of {max} A at white',
+  keep: 'Keep within {max} A',
+  ampsAbout: 'About the current of {port}',
+  ampsHelp: 'Estimated at 50 mA an LED in full white, the most an ARGB LED takes. A port asked for more than its rating can brown out, turn the last LEDs pink or trip. Keep within dims a frame only when it would ask for more.',
   // An entry.
   group: '{count} × {name}',
   each: { one: '{count} × {n} LED', other: '{count} × {n} LEDs' },

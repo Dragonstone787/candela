@@ -81,6 +81,7 @@ const t = messages('audio.profiles', {
   has: 'Has a row',
   problems: 'What went wrong lately',
   notConnected: 'An output not connected now',
+  notConnectedNamed: '{name}, not connected',
 });
 
 /**
@@ -254,7 +255,9 @@ export class AudioProfiles {
     const leave = { value: '', label: t('leave') };
     const presets = (/** @type {{ id: string, name: string }[]} */ list) => [leave, ...list.map((p) => ({ value: p.id, label: presetLabel(p.id, p.name) }))];
     const outs = [leave, ...outputs];
-    if (r.output && !outs.some((o) => o.value === r.output)) outs.push({ value: r.output, label: t('notConnected') });
+    if (r.output && !outs.some((o) => o.value === r.output)) {
+      outs.push({ value: r.output, label: r.output_name ? t('notConnectedNamed', { name: r.output_name }) : t('notConnected') });
+    }
     const pOff = off || !gp.effects;
     return html`<tr class=${active ? 'gp-active' : nothing} data-row=${i < 0 ? '*' : programKey(r.program)}>
       <th scope="row"><span class="gp-program"><b>${name}</b>

@@ -41,6 +41,7 @@ export default {
     'Corsair devices': 'los dispositivos Corsair',
     "ASUS motherboard, graphics card, memory, mouse, keyboard and monitor lighting, Ryujin coolers and their screens, and the motherboard's fans (FanXpert)": 'la iluminación de placas base, tarjetas gráficas, memorias, ratones, teclados y monitores ASUS, las refrigeraciones Ryujin y sus pantallas, y los ventiladores de la placa base (FanXpert)',
     'Logitech G mice, keyboards, headsets and speakers': 'los ratones, teclados, auriculares y altavoces Logitech G',
+    "SteelSeries lighting and headsets, and MSI laptops' per-key keyboards": 'la iluminación y los auriculares SteelSeries, y los teclados con iluminación por tecla de los portátiles MSI',
     'older Logitech G mice, keyboards and headsets': 'ratones, teclados y auriculares Logitech G antiguos',
     'the light of the X56 stick and throttle': 'la luz del joystick y el acelerador X56',
     'the light of the Sound BlasterX G6': 'la luz del Sound BlasterX G6',

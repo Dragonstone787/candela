@@ -1,5 +1,5 @@
 /* The website's style sheet: the order of Candela's cascade layers, and the sheet
-   that goes in each (docs/develop/website-kit.md, "Layers"; docs/design/ui-plan.md, 6.11).
+   that goes in each (docs/develop/website-kit.md, "Layers" and "A theme's own CSS").
 
    For normal rules a later layer wins over an earlier one, whatever the
    selectors; for !important rules the earlier one wins. So:

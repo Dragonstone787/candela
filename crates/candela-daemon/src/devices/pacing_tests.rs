@@ -156,7 +156,7 @@ fn feed_at(devices: Vec<Timed>, t0: Instant, run: Duration, rest: Duration, rend
         }
         let ms = (due - t0).as_secs_f64() * 1000.0;
         for (mailbox, _, parts) in &workers {
-            mailbox.post_frame_at(moment(ms, *parts), due);
+            mailbox.post_frame_at(moment(ms, *parts), None, due);
         }
         k += 1;
     }

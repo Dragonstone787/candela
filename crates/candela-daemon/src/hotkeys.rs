@@ -568,6 +568,9 @@ fn view(state: &AppState, lang: Lang, keyboards: &dyn Keyboards) -> Value {
         "supported": SUPPORTED,
         "note": cfg.hotkey_note,
         "talk_muted": talk_muted,
+        // Windows: whether the service has administrator rights (without them, Windows
+        // hides keys held over a window that has them); null elsewhere.
+        "admin": crate::winctl::is_admin(),
         "hotkeys": cfg.hotkeys.iter().map(one).collect::<Vec<_>>(),
         "display": { "key": display, "sign": sign(display), "on": cfg.osd.enabled, "state": state_of(DISPLAY) },
     })
@@ -845,6 +848,9 @@ fn checked(state: &AppState, pressed: &Pressed, keyboards: &dyn Keyboards) -> Re
         }
     };
     let cfg = lock(&state.config);
+    // A number pad's digit whose key with Num Lock off is another hotkey's: it works with
+    // Num Lock on only.
+    let twin = key.numpad_twin().and_then(|t| holder(&cfg, &t, pressed.except.as_deref()).map(|h| (t, catalog::describe(&cfg, h.action()))));
     let holder = holder(&cfg, &key, pressed.except.as_deref());
     let mut answer = json!({
         "key": key.to_string(),
@@ -863,6 +869,9 @@ fn checked(state: &AppState, pressed: &Pressed, keyboards: &dyn Keyboards) -> Re
     });
     if !games.is_empty() {
         answer["games"] = json!(games);
+    }
+    if let Some((twin, name)) = twin {
+        answer["num_lock"] = json!({ "key": twin.to_string(), "name": name });
     }
     Ok(answer)
 }

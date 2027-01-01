@@ -1,4 +1,4 @@
-# Weekly update pull requests for the Rust crates of all three workspaces, the
+# Weekly update pull requests for the Rust crates of all four workspaces (fuzz/ too), the
 # pinned GitHub Actions, the website's development tools and the Stream Deck plugin.
 # Minor and patch updates come grouped, one pull request per folder; new major versions
 # one by one. CI runs for them like for every pull request. Releases younger than a week
@@ -10,6 +10,7 @@ updates:
       - "/"
       - "/app/candela-app"
       - "/app/candela-setup"
+      - "/fuzz"
     schedule:
       interval: weekly
     cooldown:

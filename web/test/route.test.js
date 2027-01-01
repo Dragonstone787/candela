@@ -33,7 +33,7 @@ test('pages under another page’s address', () => {
   for (const [path, name] of Object.entries(MOUNTS)) assert.equal(pageHref(name), `#/${path}`);
 });
 
-test('every old address leads to its new place (ui-plan 3.4)', () => {
+test('every old address leads to its new place ', () => {
   const cases = {
     '#/fans': '#/cooling',
     '#/sensors': '#/monitor',

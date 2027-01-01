@@ -147,20 +147,71 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_digit() || c == '-')
 }
 
+/// Why the saved results aren't shown, in `GET /api/gpu-bench` (`results_unread`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Unread {
+    /// `set_aside`: the file was damaged, is kept as `results.json.bad`, and a new
+    /// one begins. `newer`: a newer version of Candela wrote it; it stays as it is and
+    /// nothing is kept until that version is back. `unreadable`: it can't be read or
+    /// set aside.
+    pub kind: &'static str,
+    /// The error, in English.
+    pub detail: String,
+}
+
+/// Why a results file can't be read.
+enum Bad {
+    Damaged(String),
+    Newer(String),
+    Unreadable(String),
+}
+
 /// The results in the file at `path`, each read for itself: one that can't be
 /// read is left out. `Err`: the file is there and isn't one of results.
-fn read(path: &Path) -> Result<Vec<Outcome>, String> {
+fn read(path: &Path) -> Result<Vec<Outcome>, Bad> {
     let bytes = match candela_games::files::read(path, MAX_FILE) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(format!("{}: {e}", path.display())),
+        Err(e) => return Err(Bad::Unreadable(format!("{}: {e}", path.display()))),
     };
-    let v: Value = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    if v["v"].as_u64().is_none_or(|v| v > VERSION) {
-        return Err(format!("{} was written by a newer version of Candela", path.display()));
+    let v: Value = serde_json::from_slice(&bytes).map_err(|e| Bad::Damaged(format!("{}: {e}", path.display())))?;
+    let Some(version) = v["v"].as_u64() else {
+        return Err(Bad::Damaged(format!("{} has no version", path.display())));
+    };
+    if version > VERSION {
+        return Err(Bad::Newer(format!("{} was written by a newer version of Candela", path.display())));
     }
     let list = v["results"].as_array().cloned().unwrap_or_default();
     Ok(list.into_iter().filter_map(|r| serde_json::from_value::<Outcome>(r).ok()).filter(|r| valid_id(&r.id)).collect())
+}
+
+/// [`read`], where a damaged file is set aside as `.bad` and a new list begins;
+/// why the results aren't shown goes to `s.gpu_bench.unread`.
+fn load(s: &AppState, dir: &Path) -> Result<Vec<Outcome>, String> {
+    let path = dir.join(FILE);
+    let got = read(&path);
+    let mut unread = lock(&s.gpu_bench.unread);
+    let (kind, detail) = match got {
+        Ok(list) => {
+            // That a file was set aside is still true; the rest is gone with the file.
+            if unread.as_ref().is_some_and(|u| u.kind != "set_aside") {
+                *unread = None;
+            }
+            return Ok(list);
+        }
+        Err(Bad::Damaged(e)) => match candela_core::files::rename(&path, &path.with_extension("json.bad")) {
+            Ok(()) => {
+                tracing::warn!("GPU benchmark: the results can't be read ({e}); set aside as {FILE}.bad");
+                *unread = Some(Unread { kind: "set_aside", detail: e });
+                return Ok(Vec::new());
+            }
+            Err(r) => ("unreadable", format!("{e}; it couldn't be set aside: {r}")),
+        },
+        Err(Bad::Newer(e)) => ("newer", e),
+        Err(Bad::Unreadable(e)) => ("unreadable", e),
+    };
+    *unread = Some(Unread { kind, detail: detail.clone() });
+    Err(detail)
 }
 
 impl Store {
@@ -175,7 +226,7 @@ impl Store {
         let Store::Disk(dir) = self else {
             return Ok(change(demo.get_or_insert_with(super::demo::results)));
         };
-        let mut list = read(&dir.join(FILE))?;
+        let mut list = load(s, dir)?;
         let out = change(&mut list);
         list.sort_by(|a, b| (b.at, &b.id).cmp(&(a.at, &a.id)));
         list.truncate(MOST);
@@ -188,7 +239,7 @@ impl Store {
         let mut demo = lock(&s.gpu_bench.results);
         let mut list = match self {
             Store::Demo => demo.get_or_insert_with(super::demo::results).clone(),
-            Store::Disk(dir) => read(&dir.join(FILE)).unwrap_or_else(|e| {
+            Store::Disk(dir) => load(s, dir).unwrap_or_else(|e| {
                 tracing::warn!("GPU benchmark: the results can't be read: {e}");
                 Vec::new()
             }),

@@ -15,6 +15,9 @@ pub struct Monitor {
     pub height: u32,
     /// The main display (Windows Settings → Display).
     pub primary: bool,
+    /// Its lasting id: the device path of the monitor on its connector, the same
+    /// after a driver update or a restart; empty when Windows gives none.
+    pub id: String,
 }
 
 /// A monitor in the menu: "Main display – 2560 × 1440", "Display 2 – 1920 × 480".
@@ -40,13 +43,23 @@ pub fn fit_size(width: u32, height: u32, limits: &WindowLimits) -> (u32, u32) {
     (side(w), side(h))
 }
 
-/// The monitor a remembered dashboard window goes back to: the one with its name
-/// and size. Windows may number its monitors anew, and a window that fills a
-/// monitor must never land on the main one by surprise: it waits for its own.
+/// The monitor a remembered dashboard window goes back to: the one with its
+/// lasting id, whatever its number and size now; else (no id on either side) the
+/// one with its name and size. Windows may number its monitors anew, and a window
+/// that fills a monitor must never land on the main one by surprise: it waits for
+/// its own.
 pub fn remembered_monitor<'a>(monitors: &'a [Monitor], place: &ScreenPlace) -> Option<&'a Monitor> {
-    monitors
-        .iter()
-        .find(|m| m.name == place.monitor && (m.width, m.height) == (place.width, place.height))
+    let id = place.monitor_id.as_str();
+    if !id.is_empty()
+        && let Some(m) = monitors.iter().find(|m| m.id.eq_ignore_ascii_case(id))
+    {
+        return Some(m);
+    }
+    monitors.iter().find(|m| {
+        m.name == place.monitor
+            && (m.width, m.height) == (place.width, place.height)
+            && (m.id.is_empty() || id.is_empty())
+    })
 }
 
 /// The "Dashboard windows" submenu.
@@ -139,6 +152,7 @@ pub fn screens_menu(
                         width: p.width,
                         height: p.height,
                         primary: false,
+                        id: p.monitor_id.clone(),
                     };
                     lang.waiting_for(&monitor_label(&monitor, lang))
                 }),
@@ -168,11 +182,11 @@ mod tests {
     use crate::api::ScreenWindow;
 
     fn monitor(name: &str, width: u32, height: u32, primary: bool) -> Monitor {
-        Monitor { name: name.into(), width, height, primary }
+        Monitor { name: name.into(), width, height, primary, id: String::new() }
     }
 
     fn place(screen: &str, monitor: &str, width: u32, height: u32) -> ScreenPlace {
-        ScreenPlace { screen: screen.into(), monitor: monitor.into(), width, height }
+        ScreenPlace { screen: screen.into(), monitor: monitor.into(), width, height, monitor_id: String::new() }
     }
 
     #[test]
@@ -210,6 +224,30 @@ mod tests {
         assert_eq!(remembered_monitor(&monitors, &renumbered), None);
         // The panel is off.
         assert_eq!(remembered_monitor(&monitors[..1], &panel), None);
+    }
+
+    #[test]
+    fn a_remembered_window_finds_its_monitor_by_its_lasting_id() {
+        let with = |m: Monitor, id: &str| Monitor { id: id.into(), ..m };
+        let main = with(monitor(r"\\.\DISPLAY1", 2560, 1440, true), r"\\?\DISPLAY#AAA0001#1");
+        let panel = with(monitor(r"\\.\DISPLAY3", 1920, 480, false), r"\\?\DISPLAY#BBB0002#7");
+        let monitors = [main.clone(), panel.clone()];
+        let remembered = ScreenPlace { monitor_id: r"\\?\display#bbb0002#7".into(), ..place("window:1", r"\\.\DISPLAY2", 1920, 480) };
+        // A new cable or driver: another number, another size, the same monitor.
+        let bigger = with(monitor(r"\\.\DISPLAY3", 1920, 515, false), &panel.id);
+        assert_eq!(remembered_monitor(&monitors, &remembered), Some(&panel));
+        assert_eq!(remembered_monitor(&[main.clone(), bigger.clone()], &remembered), Some(&bigger));
+        // Another monitor that has its old number and size now is not it.
+        let other = with(monitor(r"\\.\DISPLAY2", 1920, 480, false), r"\\?\DISPLAY#CCC0003#2");
+        assert_eq!(remembered_monitor(&[main.clone(), other], &remembered), None);
+        // Remembered before there were ids: by name and size, as before.
+        let old = place("window:1", r"\\.\DISPLAY3", 1920, 480);
+        assert_eq!(remembered_monitor(&monitors, &old), Some(&panel));
+        // Old settings load, and the id is kept.
+        let back: ScreenPlace = serde_json::from_str(&serde_json::to_string(&remembered).unwrap()).unwrap();
+        assert_eq!(back, remembered);
+        let older: ScreenPlace = serde_json::from_str(r#"{"screen":"window:1","monitor":"x","width":1,"height":1}"#).unwrap();
+        assert_eq!(older.monitor_id, "");
     }
 
     #[test]

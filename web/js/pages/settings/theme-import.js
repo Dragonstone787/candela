@@ -1,5 +1,5 @@
 // @ts-check
-// Settings → Appearance → Get more themes (docs/design/ui-plan.md, 6.8 to 6.10):
+// Settings → Appearance → Get more themes (docs/develop/themes.md):
 // VS Code colour themes from a file (a theme's .json or an extension package,
 // .vsix) or from Open VSX. The service reads, checks and keeps them
 // (docs/develop/api/themes.md, "Importing" and "Open VSX"). The page sends the file, shows what
@@ -23,6 +23,7 @@ import '../../kit/display.js';
 import '../../kit/theme-card.js';
 import { appearance, changeAppearance, engine, loadThemes, shownKind, themeList } from '../../theme/appearance.js';
 import { formatNumber, messages } from '../../lib/i18n.js';
+import { serviceNote } from '../../lib/service-notes.js';
 
 /** @typedef {import('../../theme/appearance.js').Appearance} Appearance */
 /** @typedef {import('../../theme/appearance.js').ThemeInfo} ThemeInfo */
@@ -65,6 +66,7 @@ const tr = messages('settings.theme-import', {
   nothingFound: 'Nothing found',
   noMatch: 'No colour theme under an open licence matches “{words}”.',
   onOpenVsx: 'Themes on Open VSX',
+  closed: { one: '{n} more has no open licence, so Candela can’t install it.', other: '{n} more have no open licence, so Candela can’t install them.' },
   downloads: { one: '{count} download', other: '{count} downloads' },
   bundled: 'Comes with Candela',
   had: 'Added',
@@ -160,9 +162,9 @@ function pickDialog(staged, from) {
       wide: !one,
       body: () => html`<cd-stack>
         ${one ? nothing : html`<cd-prose><p>${tr('pickText')}</p></cd-prose>`}
-        ${(staged.notes || []).map((n) => html`<cd-note text=${n}></cd-note>`)}
+        ${(staged.notes || []).map((n) => html`<cd-note text=${serviceNote(n)}></cd-note>`)}
         ${skipped.length ? html`<cd-note tone="warn" heading=${tr('unreadable', { n: skipped.length })}
-          text=${`${skipped.map((s) => `${s.file}: ${s.why}`).join('. ')}.`}></cd-note>` : nothing}
+          text=${`${skipped.map((s) => `${s.file}: ${serviceNote(s.why)}`).join('. ')}.`}></cd-note>` : nothing}
         <cd-grid min="168px" gap="s" role="group" aria-label=${tr('toAdd')}>
           ${repeat(themes, (t) => t.index, (t) => html`<cd-theme-card multiple value=${String(t.index)} heading=${t.name}
             tag=${KIND[/** @type {keyof typeof KIND} */ (t.type)] || ''} note=${t.pair === undefined ? '' : tr('goesWith', { name: byIndex.get(t.pair)?.name ?? '' })}
@@ -276,6 +278,7 @@ export class CdThemeImport extends CdElement {
     searched: { state: true },
     searching: { state: true },
     results: { state: true },
+    closed: { state: true },
     failed: { state: true },
     installing: { state: true },
   };
@@ -291,6 +294,8 @@ export class CdThemeImport extends CdElement {
     this.searching = false;
     /** What the last search found; null before any. @type {Extension[] | null} */
     this.results = null;
+    /** How many more the last search found that have no open licence. */
+    this.closed = 0;
     /** Why the last search failed. @type {string | null} */
     this.failed = null;
     /** The extension being installed ("namespace.name"). */
@@ -348,6 +353,7 @@ export class CdThemeImport extends CdElement {
     try {
       const r = await api.get(`/api/themes/openvsx/search?q=${enc(q)}`, { timeout: LONG_TIMEOUT });
       this.results = Array.isArray(r?.extensions) ? r.extensions : [];
+      this.closed = Number.isInteger(r?.closed) && r.closed > 0 ? r.closed : 0;
       this.searched = q;
     } catch (e) {
       this.failed = e?.message || String(e);
@@ -377,8 +383,10 @@ export class CdThemeImport extends CdElement {
   found() {
     if (this.failed) return html`<cd-note tone="bad" heading=${tr('searchFailed')} text=${this.failed}></cd-note>`;
     if (!this.results) return nothing;
+    // Themes left out for their licence are said, so that a well-known one doesn't just seem missing.
+    const closed = this.closed ? html`<p class="theme-closed">${tr('closed', { n: this.closed })}</p>` : nothing;
     if (!this.results.length) {
-      return html`<cd-empty heading=${tr('nothingFound')} text=${tr('noMatch', { words: this.searched })}></cd-empty>`;
+      return html`<cd-empty heading=${tr('nothingFound')} text=${tr('noMatch', { words: this.searched })}></cd-empty>${closed}`;
     }
     const have = sources(themeList.value?.themes || []);
     const busy = !!this.installing || !!this.reading;
@@ -390,7 +398,7 @@ export class CdThemeImport extends CdElement {
         .end=${html`${had ? html`<cd-badge tone="ok">${had === 'bundled' ? tr('bundled') : tr('had')}</cd-badge>` : nothing}<cd-button small
           label=${tr('install')} busy-label=${tr('installing')} ?busy=${this.installing === key} ?disabled=${!this.here || (busy && this.installing !== key)}
           @click=${() => this.install(x)}></cd-button>`}></cd-item>`;
-    })}</cd-list>`;
+    })}</cd-list>${closed}`;
   }
 
   render() {

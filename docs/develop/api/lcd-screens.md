@@ -51,6 +51,7 @@ last one:
                     "has_device_mode": false, "brightness": true, "stops_readings": false, "keepalive_ms": null, "notes": ["..."] },
   "source": "virtual",
   "experimental": false,
+  "oled": false,
   "enabled": true,
   "device": { "id": "virtual:aio", "name": "Galahad II LCD", "enabled": true },
   "device_off": false,
@@ -102,6 +103,7 @@ last one:
   - `notes`: free text for the UI.
 - `source`: `hid`, `usb` (raw USB bulk, or a USB disk to the system), `serial` (a USB serial port: Turing Smart Screens
   and XuanFang panels), `virtual` or `window` (a dashboard window on a monitor, see below).
+- `oled`: the panel is an OLED, so `burn_in` is on unless it is turned off.
 - `modes`: the modes this screen offers. `default_mode` is the one it uses until you choose, and `mode_now` the one in
   effect.
 - `unavailable_modes`: modes the screen can't show now but the web interface lists all the same. One is the mode you
@@ -173,7 +175,7 @@ nothing until you choose another mode.
 ## Changing a screen
 
 `PATCH /api/lcds/{id}` takes any of `enabled`, `mode`, `layout`, `fps`, `zoom`, `text_size`, `lighting`, `brightness`,
-`wallpaper`, `animation`, `flash_slot`, `hw_monitor`, `rules`, `turn` and `options`, and returns the updated screen. `null` resets a
+`wallpaper`, `animation`, `flash_slot`, `hw_monitor`, `rules`, `turn`, `burn_in` and `options`, and returns the updated screen. `null` resets a
 field to the screen's default. Everything except `options` is checked against the screen first. If a field is invalid,
 the request changes nothing and gets a 400 with the reason. The new settings are saved by screen id under `lcds` in the
 configuration file and handed to the screen's thread, which applies them on its own.
@@ -228,6 +230,11 @@ configuration file and handed to the screen's thread, which applies them on its 
     picture until a second after the last of these colours is gone.
   - Screens without dashboards refuse it, and it is `null` in their `settings`. Setup files carry it with the screen's
     other settings.
+- `burn_in`: care against burn-in, `true` or `false`. A still dashboard then moves by a pixel every 3 minutes, in a
+  small loop up to 2 pixels from its place, and a layout that has not changed for 30 minutes is dimmed to 70 % of what
+  it shows. Somebody at the PC (its screen turned on, the session unlocked) or another layout ends the dimming. The
+  default is on for screens with `oled: true` and off for all others; the website offers it for those and for dashboard
+  windows. `settings.burn_in` says whether it is on.
 - `brightness`: 0 to 100. The ASUS panel stores a standby setting along with the brightness, so its driver sends at most
   one change a second. Debounce sliders (the web interface waits about a second).
 - `wallpaper`, `animation`, `flash_slot`: numbers from 0, below the screen's count.
@@ -322,8 +329,8 @@ The ASUS ROG motherboard screens module, experimental drivers and USB devices ha
 - `POST /api/lcd/firmware/flash` with `{"confirm": true, "data": "<base64>", "lcd": "<screen id>" | null}` starts the
   update and answers 202 with the job. The patched file also needs `"custom_firmware": true`, by which the user
   acknowledges third-party code. A panel in update mode is flashed from there, without `lcd`. Bodies up to 16 MB.
-  - While the update runs, the screen's own worker is stopped, the ASUS panels are left out of rescans, and on Windows
-    the PC doesn't go to sleep. Afterwards the screen is opened again.
+  - While the update runs, the screen's own worker is stopped, the ASUS panels are left out of rescans, and the PC
+    doesn't go to sleep by itself (on Linux this needs `systemd-inhibit`). Afterwards the screen is opened again.
   - Instead of `data`, `"downloaded": "asus_0109"` takes ASUS's 0109 as Candela downloaded it (below). That file must
     still be ASUS's (400 otherwise, 409 before it was downloaded).
   - `"downloaded": "patched_0109"` takes the streaming firmware the bundled patcher made (below). It must still be

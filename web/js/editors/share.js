@@ -13,6 +13,7 @@ import '../kit/layout.js';
 import { openMenu } from '../ui.js';
 import { formatList, messages } from '../lib/i18n.js';
 import { moduleName } from '../lib/module-words.js';
+import { serviceNote } from '../lib/service-notes.js';
 import { loadArea } from '../language.js';
 import { downloadText } from './components.js';
 
@@ -167,7 +168,7 @@ export function openImportDialog({ kinds = ['component', 'device', 'adapter'], o
       ${r.clash ? html`<cd-note tone="bad" text=${t('clash', { clash: r.clash })}></cd-note>` : nothing}
       ${r.existing === 'own' ? html`<cd-note tone="warn" text=${t('replaces')}></cd-note>` : nothing}
       ${r.existing === 'same' ? html`<cd-note text=${t('same')}></cd-note>` : nothing}
-      ${(Array.isArray(r.notes) ? r.notes : []).map((n) => html`<cd-note text=${String(n)}></cd-note>`)}
+      ${(Array.isArray(r.notes) ? r.notes : []).map((n) => html`<cd-note text=${serviceNote(n)}></cd-note>`)}
       ${r.kind === 'device' ? html`<cd-note text=${t('experimental')}></cd-note>` : nothing}`;
   }
 
@@ -175,7 +176,7 @@ export function openImportDialog({ kinds = ['component', 'device', 'adapter'], o
     const replace = checked()?.existing === 'own';
     try {
       const r = await api.post('/api/import', { text: text.trim(), save: true, replace });
-      const notes = Array.isArray(r?.notes) ? r.notes.filter(Boolean) : [];
+      const notes = Array.isArray(r?.notes) ? r.notes.filter(Boolean).map(serviceNote) : [];
       toast([t('saved', { name: r?.item?.name || t('theFile') }), ...notes].join('. '), { kind: 'ok', timeout: notes.length ? 8000 : 3500 });
       dlg.close();
       onSaved?.(r);

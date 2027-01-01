@@ -56,7 +56,7 @@ use candela_core::{OwnEffect, OwnKind, OwnPlay, Rgb, SleepShow};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -1439,12 +1439,13 @@ fn model_name(model: &str) -> &'static str {
 /// Searches for `wait`, or until the lamp that is `wanted` has answered.
 fn ask_around(
     target: SocketAddr,
+    from: &[Ipv4Addr],
     wait: Duration,
     wanted: impl Fn(&Said) -> bool,
 ) -> Result<Vec<Said>, String> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|e| e.to_string())?;
-    let _ = socket.set_multicast_ttl_v4(1);
-    let _ = socket.set_read_timeout(Some(Duration::from_millis(50)));
+    let socket = crate::senders::Senders::bind(from).map_err(|e| e.to_string())?;
+    socket.set_multicast_ttl_v4(1);
+    socket.set_read_timeout(Duration::from_millis(50));
     let mut out: Vec<Said> = Vec::new();
     let mut buf = [0u8; 4096];
     let started = Instant::now();
@@ -1453,7 +1454,7 @@ fn ask_around(
         // Twice: datagrams get lost.
         if asked < 2 && started.elapsed() >= wait / 3 * asked {
             asked += 1;
-            let _ = socket.send_to(SEARCH.as_bytes(), target);
+            socket.send_to(SEARCH.as_bytes(), target);
         }
         let Ok((n, from)) = socket.recv_from(&mut buf) else {
             continue;
@@ -1474,20 +1475,20 @@ fn ask_around(
 
 /// What the lamp at `to` says in the search, if it answers.
 fn who_is_at(to: SocketAddr, target: SocketAddr, wait: Duration) -> Option<Said> {
-    ask_around(target, wait, |s| s.at == to)
+    ask_around(target, &[], wait, |s| s.at == to)
         .unwrap_or_default()
         .into_iter()
         .find(|s| s.at == to)
 }
 
 /// Searches the network for Yeelight lamps for `wait`.
-pub(crate) fn discover(wait: Duration) -> Search {
-    search(SEARCH_AT.into(), wait)
+pub(crate) fn discover(wait: Duration, from: &[Ipv4Addr]) -> Search {
+    search(SEARCH_AT.into(), wait, from)
 }
 
-fn search(target: SocketAddr, wait: Duration) -> Search {
+fn search(target: SocketAddr, wait: Duration, from: &[Ipv4Addr]) -> Search {
     let mut out = Search::default();
-    let said = match ask_around(target, wait, |_| false) {
+    let said = match ask_around(target, from, wait, |_| false) {
         Ok(said) => said,
         Err(e) => {
             out.notes
@@ -2059,6 +2060,7 @@ impl Device for Yeelight {
 mod tests {
     use super::*;
     use std::io::{BufRead, BufReader};
+    use std::net::UdpSocket;
 
     const RED: Rgb = Rgb::new(255, 0, 0);
     const FAST: Pace = Pace {
@@ -3566,7 +3568,7 @@ mod tests {
     fn a_search_keeps_only_so_many_answers() {
         let many = crate::MAX_FOUND as u16 + 20;
         let target = answering((1..=many).map(|n| (n, format!("0x{n:x}"))).collect());
-        let found = search(target, Duration::from_millis(300)).found;
+        let found = search(target, Duration::from_millis(300), &[]).found;
         assert_eq!(found.len(), crate::MAX_FOUND);
         // The lamp that is asked for is heard among any number of others.
         let last = SocketAddr::from(([127, 0, 0, 1], many));
@@ -3590,7 +3592,7 @@ mod tests {
         assert!(light.check().is_ok());
         assert!(Yeelight::open(&light).is_ok());
         let target = answering(vec![(port, "0x15243f".into())]);
-        let found = search(target, Duration::from_millis(200));
+        let found = search(target, Duration::from_millis(200), &[]);
         assert_eq!(found.found.len(), 1);
         assert_eq!(found.found[0].id.as_deref(), Some("yeelight:15243f"));
         assert_eq!(found.found[0].port, Some(port));

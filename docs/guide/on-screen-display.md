@@ -64,4 +64,5 @@ measure the game, because the game is excluded there or keeps it out, the page s
 anti-cheat may refuse the count, Candela tries again every minute. If the hotkey does nothing, another program probably
 uses it. Choose another one under **Display settings › Show and hide**.
 
-If the display only tells you that a message came, the message has letters it can't draw. It only knows Latin ones.
+If the display only tells you that a message came, the message has letters that no font on your PC has. Emoji are
+always left out.

@@ -1,5 +1,5 @@
-/* Settings (pages/settings.js, docs/design/ui-plan.md 8.11): six tabs and the
-   search in the page head, and each tab a board of cards of equal width, of rows
+/* Settings (pages/settings.js, docs/develop/website-frame.md, "The Settings page"): six tabs and
+   the search in the page head, and each tab a board of cards of equal width, of rows
    of one line (css/kit/setting-row.css, `dense`). What is long opens in a side
    sheet over the page's end. The parts lower down are also the Audio page's, the
    devices' notices' and the installs'. */

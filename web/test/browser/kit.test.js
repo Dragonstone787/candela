@@ -170,18 +170,18 @@ describe('the component kit', { skip }, () => {
       const slider = `${L} cd-slider[label="Clock offset"]`;
       await page.focus(`${slider} input[type="range"]`);
       await page.keyboard.press('ArrowRight');
-      assert.equal(await page.inputValue(`${slider} input[type="number"]`), '-70');
+      assert.equal(await page.inputValue(`${slider} input.num`), '-70');
       await page.keyboard.press('End');
-      assert.equal(await page.inputValue(`${slider} input[type="number"]`), '200');
+      assert.equal(await page.inputValue(`${slider} input.num`), '200');
       await told();
-      await page.focus(`${slider} input[type="number"]`);
+      await page.focus(`${slider} input.num`);
       await page.keyboard.press('ControlOrMeta+a');
       await page.keyboard.type('-999');
       await page.keyboard.press('Enter');
-      assert.equal(await page.inputValue(`${slider} input[type="number"]`), '-200');
+      assert.equal(await page.inputValue(`${slider} input.num`), '-200');
       assert.equal(await page.inputValue(`${slider} input[type="range"]`), '-200');
       assert.deepEqual(await told(), ['input Clock offset', 'change Clock offset']);
-      assert.equal(await page.getAttribute(`${slider} input[type="number"]`, 'aria-label'), 'Clock offset in MHz');
+      assert.equal(await page.getAttribute(`${slider} input.num`, 'aria-label'), 'Clock offset in MHz');
     });
 
     test('a "?" opens its help with Enter, and Escape closes it and gives the focus back', async () => {

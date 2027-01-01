@@ -19,7 +19,7 @@ const t = messages('audio.lib.micfx', {
   'stage.declick': 'Click removal',
   'stageText.declick': 'Takes out mouse and keyboard clicks, between words and while you speak; the voice’s own t, k, p and s stay.',
   'stage.noise': 'Noise removal',
-  'stageText.noise': 'Takes out steady noise: fans, hum, the room. Light: little CPU. Strong: better, more CPU.',
+  'stageText.noise': 'Takes out steady noise: fans, hum, the room. Light (RNNoise): little CPU. Strong: better, more CPU.',
   'stage.gate': 'Noise gate',
   'stageText.gate': 'Turns the background down while you don’t speak, and is open again before your first word. Voice: opens when your voice stands out from the background noise (and passes the threshold). Level: opens when the sound passes the threshold.',
   'stage.eq': 'Equaliser',
@@ -33,6 +33,8 @@ const t = messages('audio.lib.micfx', {
   'stageText.limiterOutput': 'Never lets the sound past its ceiling.',
   'stage.gain': 'Output gain',
   'stageText.gain': 'Louder or quieter, after everything else.',
+  'stage.pre_gain': 'Before the equaliser',
+  'stageText.pre_gain': 'Quieter or louder before the equaliser, so its boosts don’t push the compressor and the limiter. An imported preamp goes here.',
   // Stages a newer service is likely to add.
   'stage.autoVolume': 'Auto volume',
   'stage.expander': 'Expander',
@@ -226,6 +228,7 @@ export const INPUT_STAGES = [
 
 /** An output's chain, in the order it runs: every channel alike, and the loudness of all of them together. */
 export const OUTPUT_STAGES = [
+  stage('pre_gain', 'afx-pre-gain', 'stage.pre_gain', 'stageText.pre_gain', [value('db', 'value.gain', 'pre_gain.db')]),
   stage('eq', 'afx-eq', 'stage.eq', 'stageText.eqOutput'),
   stage('compressor', 'afx-compressor', 'stage.compressor', 'stageText.compressorOutput', COMPRESSOR),
   stage('limiter', 'afx-limiter', 'stage.limiter', 'stageText.limiterOutput', [value('ceiling_db', 'value.ceiling', 'limiter.ceiling_db')]),
@@ -272,7 +275,9 @@ function newStages(kind, settings, v) {
  * @returns {MicFxStage[]}
  */
 export function stagesOf(kind, settings, v) {
-  const base = kind === 'output' ? OUTPUT_STAGES : INPUT_STAGES;
+  // An older service's outputs have no gain before the equaliser.
+  const older = kind === 'output' && isObj(settings) && !isObj(settings.pre_gain);
+  const base = kind === 'output' ? (older ? OUTPUT_STAGES.filter((st) => st.key !== 'pre_gain') : OUTPUT_STAGES) : INPUT_STAGES;
   const more = newStages(kind, settings, v);
   if (!more.length) return base;
   const early = more.filter((st) => /gain|agc|level/.test(st.key));
@@ -381,7 +386,7 @@ const sentence = (text) => {
  */
 export function hostLine(v) {
   const host = isObj(v?.host) ? v.host : {};
-  if (host.demo === true) return { text: typeof host.status === 'string' && host.status ? sentence(host.status) : t('hostDemo'), kind: 'ok' };
+  if (host.demo === true) return { text: t('hostDemo'), kind: 'ok' };
   if (host.available === true) return { text: t('hostOn'), kind: 'ok' };
   return { text: typeof host.why === 'string' && host.why ? sentence(host.why) : t('hostOff'), kind: 'warn' };
 }

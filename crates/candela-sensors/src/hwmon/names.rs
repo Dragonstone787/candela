@@ -21,7 +21,7 @@ pub(super) fn is_cpu_chip(name: &str) -> bool {
 }
 
 /// Super I/O sensor chips on motherboards, e.g. `nct6799` or `it8689`.
-fn superio_name(name: &str) -> Option<String> {
+pub(super) fn superio_name(name: &str) -> Option<String> {
     let upper = name.to_ascii_uppercase();
     let vendor = if name.starts_with("nct") {
         "Nuvoton"

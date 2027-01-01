@@ -49,14 +49,15 @@
 //! (`A3`: static effect, full brightness, one colour), not LED by LED. Nobody knows
 //! whether the controller writes each light command to its flash memory, so, as on
 //! Candela's Galahad II LCD, nothing is sent until the user chooses "Candela colours"
-//! in the device's options: then each fan gets the mean colour of its LEDs, only when
-//! it visibly changes, at most once a second. When Candela stops, the fans keep the
+//! in the device's options: then it only gets lighting that stands still
+//! ([`OutputMode::Still`]), and each fan the mean colour of its LEDs, only when it
+//! visibly changes, at most once a second. When Candela stops, the fans keep the
 //! last colour (lian-li-linux hands nothing back either).
 //!
 //! # Fan speed
 //!
-//! Each port with fans is a fan channel (`port1` to `port4`); its speed is the mean of
-//! its fans' speeds from the handshake, which is asked about once a second while
+//! Each port with fans is a fan channel (`port1` to `port4`); its speed is the slowest
+//! of its fans' speeds from the handshake (so that one that stands still shows), which is asked about once a second while
 //! Candela sets at least one port. Nothing about speed is sent for a port until the
 //! service sets it:
 //! - a duty: motherboard PWM sync off for each fan of the port (`B1`, when it was
@@ -120,8 +121,10 @@ const REPLY_TIMEOUT_MS: i32 = 100;
 const MAX_REPLIES: usize = 64;
 /// LEDs on a TL fan (lian-li-linux's `LEDS_PER_FAN`).
 const LEDS_PER_FAN: usize = 20;
-/// Colour updates per second at most.
-const MAX_FPS: f32 = 1.0;
+/// The least time between two colour updates. Only lighting that stands still goes
+/// out (nobody knows whether the controller stores each colour), so a moving effect
+/// is one colour that fits.
+const STILL: Duration = Duration::from_secs(1);
 /// After a failed speed read the next waits this long, doubling up to a minute.
 const RPM_RETRY: Duration = Duration::from_secs(5);
 const RPM_RETRY_MAX: Duration = Duration::from_secs(60);
@@ -216,7 +219,7 @@ struct TlFan<I> {
     shown: Vec<Option<Rgb>>,
     /// Each port's speed command: what Candela wants, what was written.
     kept: [Kept; PORTS],
-    /// Each port's mean fan speed from the last handshake while a port was set.
+    /// Each port's slowest fan speed from the last handshake while a port was set.
     rpm: [Option<u32>; PORTS],
     rpm_failures: u32,
     rpm_retry_at: Option<Instant>,
@@ -233,19 +236,16 @@ fn channel_port(channel: &str) -> Option<usize> {
     (1..=PORTS).contains(&n).then(|| n - 1)
 }
 
-/// Each port's mean speed over the fans a handshake lists for it (`None` for a port
-/// without fans).
+/// Each port's slowest speed over the fans a handshake lists for it, so that one
+/// that stands still shows (`None` for a port without fans).
 fn port_rpm(fans: &[protocol::Fan]) -> [Option<u32>; PORTS] {
     let mut out = [None; PORTS];
     for (port, slot) in out.iter_mut().enumerate() {
-        let speeds: Vec<u32> = fans
+        *slot = fans
             .iter()
             .filter(|f| usize::from(f.port) == port)
             .map(|f| u32::from(f.rpm))
-            .collect();
-        if !speeds.is_empty() {
-            *slot = Some(speeds.iter().sum::<u32>() / speeds.len() as u32);
-        }
+            .min();
     }
     out
 }
@@ -352,16 +352,19 @@ impl<I: HidIo> Device for TlFan<I> {
 
     fn capabilities(&self) -> Capabilities {
         Capabilities {
-            output: OutputMode::ZoneColors { max_fps: MAX_FPS },
+            output: OutputMode::Still { min_interval_ms: STILL.as_millis() as u32 },
             keepalive_ms: None,
             notes: vec![
                 "Experimental: not yet tested on real hardware.".into(),
                 "Sends no colours until you choose \"Candela colours\" in its options; by \
                  default the fans keep their own lighting."
                     .into(),
+                "Still colours only: a moving effect shows as one colour that stands still, \
+                 because nobody knows whether the controller stores every colour in its flash \
+                 memory."
+                    .into(),
                 "Each fan shows one colour (the controller takes one colour per fan), sent only \
-                 when it visibly changes and at most once a second: nobody knows whether the \
-                 controller writes light commands to its flash memory. When Candela stops, the \
+                 when it visibly changes and at most once a second. When Candela stops, the \
                  fans keep the last colour."
                     .into(),
                 format!(
@@ -371,9 +374,7 @@ impl<I: HidIo> Device for TlFan<I> {
                      changes.",
                     protocol::MIN_DUTY
                 ),
-                "The fans are found when Candela opens the controller: restart Candela after \
-                 adding or removing fans."
-                    .into(),
+                format!("The fans are found when Candela opens the controller. {}", crate::hid_util::FANS_CHANGED),
             ],
         }
     }
@@ -533,11 +534,10 @@ impl<I: HidIo> Device for TlFan<I> {
             found.fans.push(AttachedFan::new(name, kind).counted(n));
         }
         if counts != self.counts {
-            found.notes.push(
-                "This isn't what it reported when Candela opened it: turn the controller off and \
-                 on again under Devices to light what it found."
-                    .into(),
-            );
+            found.notes.push(format!(
+                "This isn't what it reported when Candela opened it. {}",
+                crate::hid_util::FANS_CHANGED
+            ));
         }
         Ok(found)
     }

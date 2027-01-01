@@ -27,6 +27,7 @@ import { LANGUAGES, language, languageInfo, pickLanguage } from '../../lib/i18n.
 import { followLanguage, languageChoice } from '../../language.js';
 import { effectiveText, here, setSetting, settings, stage, value } from './store.js';
 import { messages } from '../../lib/i18n.js';
+import { keepPageKey } from '../../lib/page-key.js';
 
 /** The words it shows, in one place for translations. */
 const t = messages('settings.general', {
@@ -242,7 +243,7 @@ async function newToken(e) {
   if (!ok) return;
   await button.run(async () => {
     try {
-      await api.post('/api/local/rotate');
+      keepPageKey((await api.post('/api/local/rotate'))?.key);
       toast(t('newTokenDone'), { kind: 'ok' });
     } catch (err) {
       toast(t('newTokenCouldnt', { why: err?.message }), { kind: 'error' });

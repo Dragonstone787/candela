@@ -21,7 +21,7 @@ import { here } from '../settings/store.js';
 /** The words of the strength, in one place for translations. */
 const t = messages('audio.noise', {
   strength: 'Strength',
-  strengthText: 'Low is light on the CPU; Medium and High take out more, with more CPU.',
+  strengthText: 'Low leaves a little of the room, High may make a voice sound processed. All three cost the same. Lighter on the CPU: Light (RNNoise) in Advanced.',
   custom: 'Custom',
   customText: 'Your own reduction: none of the four strengths.',
   strengthSet: 'Noise removal: {name}',

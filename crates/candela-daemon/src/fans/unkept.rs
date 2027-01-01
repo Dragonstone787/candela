@@ -77,16 +77,20 @@ impl FanSafety {
 
 /// Marks what `new` sets on the fans that none of `known` has: this PC's settings before a
 /// file came in, and a backup of this PC itself. (What is marked in one of those isn't known
-/// either.) A channel that had a pump's name here keeps it: its alarm goes by that.
+/// either.) A channel that had a pump here keeps it, by its name or "Connected here": its
+/// alarm goes by that.
 pub fn mark(new: &mut Config, known: &[&Config]) {
     for here in known {
         for (device, channels) in &here.fans {
-            for (channel, c) in channels {
+            for (channel, c) in channels.iter().filter(|(_, c)| c.says_pump()) {
                 let pump = c.label.as_deref().filter(|l| names_a_pump(l));
-                let Some(pump) = pump else { continue };
                 let c = new.fans.entry(device.clone()).or_default().entry(channel.clone()).or_default();
-                if !c.label.as_deref().is_some_and(names_a_pump) {
-                    c.label = Some(pump.to_string());
+                match pump {
+                    Some(pump) if c.connected.is_none() && !c.label.as_deref().is_some_and(names_a_pump) => {
+                        c.label = Some(pump.to_string());
+                    }
+                    _ if !c.says_pump() => c.connected = Some(super::config::Connected::Pump),
+                    _ => {}
                 }
             }
         }

@@ -1021,8 +1021,12 @@ fn apply_with(state: &crate::state::AppState, host: &dyn Host, change: Change) -
     let outcome = if change.start_with_windows {
         let out = turn_on_with(host, app, &choice.changed, &choice.include)?;
         choice.keep_off = false;
-        choice.services = ServiceChoice::Manual;
-        choice.include.clear();
+        // The choice stays until every part is back: the rest is tried again at the
+        // next start (with administrator rights, say).
+        if out.records.is_empty() {
+            choice.services = ServiceChoice::Manual;
+            choice.include.clear();
+        }
         out
     } else {
         if let Some(s) = change.services {
@@ -1068,6 +1072,122 @@ fn save_choice(state: &crate::state::AppState, app: &str, choice: ProgramChoice)
             cfg.vendor_autostart.remove(app);
         } else {
             cfg.vendor_autostart.insert(app.to_string(), choice);
+        }
+    }
+    state.save_config();
+}
+
+/// What [`restore_all`] couldn't put back.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Restored {
+    /// "What: why", for each entry.
+    pub failed: Vec<String>,
+    /// Some of them need administrator rights.
+    pub needs_admin: bool,
+    /// The choices with only the records still to put back.
+    pub left: BTreeMap<String, ProgramChoice>,
+}
+
+/// Puts back everything Candela changed for every program in `choices` (the
+/// uninstaller's job, and what a start finishes that a turn-on without
+/// administrator rights left).
+pub fn restore_all(host: &dyn Host, choices: &BTreeMap<String, ProgramChoice>) -> Restored {
+    let mut out = Restored::default();
+    for (app, choice) in choices {
+        if choice.changed.is_empty() || choice.keep_off {
+            continue;
+        }
+        match turn_on_with(host, app, &choice.changed, &choice.include) {
+            Ok(done) => {
+                out.needs_admin |= done.needs_admin;
+                out.failed.extend(done.failed.iter().map(|f| format!("{app}: {f}")));
+                if !done.records.is_empty() {
+                    out.left.insert(app.clone(), ProgramChoice { changed: done.records, ..choice.clone() });
+                }
+            }
+            Err(e) => {
+                out.failed.push(format!("{app}: {e}"));
+                out.left.insert(app.clone(), choice.clone());
+            }
+        }
+    }
+    out
+}
+
+/// `candela --restore-startups [--config FILE]` (Windows; the uninstaller, as the
+/// user and, when that isn't enough, with administrator rights): turns back on
+/// everything "Stop and keep off" turned off, by the records in the settings
+/// (this account's, or `FILE`'s). Prints a line `FAILED <what>: <why>` for each
+/// entry that stays off. Exit code 0: all back; 2: some need administrator rights;
+/// 1: other failures. Writes nothing of the settings: the service, at its next
+/// start, finds the rest back on.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn restore_command(args: &[String]) -> i32 {
+    let path = match args {
+        [] => crate::config::Config::default_path(),
+        [flag, file] if flag == "--config" => std::path::PathBuf::from(file),
+        _ => {
+            eprintln!("usage: candela --restore-startups [--config FILE]");
+            return 1;
+        }
+    };
+    let Some(host) = host() else {
+        return 0;
+    };
+    let choices = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .and_then(|v| v.get("vendor_autostart").cloned())
+        .and_then(|v| serde_json::from_value::<BTreeMap<String, ProgramChoice>>(v).ok())
+        .unwrap_or_default();
+    // The uninstaller turns them back on whatever "keep it off" said.
+    let choices = choices.into_iter().map(|(app, c)| (app, ProgramChoice { keep_off: false, ..c })).collect();
+    let restored = restore_all(host.as_ref(), &choices);
+    for f in &restored.failed {
+        println!("FAILED {f}");
+    }
+    match (restored.failed.is_empty(), restored.needs_admin) {
+        (true, _) => {
+            println!("Every program's start with Windows that Candela turned off is back.");
+            0
+        }
+        (false, true) => 2,
+        (false, false) => 1,
+    }
+}
+
+/// At the start, once: what a turn-on left to put back (it had no administrator
+/// rights, say) is tried again, and the records of what is back go.
+fn finish_turning_on(state: &crate::state::AppState, host: &dyn Host) {
+    let pending: BTreeMap<String, ProgramChoice> = lock(&state.config)
+        .vendor_autostart
+        .iter()
+        .filter(|(_, c)| !c.keep_off && !c.changed.is_empty())
+        .map(|(a, c)| (a.clone(), c.clone()))
+        .collect();
+    if pending.is_empty() {
+        return;
+    }
+    let _one = lock(&state.system.startups.busy);
+    let restored = restore_all(host, &pending);
+    for f in &restored.failed {
+        tracing::info!("still off: {f}");
+    }
+    for (app, choice) in pending {
+        let mut done = restored.left.get(&app).cloned().unwrap_or(ProgramChoice { changed: Vec::new(), ..choice });
+        if done.changed.is_empty() {
+            tracing::info!("{app}: what Candela turned off starts with Windows again");
+            done.services = ServiceChoice::Manual;
+            done.include.clear();
+        }
+        // (A change on the page meanwhile is the user's: it stays.)
+        let mut cfg = lock(&state.config);
+        if cfg.vendor_autostart.get(&app).is_some_and(|c| !c.keep_off) {
+            if done.is_empty() {
+                cfg.vendor_autostart.remove(&app);
+            } else {
+                cfg.vendor_autostart.insert(app.clone(), done);
+            }
         }
     }
     state.save_config();
@@ -1122,6 +1242,9 @@ const VERSIONS_EVERY: Duration = Duration::from_secs(600);
 pub fn spawn(state: Arc<crate::state::AppState>) {
     let host = host();
     let started = std::thread::Builder::new().name("keep-off".into()).spawn(move || {
+        if let Some(host) = host.as_ref() {
+            finish_turning_on(&state, host.as_ref());
+        }
         let begun = Instant::now();
         let mut first = true;
         let mut running: std::collections::BTreeSet<&'static str> = Default::default();

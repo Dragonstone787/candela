@@ -75,6 +75,19 @@ function read() {
     boardInView: inView(place) ? inView(stage) && inView(ring('SU313')) : null,
     overlaps,
     ringClashes: boxes.reduce((n, [x, y, w, h]) => n + rings.filter(([cx, cy]) => cx > x && cx < x + w && cy > y && cy < y + h).length, 0),
+    /** On screen, in px: the least room between a temperature and its own chip's ring, and between two temperatures. */
+    room: (() => {
+      if (!svg) return null;
+      const k = svg.getBoundingClientRect().width / /** @type {SVGSVGElement} */ (svg).viewBox.baseVal.width;
+      const apart = (/** @type {number[]} */ [ax, ay, aw, ah], /** @type {number[]} */ [bx, by, bw, bh]) => Math.hypot(Math.max(bx - (ax + aw), ax - (bx + bw), 0), Math.max(by - (ay + ah), ay - (by + bh), 0));
+      const own = [...svg.querySelectorAll('.kit-gmap-chipspot')].filter((g) => g.querySelector('.kit-gmap-tagback')).map((g) => {
+        const c = /** @type {Element} */ (g.querySelector('.kit-gmap-ring'));
+        const [cx, cy, r] = ['cx', 'cy', 'r'].map((a) => Number(c.getAttribute(a)));
+        return apart(box(/** @type {Element} */ (g.querySelector('.kit-gmap-tagback'))), [cx, cy, 0, 0]) - r;
+      });
+      const between = boxes.flatMap((a, i) => boxes.slice(i + 1).map((b) => apart(a, b)));
+      return { chip: Math.round(Math.min(...own) * k * 10) / 10, tags: Math.round(Math.min(...between) * k * 10) / 10 };
+    })(),
     smallest: values.length ? Math.min(...values) : null,
     /** What the map's "?" says of the places. */
     about: String((/** @type {any} */ (m?.querySelector('cd-help'))?.text ?? [])[1] ?? ''),
@@ -143,6 +156,7 @@ describe('the Astral RTX 5090’s board and its sensor finder', { skip }, () => 
       assert.deepEqual(r.words, { SU317: 'w7?', SU310: 'w0?', SU316: 'w3?', SU315: 'w1?', SU314: 'w5?', SU313: 'w2?', SU311: 'w6', SU312: 'w4' });
       assert.ok(r.smallest !== null && r.smallest >= 15, `values ${r.smallest} px`);
       assert.deepEqual([r.overlaps, r.ringClashes], [0, 0], 'no temperature over another or over a sensor chip');
+      assert.ok(r.room && r.room.chip >= 4 && r.room.tags >= 4, `each temperature beside its chip, never on it, and apart: ${JSON.stringify(r.room)}`);
       assert.deepEqual(r.picks, [], 'the rings are buttons only while finding');
 
       // Open the finder: the first spot without a word is ringed on the map.

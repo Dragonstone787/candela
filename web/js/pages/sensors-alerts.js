@@ -37,6 +37,7 @@ import { onThisPc } from '../shell.js';
 import { loadSounds } from '../editors/sound-field.js';
 import { loadSignals } from './sensors-calculated.js';
 import { messages } from '../lib/i18n.js';
+import { getHistory } from '../lib/history.js';
 
 const tr = messages('monitor.alerts', {
   critical: 'On when the CPU, the graphics card or the coolant reaches its critical temperature, whether Candela runs a fan or not. {link} sets the temperatures.',
@@ -114,6 +115,8 @@ const tr = messages('monitor.alerts', {
   suspendAsks: 'This PC asks for a password to go to sleep, so the alert would leave it on. A polkit rule allows it: see Alerts in the guide.',
   shutdownNo: 'This PC doesn’t let Candela shut it down.',
   suspendNo: 'This PC can’t go to sleep.',
+  suspendHibernates: 'This PC can’t go to sleep, so the alert hibernates it.',
+  suspendShutsDown: 'This PC can neither sleep nor hibernate, so the alert shuts it down.',
   noticePages: 'On every page of this website',
   profile: 'Profile',
   dontSwitch: 'Don’t switch',
@@ -156,7 +159,7 @@ const POWER = [{ value: 'none', label: tr('powerNone') }, { value: 'shutdown', l
  * may take half a minute to be back; a fan counts as slower once it was for a minute.
  * @type {Record<string, number>}
  */
-const WAITS = { critical: 0, no_control: 45, slower: 0 };
+const WAITS = { critical: 0, no_control: 45, slower: 0, danger: 0 };
 
 /** @type {Record<string, [string, Tone]>} */
 const STATE = {
@@ -296,7 +299,7 @@ class SensorAlerts extends CdElement {
     } };
     return html`<cd-item ${actions(menu)} heading=${titleOf(x)} description=${[conditionText(x, { name: nameOf, unit: x.unit || '', channel: channelName }), ...actionsText(x)].join(' · ')}
       status=${now} tone=${x.state === 'on' ? 'bad' : x.state === 'invalid' ? 'warn' : ''} ?dim=${x.state === 'off'}
-      value=${watchesSignal(x.when) ? (has ? `${fmtValue(x.value, x.unit)}${x.unit ? ` ${x.unit}` : ''}` : tr('noValue')) : ''} value-tone=${has ? '' : 'faint'}
+      value=${watchesSignal(x.when) ? (has ? (typeof x.value_text === 'string' && x.value_text ? x.value_text : `${fmtValue(x.value, x.unit)}${x.unit ? ` ${x.unit}` : ''}`) : tr('noValue')) : ''} value-tone=${has ? '' : 'faint'}
       .start=${html`<cd-switch hide-label label=${tr('alertName', { name: titleOf(x) })} .checked=${live(!!x.enabled)} ?disabled=${!here || this.saving.has(x.id)}
         @change=${(/** @type {Event} */ e) => this.#enable(x, /** @type {any} */ (e.currentTarget))}></cd-switch>`}
       .end=${html`<cd-badge tone=${tone}>${state}</cd-badge>`}
@@ -352,6 +355,39 @@ customElements.define('cd-sensor-alerts', SensorAlerts);
  * @param {any} r
  * @param {{ signals: Signals, data: any, onDone: () => void }} opts
  */
+/** A limit a person would type: rounded to a step that suits its size. @param {number} v @param {boolean} up */
+function roundLimit(v, up) {
+  const size = Math.abs(v);
+  const step = size < 20 ? 1 : size < 200 ? 5 : size < 2000 ? 50 : 500;
+  return (up ? Math.ceil(v / step) : Math.floor(v / step)) * step;
+}
+
+/**
+ * A first limit for an alert on `signal`: the reading's own limit where it has one
+ * (a drive's), else its highest of the last day with some room (its lowest for
+ * `below`), else its value now; null without any. The hysteresis about 3 % of it.
+ * @param {Signals} sigs @param {string} signal @param {boolean} above
+ * @returns {Promise<{ limit: number, hysteresis: number } | null>}
+ */
+async function limitFor(sigs, signal, above) {
+  const own = sigs.values[`${signal}_limit`];
+  let limit = typeof own === 'number' && above ? own : null;
+  if (limit === null) {
+    let seen = /** @type {number[]} */ ([]);
+    try {
+      const a = await getHistory({ readings: [signal], from: '-1d', step: 600 });
+      const r = (a?.readings || []).find((/** @type {any} */ x) => x.name === signal);
+      seen = (above ? r?.max : r?.min) ?? r?.v ?? [];
+    } catch { /* no history: the value now */ }
+    const vals = [...seen, sigs.values[signal]].filter((v) => typeof v === 'number' && Number.isFinite(v));
+    if (!vals.length) return null;
+    const far = above ? Math.max(...vals) : Math.min(...vals);
+    const room = Math.max(Math.abs(far) * 0.1, 1);
+    limit = roundLimit(above ? far + room : Math.max(0, far - room), above);
+  }
+  return { limit, hysteresis: Math.max(0.1, Math.round(Math.abs(limit) * 0.03 * 10) / 10) };
+}
+
 function alertEditor(r, { signals, data, onDone }) {
   const isNew = !r;
   const here = onThisPc();
@@ -378,10 +414,21 @@ function alertEditor(r, { signals, data, onDone }) {
   let error = '';
   const unitOf = (/** @type {string} */ s) => sigs.items.find((it) => it.value === s)?.unit || (s === r?.signal ? r?.unit || '' : '');
 
+  /** A new alert's limit follows the sensor chosen until one is typed. */
+  let limitTyped = !isNew;
   /** @param {Partial<typeof draft>} patch */
   const set = (patch) => {
     Object.assign(draft, patch);
     error = '';
+    if ('limit' in patch || 'hysteresis' in patch) limitTyped = true;
+    else if (!limitTyped && draft.signal && (draft.when === 'above' || draft.when === 'below') && ('signal' in patch || 'when' in patch)) {
+      const [signal, above] = [draft.signal, draft.when === 'above'];
+      limitFor(sigs, signal, above).then((g) => {
+        if (!g || limitTyped || draft.signal !== signal || (draft.when === 'above') !== above) return;
+        Object.assign(draft, g);
+        dlg.requestUpdate();
+      });
+    }
     dlg.requestUpdate();
   };
   const canSave = () => !!draft.name.trim() && !(watchesSignal(draft.when) && !draft.signal.trim()) && (isNew || changed());
@@ -433,6 +480,7 @@ function alertEditor(r, { signals, data, onDone }) {
         @input=${(/** @type {Event} */ e) => set({ signal: String(valueOf(e)).trim() })}></cd-signal-field>` : nothing}
       ${w === 'above' || w === 'below' ? html`
         <cd-field layout="row" label=${w === 'above' ? tr('above') : tr('below')} type="number" size="s" unit=${unit} .value=${draft.limit} ?disabled=${!here}
+          max=${unit === '°C' ? 150 : nothing}
           @change=${(/** @type {Event} */ e) => set({ limit: valueOf(e) })}></cd-field>
         <cd-field layout="row" label=${tr('endsBy')} type="number" size="s" min="0" max="1000" unit=${unit} .value=${draft.hysteresis} ?disabled=${!here}
           help=${w === 'above' ? tr('endsAbove')
@@ -450,11 +498,13 @@ function alertEditor(r, { signals, data, onDone }) {
     set({ power, ...(power !== 'none' && draft.for_s < powerFor ? { for_s: powerFor } : {}) });
   }
 
-  /** Linux: logind's answer (`power_allowed`) when it isn't yes, said before it matters. */
+  /** logind's answer (`power_allowed`) when it isn't yes, or what Windows does instead of sleeping, said before it matters. */
   const powerRefused = () => {
     const said = draft.power === 'none' ? null : data?.power_allowed?.[draft.power];
     if (typeof said !== 'string' || said === 'yes') return nothing;
-    const key = draft.power === 'suspend' ? (said === 'challenge' ? 'suspendAsks' : 'suspendNo') : (said === 'challenge' ? 'shutdownAsks' : 'shutdownNo');
+    const key = draft.power === 'suspend'
+      ? ({ challenge: 'suspendAsks', hibernate: 'suspendHibernates', shutdown: 'suspendShutsDown' }[said] ?? 'suspendNo')
+      : (said === 'challenge' ? 'shutdownAsks' : 'shutdownNo');
     return html`<cd-note tone="warn" text=${tr(key)}></cd-note>`;
   };
   const powerHelp = () => [draft.when === 'critical' && tr('powerCritical'), draft.power === 'shutdown' && tr('shutdownForces')].filter(Boolean).join(' ');

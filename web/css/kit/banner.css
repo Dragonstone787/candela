@@ -16,7 +16,7 @@ cd-banner {
   align-items: center; gap: var(--sp-6) var(--sp-10);
   min-height: 44px; padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-12);
 }
-.kit-banner-icon { grid-area: icon; width: 18px; height: 18px; color: var(--accent); }
+.kit-banner-icon { grid-area: icon; width: 18px; height: 18px; color: var(--accent-text); }
 .kit-banner-body { grid-area: body; min-width: 0; padding-block: var(--sp-2); overflow-wrap: anywhere; }
 .kit-banner-heading { font-weight: 600; }
 .kit-banner-actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-6); }

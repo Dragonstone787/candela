@@ -1,7 +1,7 @@
 // @ts-check
-// The parts of a row on the Audio page's overview (docs/design/ui-plan.md
-// 8.12), shared by the stream mix's channels (pages/audio/mixes.js) and the
-// programs only you hear (pages/audio/programs.js):
+// The parts of a row on the Audio page's overview (docs/develop/website.md, "The pages"), shared
+// by the stream mix's channels (pages/audio/mixes.js) and the programs only you hear
+// (pages/audio/programs.js):
 //
 // - `avatar`: the program's own icon where the service has one
 //   (`/api/audio/apps`), else the game's icon where Candela found one for it

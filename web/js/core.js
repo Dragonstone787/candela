@@ -7,6 +7,7 @@
 import { loadArea, loadPageWords, makersWordsFor } from './language.js';
 import { clamp, enc, isObj, watchdog } from './lib/util.js';
 import { api, apiMaybe } from './lib/api.js';
+import { liveProtocols } from './lib/page-key.js';
 import { screenHandBacksChanged } from './lib/devices.js';
 import { isRoute, parseHash } from './lib/route.js';
 import { findAgain, placeOf } from './lib/focus.js';
@@ -496,7 +497,7 @@ export function connectLive() {
   if (live.state !== 'offline') setWs('connecting');
   let ws;
   try {
-    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/live`);
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/live`, liveProtocols());
   } catch {
     scheduleReconnect();
     return;
@@ -910,7 +911,7 @@ export function route(userNavigated = true) {
   // In-page anchors such as the skip link are not routes.
   if (currentPage && !isRoute(location.hash)) return;
   const { name, rest, canonical } = pageOf(location.hash);
-  if (canonical) history.replaceState(null, '', canonical);
+  if (canonical) history.replaceState(history.state, '', canonical);
   const turn = ++routes;
   const page = PAGES[name];
   if (!page.mount) {
@@ -1082,10 +1083,72 @@ function showPage(name, page, rest, userNavigated) {
   }
   if (typeof res === 'function') currentPage.cleanup = res;
   else if (isObj(res)) { currentPage.cleanup = res.cleanup || null; currentPage.update = res.update || null; }
-  if (userNavigated) {
+  // Back, Forward and a reload: where it was scrolled to and what had the focus; a new address starts at the top.
+  const kept = history.state?.view;
+  if (isObj(kept) && typeof kept.scroll === 'number') restoreView(/** @type {any} */ (kept));
+  else if (userNavigated) {
     window.scrollTo(0, 0);
     viewStart.focus();
   }
+}
+
+/* ─── Where a view was: kept in its history entry, for Back and Forward ─── */
+
+// The browser's own restoring scrolls before the page has its content: the router does it.
+try { history.scrollRestoration = 'manual'; } catch { /* an old browser */ }
+
+/** How often the place is written while scrolling, and how long Back waits for the content to reach it, in ms. */
+const KEEP_MS = 250;
+const RESTORE_MS = 2000;
+let keepTimer = 0;
+/** Stops a restore that waits for the content: the user scrolled or typed first. */
+let stopRestore = () => {};
+
+/**
+ * Writes where the view is scrolled to and what has the focus into its history
+ * entry, at most every KEEP_MS (at the change of address the old entry can no
+ * longer be written). A page's own state in it stays.
+ */
+function keepView() {
+  if (keepTimer || !currentPage) return;
+  keepTimer = window.setTimeout(() => {
+    keepTimer = 0;
+    if (!currentPage || location.hash !== shownHash) return;
+    const main = $('#main');
+    const a = document.activeElement;
+    const focus = main && a instanceof HTMLElement && a !== main && main.contains(a) ? placeOf(a, focusables(main), main) : null;
+    const state = isObj(history.state) ? history.state : {};
+    try { history.replaceState({ ...state, view: { scroll: Math.round(window.scrollY), focus } }, '', location.href); } catch { /* too many calls: the next one */ }
+  }, KEEP_MS);
+}
+window.addEventListener('scroll', keepView, { passive: true });
+document.addEventListener('focusin', keepView);
+
+/**
+ * Back or Forward to a view: its scroll position and its focus come back once the
+ * page has its content (it may load), within RESTORE_MS; a scroll or key of the
+ * user's on the way ends the wait.
+ * @param {{ scroll: number, focus?: { key: string, nth: number } | null }} kept
+ */
+function restoreView(kept) {
+  stopRestore();
+  const until = performance.now() + RESTORE_MS;
+  let raf = 0;
+  const done = () => { cancelAnimationFrame(raf); for (const ev of STOPS) window.removeEventListener(ev, done, true); stopRestore = () => {}; };
+  const STOPS = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+  for (const ev of STOPS) window.addEventListener(ev, done, { capture: true, passive: true });
+  stopRestore = done;
+  const step = () => {
+    const room = document.documentElement.scrollHeight - window.innerHeight;
+    if (room + 1 < kept.scroll && performance.now() < until) { raf = requestAnimationFrame(step); return; }
+    done();
+    window.scrollTo(0, Math.min(kept.scroll, Math.max(0, room)));
+    const main = $('#main');
+    const el = main && kept.focus ? findAgain(focusables(main), kept.focus, main) : null;
+    if (el instanceof HTMLElement) el.focus({ preventScroll: true });
+    else viewStart.focus();
+  };
+  step();
 }
 
 /**

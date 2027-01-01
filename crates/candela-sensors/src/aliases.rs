@@ -387,6 +387,92 @@ struct Primary<'a> {
     asus_power: Option<&'a str>,
     /// The number of the HWiNFO GPU (`GPU [#n]`) whose readings count.
     hwinfo_gpu: Option<u32>,
+    /// An NVIDIA card counts (NVML has it, or had it and is to have it back): ADL's
+    /// readings of another card are left out.
+    nvml_held: bool,
+    /// No amdgpu chip gives GPU signals: the card held is gone.
+    amdgpu_off: bool,
+}
+
+/// The graphics card the GPU signals came from, kept while the service runs: while
+/// it is gone (a driver restarting or being updated), `gpu.*` has no value instead
+/// of another card's, so a cool integrated chip never answers for a hot card. A card
+/// that ranks better and appears later (a driver that loads late) takes over.
+#[derive(Debug, Default, Clone)]
+pub struct GpuPin {
+    nvml: Option<String>,
+    d3dkmt: Option<String>,
+    adl: Option<String>,
+    amdgpu: Option<String>,
+    lhm_gpu: Option<String>,
+    hwinfo_gpu: Option<u32>,
+}
+
+/// Holds one source's pick: the first one is kept; another one only while the one
+/// kept is there too (then it ranks better); while the kept one is gone, none.
+/// Whether the kept one is gone.
+fn hold<T: PartialEq + Clone>(kept: &mut Option<T>, pick: &mut Option<T>, there: impl Fn(&T) -> bool) -> bool {
+    match (kept.as_ref(), pick.as_ref()) {
+        (None, Some(p)) => *kept = Some(p.clone()),
+        (Some(k), Some(p)) if k != p => {
+            if there(k) {
+                *kept = Some(p.clone());
+            } else {
+                *pick = None;
+                return true;
+            }
+        }
+        (Some(k), None) => return !there(k),
+        _ => {}
+    }
+    false
+}
+
+impl GpuPin {
+    fn apply<'a>(&mut self, p: &mut Primary<'a>, readings: &'a [SensorReading]) {
+        let has = |prefix: &str, key: &str| {
+            readings.iter().any(|r| {
+                r.id.strip_prefix(prefix)
+                    .and_then(|x| x.strip_prefix(key))
+                    .is_some_and(|x| x.starts_with('/'))
+            })
+        };
+        let mut nvml = p.nvml.map(str::to_string);
+        let nvml_gone = hold(&mut self.nvml, &mut nvml, |k| has("nvml/", k));
+        if nvml.is_none() {
+            p.nvml = None;
+        }
+        p.nvml_held = self.nvml.is_some();
+        let mut d = p.d3dkmt.map(str::to_string);
+        hold(&mut self.d3dkmt, &mut d, |k| has("d3dkmt/", k));
+        if d.is_none() {
+            p.d3dkmt = None;
+        }
+        let mut a = p.adl.map(str::to_string);
+        hold(&mut self.adl, &mut a, |k| has("adl/", k));
+        if a.is_none() {
+            p.adl = None;
+        }
+        let mut g = p.amdgpu.map(str::to_string);
+        let amdgpu_gone = hold(&mut self.amdgpu, &mut g, |k| {
+            readings.iter().any(|r| hwmon_parts(&r.id).is_some_and(|(key, chip, _)| chip == "amdgpu" && key == k))
+        });
+        if g.is_none() {
+            p.amdgpu = None;
+        }
+        // An NVIDIA card gone: an AMD chip beside it doesn't stand in for it.
+        p.amdgpu_off = amdgpu_gone || nvml_gone;
+        let mut l = p.lhm_gpu.map(str::to_string);
+        hold(&mut self.lhm_gpu, &mut l, |k| has("lhm/", k));
+        if l.is_none() {
+            p.lhm_gpu = None;
+        }
+        hold(&mut self.hwinfo_gpu, &mut p.hwinfo_gpu, |n| {
+            readings.iter().any(|r| {
+                r.id.starts_with("hwinfo/") && crate::gpu_name::hwinfo_gpu(&r.hardware).is_some_and(|(m, _)| m == *n)
+            })
+        });
+    }
 }
 
 fn hwmon_parts(id: &str) -> Option<(&str, &str, &str)> {
@@ -484,6 +570,7 @@ impl<'a> Primary<'a> {
         {
             p.adl = Some(key);
         }
+        p.nvml_held = p.nvml.is_some();
         p
     }
 }
@@ -540,7 +627,12 @@ pub fn primary_hwinfo_gpu<'a>(readings: impl IntoIterator<Item = &'a SensorReadi
 
 /// Friendly signal names (`cpu.temp`, `gpu.power`, ...) derived from raw readings.
 pub fn aliases(readings: &[SensorReading]) -> Vec<(String, f32)> {
-    let s = fill(readings);
+    aliases_held(readings, &mut GpuPin::default())
+}
+
+/// [`aliases`], the GPU signals of the card `pin` holds only (see [`GpuPin`]).
+pub fn aliases_held(readings: &[SensorReading], pin: &mut GpuPin) -> Vec<(String, f32)> {
+    let s = fill(readings, pin);
     DEFS.iter()
         .enumerate()
         .filter_map(|(i, d)| s.slots[i].get().map(|v| (d.name.to_string(), v as f32)))
@@ -558,7 +650,7 @@ pub fn is_worked_out(alias: &str) -> bool {
 /// maximum (of the drives' all, as it changes between them), every one of an average or a sum, both of a derived one
 /// (`gpu.power_load` ← the card's power and its limit).
 pub fn alias_sources(readings: &[SensorReading]) -> Vec<(String, Vec<String>)> {
-    let s = fill(readings);
+    let s = fill(readings, &mut GpuPin::default());
     DEFS.iter()
         .enumerate()
         .filter(|(i, _)| s.slots[*i].get().is_some())
@@ -569,8 +661,9 @@ pub fn alias_sources(readings: &[SensorReading]) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-fn fill(readings: &[SensorReading]) -> Slots {
-    let primary = Primary::find(readings);
+fn fill(readings: &[SensorReading], pin: &mut GpuPin) -> Slots {
+    let mut primary = Primary::find(readings);
+    pin.apply(&mut primary, readings);
     let mut s = Slots::new();
     for (at, r) in readings.iter().enumerate() {
         if !r.value.is_finite() {
@@ -702,7 +795,7 @@ fn adl(rest: &str, r: &SensorReading, p: &Primary<'_>, s: &mut Slots) {
     let Some((key, attr)) = rest.split_once('/') else {
         return;
     };
-    if p.nvml.is_some() || p.adl != Some(key) {
+    if p.nvml_held || p.adl != Some(key) {
         return;
     }
     match attr {
@@ -793,7 +886,7 @@ fn hwmon(r: &SensorReading, p: &Primary<'_>, s: &mut Slots) {
                 s.offer(A::CpuTemp, HWMON_ALT, Agg::Max, r.value);
             }
         }
-        "amdgpu" => {
+        "amdgpu" if !p.amdgpu_off => {
             let prio = if p.amdgpu == Some(key) {
                 HWMON
             } else {
@@ -1177,6 +1270,48 @@ mod tests {
         };
         assert_eq!(names("pci-21-0-0"), ["AMD Radeon(TM) Graphics (integrated)"]);
         assert_eq!(names("pci-3-0-0"), ["AMD Radeon RX 7900 XTX"]);
+    }
+
+    /// While the card the GPU signals came from is gone (its driver restarting), the
+    /// integrated chip doesn't answer for it: no value, until the card is back.
+    #[test]
+    fn a_card_gone_for_a_while_leaves_the_gpu_signals_empty() {
+        let full = igpu_and_rdna3();
+        let igpu_only: Vec<_> = full
+            .iter()
+            .filter(|x| !x.id.contains("pci-3-0-0") && !x.hardware.starts_with("GPU [#1]"))
+            .cloned()
+            .collect();
+        assert_eq!(get(&aliases(&igpu_only), "gpu.temp"), Some(48.0), "a fresh look takes the chip");
+        let mut pin = GpuPin::default();
+        assert_eq!(get(&aliases_held(&full, &mut pin), "gpu.temp"), Some(63.0));
+        let gone = aliases_held(&igpu_only, &mut pin);
+        assert!(gone.iter().all(|(n, _)| !n.starts_with("gpu.")), "{gone:?}");
+        let back = aliases_held(&full, &mut pin);
+        assert_eq!((get(&back, "gpu.temp"), get(&back, "gpu.hotspot")), (Some(63.0), Some(86.0)));
+        // The same readings again and again give the same values.
+        for _ in 0..3 {
+            assert_eq!(aliases_held(&full, &mut pin), back);
+        }
+
+        // A card whose driver loads late takes over from the chip.
+        let mut pin = GpuPin::default();
+        assert_eq!(get(&aliases_held(&igpu_only, &mut pin), "gpu.temp"), Some(48.0));
+        assert_eq!(get(&aliases_held(&full, &mut pin), "gpu.temp"), Some(63.0));
+        assert_eq!(get(&aliases_held(&igpu_only, &mut pin), "gpu.temp"), None);
+    }
+
+    /// Linux: while NVML has lost the NVIDIA card, the processor's Radeon doesn't
+    /// give `gpu.temp`.
+    #[test]
+    fn an_nvidia_card_gone_isnt_replaced_by_the_amd_chip() {
+        let t = SensorKind::Temperature;
+        let igpu = r("hwmon/amdgpu-pci-1000/temp1", "AMD Raphael", t, "Edge", 45.0);
+        let card = r("nvml/pci-9-0-0/temp", "NVIDIA GeForce RTX 5090", t, "GPU core", 64.0);
+        let mut pin = GpuPin::default();
+        assert_eq!(get(&aliases_held(&[igpu.clone(), card.clone()], &mut pin), "gpu.temp"), Some(64.0));
+        assert_eq!(get(&aliases_held(std::slice::from_ref(&igpu), &mut pin), "gpu.temp"), None);
+        assert_eq!(get(&aliases_held(&[igpu, card], &mut pin), "gpu.temp"), Some(64.0));
     }
 
     #[test]

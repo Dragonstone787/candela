@@ -247,6 +247,17 @@ fn pick(elem: &[u8], has_utf8: bool, utf8_off: usize, ansi_off: usize, len: usiz
     decode_ansi(&elem[ansi_off..ansi_off + len])
 }
 
+/// A network adapter's speeds (`Network: …` as HWiNFO names the sensor, by its own
+/// name or the one shown) in Mbit/s, as Candela's own adapters'; other units and
+/// factors as they are.
+fn network_speed(sensor: [&str; 2], kind: SensorKind, unit: String, factor: f64) -> (String, f64) {
+    if kind == SensorKind::Throughput && unit == "MB/s" && sensor.iter().any(|s| s.starts_with("Network:")) {
+        ("Mbit/s".into(), factor * crate::util::MBIT_PER_MB)
+    } else {
+        (unit, factor)
+    }
+}
+
 /// Kind, unit and linear conversion (`value * factor + offset`) for a reading.
 fn convert(reading_type: u32, unit: &str) -> (SensorKind, String, f64, f64) {
     use SensorKind as K;
@@ -384,6 +395,7 @@ impl Mapper {
                     pick(sensor, sensor_utf8, SENSOR_LEGACY_LEN, 8 + STRING_LEN, STRING_LEN),
                     pick(elem, reading_utf8, R_LABEL_UTF8, R_LABEL_USER, STRING_LEN),
                 );
+                let (unit, factor) = network_speed([&own.0, &shown.0], kind, unit, factor);
                 let (hardware, label) = names(own, shown, |hardware, label| {
                     crate::aliases::aliases(&[reading(id.clone(), hardware, kind, label, 50.0, &unit)])
                 });
@@ -738,6 +750,17 @@ mod tests {
         assert_eq!(of((cpu, "CPU (Tctl/Tdie)"), (cpu, "Prozessor")), "CPU (Tctl/Tdie)");
         assert_eq!(of((cpu, "CPU (Tctl/Tdie)"), ("My CPU", "")), "CPU (Tctl/Tdie)");
         assert_eq!(of(("", ""), ("", "")), "");
+    }
+
+    /// A network adapter's speeds in Mbit/s; a drive's stay in MB/s.
+    #[test]
+    fn network_speeds_are_in_mbit_per_second() {
+        let (k, unit, factor, _) = convert(0, "KB/s");
+        let (unit, factor) = network_speed(["Network: Intel(R) Ethernet Controller I226-V", ""], k, unit, factor);
+        assert_eq!(unit, "Mbit/s");
+        assert!((factor * 1024.0 - 8.388608).abs() < 1e-9, "1 MB/s is 8.39 Mbit/s");
+        assert_eq!(network_speed(["Drive: Samsung SSD 990 PRO 2TB", ""], k, "MB/s".into(), 1.0), ("MB/s".into(), 1.0));
+        assert_eq!(network_speed(["", "Network: Wi-Fi"], SensorKind::Other, "%".into(), 1.0).0, "%");
     }
 
     #[test]

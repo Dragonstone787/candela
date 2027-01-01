@@ -28,7 +28,7 @@ const t = messages('performance.presets', {
   // Never on the card, or changed since: nothing applies it unasked.
   notKept: 'Not applied yet: hotkeys and profiles skip it',
   save: 'Save as preset',
-  fromOthers: 'Profiles saved by MSI Afterburner or ASUS GPU Tweak III for this card become presets here.',
+  fromOthers: 'Profiles saved by MSI Afterburner for this card become presets here. Those of ASUS GPU Tweak III are shown, not imported yet.',
   profileSet: 'Profile “{profile}” applies “{preset}” to {name}',
   profileNone: 'Profile “{profile}” sets no preset for {name}',
   profileFailed: 'Profile “{profile}” not changed: {error}',

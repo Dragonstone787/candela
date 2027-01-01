@@ -136,6 +136,9 @@ your releases yourself, and we never see them before they come out.
 To get on the list, open an issue in Candela's repository with your name, website, repository, public key
 (`candela-maker show` prints it) and USB ids. Never send us the secret key.
 
+Each entry has a last day. After it, a version installed from then on says **Not verified** again, while one installed
+before stays verified and keeps its fans and pumps. Ask us to renew it in time.
+
 If a version harms devices, we can block it through the list. It then stops at the next daily check and can't be
 installed any more, and the users see the reason.
 

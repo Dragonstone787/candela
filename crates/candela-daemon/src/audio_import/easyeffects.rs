@@ -1,12 +1,12 @@
 //! EasyEffects' presets (description 3.6, 4.6, 6.5): one JSON file each, an
 //! output preset (`output`) for an output's effects, an input preset
-//! (`input`) for a microphone's. Its first equaliser becomes Candela's
-//! equaliser; its gains Candela's gain. Bands in the cookbook design
+//! (`input`) for a microphone's. Its first equaliser that isn't bypassed becomes
+//! Candela's equaliser (when all are, the first, switched off); its gains Candela's gain. Bands in the cookbook design
 //! (`APO (DR)`) are exact, the other designs approximate (their shapes differ
 //! slightly). The preset's other effects are listed as left out.
 
 use super::filters::{self, Filter, Made, Shape};
-use super::model::{Chain, Item, db, num};
+use super::model::{Chain, Item, Line, db, num};
 use serde_json::Value;
 
 /// The cookbook design's name in EasyEffects (4.6).
@@ -22,24 +22,35 @@ pub(super) fn read(v: &Value, name: &str) -> Result<Item, String> {
         return Err("not an EasyEffects preset: no output or input effects".into());
     };
     let mut c = Chain::new(output);
-    let plugins = root.as_object().into_iter().flatten().filter(|(_, p)| p.is_object());
-    let mut eq_done = false;
-    for (key, p) in plugins {
-        let kind = key.split('#').next().unwrap_or(key);
-        if kind != "equalizer" {
-            c.left_out(key.clone(), None, "an effect Candela doesn’t import from EasyEffects");
+    let plugins: Vec<(&String, &Value)> = root.as_object().into_iter().flatten().filter(|(_, p)| p.is_object()).collect();
+    let is_eq = |key: &str| key.split('#').next().unwrap_or(key) == "equalizer";
+    let bypassed = |p: &Value| p["bypass"].as_bool() == Some(true);
+    // The order several equalisers run in isn't described (14.14): the first by key
+    // that isn't bypassed is imported, the others are only listed. When all are, the
+    // first comes in with the equaliser off.
+    let eqs: Vec<&(&String, &Value)> = plugins.iter().filter(|(k, _)| is_eq(k)).collect();
+    let in_use = eqs.iter().find(|(_, p)| !bypassed(p));
+    let chosen = in_use.or(eqs.first()).map(|(k, _)| k.as_str());
+    for (key, p) in &plugins {
+        if !is_eq(key) {
+            c.left_out((*key).clone(), None, "an effect Candela doesn’t import from EasyEffects");
             continue;
         }
-        // The order several equalisers run in isn't described (14.14): the first
-        // by key is imported, the others are only listed.
-        if eq_done {
-            c.left_out(key.clone(), None, "a second equaliser: only the first is imported");
+        if Some(key.as_str()) != chosen {
+            if bypassed(p) && in_use.is_some() {
+                c.left_out((*key).clone(), None, "a bypassed equaliser: the one in use is imported");
+            } else {
+                c.left_out((*key).clone(), None, "a second equaliser: only the first is imported");
+            }
             continue;
         }
-        eq_done = true;
+        if bypassed(p) {
+            c.eq_on = Some(false);
+            c.lines.push(Line::exact(format!("{key} bypass: true"), None, "equaliser off"));
+        }
         equaliser(key, p, &mut c);
     }
-    if !eq_done {
+    if chosen.is_none() {
         c.notes.push("This preset has no equaliser.".into());
     }
     Ok(Item::effects(format!("easyeffects:{name}"), name, c))
@@ -111,6 +122,27 @@ mod tests {
     use super::super::model::Quality;
     use candela_micfx::eq::BandKind;
     use serde_json::json;
+
+    #[test]
+    fn a_bypassed_equaliser_is_passed_over_or_comes_in_off() {
+        let eq = |bypass: bool, hz: f64| json!({"bypass": bypass, "num-bands": 1, "left": {"band0": {"frequency": hz, "gain": 3.0, "q": 1.0, "type": "Bell", "mode": "APO (DR)"}}});
+        // The one in use is taken, though it is the second.
+        let it = read(&json!({"output": {"equalizer#0": eq(true, 100.0), "equalizer#1": eq(false, 2000.0)}}), "Two").unwrap();
+        let c = it.chain.as_ref().unwrap();
+        assert_eq!(c.eq_on, None);
+        assert_eq!(c.bands.iter().map(|b| b.hz).collect::<Vec<_>>(), [2000.0]);
+        assert!(c.lines.iter().any(|l| l.found == "equalizer#0" && l.candela.is_none()), "{:?}", c.lines);
+        // All bypassed: the first, off, and its table says so.
+        let it = read(&json!({"output": {"equalizer#0": eq(true, 100.0), "equalizer#1": eq(true, 2000.0)}}), "Off").unwrap();
+        let c = it.chain.as_ref().unwrap();
+        assert_eq!(c.eq_on, Some(false));
+        assert_eq!(c.bands.iter().map(|b| b.hz).collect::<Vec<_>>(), [100.0]);
+        assert!(c.lines.iter().any(|l| l.found == "equalizer#0 bypass: true" && l.candela.as_deref() == Some("equaliser off")), "{:?}", c.lines);
+        assert_eq!(c.patch()["eq"]["on"], json!(false));
+        // Not bypassed: as before.
+        let it = read(&json!({"output": {"equalizer#0": eq(false, 100.0)}}), "On").unwrap();
+        assert_eq!(it.chain.as_ref().unwrap().eq_on, None);
+    }
 
     #[test]
     fn an_output_preset_becomes_bands_and_the_gain() {

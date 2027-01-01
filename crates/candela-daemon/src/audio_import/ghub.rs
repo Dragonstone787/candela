@@ -85,7 +85,8 @@ pub(super) fn items(doc: &Value) -> Vec<Item> {
                 let st = &card["proEqualizer"];
                 let gains: Vec<String> = st["bands"].as_array().into_iter().flatten().map(|g| g.as_f64().map_or("?".into(), db)).collect();
                 let mut it = Item::new(key, format!("Pro equaliser · {}", card_name(card, st)), Target::Listed);
-                it.lines.push(Line::left_out(format!("5 bands: {}", gains.join(", ")), None, "the card doesn’t say the bands’ frequencies and Q, and they aren’t known yet (14)"));
+                // Description 14.
+                it.lines.push(Line::left_out(format!("5 bands: {}", gains.join(", ")), None, "the card doesn’t say the bands’ frequencies and Q, and they aren’t known yet"));
                 it
             }
             "EQUALIZER" => equaliser(&key, card),
@@ -160,7 +161,8 @@ fn equaliser(key: &str, card: &Value) -> Item {
         match g.filter(|g| g.is_finite()) {
             Some(g) => {
                 let b = Band { kind: BandKind::Peak, on: true, hz: *hz, gain_db: g as f32, q: 1.41 };
-                c.band(format!("band {} {}", i + 1, db(g)), None, b, Some("G HUB’s band frequencies and Q aren’t in the card: octave centres and one octave wide are a guess (14)".into()));
+                // Description 14.
+                c.band(format!("band {} {}", i + 1, db(g)), None, b, Some("G HUB’s band frequencies and Q aren’t in the card: octave centres and one octave wide are a guess".into()));
             }
             None => c.left_out(format!("band {}", i + 1), None, "not a number"),
         }

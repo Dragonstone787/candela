@@ -34,8 +34,8 @@ const t = messages('audio.import', {
   lookingThere: 'Looking…',
   couldntLook: 'Couldn’t look for other programs’ audio settings: {why}',
   none: 'No audio settings from other programs found',
-  lookedIn: 'Candela looked in {places}. Name another folder or a file below.',
-  nameIt: 'Name a folder or a file below: Equalizer APO’s config folder, an AutoEq file, a .peace file or an EasyEffects preset.',
+  lookedIn: 'Candela looked in {places}. Name another folder or a file above.',
+  nameIt: 'Name a folder or a file above: Equalizer APO’s config folder, an AutoEq file, a .peace file or an EasyEffects preset.',
   located: { one: '1 other program found, format not known', other: '{n} other programs found, format not known' },
   why: ' — {why}',
   unknown: 'Programs Candela can’t read yet',
@@ -112,7 +112,7 @@ function linesTable(lines) {
       h('td', {}, String(l.found ?? ''), l.from ? h('span', { class: 'help' }, ` (${l.from})`) : null),
       h('td', {}, l.candela ? String(l.candela) : '—'),
       h('td', {}, badge(qualityName(l.quality), l.quality === 'exact' ? 'ok' : l.quality === 'left_out' ? '' : 'warn'),
-        l.why ? h('span', { class: 'help' }, ` ${l.why}`) : null)))));
+        l.why ? h('span', { class: 'help' }, ` ${importText(l.why)}`) : null)))));
 }
 
 /**
@@ -147,7 +147,7 @@ function itemBlock(file, it, options) {
     h('div', { class: 'imp-head' },
       h('label', { class: 'imp-line' }, effects ? box : null, h('h4', {}, String(it.name))),
       labels.map(labelBadge)),
-    it.problem ? note(t('cantRead', { why: it.problem }), 'bad') : null,
+    it.problem ? note(t('cantRead', { why: importText(it.problem) }), 'bad') : null,
     effects || it.target === 'headset' ? h('div', { class: 'imp-line imp-for' },
       h('span', { class: 'help' }, t(it.target === 'headset' ? 'headset' : mic ? 'forMicrophone' : 'forOutput')),
       sel || h('span', {}, m.name ? String(m.name) : '—'),
@@ -196,7 +196,7 @@ export function openImport(done = () => {}) {
         mine.push(...items);
         return h('div', { class: 'imp-file' },
           hidePrivate(h('p', { class: 'help imp-path' }, f.path, typeof f.version === 'string' ? t('version', { v: f.version }) : '')),
-          f.problem ? note(t('cantRead', { why: f.problem }), 'bad') : null,
+          f.problem ? note(t('cantRead', { why: importText(f.problem) }), 'bad') : null,
           notesOf(f.notes),
           !f.problem && !items.length ? h('p', { class: 'help' }, t('emptyFile')) : null,
           items.map((b) => b.el));

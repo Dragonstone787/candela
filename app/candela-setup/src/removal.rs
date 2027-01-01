@@ -144,6 +144,33 @@ pub fn mixes_note(programs: &[String]) -> Said {
     say(&uninstall::VOLUMES_STAY_OF).with("programs", programs.join(", "))
 }
 
+/// `candela.exe --restore-startups`: turns back on what "Stop and keep off" turned
+/// off in other programs' start with Windows, by the records in this account's
+/// settings; with administrator rights given the settings' file after `--config`.
+pub const STARTUPS_RESTORE: &str = "--restore-startups";
+
+/// What `candela.exe --restore-startups` printed as staying off: its lines
+/// `FAILED <what>: <why>`, each without the why.
+pub fn startups_not_restored(out: &str) -> Vec<String> {
+    out.lines()
+        .filter_map(|l| l.trim().strip_prefix("FAILED "))
+        .map(|rest| rest.rsplit_once(": ").map_or(rest, |(what, _)| what).trim().to_string())
+        .filter(|what| !what.is_empty())
+        .collect()
+}
+
+/// What its exit code says: 2, some entries need administrator rights.
+pub const STARTUPS_NEED_RIGHTS: i32 = 2;
+
+/// The last page's note for what stays off (`left`, or none known: `code` said so).
+pub fn startups_note(code: i32, left: &[String]) -> Option<Said> {
+    match (code, left.is_empty()) {
+        (0, true) => None,
+        (_, true) => Some(say(&uninstall::STARTUPS_STAY)),
+        (_, false) => Some(say(&uninstall::STARTUPS_STAY_OF).with("entries", left.join(", "))),
+    }
+}
+
 /// For the uninstaller started with administrator rights, which opens none of the
 /// account's files and so can't put the volumes back: a plain note that some programs
 /// may keep a mix's volume, when the mixes' journal `journal` is there (only looked at).
@@ -622,5 +649,19 @@ mod tests {
             format!(r#"/d /c echo off & del /f /q "{dll}" "x""#)
         );
         assert!(libraries_stay(std::slice::from_ref(&dll)).to_string().contains(&dll));
+    }
+
+    #[test]
+    fn what_stays_off_of_other_programs_start_is_named_on_the_last_page() {
+        let main = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/candela-daemon/src/main.rs")).unwrap();
+        assert!(main.contains(&format!("Some(\"{STARTUPS_RESTORE}\") => std::process::exit(vendor_startup::restore_command(")));
+        let out = "FAILED iCUE: service CorsairService: needs administrator rights: restart Candela with them (Settings → General)\r\n\
+                   FAILED Armoury Crate: task \\ASUS\\Start: it is gone\r\n";
+        let left = startups_not_restored(out);
+        assert_eq!(left, strings(&["iCUE: service CorsairService: needs administrator rights", "Armoury Crate: task \\ASUS\\Start"]));
+        assert!(startups_note(2, &left).unwrap().to_string().contains("Armoury Crate"));
+        assert!(startups_note(0, &[]).is_none());
+        assert!(startups_note(1, &[]).is_some(), "it failed without saying what");
+        assert!(startups_not_restored("Every program's start with Windows that Candela turned off is back.").is_empty());
     }
 }

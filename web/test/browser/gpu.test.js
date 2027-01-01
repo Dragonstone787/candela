@@ -17,7 +17,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { skipReason, start, unnamedControls } from './harness.js';
+import { skipReason, start, unnamedControls, until } from './harness.js';
 import { liveService, pretend, real, shows } from './site-service.js';
 import { CARDS, PCIE_CLEAN, gpu } from './gpu-cards.js';
 
@@ -559,7 +559,7 @@ describe('the GPU page', { skip }, () => {
         name = one.name;
         side = one.side;
         caps ||= one.caps;
-        assert.deepEqual(one.tabs, ['Tune automatically', 'Set by hand', 'Presets', 'Benchmark', 'Start and diagnostics']);
+        assert.deepEqual(one.tabs, ['Tune automatically', 'Set by hand', 'Presets', 'Benchmark', 'Diagnostics']);
       }
       r.push({ name, secs, caps, side });
     }
@@ -593,7 +593,7 @@ describe('the GPU page', { skip }, () => {
     await page.keyboard.press('Escape');
     // The address names the tab; the card's own address has the page's title.
     await openCard(page, 'a', 'start');
-    assert.equal(await page.title(), 'Start and diagnostics – Performance – Candela');
+    assert.equal(await page.title(), 'Diagnostics – Performance – Candela');
     await openCard(page, 'a');
     assert.equal(await page.title(), 'Performance – Candela');
     assert.deepEqual(real(problems), []);
@@ -633,6 +633,13 @@ describe('the GPU page', { skip }, () => {
     const a = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.gpu-card[data-gpu="a"] .gpu-facts > div')]
       .map((d) => [d.querySelector('dt')?.textContent, d.querySelector('dd')?.textContent])));
     assert.deepEqual([a.Slot, a['PCI address']], ['PCIEX16_1', '01:00.0']);
+    // On a small phone the name and its place shrink: the caret stays inside the button.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await until(page, () => {
+      const b = document.querySelector('[data-role="chooser"]')?.getBoundingClientRect();
+      const c = document.querySelector('[data-role="chooser"] .gpu-chooser-caret')?.getBoundingClientRect();
+      return !!b && !!c && b.width > 0 && c.right <= b.right && c.left >= b.left;
+    });
     assert.deepEqual(real(problems), []);
     await context.close();
   });
@@ -776,6 +783,8 @@ describe('the GPU page', { skip }, () => {
     assert.deepEqual(puts, [{ power_limit_w: 380, confirm_s: 15 }]);
     assert.match(await page.locator('dialog[open]').innerText(), /Going back to the values from before in \d+ s\./);
     await page.waitForFunction(() => document.querySelector('[data-role="card-state"]')?.textContent?.trim() === 'On trial', null, { timeout: 8000 });
+    // Not saved yet, and still not another program's.
+    assert.match(String(await page.locator('.gpu-set[data-key="power_limit"] cd-slider').getAttribute('status')), /on trial/);
     await page.locator('dialog[open] .dlg-foot button', { hasText: 'Keep' }).click();
     await page.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 8000 });
     assert.equal(done.kept, 1);
@@ -887,7 +896,7 @@ describe('the GPU page', { skip }, () => {
         return page.evaluate(() => [document.querySelector('.gpu-card')?.getAttribute('data-tab'), document.querySelector('.gpu-tabs [aria-selected="true"]')?.textContent?.replace(/\s+/g, ' ').trim()]);
       };
       await page.waitForFunction((x) => document.querySelector('.gpu-card')?.getAttribute('data-tab') === x, first, { timeout: 8000 });
-      const names = { tuning: 'Tune automatically', manual: 'Set by hand', presets: 'Presets', bench: 'Benchmark', start: 'Start and diagnostics' };
+      const names = { tuning: 'Tune automatically', manual: 'Set by hand', presets: 'Presets', bench: 'Benchmark', start: 'Diagnostics' };
       for (const [hash, want] of /** @type {const} */ ([
         ['#/performance/a/tuning', 'tuning'], ['#/performance/a/manual', 'manual'], ['#/performance/a/presets', 'presets'], ['#/performance/a/bench', 'bench'], ['#/performance/a/start', 'start'],
         ['#/performance/a/overview', first], ['#/performance/a/nowhere', first], ['#/performance/a', first],

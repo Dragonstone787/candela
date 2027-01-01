@@ -11,6 +11,7 @@
 //! - `GET /api/tray`: the settings, the tooltip's lines and the icon's value.
 //! - `PUT /api/tray` (this PC only): `{"tooltip", "sensors", "icon"}`, any of them.
 
+use crate::language::Lang;
 use crate::quick::{self, COOLANT};
 use crate::state::{AppState, lock};
 use crate::web::{ApiError, ApiJson, ApiResult, Peer, St, from_this_pc};
@@ -69,9 +70,20 @@ fn icon_text(v: f64) -> String {
     }
 }
 
-/// `{"tooltip", "sensors", "icon", "defaults", "lines", "icon_value"}`.
+/// A shown value's name and value in `lang`: "Kühlmittel", "30,4 °C". A sensor's
+/// own label stays as the sensor names it.
+fn in_lang(s: &quick::Shown, lang: Lang) -> (String, String) {
+    let label = quick::short_name(&s.name, lang).map_or_else(|| s.label.clone(), str::to_string);
+    (label, lang.marked(s.text.clone()))
+}
+
+/// `{"tooltip", "sensors", "icon", "defaults", "lines", "icon_value"}`, in the
+/// interface's language.
 fn view(state: &AppState) -> Value {
-    let t = lock(&state.config).tray_temps.clone();
+    let (t, lang) = {
+        let cfg = lock(&state.config);
+        (cfg.tray_temps.clone(), Lang::of_screen(&cfg))
+    };
     let names: Vec<String> = if t.sensors.is_empty() {
         DEFAULT_SENSORS.iter().map(|s| s.to_string()).collect()
     } else {
@@ -83,21 +95,25 @@ fn view(state: &AppState) -> Value {
             .iter()
             .map(|n| quick::shown(state, n))
             .filter(|s| s.value.is_some())
-            .map(|s| format!("{} {}", s.label, s.text))
+            .map(|s| {
+                let (label, text) = in_lang(&s, lang);
+                format!("{label} {text}")
+            })
             .collect()
     } else {
         Vec::new()
     };
     let icon_value = t.icon.as_deref().map(|n| {
         let s = quick::shown(state, n);
+        let (label, text) = in_lang(&s, lang);
         json!({
             "name": n,
-            "label": s.label,
+            "label": label,
             "value": s.value,
             "unit": s.unit,
             // Null while there is no value: the app shows Candela's icon then.
-            "text": s.value.map(icon_text),
-            "tooltip": format!("{} {}", s.label, s.text),
+            "text": s.value.map(|v| lang.marked(icon_text(v))),
+            "tooltip": format!("{label} {text}"),
         })
     });
     json!({

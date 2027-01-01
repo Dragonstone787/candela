@@ -43,6 +43,7 @@ const tr = messages('settings.developer', {
   userAdaptersText: 'Loads your own game integrations from the adapters folder.',
   pathCopied: 'Path copied',
   copyPath: 'Copy path',
+  copyPathOf: 'Copy path: {name}',
   diagnostics: 'Diagnostics',
   rates: 'Rates on Monitor',
   ratesText: 'How often Candela sends each device its lighting, as readings with that device on the Monitor page.',
@@ -143,7 +144,8 @@ const threadsNote = () => {
 /** A path with a button that copies it. @param {string} id @param {string} heading @param {string} path */
 const pathRow = (id, heading, path) => row({
   id, heading, anywhere: true,
-  content: html`${codeOf(path || '?')}<cd-button small ghost icon-only icon="copy" label=${tr('copyPath')} ?disabled=${!path} @click=${() => copy(path, tr('pathCopied'))}></cd-button>`,
+  content: html`${codeOf(path || '?')}<cd-button small ghost icon-only icon="copy" label=${tr('copyPath')} full-label=${tr('copyPathOf', { name: heading })}
+    ?disabled=${!path} @click=${() => copy(path, tr('pathCopied'))}></cd-button>`,
 });
 
 /** The Log card's rows. */

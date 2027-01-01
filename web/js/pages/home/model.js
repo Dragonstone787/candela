@@ -1,8 +1,8 @@
 // @ts-check
-// Home's dashboard without the DOM (docs/design/ui-plan.md, section 4): what a
-// dashboard is (sections of cards, the shape `GET /api/dashboards` will keep,
-// 4.7), the automatic Overview built from what this PC has (4.4), and the
-// overview grid's arithmetic (4.2): how many tracks a width holds, which
+// Home's dashboard without the DOM (docs/develop/website.md, "Home"): what a
+// dashboard is (sections of cards, the shape `GET /api/dashboards` keeps), the
+// automatic Overview built from what this PC has, and the overview grid's
+// arithmetic: how many tracks a width holds, which
 // sections share a row and where a section's cards sit. How tall a card is
 // comes from the card alone, never from its neighbours (home.css): a tile is
 // `h` rows of `--cell-h`, a list or a control as tall as what it shows.
@@ -204,6 +204,17 @@ export function placeCards(cards, cols, grow = true, sub = 1, tall = (c) => c.h)
   }
   const rows = places.reduce((m, p) => Math.max(m, p.row + p.h), 0);
   if (!grow) return { rows, places };
+
+  // Tiles all of one size in more than one row, the last not full: as many in every row (six in
+  // four columns as three and three), so that none is stretched to twice the others' width.
+  const h0 = cards.length ? Math.max(1, tall(cards[0])) : 1;
+  const alike = cards.length > cols && cards.length % cols !== 0
+    && cards.every((c) => !keepsSize(c) && !contentHigh(c) && cardCols(c, cols) === 1 && Math.max(1, tall(c)) === h0);
+  const per = alike ? cards.length / Math.ceil(cards.length / cols) : 0;
+  if (per && Number.isInteger(per) && all % per === 0) {
+    const w = all / per;
+    return { rows: (cards.length / per) * h0, places: cards.map((_, i) => ({ col: (i % per) * w, row: Math.floor(i / per) * h0, w, h: h0 })) };
+  }
 
   // Cards side by side, of one height, share the columns free after them.
   /** @type {Map<string, number[]>} */

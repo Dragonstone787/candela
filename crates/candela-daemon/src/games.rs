@@ -472,7 +472,7 @@ mod tests {
         }
         fn events(&self) -> Vec<candela_core::EventDesc> {
             let offers = self.offers.load(Ordering::SeqCst);
-            offers.then(|| candela_core::EventDesc { name: "fake.late".into(), description: String::new(), state: None }).into_iter().collect()
+            offers.then(|| candela_core::EventDesc { name: "fake.late".into(), description: String::new(), state: None, meaning: None }).into_iter().collect()
         }
         fn lists_changed(&mut self) -> bool {
             let offers = self.offers.load(Ordering::SeqCst);

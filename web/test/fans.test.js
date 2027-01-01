@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  coolingProfile, dutyAt, exitOf, followedCurves, followerNames, keySensors, leadingCurve, measuredOf, modeCounts, modePatch, newSkip, presetsOf, roundRpm, rpmAt,
+  coolingProfile, slowestFirst, dutyAt, exitOf, followedCurves, followerNames, keySensors, leadingCurve, measuredOf, modeCounts, modePatch, newSkip, presetsOf, roundRpm, rpmAt,
 } from '../js/lib/fans.js';
 
 const PRESETS = ['quiet', 'balanced', 'performance', 'full_speed'].flatMap((id) => ['fan', 'pump'].map((kind) => ({
@@ -136,4 +136,17 @@ test('when Candela stops: as saved, else by the kind; at full speed and nothing 
   assert.deepEqual(exitOf(left, { on_exit: 'keep', exit_duty: 60 }), { on: 'duty', duty: 100, fixed: true });
   assert.deepEqual(exitOf({ ...left, kind: 'fan' }, { on_exit: 'hardware' }), { on: 'duty', duty: 100, fixed: true });
   assert.equal(exitOf({ kind: 'pump', limits: { left_at_full: false } }, { on_exit: 'keep' }).fixed, false, 'only true marks it');
+});
+
+test('pumps: the slowest against its own usual speed first, one that stands before all, one that reads nothing last', () => {
+  const measured = (/** @type {number} */ at50) => ({ fits: true, points: [[20, at50 / 2], [50, at50], [100, at50 * 2]], stops_below: null, starts_at: null });
+  const pumps = [
+    { id: 'big', rpm: 2400, duty: 50, measured: measured(2500) }, // 96 % of its usual
+    { id: 'small', rpm: 1500, duty: 50, measured: measured(2000) }, // 75 %: slower, though the big one is far faster
+    { id: 'none', rpm: null, duty: 50, measured: null },
+    { id: 'unmeasured', rpm: 1200, duty: 50, measured: null },
+  ];
+  const order = (/** @type {typeof pumps} */ list) => slowestFirst(list, (c) => c.rpm, (c) => c.duty).map((c) => c.id);
+  assert.deepEqual(order(pumps), ['small', 'big', 'unmeasured', 'none']);
+  assert.deepEqual(order([...pumps, { id: 'stopped', rpm: 0, duty: 50, measured: null }])[0], 'stopped');
 });

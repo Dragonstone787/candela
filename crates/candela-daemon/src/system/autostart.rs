@@ -159,6 +159,28 @@ pub const NOT_ADMIN: &str = "This Windows account isn't an administrator, so Can
     start with administrator rights for it. Choose “Without administrator rights”, or sign in \
     with an administrator account.";
 
+/// Whether `now` has this account's login task on and starting this copy, as it
+/// must after the task was set up: Windows' prompt can run as another account (a
+/// standard user's prompt, or the hidden account of Windows 11's "Administrator
+/// protection"), and then the task it made is that account's. Else why not.
+pub fn task_made(now: &Current) -> Result<(), String> {
+    match now.task {
+        _ if Part::ok(now.task) => Ok(()),
+        None => Err(TASK_NOT_MADE.to_string()),
+        Some(task) if !task.on => Err(format!("Windows set up the login task “{}”, but it is turned off.", now.task_name)),
+        Some(_) => Err(format!(
+            "Windows set up the login task “{}”, but it doesn't start this copy of Candela{}.",
+            now.task_name,
+            now.elsewhere.as_ref().map_or_else(String::new, |dir| format!(" (it starts the one in {dir})"))
+        )),
+    }
+}
+
+/// The message when Windows' prompt was confirmed but this account has no login task.
+pub const TASK_NOT_MADE: &str = "Windows confirmed, but this Windows account has no login task \
+    afterwards: the prompt ran as another account (Windows' Administrator protection, or an \
+    account that isn't an administrator). Candela runs on without administrator rights.";
+
 /// The steps from `now` to what `change` asks for, the ones needing
 /// administrator rights first. Re-applying a mode repairs it: a disabled task is
 /// created again, an entry switched off under Startup apps is switched back on,
@@ -335,6 +357,7 @@ mod imp {
                 Step::CreateTask | Step::DeleteTask if admin => {
                     if step == Step::CreateTask {
                         crate::desktop::create_login_task().map_err(|e| format!("{e:#}"))?;
+                        super::task_made(&current())?;
                     } else {
                         crate::desktop::delete_login_task().map_err(|e| format!("{e:#}"))?;
                         if winctl::login_task_exists() {
@@ -346,6 +369,8 @@ mod imp {
                     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
                     let arg = if step == Step::CreateTask { "on" } else { "off" };
                     match winctl::run_elevated(&exe, &format!("--autostart-task {arg}")) {
+                        // Set up by the elevated copy: for this account only if it ran as this one.
+                        Ok(0) if step == Step::CreateTask => super::task_made(&current())?,
                         Ok(0) => {}
                         Ok(code) => {
                             return Err(format!(
@@ -470,6 +495,23 @@ mod tests {
         assert!(plan(&now(Some(true), None, None), service(ServiceMode::Admin)).unwrap().is_empty());
         // A disabled task is created again.
         assert_eq!(plan(&now(Some(false), None, None), service(ServiceMode::Admin)).unwrap(), [Step::CreateTask]);
+    }
+
+    #[test]
+    fn a_login_task_counts_as_made_only_when_this_account_has_it_on_for_this_copy() {
+        assert_eq!(task_made(&now(Some(true), None, None)), Ok(()));
+        // The prompt ran as another account: this one has no task.
+        assert_eq!(task_made(&now(None, Some(true), None)).unwrap_err(), TASK_NOT_MADE);
+        let off = task_made(&now(Some(false), None, None)).unwrap_err();
+        assert!(off.contains("Candela (Jo)") && off.contains("turned off"), "{off}");
+        let mut c = now(Some(true), None, None);
+        c.task = Some(Part { on: true, here: Some(false) });
+        c.elsewhere = Some(r"D:\old".into());
+        let there = task_made(&c).unwrap_err();
+        assert!(there.contains(r"D:\old"), "{there}");
+        // One whose program can't be read isn't known to start this copy either.
+        c.task = Some(Part { on: true, here: None });
+        assert!(task_made(&c).is_err());
     }
 
     #[test]

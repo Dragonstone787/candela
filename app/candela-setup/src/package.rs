@@ -159,14 +159,27 @@ fn stage(
                 not_written(&out, err)
             }
         })?;
+        on_disk(&f, &out)?;
         staged.push((e.name.clone(), out));
     }
     for (name, data) in extra {
         let out = staging.join(name);
-        fs::write(&out, data).map_err(|e| not_written(&out, e))?;
+        let mut f = fs::File::create(&out).map_err(|e| not_written(&out, e))?;
+        io::Write::write_all(&mut f, data).map_err(|e| not_written(&out, e))?;
+        on_disk(&f, &out)?;
         staged.push((name.to_string(), out));
     }
     Ok(staged)
+}
+
+/// Writes staged file `f` (at `path`) out to the disk before the swap, as the
+/// updater does: else a power cut soon after Setup could leave `candela.exe` there
+/// by its name but empty, and nothing would start to put it right.
+fn on_disk(f: &fs::File, path: &Path) -> Result<(), Said> {
+    f.sync_all().map_err(|e| not_written(path, e))?;
+    #[cfg(test)]
+    tests::SYNCED.with(|s| s.borrow_mut().push(path.to_path_buf()));
+    Ok(())
 }
 
 /// Swaps staged files into `dir`: each current file becomes `<name>.old` first. On
@@ -277,6 +290,29 @@ pub fn size_kib(dir: &Path, names: &[String]) -> u32 {
 pub mod tests {
     use super::*;
     use std::io::Write;
+
+    thread_local! {
+        /// The staged files written out to the disk, in order.
+        pub static SYNCED: std::cell::RefCell<Vec<PathBuf>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// Every staged file is on the disk before any is swapped in.
+    #[test]
+    fn every_staged_file_is_written_out_to_the_disk_first() {
+        let dir = temp_dir("synced");
+        let staging = temp_dir("synced-staging");
+        let zip = sample();
+        let entries = list(&zip).unwrap();
+        SYNCED.with(|s| s.borrow_mut().clear());
+        let staged = stage(&zip, &entries, &[("uninstall.exe", b"setup")], &staging).unwrap();
+        let synced = SYNCED.with(|s| s.borrow().clone());
+        let paths: Vec<PathBuf> = staged.iter().map(|(_, p)| p.clone()).collect();
+        assert_eq!(synced, paths);
+        assert!(paths.iter().any(|p| p.ends_with("candela.exe")) && paths.iter().any(|p| p.ends_with("uninstall.exe")));
+        assert_eq!(fs::read(staging.join("uninstall.exe")).unwrap(), b"setup");
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&staging);
+    }
 
     pub fn temp_dir(name: &str) -> PathBuf {
         let dir =

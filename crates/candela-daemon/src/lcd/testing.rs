@@ -35,6 +35,8 @@ pub struct Handle {
     pub calls: Arc<Mutex<Vec<Call>>>,
     /// While `true`, `start` waits.
     gate: Arc<(Mutex<bool>, Condvar)>,
+    /// While `true`, `set_option` waits, once it recorded its call.
+    option_gate: Arc<(Mutex<bool>, Condvar)>,
     /// `show_frame` fails with `Disconnected` while set.
     pub unplugged: Arc<AtomicBool>,
     /// `start` fails with `Disconnected` while set.
@@ -83,6 +85,16 @@ impl Handle {
         self.gate.1.notify_all();
     }
 
+    /// Makes `set_option` wait until [`Handle::release_options`].
+    pub fn hold_options(&self) {
+        *self.option_gate.0.lock().unwrap() = true;
+    }
+
+    pub fn release_options(&self) {
+        *self.option_gate.0.lock().unwrap() = false;
+        self.option_gate.1.notify_all();
+    }
+
     /// Panics while [`Handle::panics`] counts down.
     fn maybe_panic(&self) {
         if self
@@ -106,6 +118,8 @@ pub struct FakeLcd {
     mode: Option<LcdMode>,
     on_stop: String,
     readings: Vec<(String, f32)>,
+    oled: bool,
+    rotation: String,
 }
 
 fn info(id: &str, driver: &str, w: u32, h: u32, shape: LcdShape) -> LcdInfo {
@@ -145,6 +159,8 @@ impl FakeLcd {
             mode: None,
             on_stop: "AIO's own screen".into(),
             readings: vec![("aio.coolant_temp".into(), 30.5), ("aio.pump_rpm".into(), 2500.0)],
+            oled: false,
+            rotation: "0".into(),
         }
     }
 
@@ -193,6 +209,8 @@ impl FakeLcd {
             mode: None,
             on_stop: "Built-in wallpaper".into(),
             readings: Vec::new(),
+            oled: false,
+            rotation: "0".into(),
         }
     }
 
@@ -226,11 +244,21 @@ impl FakeLcd {
         self.caps.can_turn_off = false;
         self
     }
+
+    /// An OLED panel.
+    pub fn oled(mut self) -> Self {
+        self.oled = true;
+        self
+    }
 }
 
 impl LcdDevice for FakeLcd {
     fn info(&self) -> &LcdInfo {
         &self.info
+    }
+
+    fn oled(&self) -> bool {
+        self.oled
     }
 
     fn capabilities(&self) -> LcdCapabilities {
@@ -346,6 +374,7 @@ impl LcdDevice for FakeLcd {
         vec![
             choice("on_stop", &["AIO's own screen", "Built-in wallpaper", "Screen off"], &self.on_stop, "AIO's own screen"),
             choice("shape", &["Square", "Round"], shape, "Square"),
+            choice("rotation", &["0", "90", "180", "270"], &self.rotation, "0"),
         ]
     }
 
@@ -357,11 +386,19 @@ impl LcdDevice for FakeLcd {
             .ok_or_else(|| DeviceError::Unsupported(format!("no option {key}")))?;
         let v = opt.check(value)?;
         self.handle.record(Call::Option(key.into(), v.clone()));
+        let (gate, cv) = &*self.handle.option_gate;
+        let mut held = gate.lock().unwrap();
+        while *held {
+            held = cv.wait(held).unwrap();
+        }
+        drop(held);
         let s = v.as_str().unwrap_or_default().to_string();
         match key {
             "shape" => {
                 self.info.shape = if s == "Round" { LcdShape::Round } else { LcdShape::Rectangle };
             }
+            // Only remembered, used with the next picture (as Lian Li's screens do).
+            "rotation" => self.rotation = s,
             _ => self.on_stop = s,
         }
         Ok(())

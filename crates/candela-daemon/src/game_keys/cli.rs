@@ -184,6 +184,6 @@ fn part(p: &Part) -> String {
     match p {
         Part::Key(k) => (*k).to_string(),
         Part::Mouse(m) => format!("mouse:{m}"),
-        Part::Other(w) => format!("({w})"),
+        other => format!("({})", other.english().unwrap_or_default()),
     }
 }

@@ -14,6 +14,9 @@ pub const MAX_THRESHOLDS: usize = 64;
 const MAX_SIGNAL_NAME: usize = 128;
 /// Most fired events kept until the render loop takes them (it does every frame).
 const MAX_FIRED: usize = 256;
+/// A rule on a sound value (`audio.*`, a beat say) fires at most once in this
+/// long: three times a second, so a reaction on the beat never flashes faster.
+const AUDIO_GAP: std::time::Duration = std::time::Duration::from_millis(333);
 
 fn d_true() -> bool {
     true
@@ -146,6 +149,8 @@ pub struct ThresholdStatus {
 struct Sides {
     above: Option<SideState>,
     below: Option<SideState>,
+    /// When it last fired, for a rule on a sound value (see [`AUDIO_GAP`]).
+    fired_at: Option<std::time::Instant>,
 }
 
 /// The rules with their state, kept by the signal bus.
@@ -222,9 +227,17 @@ impl Thresholds {
             let rule = &self.rules[i];
             let st = &mut self.state[i];
             if !continues {
-                *st = Sides::default();
+                *st = Sides { fired_at: st.fired_at, ..Sides::default() };
             }
+            let sound = rule.signal.starts_with(crate::audio::AUDIO_PREFIX);
             for (how, level) in observe(rule, st, v).into_iter().flatten() {
+                if sound {
+                    let now = std::time::Instant::now();
+                    if st.fired_at.is_some_and(|at| now.duration_since(at) < AUDIO_GAP) {
+                        continue;
+                    }
+                    st.fired_at = Some(now);
+                }
                 if self.fired.len() < MAX_FIRED {
                     let text = format!("{} {how} {level}", rule.signal);
                     self.fired
@@ -355,6 +368,20 @@ mod tests {
 
     fn hot(v: f32) -> (String, f32) {
         ("gpu_hot".to_string(), v)
+    }
+
+    #[test]
+    fn a_rule_on_the_beat_fires_at_most_three_times_a_second() {
+        let mut bus = bus_with(&[
+            r#"{"signal":"audio.beat","above":0.5,"hysteresis":0.3,"event":"on_beat"}"#,
+            r#"{"signal":"gpu.temp","above":0.5,"hysteresis":0.3,"event":"gpu_hot"}"#,
+        ]);
+        let beats = [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
+        assert_eq!(feed(&mut bus, "audio.beat", &beats).len(), 1, "fast beats fire once");
+        // Other values fire on every crossing, as they always did.
+        assert_eq!(feed(&mut bus, "gpu.temp", &beats).len(), 4);
+        std::thread::sleep(Duration::from_millis(350));
+        assert_eq!(feed(&mut bus, "audio.beat", &[0.0, 1.0]).len(), 1, "a third of a second later it fires again");
     }
 
     #[test]

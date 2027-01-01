@@ -76,7 +76,8 @@ export const ROUTES = [
   ['GET', at('/api/profiles/{}'), function ({ id }) { return this.named(id[0]).scene; }],
   ['PUT', at('/api/profiles/{}'), async function ({ id, body }) {
     const old = this.state.profiles[id[0]], scene = await this.whole(body);
-    this.state.profiles[id[0]] = { scene, fans: old?.fans ?? {}, gpu: old?.gpu ?? {} };
+    // Its fans, presets, monitors and mice stay as they were.
+    this.state.profiles[id[0]] = { ...old, scene, fans: old?.fans ?? {}, gpu: old?.gpu ?? {} };
     this.changed();
     return { ok: true };
   }],
@@ -98,14 +99,25 @@ export const ROUTES = [
     this.changed();
     return { ok: true, name: to };
   }],
-  ['GET', at('/api/profiles/{}/settings'), function ({ id }) { const { fans, gpu } = this.named(id[0]); return { fans, gpu, active: id[0] === this.state.selected, gpu_status: {} }; }],
+  ['POST', at('/api/profiles/{}/duplicate'), function ({ id, body }) {
+    const to = String(body.to ?? '').trim(), p = this.named(id[0]);
+    if (!to || to.length > 64) throw this.refuse(400, 'a profile’s name has 1 to 64 characters');
+    if (Object.hasOwn(this.state.profiles, to)) throw this.refuse(409, `a profile named "${to}" exists`);
+    this.state.profiles[to] = structuredClone(p);
+    this.changed();
+    return { ok: true, name: to };
+  }],
+  ['GET', at('/api/profiles/{}/settings'), function ({ id }) { return profileSettings(this, id[0]); }],
   ['PUT', at('/api/profiles/{}/settings'), function ({ id, body }) {
     const p = this.named(id[0]);
     // Which preset a graphics card gets is GPU tuning.
     if (body.gpu && JSON.stringify(body.gpu) !== JSON.stringify(p.gpu)) throw this.refuse();
     if (body.fans) p.fans = body.fans;
+    // The monitors and mice it sets are kept, as the service keeps them.
+    if (body.displays) p.displays = body.displays;
+    if (body.devices) p.devices = body.devices;
     this.changed();
-    return { fans: p.fans, gpu: p.gpu, active: id[0] === this.state.selected, gpu_status: {} };
+    return profileSettings(this, id[0]);
   }],
 
   ['GET', at('/api/fans'), function () { return this.fansNow(); }],
@@ -160,11 +172,19 @@ export const ROUTES = [
     delete parts[a.dark];
     return this.setAppearance({ ...keep, mode: a.mode, light: a.light, dark: a.dark, accent: a.accent, custom_css: false, parts });
   }],
+  ['GET', at('/api/themes'), async function () { return { ...(await this.file('/api/themes')), themes: this.allThemes() }; }],
   ['GET', at('/api/themes/{}'), function ({ id }) {
-    const theme = this.themes.find((/** @type {any} */ t) => t.id === id[0]);
+    const theme = this.allThemes().find((/** @type {any} */ t) => t.id === id[0]);
     if (!theme) throw this.refuse(404, 'there is no such theme');
     return theme;
   }],
+  ['GET', at('/api/themes/{}/css'), function ({ id }) {
+    const mine = (this.state.themes ?? []).find((/** @type {any} */ t) => t.id === id[0]);
+    if (!mine?.css_text) throw this.refuse(404, 'this theme has no custom CSS');
+    return { type: 'text/css; charset=utf-8', body: mine.css_text };
+  }],
+  ['PUT', at('/api/themes/{}'), function ({ id, body }) { return this.saveTheme(id[0], body); }],
+  ['DELETE', at('/api/themes/{}'), function ({ id }) { return this.deleteTheme(id[0]); }],
   ['GET', at('/api/dashboards'), async function () { return { ...(await this.file('/api/dashboards')), dashboards: this.state.dashboards }; }],
   ['PUT', at('/api/dashboards'), async function ({ body }) {
     const kept = this.state.dashboards, list = (body.dashboards ?? []).map((/** @type {any} */ d) => ({ ...(d.layout ? {} : (({ layout, pc, columns }) => ({ ...(layout && { layout }), ...(pc && { pc }), ...(columns && { columns }) }))(kept.find((k) => k.id === d.id) ?? {})), sections: [], ...d }));
@@ -295,3 +315,9 @@ export const ROUTES = [
     return d;
   }],
 ];
+
+/** `GET /api/profiles/{name}/settings` in the demo. @param {any} s @param {string} name */
+function profileSettings(s, name) {
+  const { fans, gpu, displays = {}, devices = {} } = s.named(name);
+  return { fans, gpu, displays, devices, active: name === s.state.selected, gpu_status: {}, display_status: {}, device_status: {} };
+}

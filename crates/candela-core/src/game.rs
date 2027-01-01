@@ -46,7 +46,17 @@ pub struct EventDesc {
     /// moment (a kill, a hit) with nothing that lasts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<String>,
+    /// What the event means for the lights, as its adapter says (one of
+    /// [`MEANINGS`]); `None`: the web interface guesses it from the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meaning: Option<String>,
 }
+
+/// What an event can mean for the lights (an adapter's `meaning`): which looks the
+/// web interface suggests for it.
+pub const MEANINGS: &[&str] = &[
+    "win", "good", "level", "hit", "hurt", "hurt_value", "low_health", "warn", "fire", "death", "loss", "start", "end", "other",
+];
 
 /// The result of one poll.
 #[derive(Clone, Debug, Default)]

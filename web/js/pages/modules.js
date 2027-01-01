@@ -1,5 +1,5 @@
 // @ts-check
-// Modules (docs/design/ui-plan.md 8.10, "As built: By brand"): the hardware on this
+// Modules (docs/develop/website-frame.md, "The Modules page"): the hardware on this
 // PC as equal cells, the features (games, audio, tools) as cells with a switch each,
 // then one grid of equal brand tiles, all of them or one kind of hardware's.
 // lib/brands.js and lib/hardware.js hold the logic (which brand a module is under,
@@ -41,13 +41,15 @@ import { formatList, messages } from '../lib/i18n.js';
 import { sayModules } from '../lib/module-words.js';
 import { drivesHardware, EXPERIMENTAL, hardwareSearch, modulesHref, parseModulesRoute, parseUsbId, searchHit, usbId } from '../lib/hardware.js';
 import {
-  ANY, brandList, brandsOf, devicesOf, features, isExternal, isFeature, isWaiting, namesOf, OWN, pageOf, shortName, thisPc,
+  ANY, brandList, brandsOf, devicesOf, modelCount, features, isExternal, isFeature, isWaiting, namesOf, OWN, pageOf, shortName, thisPc,
 } from '../lib/brands.js';
 import { fitFromLink } from '../editors/components.js';
 import { problems, takesCustom } from './module-custom.js';
 import { addButton, addTitle, makerHits, makerOf, makers, makersSection, makerState } from './module-makers.js';
 import { AGENTS_MODULE } from '../lib/agents.js';
 import './agents.js';
+import './module-switches.js';
+import { addNetLightDialog, NET_LIGHT_KINDS } from './netlights.js';
 import { effectiveText, loadSettings, rowState, setSetting, settings } from './settings/store.js';
 import { confirmDialog } from '../kit/dialog.js';
 import { toast } from '../kit/toast.js';
@@ -126,6 +128,7 @@ const t = messages('modules', {
   onOfLong: '{on} of {n} on',
   waiting: 'Something found is off',
   deviceCount: { one: '{n} device', other: '{n} devices' },
+  manyDevices: 'Many devices',
   features: 'Features',
   featuresAbout: 'About features',
   featuresHelp: 'What Candela can do besides driving hardware. Off, nothing of it runs and its page is hidden.',
@@ -150,9 +153,11 @@ const t = messages('modules', {
   resultsAbout: 'About the verdicts',
   helpSupported: 'Supported: tested on real hardware.',
   helpPossible: 'Possibly supported: written from the protocol and not tested yet (it opens with experimental drivers on), or a new version of a known device, which a device rule may open.',
+  helpLeftOut: 'Left out: Candela leaves it alone on purpose, for the reason given, and no device rule can open it.',
   helpUnknown: 'Unknown: no module knows it. Try the brand, the model alone or the USB id (on Windows: Device Manager → the device → Details → Hardware Ids). It may still work through an OpenRGB server (Settings › Connections).',
   supported: 'Supported',
   possible: 'Possibly supported',
+  leftOut: 'Left out',
   unknown: 'Unknown',
   isBrand: 'Brand',
   isModule: 'Module',
@@ -160,6 +165,11 @@ const t = messages('modules', {
   isDevice: 'Device',
   isSensor: 'Sensor',
   isUsb: 'USB id',
+  isNetLight: 'Network light',
+  netLightOf: '{name}: a light on the network',
+  onNetwork: 'On the network',
+  addLight: 'Add',
+  addLightFull: 'Add a light: {name}',
   onThisPc: 'On this PC',
   makeRule: 'Make a device rule',
   showAll: 'Show all {n}',
@@ -197,7 +207,7 @@ const t = messages('modules', {
 const KIND = {
   'Fans and coolers': ['k-cooler', 'kindFans'], 'LED strips and controllers': ['k-strip', 'kindStrips'], Motherboards: ['k-board', 'kindBoards'],
   'Graphics cards': ['k-gpu', 'kindGpus'], Memory: ['k-memory', 'kindMemory'], Screens: ['k-display', 'kindScreens'],
-  'Keyboards and mice': ['k-keyboard', 'kindKeyboards'], Headsets: ['k-headset', 'kindHeadsets'], 'Game controllers': ['k-pad', 'kindPads'],
+  'Keyboards and mice': ['k-keyboard', 'kindKeyboards'], Headsets: ['k-headset', 'kindHeadsets'], 'Game controllers': ['k-gamepad', 'kindPads'],
   'Microphones and audio interfaces': ['mic', 'kindMics'], Sensors: ['sensors', 'kindSensors'], Games: ['games', 'kindGames'],
   Audio: ['audio', 'kindAudio'], Tools: ['adapters', 'kindTools'],
 };
@@ -214,7 +224,7 @@ const STATE = {
   off: ['off', 'warn'], experimental: ['notTested', 'warn'], not_open: ['notOpen', ''], incomplete: ['oneEndMissing', 'warn'], in_use: ['inUse', 'ok'], on: ['on', 'ok'],
 };
 /** @type {Record<string, [Parameters<typeof t>[0], string]>} */
-const VERDICT = { supported: ['supported', 'ok'], possible: ['possible', 'maybe'], unknown: ['unknown', ''] };
+const VERDICT = { supported: ['supported', 'ok'], possible: ['possible', 'maybe'], unknown: ['unknown', ''], left_out: ['leftOut', ''] };
 /** What turning a module on brings, by kind. @type {Record<string, Parameters<typeof t>[0]>} */
 const KIND_HELP = { tool: 'helpTool', game: 'helpGame', mic_effect: 'helpAudio', sensor: 'helpSensor', external: 'helpExternal' };
 /** What its devices go back to when a module in use is turned off, by kind. @type {Record<string, Parameters<typeof t>[0]>} */
@@ -668,7 +678,13 @@ class ModulesPage extends CdElement {
   #brandHref(b) { return b.modules.length === 1 ? modHref(b.modules[0]) : modulesHref({ brand: b.slug }); }
 
   /** What a brand's tile says of its size. @param {import('../lib/brands.js').Brand} b */
-  #sizeOf(b) { return b.devices ? t('deviceCount', { n: b.devices }) : t('software'); }
+  #sizeOf(b) { return b.many ? t('manyDevices') : b.devices ? t('deviceCount', { n: b.devices }) : t('software'); }
+
+  /** What a module's row says of its size: its models, or Many for a whole family. @param {any[]} devices */
+  #countOf(devices) {
+    const c = modelCount(devices);
+    return c.many ? t('manyDevices') : t('deviceCount', { n: c.n });
+  }
 
   /** @param {import('../lib/brands.js').Brand} b @param {boolean} open */
   #tile(b, open) {
@@ -686,6 +702,43 @@ class ModulesPage extends CdElement {
     </a></div>`;
   }
 
+  /** The button that adds a light on the network of `k`'s kind. @param {{ id: string, name: string }} k */
+  #addLight(k) {
+    const here = onThisPc();
+    return html`<cd-button small label=${t('addLight')} full-label=${t('addLightFull', { name: k.name })} ?disabled=${!here} title=${here ? nothing : t('onlyHere')}
+      data-netlight=${k.id} @click=${() => this.#openLight(k.id)}></cd-button>`;
+  }
+
+  /** @param {string} kind */
+  #openLight(kind) {
+    addNetLightDialog({ kind, onAdded: () => { loadDevices(true).catch(() => {}); refreshStatus().catch(() => {}); this.#load(); } });
+  }
+
+  /** A tile of a kind of light on the network: it opens the dialog that adds one. @param {{ id: string, name: string }} k */
+  #lightTile(k) {
+    const here = onThisPc();
+    return html`<div role="listitem"><button type="button" class="mb-tile mb-tile-net" data-netlight=${k.id} aria-label=${t('netLightOf', { name: k.name })}
+        ?disabled=${!here} title=${here ? nothing : t('onlyHere')} @click=${() => this.#openLight(k.id)}>
+      <span class="mb-line"><span class="mb-brand" title=${k.name}>${k.name}</span></span>
+      <span class="mb-line"><span class="mb-kinds"><span title=${t('onNetwork')}>${icon('link')}</span></span><span class="mb-num">${t('onNetwork')}</span></span>
+    </button></div>`;
+  }
+
+  /** The brands' tiles, with the kinds of network light that have no tile of their own in the order of the names. @param {import('../lib/brands.js').Brand[]} list @param {string | undefined} open */
+  #tiles(list, open) {
+    const names = new Set(list.map((b) => b.name.toLowerCase()));
+    const lights = this.kind ? [] : NET_LIGHT_KINDS.filter((k) => !names.has(k.name.toLowerCase())).sort((a, b) => a.name.localeCompare(b.name));
+    /** @type {unknown[]} */
+    const out = [];
+    for (const b of list) {
+      if (!b.here && b.name !== ANY) while (lights.length && lights[0].name.localeCompare(b.name) < 0) out.push(this.#lightTile(/** @type {any} */ (lights.shift())));
+      if (b.name === ANY) while (lights.length) out.push(this.#lightTile(/** @type {any} */ (lights.shift())));
+      out.push(this.#tile(b, b.slug === open));
+    }
+    for (const k of lights) out.push(this.#lightTile(k));
+    return out;
+  }
+
   #brands() {
     // One kind of hardware: its modules alone, so a tile counts and opens only those.
     const list = brandList(this.kind ? this.mods.filter((m) => m.category === this.kind) : this.mods).filter((b) => b.name !== OWN);
@@ -696,7 +749,7 @@ class ModulesPage extends CdElement {
       <div class="mb-sec-head"><h2>${t('brands')}</h2><cd-help label=${t('brandsAbout')} .text=${[t('brandsHelp'), t('brandsHelpMany')]}></cd-help>
         ${kinds.length > 1 ? html`<cd-select class="mb-kind" small label=${t('kindOf')} hide-label .options=${[{ value: '', label: t('allKinds') }, ...kinds.map((k) => ({ value: k, label: kindName(k) }))]} .value=${this.kind}
           @change=${(/** @type {Event} */ e) => { this.kind = String(/** @type {any} */ (e.currentTarget).value); }}></cd-select>` : nothing}</div>
-      <div class="mb-grid" role="list">${repeat(list, (b) => b.slug, (b) => this.#tile(b, b.slug === open))}</div>
+      <div class="mb-grid" role="list">${this.#tiles(list, open)}</div>
     </section>`;
   }
 
@@ -717,8 +770,9 @@ class ModulesPage extends CdElement {
     const mods = this.mods.filter((m) => !single.has(m.id) && searchHit(q, m.name, m.english, m.vendor, m.category, kindName(m.category)));
     const sensors = (Array.isArray(store.supported) ? store.supported : []).filter((/** @type {any} */ x) => x.type === 'sensor');
     /** @type {any[]} */
-    const hw = hardwareSearch(q, { modules: this.mods, rules: this.rules, sensors });
-    return { brands, mods, hw, own: makerHits((texts) => searchHit(q, ...texts)) };
+    const hw = hardwareSearch(q, { modules: this.mods, rules: this.rules, sensors, leftOut: Array.isArray(this.data?.left_out) ? this.data.left_out : [] });
+    const lights = NET_LIGHT_KINDS.filter((k) => searchHit(q, k.name, k.id));
+    return { brands, mods, hw, lights, own: makerHits((texts) => searchHit(q, ...texts)) };
   }
 
   /** @param {any} x @param {number} i */
@@ -726,12 +780,14 @@ class ModulesPage extends CdElement {
     const m = x.module;
     const [word, tone] = VERDICT[x.verdict];
     const name = x.family ? x.usb : `${x.vendor && !x.name.startsWith(x.vendor) ? `${x.vendor} ` : ''}${x.name}`;
+    // Left out on purpose: why, and no rule to offer (the service would refuse it).
+    const why = x.verdict === 'left_out' && x.why ? `${x.why[0].toUpperCase()}${x.why.slice(1)}.`.replace(/\.\.$/, '.') : '';
     const here = onThisPc();
     const verdict = state(t(word), tone);
     const rule = x.family && x.rule && m;
     return {
       key: `d:${i}:${x.name}:${x.usb}`, glyph: m ? glyphOf(m) : 'sensors', name, kind: t(x.sensor ? 'isSensor' : x.family ? 'isUsb' : 'isDevice'),
-      info: x.family ? m?.name ?? '' : x.usb ? html`<code>${x.usb}</code>` : x.connection || '',
+      why: !!why, info: why || (x.family ? m?.name ?? '' : x.usb ? html`<code>${x.usb}</code>` : x.connection || ''),
       href: x.sensor ? '#/settings/pc' : m ? modHref(m) : '',
       side: rule ? html`${verdict}<cd-button small label=${t('makeRule')} ?disabled=${!here} title=${here ? nothing : t('onlyHere')}
           href=${here ? modHref(m, ['rule', x.usb]) : ''}></cd-button>` : html`${x.here ? state(t('onThisPc'), 'ok') : nothing}${verdict}`,
@@ -741,22 +797,23 @@ class ModulesPage extends CdElement {
 
   #results() {
     const q = this.query;
-    const { brands, mods, hw, own } = this.#hits(q);
-    /** @type {{ key: string, glyph: string, name: string, kind: string, info: unknown, href: string, side: unknown, pick?: string }[]} */
+    const { brands, mods, hw, lights, own } = this.#hits(q);
+    /** @type {{ key: string, glyph: string, name: string, kind: string, info: unknown, href: string, side: unknown, pick?: string, why?: boolean }[]} */
     const rows = [
       ...brands.map((b) => ({ key: `b:${b.slug}`, glyph: 'modules', name: brandName(b.name), kind: t('isBrand'), info: this.#sizeOf(b), href: this.#brandHref(b), side: html`<span class="mb-r-on">${t('onOfLong', { on: b.on, n: b.modules.length })}</span>` })),
+      ...lights.map((k) => ({ key: `n:${k.id}`, glyph: 'link', name: k.name, kind: t('isNetLight'), info: t('netLightOf', { name: k.name }), href: '', side: this.#addLight(k) })),
       ...own.map((m) => ({ key: `p:${m.id}`, glyph: 'modules', name: String(m.name), kind: t('isPackage'), info: t('deviceCount', { n: m.products.length }), href: modulesHref({ maker: m.id }), side: makerState(m) })),
       ...mods.map((m) => ({
-        key: `m:${m.id}`, glyph: glyphOf(m), name: String(m.name), kind: t('isModule'), info: drivesHardware(m) ? t('deviceCount', { n: m.devices.length }) : brandsOf(m).map(brandName).join(', '), href: modHref(m), side: this.#moduleState(m),
+        key: `m:${m.id}`, glyph: glyphOf(m), name: String(m.name), kind: t('isModule'), info: drivesHardware(m) ? this.#countOf(m.devices) : brandsOf(m).map(brandName).join(', '), href: modHref(m), side: this.#moduleState(m),
       })),
       ...hw.map((x, i) => this.#hardwareRow(x, i)),
     ];
     const n = this.showAll ? rows.length : SEARCH_MAX;
     return html`<section class="mb-sec" data-part="results" aria-label=${t('results', { n: rows.length })}>
       <div class="mb-sec-head"><h2 role="status">${t('results', { n: rows.length })}</h2>
-        <cd-help label=${t('resultsAbout')} .text=${[t('helpSupported'), t('helpPossible'), t('helpUnknown')]}></cd-help></div>
+        <cd-help label=${t('resultsAbout')} .text=${[t('helpSupported'), t('helpPossible'), t('helpLeftOut'), t('helpUnknown')]}></cd-help></div>
       <ul class="mb-results">
-        ${repeat(rows.slice(0, n), (r) => r.key, (r) => html`<li class="mb-result">
+        ${repeat(rows.slice(0, n), (r) => r.key, (r) => html`<li class=${r.why ? 'mb-result why' : 'mb-result'}>
           <span class="mb-glyph" aria-hidden="true">${icon(r.glyph)}</span>
           ${r.href ? html`<a class="mb-name" href=${r.href} title=${r.name} @click=${(/** @type {MouseEvent} */ e) => { this.pick = r.pick ?? ''; this.#go(e); }}>${r.name}</a>` : html`<span class="mb-name" title=${r.name}>${r.name}</span>`}
           <span class="mb-r-kind">${r.kind}</span>
@@ -786,7 +843,7 @@ class ModulesPage extends CdElement {
     const f = m.installed ? this.found.find((x) => x.module === m.id) : null;
     if (f?.state === 'experimental') return state(t('notTested'), 'warn');
     if (f?.state === 'not_open') return state(t('notOpen'));
-    return html`<span>${drivesHardware(m) ? t('deviceCount', { n: devicesOf(m, brand).length }) : kindName(String(m.category || ''))}</span>`;
+    return html`<span>${drivesHardware(m) ? this.#countOf(devicesOf(m, brand)) : kindName(String(m.category || ''))}</span>`;
   }
 
   /** @param {import('../lib/brands.js').Brand} b */
@@ -826,6 +883,7 @@ class ModulesPage extends CdElement {
       ${isExternal(m) ? this.#external(m) : nothing}
       ${m.id === AGENTS_MODULE && m.installed ? html`<cd-agents></cd-agents>` : nothing}
       ${drivesHardware(m) ? this.#hereOf(m) : nothing}
+      ${m.installed && m.switches?.length ? html`<cd-module-switches .module=${m} .here=${onThisPc()} @changed=${() => this.#load()}></cd-module-switches>` : nothing}
       ${takesCustom(m) || this.refused.some((r) => r.module === m.id) ? keyed(m.id, html`<cd-module-custom .module=${m} .here=${onThisPc()} .start=${start}
         @changed=${() => { this.#loadRules(); this.#load(); }} @editor-closed=${() => this.#editorClosed(m)} ${this.#whenCustom()}></cd-module-custom>`) : nothing}
       ${drivesHardware(m) || m.devices.length ? this.#devicesOf(m) : nothing}

@@ -94,6 +94,9 @@ If Candela shows a dashboard on the Stream Deck, you don't need the plugin, beca
 
 Press **?** on any page to see the list. **Ctrl+K** searches all pages and settings.
 
+On **Devices**, the two keys to the right of P open the device before and after. They are **[** and **]** on a US
+keyboard and **Ü** and **+** on a German one. Hold the mouse over a device in the list to see their names on yours.
+
 ## Test your keys
 
 On the PC Candela runs on, you can see whether every key of a keyboard arrives.

@@ -9,12 +9,16 @@
 // too, by its part of the drawn mouse (`MouseBack`, kit/mousemap.js).
 
 /**
- * One part of a binding: a key by its place, a mouse button, or anything else in words
- * (a stick's button, a key name Candela doesn't know).
- * @typedef {{ key: string } | { mouse: string } | { other: string }} Part
+ * One part of a binding: a key by its place, a mouse button, a stick's button (by its
+ * device's name, '' where the file names none, and its number from 1), a stick's or the
+ * mouse's axis, a key by the game's number that Candela can't place, or anything else in
+ * words (a key name Candela doesn't know).
+ * @typedef {{ key: string } | { mouse: string } | { other: string } | { stick: { device: string, button: number } } | { stick_axis: number }
+ *   | { mouse_axis: number } | { code: number }} Part
  * Parts held together.
  * @typedef {Part[]} Binding
- * @typedef {{ id: string, name: string, group: string | null, changed: boolean, bindings: Binding[] }} Action
+ * `short`: a shorter name for a drawn key, where the name doesn't fit ("Gas +").
+ * @typedef {{ id: string, name: string, group: string | null, changed: boolean, bindings: Binding[], short?: string }} Action
  * @typedef {{ id: string, name: string }} Group
  * `from`: which of several installs of the game the file is from (`LIVE`), where it has several.
  * @typedef {{ name: string, changed: number, from?: string | null }} GameFile
@@ -87,16 +91,37 @@ export const holds = (action, place) => action.bindings.some((b) => placesOf(b).
 /** Whether an action has a binding at all. @param {Action} action */
 export const bound = (action) => action.bindings.some((b) => b.length > 0);
 
+/** A kind of modifier, whichever side: `ctrl`, `shift`, `alt` or `meta`. @typedef {'alt' | 'ctrl' | 'meta' | 'shift'} Mod */
+
+/** The kind of modifier at a place, '' for another key. @param {string} place @returns {Mod | ''} */
+export const modOf = (place) => (MODIFIERS.has(place) ? /** @type {Mod} */ (place.replace(/(Left|Right)$/, '').replace('Control', 'ctrl').toLowerCase()) : '');
+
+/** The kinds of modifier a binding holds, sorted: Ctrl+Shift+R gives `['ctrl', 'shift']`. @param {Binding} binding @returns {Mod[]} */
+export const modsOf = (binding) => /** @type {Mod[]} */ ([...new Set(placesOf(binding).map(modOf).filter(Boolean))].sort());
+
+/**
+ * The modifiers that go with what is on a place, for the small sign in its corner: those of
+ * its bindings that hold one besides the place itself (R with Ctrl+R gives `['ctrl']`).
+ * @param {{ binding: Binding }[]} here @param {string} place @returns {Mod[]}
+ */
+export function signOf(here, place) {
+  if (MODIFIERS.has(place)) return [];
+  return /** @type {Mod[]} */ ([...new Set(here.flatMap((h) => modsOf(h.binding)))].sort());
+}
+
 /**
  * What the drawings mark: for each place, the actions there and the binding that puts each
- * there, in the order of `actions`.
- * @param {Action[]} actions @returns {Map<string, { action: Action, binding: Binding }[]>}
+ * there, in the order of `actions`. With modifiers `held`, only the bindings with just these.
+ * @param {Action[]} actions @param {Mod[]} [held] @returns {Map<string, { action: Action, binding: Binding }[]>}
  */
-export function onKeys(actions) {
+export function onKeys(actions, held = /** @type {Mod[]} */ ([])) {
   /** @type {Map<string, { action: Action, binding: Binding }[]>} */
   const out = new Map();
+  const want = [...new Set(held)].sort().join('+');
   for (const action of actions) {
     for (const binding of action.bindings) {
+      // A modifier held: only what works with it (with just these held).
+      if (want && modsOf(binding).join('+') !== want) continue;
       for (const place of marked(binding)) {
         const here = out.get(place) ?? [];
         if (!here.some((h) => h.action === action && h.binding === binding)) here.push({ action, binding });

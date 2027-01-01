@@ -9,6 +9,7 @@ import { sparkPaths } from './sparkline.js';
 import { watchView } from './clock.js';
 import { fmtNumber, hueOf, iconOf, tileText, toneOf } from './tile.js';
 import { messages } from '../lib/i18n.js';
+import { unitText } from '../lib/format.js';
 
 /** The sensor rows' words, in one place for translating. */
 export const sensorText = messages('shell.kit.sensor-row', {
@@ -127,7 +128,7 @@ export class CdSensorRow extends CdElement {
     const r = this.reading;
     if (!r) return nothing;
     const s = sensorState(r);
-    const unit = r.unit ? html`<span class="kit-sensor-unit">${r.unit}</span>` : nothing;
+    const unit = r.unit ? html`<span class="kit-sensor-unit">${unitText(r.unit)}</span>` : nothing;
     const p = this.#visible ? sensorSpark(r.trend, this.span) : { line: '', area: '' };
     const name = html`${icon(sensorIcon(r), 'kit-sensor-icon')}<span class="kit-sensor-label">${r.label}</span>`;
     const hasRange = (typeof r.min === 'number' && Number.isFinite(r.min)) || (typeof r.max === 'number' && Number.isFinite(r.max));
@@ -136,7 +137,7 @@ export class CdSensorRow extends CdElement {
         : html`<span class="kit-sensor-name" title=${r.title || nothing}>${name}</span>`}
       <span class="kit-sensor-now">${s.tone ? icon('warn', 'kit-sensor-flag') : nothing}<span class="kit-sensor-num">${r.text || sensorNumber(r, r.value)}</span>${unit}${s.stopped
         ? html`<span class="kit-sensor-badge">${sensorText('stopped')}</span>` : s.words ? html`<span class="vh">, ${s.words}</span>` : nothing}</span>
-      ${hasRange ? html`<span class="kit-sensor-range">${sensorText('min')} ${sensorNumber(r, r.min)} · ${sensorText('max')} ${sensorNumber(r, r.max)}${r.unit ? ` ${r.unit}` : ''}</span>` : nothing}
+      ${hasRange ? html`<span class="kit-sensor-range">${sensorText('min')} ${sensorNumber(r, r.min)} · ${sensorText('max')} ${sensorNumber(r, r.max)}${r.unit ? ` ${unitText(r.unit)}` : ''}</span>` : nothing}
       ${r.trend ? html`<svg class="kit-sensor-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><path class="area" d=${p.area}></path><path class="line" d=${p.line}></path></svg>` : nothing}
     </div>`;
   }

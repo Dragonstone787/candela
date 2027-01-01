@@ -41,8 +41,9 @@ as soon as it lights them. The [notes on single devices](device-notes.md#fan-hub
 ## Pumps
 
 The simplest setup is one speed all the time, which you set with **Fixed**. If your pump is plugged into a
-fan header on the motherboard, name that header "Pump". Candela then treats it as a pump: it never stops it or runs it
-below 50 %, offers the pump presets, and goes back to 100 % when you quit.
+fan header on the motherboard, choose **Pump** under **Connected here** in the header's **Advanced** settings. A name
+with "Pump" in it does the same. Candela then treats it as a pump: it never stops it or runs it below 50 %, offers the
+pump presets, and goes back to 100 % when you quit. A header the board itself names a pump's always stays one.
 
 ## What Candela does when something goes wrong
 
@@ -66,7 +67,8 @@ If Candela crashes or hangs for a minute, a second small process takes over. It 
 the graphics card back and runs all others at full speed. A few devices can't be rescued like this yet, and the log says
 which.
 
-If you want a message when a fan or pump stops, set up an [alert](alerts.md).
+On the Devices page a hub's row then says how many of its fans stand still, and fans that turn at very different
+speeds show their range instead of one average. If you want a message when a fan or pump stops, set up an [alert](alerts.md).
 
 After you import a setup or a profile from a file, its fans run at least as fast as **Balanced** at first, and the page
 shows **From a file, not kept yet**. Look through the speeds and press **Keep**.
@@ -74,6 +76,10 @@ shows **From a file, not kept yet**. Look through the speeds and press **Keep**.
 ## A fan is missing, or can't be set
 
 For a hub, first tell Candela on the hub's **LED layout** tab how many fans are on each port.
+
+A controller with saved fan settings that Candela can't find or open stays on the page with **Not found** and its fans
+by name. **Reconnect** tries again. The alert **A fan or pump can’t be controlled** covers it too. If you took the
+device out for good, **Forget** deletes its fan settings, and the group and the alert go away.
 
 Fans on the motherboard need two switches on the **Modules** page, **Motherboard fans** and **Experimental drivers**. On
 Windows they also need [PawnIO and administrator rights](install-windows.md#give-candela-administrator-rights), on Linux

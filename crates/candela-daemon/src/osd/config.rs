@@ -440,6 +440,7 @@ impl Background {
                 EdgeKind::Outline => candela_osd::Edge::Outline,
                 EdgeKind::Shadow => candela_osd::Edge::Shadow,
             },
+            behind: 0,
         }
     }
 }

@@ -512,3 +512,27 @@ fn a_step_that_starts_before_the_range_has_all_its_values() {
     svc.close();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A folder that can't be opened at the start is tried again until it can: then
+/// the history logs and the games' records are kept there, without a restart.
+#[test]
+fn a_folder_that_cant_be_opened_at_the_start_is_tried_again() {
+    let dir = temp_dir("again");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let folder = dir.join("history");
+    // A file where the folder should be.
+    std::fs::write(&folder, b"x").expect("file");
+    let state = AppState::new(Config::default(), dir.join("config.json"), crate::config::Overrides::default());
+    assert!(!start(&state, folder.clone(), Duration::from_millis(20)));
+    assert!(!state.history.is_open());
+    assert!(state.history.status().error.is_some());
+    std::fs::remove_file(&folder).expect("remove");
+    let until = Instant::now() + Duration::from_secs(10);
+    while !state.history.is_open() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(state.history.is_open(), "opened once it can be");
+    assert!(state.history.status().error.is_none());
+    state.shutdown.store(true, Ordering::SeqCst);
+    let _ = std::fs::remove_dir_all(&dir);
+}

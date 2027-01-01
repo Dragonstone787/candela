@@ -283,6 +283,13 @@ pub trait LcdDevice: Send {
         None
     }
 
+    /// The panel is an OLED, whose pixels wear where the same picture stands for
+    /// long: the service moves and dims a still dashboard on it (unless the driver
+    /// protects it itself).
+    fn oled(&self) -> bool {
+        false
+    }
+
     /// Values the device reports, such as an AIO's coolant temperature, as
     /// `(signal name, value)`. Empty when it reports none.
     fn readings(&self) -> Vec<(String, f32)> {

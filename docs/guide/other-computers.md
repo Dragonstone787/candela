@@ -7,7 +7,8 @@ once.
 
 1. On the PC with Candela, go to **Settings › Connections**. Set **Website address** to `0.0.0.0:7733` and restart
    Candela when the page asks for it. If Candela can't use that address when it starts, it runs on this PC only and
-   says so.
+   says so. It tries again every 15 seconds and takes the address as soon as it is there, after Wi-Fi came up, say. If you
+   change the address meanwhile, it stops trying the old one, and the new one counts once Candela starts again.
 2. If Windows asks about the network, allow private networks.
 3. For a phone, click **Pair a phone** on the PC and scan the code with the phone's camera. On another computer, open
    the PC's address in the browser, for example `http://192.168.1.20:7733`, and type the **Pairing code** from the same

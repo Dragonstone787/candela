@@ -401,6 +401,17 @@ async fn the_tray_shows_the_temperatures_there_are() {
     assert_eq!(app.get("/api/status").await["tray"], json!({"temps": true, "icon": true}));
     let saved = crate::config::Config::load(&app.dir.join("config.json")).unwrap();
     assert_eq!(saved.tray_temps.icon.as_deref(), Some("gpu.temp"));
+    // In the interface's language, with its decimal comma; the API's label stays.
+    lock(&app.state.config).appearance.language = "de".into();
+    lock(&app.state.signals).set("aio.coolant_temp", 30.4);
+    let (status, v) = app.send("PUT", "/api/tray", json!({"icon": "coolant", "sensors": ["cpu.temp", "coolant"]})).await;
+    assert_eq!(status, OK, "{v}");
+    assert_eq!(v["lines"][0], "CPU 62 °C", "{v}");
+    assert!(v["lines"][1].as_str().unwrap().starts_with("Kühlmittel "), "{v}");
+    assert_eq!(v["icon_value"]["label"], "Kühlmittel");
+    let shown = app.get("/api/quick?sensors=coolant").await;
+    assert_eq!(shown["sensors"][0]["label"], "Coolant", "{shown}");
+    lock(&app.state.config).appearance.language = "en".into();
     let (status, v) = app.send("PUT", "/api/tray", json!({"tooltip": false, "icon": null})).await;
     assert_eq!(status, OK, "{v}");
     assert_eq!(v["lines"], json!([]));

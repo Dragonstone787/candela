@@ -12,11 +12,11 @@
       "max_width": 0.3 },
     { "type": "text", "group": "Clock", "text": "{date}", "pos": [0.03, 0.88], "size": 0.085, "align": "left",
       "max_width": 0.3, "color": "text/78" },
-    { "type": "text", "text": "CPU", "pos": [0.8, 0.6], "size": 0.075, "align": "right",
+    { "type": "text", "group": "CPU", "text": "CPU", "pos": [0.8, 0.6], "size": 0.075, "align": "right",
       "color": "text/75" },
     { "type": "value", "group": "CPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "cpu.temp", "pos": [0.8, 0.79], "size": 0.22, "max_width": 0.15, "unit": "°",
       "align": "right" },
-    { "type": "text", "text": "GPU", "pos": [0.97, 0.6], "size": 0.075, "align": "right",
+    { "type": "text", "group": "GPU", "text": "GPU", "pos": [0.97, 0.6], "size": 0.075, "align": "right",
       "color": "text/75" },
     { "type": "value", "group": "GPU", "thresholds": [ { "above": 80, "color": "warn" }, { "above": 90, "color": "critical" } ], "value": "gpu.temp", "pos": [0.97, 0.79], "size": 0.22, "max_width": 0.15, "unit": "°",
       "align": "right" }

@@ -1,5 +1,5 @@
 // @ts-check
-// Home's edit mode (docs/design/ui-plan.md, 4.3), loaded when Edit or "+ New"
+// Home's edit mode (docs/develop/website.md, "Home"), loaded when Edit or "+ New"
 // is pressed: the edit bar (the dashboard's name, Undo and Redo, Add a section,
 // Load default, the tab's menu, Cancel and Done), each section's title and menu, each card's
 // tools (a handle to drag it or pick it up with the keyboard, move earlier and

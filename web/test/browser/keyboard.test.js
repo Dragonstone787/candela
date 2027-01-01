@@ -138,6 +138,19 @@ describe('hotkeys', { skip }, () => {
     await end();
   });
 
+  test('a number pad’s digit whose key with Num Lock off is another hotkey’s works with Num Lock on only, and says so', async () => {
+    const { page, end } = await site({ hotkeys: [{ key: 'Ctrl+End', do: { action: 'lighting_toggle' } }] });
+    await page.getByRole('button', { name: 'New hotkey' }).click();
+    await does(page, 'Next cooling profile');
+    const field = page.locator('dialog[open] .kit-hotkey-key');
+    await field.click();
+    await page.keyboard.press('Control+Numpad1');
+    await keyIs(page, 'Ctrl+Num1');
+    await until(page, () => !!document.querySelector('dialog[open] cd-note[data-role="hk-num-lock"]'));
+    assert.match(await page.locator('dialog[open] cd-note[data-role="hk-num-lock"]').getAttribute('text') ?? '', /^Only with Num Lock on: with it off, this key is Ctrl\+End, the key for “.+”\.$/);
+    await end();
+  });
+
   test('a key is recorded by its place, says what it costs, and takes it over only when saved', async () => {
     const { page, svc, sent, end } = await site({ hotkeys: [{ key: 'Ctrl+Alt+L', do: { action: 'lighting_toggle' } }] });
     await page.getByRole('button', { name: 'New hotkey' }).click();
@@ -458,13 +471,15 @@ describe('hotkeys', { skip }, () => {
   });
 
   test('a press of the back button with Ctrl held is recorded, and the browser doesn’t go back for it', async () => {
-    const { page, sent, end } = await site();
+    const { page, sent, end } = await site({ admin: false });
     // Somewhere to go back to.
     await page.goto(`${h.url}/#/keyboard/keys`);
     await page.goto(`${h.url}/#/keyboard`);
     await until(page, () => !!document.querySelector('cd-keyboard-hotkeys cd-mousemap'));
     await page.getByRole('button', { name: 'New hotkey' }).click();
     await does(page, 'Hold to talk');
+    // Without administrator rights it says what happens over a window that has them.
+    assert.match(await page.locator('dialog[open] cd-select[label="What it does"]').getAttribute('help') ?? '', /without administrator rights: .* the next one mutes it\.$/);
     const field = page.locator('dialog[open] .kit-hotkey-key');
     await field.click();
     assert.equal(await field.getAttribute('aria-pressed'), 'true');

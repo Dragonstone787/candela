@@ -166,16 +166,19 @@ const LEFT_OUT: &[(u8, &str)] = &[
     (47, "it needs report 0x30, which isn't described"),
 ];
 
+/// Nothing hands the light back at stop (section 7.D).
+const STAYS_OFF: &str = "Its light stays off when Candela stops, until the monitor was without power once.";
+
 /// The layout and the model's name for a version (section 7.D); `None`: no answer.
 fn choose(version: Option<u8>) -> Result<(Layout, String), String> {
     let Some(v) = version else {
-        return Ok((Layout::Old, "monitor (older layout, no version)".into()));
+        return Ok((Layout::Old, "monitor".into()));
     };
     if let Some(&(_, leds, reversed, model)) = MODELS.iter().find(|m| m.0 == v) {
         return Ok((Layout::New { leds, reversed }, model.into()));
     }
     if OLD_VERSIONS.contains(&v) {
-        return Ok((Layout::Old, format!("monitor (older layout, version {v})")));
+        return Ok((Layout::Old, "monitor".into()));
     }
     let why = LEFT_OUT
         .iter()
@@ -316,7 +319,6 @@ impl<I: HidIo> Port<I> {
 struct Monitor<I> {
     port: Port<I>,
     layout: Layout,
-    version: Option<u8>,
     info: DeviceInfo,
     zones: [ZoneInfo; 1],
     /// A frame went out since the start: the last black may follow.
@@ -334,10 +336,14 @@ impl<I: HidIo> Monitor<I> {
         let (layout, model) = choose(version).inspect_err(warn)?;
         port.layout = Some(layout);
         info.name = format!("{VENDOR} {model}");
+        // Among the technical facts (as its firmware), not in its name.
+        info.firmware = Some(match version {
+            Some(v) => format!("layout version {v}"),
+            None => "older layout, no version".into(),
+        });
         Ok(Self {
             port,
             layout,
-            version,
             info,
             zones: [ZoneInfo::new("Light", layout.leds(), ZoneLayout::Linear)],
             lit: false,
@@ -355,11 +361,7 @@ impl<I: HidIo> Device for Monitor<I> {
     }
 
     fn capabilities(&self) -> Capabilities {
-        let layout = match self.version {
-            Some(v) => format!("Layout version {v}."),
-            None => "No layout version: the older layout.".into(),
-        };
-        Capabilities::live(MAX_FPS).with_note("Untested.").with_note(layout)
+        Capabilities::live(MAX_FPS).with_note("Untested.").with_note(STAYS_OFF)
     }
 
     /// Nothing to send (section 7.D).
@@ -551,13 +553,17 @@ mod tests {
     fn without_an_answer_the_older_layout_gets_the_golden_report() {
         let (mock, mut d) = opened(None);
         assert_eq!(d.layout, Layout::Old);
-        assert!(d.capabilities().notes.iter().any(|n| n.contains("older layout")));
+        assert_eq!(d.info.name, format!("{VENDOR} monitor"));
+        assert_eq!(d.info.firmware.as_deref(), Some("older layout, no version"));
+        assert!(d.capabilities().notes.iter().any(|n| n == STAYS_OFF));
         d.write_frame(&[Rgb::new(0x00, 0x40, 0x80); 9]).unwrap();
         assert_eq!(mock.features(), [gd4()]);
         // The versions of the older layout too.
         for v in OLD_VERSIONS {
             let (_, d) = opened(Some(&format!("01 5A 00 {v:02X}")));
             assert_eq!((d.layout, d.total_leds()), (Layout::Old, 9));
+            assert_eq!(d.info.name, format!("{VENDOR} monitor"));
+            assert_eq!(d.info.firmware, Some(format!("layout version {v}")));
         }
     }
 
@@ -569,7 +575,8 @@ mod tests {
         for (answer, longest) in [(None, NEW_LEN), (Some("01 5A 00 03"), NEW_LEN), (None, 256)] {
             let (mock, io) = answering(answer);
             let mut d = Monitor::open(Windows(io, longest), test_info(DRIVER)).unwrap();
-            assert_eq!((d.layout, d.version), (Layout::Old, answer.map(|_| 3)));
+            let firmware = answer.map_or("older layout, no version", |_| "layout version 3");
+            assert_eq!((d.layout, d.info.firmware.as_deref()), (Layout::Old, Some(firmware)));
             assert_eq!(mock.writes(), [packet("01 B0", QUERY_LEN)]);
             d.write_frame(&[Rgb::new(0x00, 0x40, 0x80); 9]).unwrap();
             d.stop().unwrap();
@@ -594,7 +601,8 @@ mod tests {
         for &(v, leds, reversed, _) in MODELS {
             let (_, d) = opened(Some(&format!("01 5A 7F {v:02X}")));
             assert_eq!(d.layout, Layout::New { leds, reversed }, "version {v}");
-            assert!(d.capabilities().notes.contains(&format!("Layout version {v}.")));
+            assert_eq!(d.info.firmware, Some(format!("layout version {v}")));
+            assert!(d.capabilities().notes.iter().any(|n| n == STAYS_OFF));
         }
         assert_eq!(MODELS.len(), 27);
         assert!(MODELS.iter().all(|m| (7..=SLOTS).contains(&m.1)));

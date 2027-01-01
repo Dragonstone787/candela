@@ -1210,9 +1210,10 @@ mod tests {
         assert_eq!(outputs["gain.db"], json!({ "min": -30.0, "max": 12.0, "step": 0.5, "unit": "dB" }));
         assert_eq!(outputs["eq.gain_db"], json!({ "min": -12.0, "max": 12.0, "step": 0.5, "unit": "dB" }));
         assert_eq!(outputs["eq.hz"], tidy(&limits)["eq.hz"]);
-        // And the gain, which an output has last (a microphone's is the input
-        // gain, first).
-        assert_eq!(outputs.as_object().unwrap().len(), limits.len() + 1);
+        // And the two gains, which an output has before the equaliser and last (a
+        // microphone's is the input gain, first).
+        assert_eq!(outputs["pre_gain.db"], outputs["gain.db"]);
+        assert_eq!(outputs.as_object().unwrap().len(), limits.len() + 2);
         assert!(limits.contains_key("input_gain.db") && !limits.contains_key("gain.db"));
     }
 

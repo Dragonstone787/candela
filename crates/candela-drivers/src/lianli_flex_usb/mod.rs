@@ -473,11 +473,6 @@ impl<I: HidIo> Device for FlexFans<I> {
         if model.streams && model.family == lianli_wireless::Family::SlFlex {
             caps = caps.with_note("Very bright colours are dimmed a little, to limit the current.");
         }
-        if model.streams && self.status.follows_board {
-            caps = caps.with_note(
-                "Its lighting follows the motherboard: turn that off in L-Connect to see Candela's colours.",
-            );
-        }
         caps
     }
 
@@ -526,8 +521,10 @@ impl<I: HidIo> Device for FlexFans<I> {
         self.show()
     }
 
+    /// As the newest status says, so the one about the motherboard goes once sync is off.
     fn warning(&self) -> Option<String> {
-        self.silent().map(String::from)
+        let follows = self.opened.model().streams && self.status.follows_board;
+        self.silent().or(follows.then_some(lianli_wireless::MB_LIGHT)).map(String::from)
     }
 
     fn fan_channels(&self) -> Vec<FanChannel> {

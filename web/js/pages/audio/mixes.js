@@ -6,7 +6,7 @@
 // microphone after its effects, so every app recording it (OBS, Discord, a
 // browser) gets voice and mix. No driver.
 //
-// Its parts stand in the overview's rows (pages/audio.js, ui-plan 8.12), in
+// Its parts stand in the overview's rows (pages/audio.js), in
 // the columns the page shares, their explanations behind "?":
 //
 // - Add channel, in the Programs head: a window with the programs that have

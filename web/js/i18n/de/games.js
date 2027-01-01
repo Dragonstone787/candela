@@ -692,6 +692,8 @@ export default {
     ignoring: 'gesendete Daten werden ignoriert: {process} läuft nicht',
     noPush: 'seit {n} s keine Daten: Ist das Spiel so eingerichtet, dass es an {path} sendet?',
     noUdp: 'seit {n} s keine Datagramme an {address}',
+    waitingUdp: 'wartet, bis {process} läuft, und hört dann auf {address}',
+    udpTaken: 'ein anderes Programm hört auf {address}: Nur eines der beiden bekommt die Daten des Spiels und muss sie an das andere weitergeben (neuer Versuch läuft)',
     noLines: 'seit {n} s keine neuen Zeilen in {file}',
     noScript: 'das Skript läuft, hat aber seit {n} s keine Daten gesendet',
     exited: 'das Skript endete ({status}) nach {n} s; Neustart in {again} s',

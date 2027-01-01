@@ -34,7 +34,7 @@ use super::detect::{self, Found, Identity, Probe};
 use super::gate::Writes;
 use super::device::{self, Backend, ChipInfo, Failure, HeaderNow, Snapshot, TakeResult, Watch};
 use super::headers::{self, Header};
-use super::lpc::{Engine, HOLD_WAIT, Lpc, LpcError};
+use super::lpc::{BOARD_KEEPS, DENIED, Engine, HOLD_WAIT, Lpc, LpcError};
 use super::read::{self, Presence, Round};
 use super::records::{Record, RecordFile, Saved};
 use super::rescue::{self, Recovered};
@@ -252,7 +252,8 @@ impl ChipState {
         }
         out.extend(self.notes.iter().cloned());
         if let Some(why) = &self.stopped {
-            out.push(format!("No longer read: {why}"));
+            // A refused port says what it means by itself.
+            out.push(if why.starts_with(DENIED) { why.clone() } else { format!("No longer read: {why}") });
         }
         out
     }
@@ -467,6 +468,11 @@ impl Board {
                     }
                     continue;
                 }
+                Err(e @ LpcError::Denied(_)) => {
+                    let taken = !self.kept.is_empty();
+                    notes.push(if taken { format!("{e}.") } else { format!("{e}. {BOARD_KEEPS}") });
+                    continue;
+                }
                 Err(e) => {
                     busy |= matches!(e, LpcError::Busy);
                     notes.push(format!("0x{port:02X}: {e}"));
@@ -545,6 +551,10 @@ impl Board {
                     chips.push(state);
                 }
                 Ok(Err(why)) => notes.push(format!("{} at 0x{port:02X}: {why}", found.chip.name)),
+                Err(e @ LpcError::Denied(_)) => {
+                    let taken = self.kept.keys().any(|(id, base, _)| *id == found.id && *base == found.base);
+                    notes.push(if taken { format!("{e}.") } else { format!("{e}. {BOARD_KEEPS}") });
+                }
                 Err(e) => {
                     busy |= matches!(e, LpcError::Busy);
                     notes.push(format!("{} at 0x{port:02X}: {e}", found.chip.name));
@@ -764,9 +774,13 @@ impl Board {
                 | LpcError::TakenBack,
             ) => {}
             Err(LpcError::Wrong(why)) => self.wrong_answer(ci, why),
-            Err(e @ (LpcError::Denied(_) | LpcError::Refused(_))) => {
-                self.stop_chip(ci, e.to_string())
+            Err(e @ LpcError::Denied(_)) => {
+                let key = self.chips[ci].key();
+                let taken = self.kept.keys().any(|(id, base, _)| *id == key.1 && *base == self.chips[ci].found.base);
+                let why = if taken { format!("{e}.") } else { format!("{e}. {BOARD_KEEPS}") };
+                self.stop_chip(ci, why)
             }
+            Err(e @ LpcError::Refused(_)) => self.stop_chip(ci, e.to_string()),
         }
     }
 

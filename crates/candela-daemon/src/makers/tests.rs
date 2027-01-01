@@ -768,6 +768,8 @@ fn new_firmware_is_offered_waits_and_is_skipped() {
     let cannot: Vec<&Value> = v["versions"].as_array().unwrap().iter().map(|f| &f["cannot"]).collect();
     // (1.3.0 is the installed one and has no file.)
     assert_eq!(cannot, [&Value::Null, &json!("elsewhere"), &json!("elsewhere")]);
+    let older: Vec<&Value> = v["versions"].as_array().unwrap().iter().map(|f| &f["older"]).collect();
+    assert_eq!(older, [&json!(false), &json!(false), &json!(true)], "only 1.2.0 is a step back");
     lock(&state.config).experimental_drivers = false;
     assert_eq!(new_firmware(&app)["versions"][0]["cannot"], "experimental", "nobody vouches for the package");
     lock(&state.config).experimental_drivers = true;
@@ -919,6 +921,31 @@ fn an_update_that_was_cut_off_is_known_after_the_next_start() {
 }
 
 #[test]
+fn a_cut_off_update_of_a_device_that_is_gone_can_be_forgotten() {
+    let (hub, key) = (GitHub::new(), SecretKey::new().unwrap());
+    let app = app("forget-firmware", &hub);
+    let state = &app.state;
+    with_firmware(&app, &hub, &key, &versions_of(b"abc"), b"abc");
+    let dir = &state.makers.dir;
+    let note = json!({ "maker": "example", "product": "hub_mini", "name": "Hub Mini", "to": "1.4.0", "at": 1 });
+    let (path, file) = (dir.join("firmware-update-example-hub_mini.json"), dir.join("firmware-update-example-hub_mini.bin"));
+    std::fs::write(&path, note.to_string()).unwrap();
+    std::fs::write(&file, b"abc").unwrap();
+    state.makers.updates.load_again(dir);
+    let open = || firmware::view(state)["interrupted"].as_array().unwrap().len();
+    assert_eq!(open(), 1);
+    // Not while it is being updated.
+    state.makers.updates.pretend("example", "hub_mini");
+    assert!(firmware::forget_cut_off(state, "example", "hub_mini").unwrap_err().contains("runs now"));
+    state.makers.updates.pretend_done();
+    assert!(firmware::forget_cut_off(state, "example", "hub_pro").is_err(), "nothing of that one was cut off");
+    firmware::forget_cut_off(state, "example", "hub_mini").unwrap();
+    assert_eq!((open(), path.exists(), file.exists()), (0, false, false));
+    state.makers.updates.load_again(dir);
+    assert_eq!(open(), 0, "nor after the next start");
+}
+
+#[test]
 fn an_entry_that_cant_be_read_loses_neither_the_others_nor_their_packages() {
     let (hub, key) = (GitHub::new(), SecretKey::new().unwrap());
     hub.publish(REPO, "1.0.0", plain(&key, "1.0.0"));
@@ -946,4 +973,34 @@ fn an_entry_that_cant_be_read_loses_neither_the_others_nor_their_packages() {
     let none = Makers::load(&config);
     assert!(none.in_use(true).is_empty() && none.unsure);
     assert_eq!(asides(), 2);
+}
+
+/// An entry that ended stops only what comes after it: a package installed by its last
+/// day keeps its fans, one installed later doesn't, and one the list stops or blocks is
+/// stopped all the same.
+#[test]
+fn an_entry_that_ended_keeps_what_was_installed_before_it() {
+    let (own, key) = (SecretKey::new().unwrap(), SecretKey::new().unwrap());
+    let package = Package::open(&plain(&key, "1.0.0")).unwrap();
+    let (m, k) = (&package.manifest, package.key.as_str());
+    let open = |change: fn(&mut Value)| MakersList::open(&list(&own, &key, 1, change), &own.public()).unwrap();
+    let over = open(|e| e["until"] = json!("2026-01-31"));
+    // 2026-01-31 23:59:59 and the next second.
+    let (by, after) = (1_769_903_999, 1_769_904_000);
+    assert_eq!(standing(Some(&over), m, k, Some(by)), Standing::Verified);
+    assert_eq!(ended(Some(&over), m, k).as_deref(), Some("2026-01-31"), "for \"Verified until\"");
+    assert_eq!(standing(Some(&over), m, k, Some(after)), Standing::Unknown, "installed after it");
+    assert_eq!(standing(Some(&over), m, k, None), Standing::Unknown, "to be installed now");
+    let stopped = open(|e| {
+        e["until"] = json!("2026-01-31");
+        e["stopped"] = json!("its key leaked");
+    });
+    assert!(matches!(standing(Some(&stopped), m, k, Some(by)), Standing::Refused(_)));
+    let blocked = open(|e| {
+        e["until"] = json!("2026-01-31");
+        e["blocked"] = json!({ "1.0.0": "it burns fans" });
+    });
+    assert!(matches!(standing(Some(&blocked), m, k, Some(by)), Standing::Refused(_)));
+    // A running entry: no "Verified until".
+    assert_eq!(ended(Some(&open(|_| {})), m, k), None);
 }

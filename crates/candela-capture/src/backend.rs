@@ -44,6 +44,10 @@ pub struct Status {
     /// Whether Candela has the rights a capture needs (administrator on Windows,
     /// root on Linux).
     pub rights: Option<bool>,
+    /// The one command that gives Candela the rights it lacks, for a copy button
+    /// (Linux: read access to the usbmon devices until the next start).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
     /// The capture devices found (`/dev/usbmon2`); none on Windows.
     pub interfaces: Vec<String>,
     /// What is missing, in words.

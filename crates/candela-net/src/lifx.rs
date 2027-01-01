@@ -828,11 +828,11 @@ fn read_with(host: &str, port: u16, pace: Pace) -> Result<NetLight, String> {
 }
 
 /// Searches the network for LIFX lights for `wait`.
-pub(crate) fn discover(wait: Duration) -> Search {
-    search(&[(Ipv4Addr::BROADCAST, PORT).into()], wait)
+pub(crate) fn discover(wait: Duration, from: &[Ipv4Addr]) -> Search {
+    search(&[(Ipv4Addr::BROADCAST, PORT).into()], wait, from)
 }
 
-fn search(targets: &[SocketAddr], wait: Duration) -> Search {
+fn search(targets: &[SocketAddr], wait: Duration, from: &[Ipv4Addr]) -> Search {
     #[derive(Default)]
     struct Seen {
         at: Option<SocketAddr>,
@@ -840,7 +840,7 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
         name: Option<String>,
     }
     let mut out = Search::default();
-    let socket = match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
+    let socket = match crate::senders::Senders::bind(from) {
         Ok(s) => s,
         Err(e) => {
             out.notes
@@ -848,7 +848,7 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
             return out;
         }
     };
-    let _ = socket.set_broadcast(true);
+    socket.set_broadcast(true);
     let source = source();
     let mut seen: BTreeMap<Serial, Seen> = BTreeMap::new();
     let started = Instant::now();
@@ -860,12 +860,12 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
         if rounds < 3 && started.elapsed() >= every * rounds {
             if let Some(m) = message(None, source, REPLY, rounds as u8, GET_SERVICE, &[]) {
                 for t in targets {
-                    let _ = socket.send_to(&m, t);
+                    socket.send_to(&m, *t);
                 }
             }
             rounds += 1;
         }
-        let _ = socket.set_read_timeout(Some(Duration::from_millis(50)));
+        socket.set_read_timeout(Duration::from_millis(50));
         let Ok((n, from)) = socket.recv_from(&mut buf) else {
             continue;
         };
@@ -886,7 +886,7 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
                 (l.name.is_none(), GET_COLOUR),
             ] {
                 if missing && let Some(m) = message(Some(h.serial), source, 0, 0, kind, &[]) {
-                    let _ = socket.send_to(&m, from);
+                    socket.reply(&m, from);
                 }
             }
             continue;
@@ -1505,9 +1505,11 @@ mod tests {
         let source = include_str!("lifx.rs");
         let code = &source[..source.find("#[cfg(test)]").unwrap()];
         assert_eq!(code.matches(".send(&m)").count(), 1);
-        assert_eq!(code.matches(".send_to(&m,").count(), 2);
-        assert_eq!(code.matches(".send_to(").count(), 2);
-        assert_eq!(code.matches("socket.send").count(), 3);
+        assert_eq!(code.matches(".send_to(&m,").count(), 1);
+        assert_eq!(code.matches(".send_to(").count(), 1);
+        assert_eq!(code.matches(".reply(&m,").count(), 1);
+        assert_eq!(code.matches(".reply(").count(), 1);
+        assert_eq!(code.matches("socket.send").count(), 2);
     }
 
     #[test]
@@ -1944,7 +1946,7 @@ mod tests {
             let f = fake(number, (3, 90), (1, 1));
             assert!(read_with("127.0.0.1", f.port, FAST).is_err());
             let to = SocketAddr::from(([127, 0, 0, 1], f.port));
-            let s = search(&[to], Duration::from_millis(400));
+            let s = search(&[to], Duration::from_millis(400), &[]);
             assert!(s.found.is_empty() && s.notes.len() == 1, "{s:?}");
             let log = &f.state.lock().unwrap().log;
             assert!(
@@ -1955,7 +1957,7 @@ mod tests {
         }
         let f = fake(32, (3, 90), (8, 1));
         let to = SocketAddr::from(([127, 0, 0, 1], f.port));
-        let s = search(&[to], Duration::from_millis(400));
+        let s = search(&[to], Duration::from_millis(400), &[]);
         assert_eq!(s.found.len(), 1, "{s:?}");
         let l = &s.found[0];
         assert_eq!(
@@ -1984,7 +1986,7 @@ mod tests {
                 }
             }
         });
-        let s = search(&[to], Duration::from_millis(400));
+        let s = search(&[to], Duration::from_millis(400), &[]);
         assert_eq!(s.found.len(), crate::MAX_FOUND);
     }
 

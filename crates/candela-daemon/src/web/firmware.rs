@@ -49,3 +49,19 @@ pub(super) async fn install(State(s): St, peer: Option<Peer>, ApiJson(b): ApiJso
     blocking(move || firmware::install(&st, &b.maker, &b.product, &b.version)).await?.map_err(ApiError::bad)?;
     list(State(s)).await
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Forget {
+    maker: String,
+    product: String,
+}
+
+/// `POST /api/firmware/forget` with `{"maker": …, "product": …}`: the device of an
+/// update that was cut off isn't here any more; its note and kept file go.
+pub(super) async fn forget(State(s): St, peer: Option<Peer>, ApiJson(b): ApiJson<Forget>) -> ApiResult {
+    from_this_pc(peer)?;
+    let st = Arc::clone(&s);
+    blocking(move || firmware::forget_cut_off(&st, &b.maker, &b.product)).await?.map_err(ApiError::bad)?;
+    list(State(s)).await
+}

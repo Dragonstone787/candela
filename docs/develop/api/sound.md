@@ -20,6 +20,10 @@ Each source is `{"kind": …}`, and several are mixed into one sound:
   it every few seconds. With nothing else chosen, `capture.state` is `lost` then, with `error` "… isn't running; waiting
   for it".
 
+A source that can't be opened while others are (a microphone another program holds for itself) is named in
+`capture.notes`. Candela tries it again after 30 seconds, then every five minutes, and at once when a device comes, goes
+or becomes the default. The sources that work are opened anew only once it opens.
+
 An audio layer can have a `source` of its own. It is listened to apart and published as `audio.src.<tag>.level`,
 `.beat`, `.band.0` …, with the global names after `audio.`. `<tag>` is eight hex digits of the source's key, the same
 for the same device or app. At most four such sources listen at once. Input devices for layers need
@@ -105,15 +109,15 @@ With the key of `media.art` the answer may be kept for good (`Cache-Control: pri
 Without it, or with another key, it is the cover now and isn't kept (`no-store`). The picture is made once per song.
 Nothing is ever fetched from the internet: Candela only has the picture the app hands the media session.
 
-`GET /api/audio/devices[?inputs=true]` says what there is to listen to, with levels:
+`GET /api/audio/devices[?inputs=true][&input=<id>]` says what there is to listen to, with levels:
 
 ```json
 { "supported": true, "error": null, "this_pc": true, "app_capture": true,
-  "outputs": [ { "id": "{0.0.0.00000000}.{…}", "name": "Speakers (Realtek(R) Audio)", "default": true, "linked": null },
-               { "id": "{0.0.0.00000000}.{…}", "name": "Headset Earphone (Arctis Nova 7)", "default": false,
+  "outputs": [ { "id": "{0.0.0.00000000}.{…}", "name": "Speakers (Realtek(R) Audio)", "default": true, "bluetooth": false, "linked": null },
+               { "id": "{0.0.0.00000000}.{…}", "name": "Headset Earphone (Arctis Nova 7)", "default": false, "bluetooth": false,
                  "linked": { "id": "steelseries:2202:…", "name": "Arctis Nova 7", "kind": "headset",
                              "battery": { "percent": 80, "charging": false }, "by": "usb_id" } } ],
-  "inputs": [ { "id": "{0.0.1.00000000}.{…}", "name": "Microphone (USB Audio)", "default": true, "linked": null } ],
+  "inputs": [ { "id": "{0.0.1.00000000}.{…}", "name": "Microphone (USB Audio)", "default": true, "bluetooth": false, "linked": null } ],
   "apps": [ { "exe": "spotify.exe", "name": "Spotify", "playing": true } ],
   "levels": { "output:{0.0.0.00000000}.{…}": 0.71, "app:spotify.exe": 0.64 },
   "inputs_measured": false, "meter_range_db": 60 }
@@ -123,14 +127,16 @@ Nothing is ever fetched from the internet: Candela only has the picture the app 
   20 times a second. It stops 3 s after the last ask. The first ask waits up to 1.5 s for the list (409 if it isn't
   there yet).
 - `levels`: 0..1 on a 60 dB scale, by source key (`output:<id>`, `input:<id>`, `app:<exe>`). Those of outputs and apps
-  come from the system's own meters, and nothing is recorded. Those of inputs come only with `inputs=true` from this PC,
-  because measuring opens them and Windows shows the microphone in use meanwhile.
+  come from the system's own meters, and nothing is recorded. Those of inputs come only from this PC, because measuring
+  opens them and Windows shows the microphone in use meanwhile: `input=<id>` measures that one, and `inputs=true` all
+  but those on Bluetooth (`bluetooth: true`), because opening a Bluetooth headset's microphone switches the headset to
+  its call sound. `inputs_measured` says whether any input was measured.
 - `apps`: the apps with sound open on an output device, by program file, without system sounds. Other computers get
   `apps: []` and `levels: {}` (`this_pc: false`).
 - `supported: false`, with `error`, where devices can't be listed. That is so on Linux, where `GET /api/audio/apps`
   lists the outputs and inputs (see "Programs, ChatMix and game profiles").
 - `linked`: the Candela device (`GET /api/devices`) the sound device belongs to, or null. It has the device's `id`,
-  `name`, `kind`, `battery` (as last read, or null) and `by`, how the two were matched:
+  `name`, `kind`, `battery` (as last read, or null; `{ "percent": null, "charging": true }` while it charges at a level that can't be told) and `by`, how the two were matched:
   - `usb_port`: both hang on the same USB device (Linux, from sysfs: the sound card's `sysfs.path` and the HID
     interface's).
   - `usb_id`: exactly one running device has the sound device's USB vendor and product id. On Windows they come from the

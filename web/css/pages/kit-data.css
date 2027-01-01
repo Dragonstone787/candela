@@ -1,5 +1,5 @@
 /* The kit page's composed example (#/kit): its components together as the
-   dashboard places them (docs/design/ui-plan.md, 4.2): two columns for each
+   dashboard places them (docs/develop/website.md, "Home"): two columns for each
    360 px track, rows of 84 px, 16 px apart, and each card giving its component
    a definite height to fill. A page's own layout, so it sits in the pages layer. */
 

@@ -471,6 +471,9 @@ fn firmware(folder: &Path, key: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `list` names the entries that end within this many days.
+const ENDING_WITHIN: i64 = 60;
+
 fn list(file: &Path, key: &Path) -> Result<(), String> {
     let bytes = read(file)?;
     let list: MakersList = serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -480,5 +483,13 @@ fn list(file: &Path, key: &Path) -> Result<(), String> {
     MakersList::open(&out, &key.public())?;
     write(Path::new("makers.candela-list"), &out)?;
     println!("makers.candela-list is ready: version {}, {} manufacturers.", list.version, list.makers.len());
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    for (e, left) in list.ending(&candela_maker::list::day_of(now), ENDING_WITHIN) {
+        match left {
+            ..0 => println!("{} ({}) ended on {}: renew it.", e.name, e.id, e.until),
+            0 => println!("{} ({}) ends today: renew it.", e.name, e.id),
+            _ => println!("{} ({}) ends on {}, in {left} days: renew it.", e.name, e.id, e.until),
+        }
+    }
     Ok(())
 }

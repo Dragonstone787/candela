@@ -130,7 +130,7 @@ export function versionsSheet() {
   const l = versions.value;
   const failed = versions.failed.value;
   if (!l) {
-    return failed ? html`<cd-note tone="bad" text=${t('couldnt', { why: failed })}></cd-note>`
+    return failed ? html`<cd-note tone=${versions.refused.value ? '' : 'bad'} text=${versions.refused.value ? failed : t('couldnt', { why: failed })}></cd-note>`
       : html`<p class="settings-muted" role="status">${t('loading')}</p>`;
   }
   const list = /** @type {Entry[]} */ (Array.isArray(l.versions) ? l.versions.filter(isObj) : []);

@@ -143,7 +143,7 @@ const NOT_STOPPED: Text = [
 /// Restart while a screen's memory is written: the service ends once it is.
 const RESTARTS_AFTER_WRITE: Text = [
     "Candela Service is writing a screen's memory. It restarts once that is done, in at most {n} minutes.",
-    "Der Candela-Dienst schreibt gerade den Speicher eines Bildschirms. Er startet neu, sobald das fertig ist, in höchstens {n} Minuten.",
+    "Der Candela-Dienst schreibt gerade den Speicher eines Displays. Er startet neu, sobald das fertig ist, in höchstens {n} Minuten.",
     "Le service Candela écrit la mémoire d’un écran. Il redémarre dès que c’est fini, dans {n}\u{a0}minutes au plus.",
     "El servicio de Candela está escribiendo la memoria de una pantalla. Se reinicia en cuanto termine, en {n} minutos como máximo.",
     "O serviço do Candela está gravando a memória de uma tela. Ele reinicia assim que terminar, em no máximo {n} minutos.",

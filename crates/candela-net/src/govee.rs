@@ -380,23 +380,23 @@ fn read_with(listener: &Listener, host: &str, scan_port: u16) -> Result<NetLight
 
 /// Searches the network for Govee lights for `wait` (multicast, as the guide asks,
 /// and broadcast for networks that drop multicast).
-pub fn discover(wait: Duration) -> Result<Vec<NetLight>, String> {
+pub fn discover(wait: Duration, from: &[Ipv4Addr]) -> Result<Vec<NetLight>, String> {
     let listener = Listener::shared()?;
     let targets = [
         SocketAddr::from((GROUP, SCAN_PORT)),
         SocketAddr::from((Ipv4Addr::BROADCAST, SCAN_PORT)),
     ];
-    Ok(search(&listener, &targets, wait))
+    Ok(search(&listener, &targets, wait, from))
 }
 
-fn search(listener: &Listener, targets: &[SocketAddr], wait: Duration) -> Vec<NetLight> {
+fn search(listener: &Listener, targets: &[SocketAddr], wait: Duration, from: &[Ipv4Addr]) -> Vec<NetLight> {
     let since = Instant::now();
-    if let Ok(socket) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
-        let _ = socket.set_broadcast(true);
-        let _ = socket.set_multicast_ttl_v4(1);
+    if let Ok(socket) = crate::senders::Senders::bind(from) {
+        socket.set_broadcast(true);
+        socket.set_multicast_ttl_v4(1);
         for round in 0..2 {
             for t in targets {
-                let _ = socket.send_to(&scan_message(), t);
+                socket.send_to(&scan_message(), *t);
             }
             if round == 0 {
                 std::thread::sleep(wait / 3);
@@ -1018,6 +1018,7 @@ mod tests {
             &l,
             &[SocketAddr::from(([127, 0, 0, 1], fake.port))],
             Duration::from_millis(300),
+            &[],
         );
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].host, "127.0.0.1");

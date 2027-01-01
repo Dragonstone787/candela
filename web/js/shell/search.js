@@ -1,5 +1,5 @@
 // @ts-check
-// Search (docs/design/ui-plan.md, 3.3): Ctrl+F, Ctrl+K or the search button opens the
+// Search (docs/develop/website-frame.md, "Search"): Ctrl+F, Ctrl+K or the search button opens the
 // command palette (shell/palette.js, loaded then, or ahead when the search
 // button is pointed at). What it finds comes from search providers, each
 // giving the items it already has; the shell gives the pages (and their tabs),
@@ -18,7 +18,8 @@
 // each time the palette opens, so it can read what is current; a function's
 // module loads only then. An item (SearchItem below) opens an address (`href`),
 // optionally scrolling an element of the page into view and flashing it
-// (`reveal`: its id), or runs something (`run`).
+// (`reveal`: its id), or runs something (`run`). `copy`: a value its Copy
+// button (and Ctrl+C while it is the chosen one) copies, a reading's.
 //
 // `G` then a letter opens a page (shell/pages.js: `G C` is Cooling), and `?` lists the
 // window's shortcuts (shell/shortcuts.js), outside text fields. Ctrl+F is search's
@@ -34,15 +35,15 @@ import { t } from './words.js';
  * What search finds. `id` (for the recent picks) defaults to its address or
  * title; `group` comes from its provider.
  * @typedef {{ id?: string, title: string, sub?: string, keywords?: string[], icon?: string, href?: string,
- *   reveal?: string, run?: () => unknown, shortcut?: string, group?: string }} SearchItem
+ *   reveal?: string, run?: () => unknown, shortcut?: string, group?: string, copy?: string }} SearchItem
  */
 /**
  * @typedef {{ id: string, group: string, label?: string,
  *   items: SearchItem[] | (() => SearchItem[] | Promise<SearchItem[]>) }} SearchProvider
  */
 
-/** The groups results come in, in this order; a provider may add another (`label`). */
-export const GROUPS = ['pages', 'devices', 'sensors', 'settings', 'actions'];
+/** The groups results come in; a provider may add another (`label`). */
+export const GROUPS = ['pages', 'devices', 'sensors', 'settings', 'actions', 'best'];
 
 /** @type {Map<string, SearchProvider>} */
 const providers = new Map();
@@ -93,6 +94,21 @@ export function collectItems(more) {
     } else now.push(...tag(got));
   }
   return now;
+}
+
+/**
+ * Results as they show, from the hits best first (lib/search.js find): the best
+ * one alone on top ("Best result", chosen at first), then the groups, each where
+ * its best hit ranks, at most `per` in each.
+ * @param {SearchItem[]} hits
+ * @param {number} [per]
+ * @returns {{ group: string, items: SearchItem[] }[]}
+ */
+export function arrange(hits, per = 8) {
+  if (!hits.length) return [];
+  const [best, ...rest] = hits;
+  const order = [...new Set(rest.map((i) => i.group ?? ''))];
+  return [{ group: 'best', items: [best] }, ...order.map((group) => ({ group, items: rest.filter((i) => (i.group ?? '') === group).slice(0, per) }))];
 }
 
 /* ─── Opening it ─── */

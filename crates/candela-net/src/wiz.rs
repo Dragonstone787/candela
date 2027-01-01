@@ -360,13 +360,13 @@ fn read_with(host: &str, port: u16, tries: &Tries) -> Result<NetLight, String> {
 }
 
 /// Searches the network for WiZ lamps for `wait`.
-pub(crate) fn discover(wait: Duration) -> Search {
-    search(&[(Ipv4Addr::BROADCAST, PORT).into()], wait)
+pub(crate) fn discover(wait: Duration, from: &[Ipv4Addr]) -> Search {
+    search(&[(Ipv4Addr::BROADCAST, PORT).into()], wait, from)
 }
 
-fn search(targets: &[SocketAddr], wait: Duration) -> Search {
+fn search(targets: &[SocketAddr], wait: Duration, from: &[Ipv4Addr]) -> Search {
     let mut out = Search::default();
-    let socket = match UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)) {
+    let socket = match crate::senders::Senders::bind(from) {
         Ok(s) => s,
         Err(e) => {
             out.notes
@@ -374,8 +374,8 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
             return out;
         }
     };
-    let _ = socket.set_broadcast(true);
-    let _ = socket.set_read_timeout(Some(Duration::from_millis(50)));
+    socket.set_broadcast(true);
+    socket.set_read_timeout(Duration::from_millis(50));
     // Where each one is, and what it is once it has said so.
     let mut seen: BTreeMap<String, (IpAddr, Option<Who>)> = BTreeMap::new();
     let started = Instant::now();
@@ -385,7 +385,7 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
         if started.elapsed() >= SEARCH_EVERY * rounds {
             rounds += 1;
             for t in targets {
-                let _ = socket.send_to(SEARCH.as_bytes(), t);
+                socket.send_to(SEARCH.as_bytes(), *t);
             }
         }
         let Ok((n, from)) = socket.recv_from(&mut buf) else {
@@ -400,7 +400,7 @@ fn search(targets: &[SocketAddr], wait: Duration) -> Search {
             if who.is_none()
                 && let Some(m) = message("getSystemConfig", &[])
             {
-                let _ = socket.send_to(m.as_bytes(), from);
+                socket.reply(m.as_bytes(), from);
             }
         } else if let Some(Ok(result)) = parse(&buf[..n], "getSystemConfig")
             && let Some(who) = Who::parse(&result)
@@ -806,11 +806,11 @@ mod tests {
         let source = include_str!("wiz.rs");
         let code = &source[..source.find("#[cfg(test)]").unwrap()];
         let count = |text: &str| code.matches(text).count();
-        assert_eq!(count("socket.send"), 3);
-        assert_eq!(count(".send(") + count(".send_to("), 3);
+        assert_eq!(count("socket.send"), 2);
+        assert_eq!(count(".send(") + count(".send_to(") + count(".reply("), 3);
         assert_eq!(count("socket.send(m.as_bytes())"), 1);
-        assert_eq!(count("socket.send_to(m.as_bytes(), from)"), 1);
-        assert_eq!(count("socket.send_to(SEARCH.as_bytes(), t)"), 1);
+        assert_eq!(count("socket.reply(m.as_bytes(), from)"), 1);
+        assert_eq!(count("socket.send_to(SEARCH.as_bytes(), *t)"), 1);
     }
 
     #[test]
@@ -1482,7 +1482,7 @@ mod tests {
         // What one of them is asked first gets lost: the next round asks again.
         lamp.told().ways = [Way::Fine, Way::RequestLost].into();
         let targets: Vec<SocketAddr> = others.iter().chain([&lamp]).map(|l| l.at).collect();
-        let s = search(&targets, SEARCH_EVERY * 2 + Duration::from_millis(400));
+        let s = search(&targets, SEARCH_EVERY * 2 + Duration::from_millis(400), &[]);
         assert_eq!(
             s.found,
             [Found {
@@ -1536,7 +1536,7 @@ mod tests {
                 }
             }
         });
-        let s = search(&[to], Duration::from_millis(400));
+        let s = search(&[to], Duration::from_millis(400), &[]);
         assert_eq!(s.found.len(), crate::MAX_FOUND);
     }
 

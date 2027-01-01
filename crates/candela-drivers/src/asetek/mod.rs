@@ -1338,6 +1338,11 @@ impl<L: Link> Cooler<L> {
 }
 
 impl<L: Link> Device for Cooler<L> {
+    fn facts(&self) -> candela_core::Facts {
+        // Every one of them reads its coolant's temperature.
+        candela_core::Facts { coolant: true, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
@@ -1846,7 +1851,7 @@ pub(crate) enum Way {
 }
 
 /// Not opened: neither Corsair's driver nor WinUSB has it.
-const NEEDS_DRIVER: &str = "needs Corsair's driver (iCUE installs it) or WinUSB; the System page says how";
+const NEEDS_DRIVER: &str = "needs Corsair's driver (iCUE installs it) or WinUSB; see Settings › This PC";
 /// Not opened: another system.
 const ELSEWHERE: &str = "Candela drives these coolers on Linux and Windows only";
 
@@ -1863,7 +1868,7 @@ pub(crate) fn way_in(system: System, driver: Option<&str>) -> Way {
             Some(d) if d.eq_ignore_ascii_case("winusb") => Way::RawUsb,
             None => Way::LeftAlone(NEEDS_DRIVER.into()),
             Some(d) => {
-                Way::LeftAlone(format!("its driver ({d}) is neither Corsair's nor WinUSB; the System page says what to do"))
+                Way::LeftAlone(format!("its driver ({d}) is neither Corsair's nor WinUSB; see Settings › This PC"))
             }
         },
         System::Other => Way::LeftAlone(ELSEWHERE.into()),
@@ -2004,7 +2009,7 @@ fn find(wanted: &dyn Fn(&str, (u16, u16)) -> bool, opening: Opening) -> Detected
                     connect(link, gate, &place, Guard::new(), Timing::REAL, opening, running)
                         .map(|c| Box::new(c) as Box<dyn Device>)
                 }
-                other => Err(format!("{}; the System page says what to do", other.why().unwrap_or_default())),
+                other => Err(format!("{}; see Settings › This PC", other.why().unwrap_or_default())),
             },
             Way::LeftAlone(why) => Err(why),
         };

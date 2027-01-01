@@ -50,6 +50,7 @@ const tr = messages('devices.netlights', {
   notSearched: 'Not searched yet',
   listening: 'Listening for lights for a few seconds…',
   searchFailed: 'The search didn’t work: {error}',
+  searchedFrom: 'Searched from this PC’s addresses:',
   noneAnswered: 'No lights answered. A light on another network part (a guest Wi-Fi, a VLAN) may not hear the search: add it by its address.',
   heading: 'Add a light on the network',
   kind: 'Kind of light',
@@ -156,16 +157,19 @@ const KINDS = [
 
 const kindOf = (id) => KINDS.find((k) => k.id === id) || KINDS[0];
 
+/** The kinds of light the dialog adds, by id and name (the Modules page's tiles and search). */
+export const NET_LIGHT_KINDS = KINDS.map(({ id, name, experimental }) => ({ id, name, experimental: !!experimental }));
+
 /** Network light ids start with their kind: `wled:…`, `govee:…`, `nanoleaf:…`, `hue:…`, `elgato:…`, `lifx:…`, `twinkly:…`, `yeelight:…`, `wiz:…`. */
 export const isNetLight = (d) => d?.source === 'network';
 const isHueBridge = (id) => String(id || '').startsWith('hue:');
 
 /**
- * Opens the "Add a light on the network" dialog.
- * @param {{ onAdded?: (light: any) => void }} [opts]
+ * Opens the "Add a light on the network" dialog, on `kind` (an id of `NET_LIGHT_KINDS`) when it is given.
+ * @param {{ onAdded?: (light: any) => void, kind?: string }} [opts]
  */
-export function addNetLightDialog({ onAdded } = {}) {
-  let kind = KINDS[0];
+export function addNetLightDialog({ onAdded, kind: first = '' } = {}) {
+  let kind = kindOf(first);
   let address = '';
   /** What is wrong with the address, or why the light wasn't added. */
   let missing = '';
@@ -211,7 +215,11 @@ export function addNetLightDialog({ onAdded } = {}) {
     await part('[data-role="search"]').run(async () => {
       try {
         const r = await api.post('/api/netlights/search', { seconds: 4 }, { timeout: LONG_TIMEOUT });
-        result = { found: Array.isArray(r?.found) ? r.found : [], notes: Array.isArray(r?.notes) ? r.notes : [] };
+        result = {
+          found: Array.isArray(r?.found) ? r.found : [],
+          notes: Array.isArray(r?.notes) ? r.notes : [],
+          from: Array.isArray(r?.searched_from) ? r.searched_from.map(String) : [],
+        };
       } catch (e) {
         result = { error: e.message };
       }
@@ -247,7 +255,9 @@ export function addNetLightDialog({ onAdded } = {}) {
     if (result.error) return html`<cd-note tone="bad" text=${tr('searchFailed', { error: result.error })}></cd-note>`;
     return html`${(result.notes || []).map((n) => html`<cd-note tone="warn" text=${String(n)}></cd-note>`)}${result.found?.length
       ? html`<ul class="kit-picks">${result.found.map(foundRow)}</ul>`
-      : html`<p class="help">${tr('noneAnswered')}</p>`}`;
+      : html`<p class="help">${tr('noneAnswered')}</p>${result.from?.length
+        ? html`<p class="help">${tr('searchedFrom')} ${result.from.map((ip, i) => html`${i ? ', ' : ''}<cd-secret label=${tr('address')} .value=${ip}></cd-secret>`)}</p>`
+        : nothing}`}`;
   }
 
   const dlg = openDialog({
@@ -382,6 +392,30 @@ export function hueChoiceDialog(light, { onSaved } = {}) {
 }
 
 /**
+ * Whether what a network light says asks for Read it again (its Hue area or its
+ * panels or LEDs changed). @param {any} d @param {unknown} text
+ */
+export const asksReadAgain = (d, text) => isNetLight(d) && /\bread it again\b/i.test(String(text || ''));
+
+/** Read it again's words: the button's and the one while it reads. */
+export const readAgainWords = () => ({ label: tr('readAgain'), busy: tr('reading') });
+
+/**
+ * Reads a network light again and opens it with what it says; true when that worked.
+ * @param {any} d  The device.
+ */
+export async function readLightAgain(d) {
+  try {
+    const r = await api.post(`/api/netlights/${enc(d.id)}/read`, undefined, { timeout: LONG_TIMEOUT });
+    toast(tr('read', { name: r?.light?.name || d.name }), { kind: 'ok' });
+    return true;
+  } catch (e) {
+    reportError(e, tr('lightReadFailed'));
+    return false;
+  }
+}
+
+/**
  * The About menu's part for a network light: its address, Read again and Remove.
  * @param {any} d  The device.
  * @param {{ here: boolean, onRemoved?: () => void, onRead?: () => void }} opts
@@ -389,11 +423,7 @@ export function hueChoiceDialog(light, { onSaved } = {}) {
 export function netLightSection(d, { here, onRemoved, onRead }) {
   const read = btn(tr('readAgain'), async () => {
     await busy(read, async () => {
-      try {
-        const r = await api.post(`/api/netlights/${enc(d.id)}/read`, undefined, { timeout: LONG_TIMEOUT });
-        toast(tr('read', { name: r?.light?.name || d.name }), { kind: 'ok' });
-        onRead?.();
-      } catch (e) { reportError(e, tr('lightReadFailed')); }
+      if (await readLightAgain(d)) onRead?.();
     }, tr('reading'));
   }, { sm: true, icon: 'refresh', disabled: !here });
   const remove = btn(tr('remove'), async () => {

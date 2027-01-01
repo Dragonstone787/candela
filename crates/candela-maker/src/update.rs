@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often the module may be called for one update: with a restart into update mode there
 /// are two, and one that didn't take is repeated.
@@ -154,6 +154,11 @@ pub trait Bus {
     /// The drive with this `Board-ID`.
     fn drive(&mut self, board: &str) -> Result<Option<PathBuf>, String>;
     fn wait(&mut self, time: Duration);
+    /// The clock the waits for the device go by: a look at its version opens the module,
+    /// which takes time of its own.
+    fn now(&mut self) -> Instant {
+        Instant::now()
+    }
 }
 
 /// How far it is, for whoever watches.
@@ -229,6 +234,10 @@ pub fn run(job: &Job<'_>, bus: &mut dyn Bus) -> Result<(), String> {
         install(job, update, present).map_err(|e| gone(job, bus, e))?;
         job.progress.restarting.store(true, Ordering::Relaxed);
     }
+    // The last call may have been the one it took: one more look.
+    if let Ok(None) = next(job, bus, before) {
+        return Ok(());
+    }
     Err("the device still doesn't have the new version, and each try went well as far as it says".into())
 }
 
@@ -262,10 +271,12 @@ pub fn rehearse(job: &Job<'_>, present: Present) -> Result<(), String> {
 /// Waits for the device: for the first call as it is, afterwards until it is back. `None`
 /// when it has the new version.
 fn next(job: &Job<'_>, bus: &mut dyn Bus, before: Option<Mode>) -> Result<Option<Present>, String> {
-    let mut waited = Duration::ZERO;
+    let since = bus.now();
     // It went away since the last call, so what is there now isn't the state from before.
     let mut left = before.is_none();
     let mut said = None;
+    // By the clock: the looks take time too.
+    let mut waited = Duration::ZERO;
     while waited < BACK {
         match bus.device(job.product)? {
             None => left = true,
@@ -282,7 +293,7 @@ fn next(job: &Job<'_>, bus: &mut dyn Bus, before: Option<Mode>) -> Result<Option
             },
         }
         bus.wait(LOOK_EVERY);
-        waited += LOOK_EVERY;
+        waited = bus.now().saturating_duration_since(since);
     }
     Err(match said {
         Some(said) => format!("the device didn't come back with the new version: {said}"),
@@ -437,6 +448,8 @@ mod tests {
         away: u32,
         answer: bool,
         begun: usize,
+        /// Whole files it takes without leaving update mode, before one it keeps.
+        refuses: usize,
     }
 
     #[derive(Clone)]
@@ -456,7 +469,9 @@ mod tests {
                 (0xB1, true) => h.got.extend(&data[2..]),
                 (0xB3, true) => {
                     let got = std::mem::take(&mut h.got);
-                    if got.len() == 1000 {
+                    if got.len() == 1000 && h.refuses > 0 {
+                        h.refuses -= 1;
+                    } else if got.len() == 1000 {
                         (h.updating, h.away, h.number) = (false, 3, got[999]);
                     }
                 }
@@ -487,10 +502,15 @@ mod tests {
         another: bool,
         again: bool,
         waited: Duration,
+        /// The desk's clock starts here, and moves with the waits and the looks.
+        t0: Instant,
+        /// How long each look at the device takes (opening the module).
+        look: Duration,
     }
 
     impl Bus for Desk {
         fn device(&mut self, _: &Product) -> Result<Option<Present>, String> {
+            self.waited += self.look;
             let mut h = self.hub.lock().unwrap();
             if h.away > 0 {
                 h.away -= 1;
@@ -514,6 +534,9 @@ mod tests {
         fn wait(&mut self, time: Duration) {
             self.waited += time;
         }
+        fn now(&mut self) -> Instant {
+            self.t0 + self.waited
+        }
     }
 
     fn package(update: Value) -> Result<Package, String> {
@@ -535,7 +558,7 @@ mod tests {
     }
 
     fn desk() -> Desk {
-        Desk { hub: Arc::new(Mutex::new(Hub { number: 2, ..Hub::default() })), drive: Rc::default(), another: false, again: false, waited: Duration::ZERO }
+        Desk { hub: Arc::new(Mutex::new(Hub { number: 2, ..Hub::default() })), drive: Rc::default(), another: false, again: false, waited: Duration::ZERO, t0: Instant::now(), look: Duration::ZERO }
     }
 
     /// Installs a file with version 1.4.0 as version `to`.
@@ -584,6 +607,34 @@ mod tests {
         }
         // To update mode, 32 parts, the end, and the question for its version.
         assert_eq!(whole, 1 + 32 + 1 + 1);
+    }
+
+    #[test]
+    fn a_device_that_takes_the_file_only_at_the_last_call_is_done() {
+        let package = package(by_module()).unwrap();
+        // To update mode, then the file three times: the third is kept.
+        let mut desk = desk();
+        desk.hub.lock().unwrap().refuses = 2;
+        let (done, _) = installed(&package, &mut desk, "1.4.0", &[4; 1000]);
+        assert_eq!(done, Ok(()));
+        assert_eq!(desk.hub.lock().unwrap().number, 4);
+        // One more refusal: four calls aren't enough, and that is said.
+        let mut more = self::desk();
+        more.hub.lock().unwrap().refuses = 3;
+        let (done, _) = installed(&package, &mut more, "1.4.0", &[4; 1000]);
+        assert!(done.unwrap_err().contains("still doesn't have the new version"));
+    }
+
+    #[test]
+    fn the_wait_for_the_device_goes_by_the_clock() {
+        let package = package(by_module()).unwrap();
+        // It never comes back with the new version, and each look takes 5 seconds.
+        let mut desk = desk();
+        desk.look = Duration::from_secs(5);
+        let (done, _) = installed(&package, &mut desk, "1.5.0", &[4; 1000]);
+        assert!(done.unwrap_err().contains("still says that it has version 1.4.0"));
+        // The first call, the second, then 90 seconds and one look past them.
+        assert!(desk.waited < Duration::from_secs(150), "{:?}", desk.waited);
     }
 
     #[test]

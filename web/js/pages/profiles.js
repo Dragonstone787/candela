@@ -1,5 +1,5 @@
 // @ts-check
-// Profiles (docs/design/ui-plan.md 8.9, "As built: Tiles"): one grid of equal
+// Profiles (docs/develop/website.md, "The pages"): one grid of equal
 // profile tiles, the running one first, and under it the automatic rules as rows
 // of one height. lib/profiles.js holds the logic (order, places, which rule is in
 // effect and why the running profile runs); this module draws and writes.
@@ -64,6 +64,7 @@ import '../kit/menu.js';
 import '../kit/select.js';
 import '../kit/sheet.js';
 import '../kit/switch.js';
+import { keyed } from '../lib/page-key.js';
 
 /** The words it shows, in one place for translations. */
 const t = messages('profiles', {
@@ -144,7 +145,6 @@ const t = messages('profiles', {
   created: 'Created {name}',
   createFailed: 'Couldn’t create the profile',
   duplicateFailed: 'Couldn’t duplicate {name}',
-  copyFailed: 'Couldn’t copy the settings besides the lighting to {name}',
   renamed: 'Renamed to {name}',
   renameFailed: 'Couldn’t rename {name}',
   deleted: 'Deleted {name}',
@@ -614,16 +614,13 @@ class ProfilesPage extends CdElement {
 
   /** @param {string} name */
   async #duplicate(name) {
-    const copy = await promptDialog({ title: t('duplicateTitle', { name }), label: t('copyName'), value: uniqueName(t('copyOf', { name }), store.profileNames), confirm: t('duplicateBtn'), help: null, validate: this.#check() });
+    let copy = await promptDialog({ title: t('duplicateTitle', { name }), label: t('copyName'), value: uniqueName(t('copyOf', { name }), store.profileNames), confirm: t('duplicateBtn'), help: null, validate: this.#check() });
     if (!copy) return;
     try {
-      await api.put(`/api/profiles/${enc(copy)}`, await api.get(`/api/profiles/${enc(name)}`));
-      // Its fans, graphics cards, monitors and mice too, which only this PC may set.
-      const extra = onThisPc() ? await apiMaybe(`/api/profiles/${enc(name)}/settings`).catch(() => null) : null;
-      const more = Object.fromEntries(['fans', 'gpu', 'displays', 'devices'].filter((k) => Object.keys(extra?.[k] || {}).length).map((k) => [k, extra[k]]));
-      if (Object.keys(more).length) {
-        await api.put(`/api/profiles/${enc(copy)}/settings`, more).catch((e) => reportError(e, t('copyFailed', { name: copy })));
-      }
+      // On the service, with its fans, graphics cards, monitors and mice as saved,
+      // whether they are plugged in or not (from this PC only).
+      const res = await api.post(`/api/profiles/${enc(name)}/duplicate`, { to: copy });
+      if (typeof res?.name === 'string') copy = res.name;
       await this.#refresh();
       toast(t('created', { name: copy }), { kind: 'ok' });
       this.#show(copy);
@@ -678,7 +675,7 @@ class ProfilesPage extends CdElement {
   /** @param {string} name */
   #export(name) {
     const a = document.createElement('a');
-    a.href = `/api/profiles/${enc(name)}/export`;
+    a.href = keyed(`/api/profiles/${enc(name)}/export`);
     a.download = '';
     document.body.append(a);
     a.click();

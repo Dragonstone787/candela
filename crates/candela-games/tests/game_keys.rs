@@ -34,7 +34,7 @@ fn lines(keys: &GameKeys) -> Vec<String> {
                         .map(|p| match p {
                             Part::Key(k) => (*k).to_string(),
                             Part::Mouse(m) => format!("mouse:{m}"),
-                            Part::Other(w) => format!("({w})"),
+                            other => format!("({})", other.english().unwrap_or_default()),
                         })
                         .collect::<Vec<_>>()
                         .join("+")
@@ -76,6 +76,12 @@ fn war_thunder_s_changes_are_read_on_their_preset() {
     // Changes only, and Candela has no table of the preset's defaults.
     assert!(!keys.complete);
     assert_eq!((keys.unknown, keys.unknown_names.as_slice()), (1, ["Key 999".to_string()].as_slice()));
+    // Sticks, axes and unknown key numbers go out as data, for the page's own words.
+    let json = |id: &str| serde_json::to_value(&keys.actions.iter().find(|a| a.id == id).unwrap().bindings).unwrap();
+    assert_eq!(json("ID_SCREENSHOT"), serde_json::json!([[{ "code": 999 }]]));
+    assert_eq!(json("ID_PTT"), serde_json::json!([[{ "stick": { "device": "", "button": 41 } }]]));
+    assert_eq!(json("ID_ROCKETS")[2], serde_json::json!([{ "stick": { "device": "Made-up Stick", "button": 5 } }]));
+    assert_eq!(json("throttle"), serde_json::json!([[{ "stick_axis": 12 }]]));
     let groups: Vec<&str> = keys.groups.iter().map(|g| g.id.as_str()).collect();
     assert_eq!(groups, ["common", "aircraft", "tank", "ship"], "only groups with an action, in the description's order");
 }

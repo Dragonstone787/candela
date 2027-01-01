@@ -369,7 +369,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "candela-apo"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-micfx",
  "serde_json",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "candela-audio"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "libc",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "candela-capture"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "candela-drivers",
@@ -409,11 +409,11 @@ dependencies = [
 
 [[package]]
 name = "candela-chroma"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 
 [[package]]
 name = "candela-core"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "anyhow",
  "proptest",
@@ -424,7 +424,7 @@ dependencies = [
 
 [[package]]
 name = "candela-daemon"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -481,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "candela-displays"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "serde",
  "windows 0.101.0",
@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "candela-drivers"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "hidapi",
@@ -505,7 +505,7 @@ dependencies = [
 
 [[package]]
 name = "candela-fakeusb"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "serde_json",
@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "candela-games"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "getrandom 0.4.4",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "candela-gpu"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "candela-smbus",
@@ -544,7 +544,7 @@ dependencies = [
 
 [[package]]
 name = "candela-gputest"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "libc",
  "libloading",
@@ -557,11 +557,11 @@ dependencies = [
 
 [[package]]
 name = "candela-kbd"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 
 [[package]]
 name = "candela-lcd"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "candela-drivers",
@@ -588,11 +588,11 @@ dependencies = [
 
 [[package]]
 name = "candela-lightfx"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 
 [[package]]
 name = "candela-logiled"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "embed-resource",
@@ -600,7 +600,7 @@ dependencies = [
 
 [[package]]
 name = "candela-maker"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "base64 0.23.1",
  "blake2",
@@ -622,7 +622,7 @@ dependencies = [
 
 [[package]]
 name = "candela-micfx"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "anyhow",
  "nnnoiseless",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "candela-net"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "base64 0.23.1",
  "candela-core",
@@ -652,7 +652,7 @@ dependencies = [
 
 [[package]]
 name = "candela-openrgb"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "anyhow",
  "candela-core",
@@ -663,7 +663,7 @@ dependencies = [
 
 [[package]]
 name = "candela-osd"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "candela-displays",
@@ -677,7 +677,7 @@ dependencies = [
 
 [[package]]
 name = "candela-screen"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "candela-displays",
@@ -689,7 +689,7 @@ dependencies = [
 
 [[package]]
 name = "candela-sensors"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "anyhow",
  "candela-core",
@@ -709,7 +709,7 @@ dependencies = [
 
 [[package]]
 name = "candela-smbus"
-version = "0.3.1-beta.1"
+version = "0.3.1-beta.2"
 dependencies = [
  "candela-core",
  "libloading",

@@ -10,6 +10,30 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// How a device reaches the PC ([`Facts::link`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Link {
+    /// Its own cable.
+    Cable,
+    /// Its own receiver (a dongle, a wireless hub).
+    Receiver,
+    Bluetooth,
+    Network,
+}
+
+/// What a driver states about one device ([`Device::facts`]); what it leaves out isn't
+/// known, and nothing is said of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Facts {
+    /// How it reaches the PC, where the driver knows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
+    /// It reads the temperature of the coolant.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub coolant: bool,
+}
+
 /// Broad category, used for icons, default placement and grouping in the UI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -246,6 +270,27 @@ impl Default for StillWear {
     }
 }
 
+/// How much a device's [warning](Device::warning) weighs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weight {
+    /// Worth knowing: nothing comes to harm.
+    #[default]
+    Hint,
+    /// Hardware may come to harm: too much current in a pin, a cooler that doesn't
+    /// take the speeds, hot liquid. The alert "A device warns of danger" tells of it.
+    Danger,
+    /// The device itself reports that its pump fails: a danger, and the alert for a
+    /// stopped pump goes off too.
+    PumpFault,
+}
+
+impl Weight {
+    pub fn is_hint(&self) -> bool {
+        *self == Weight::Hint
+    }
+}
+
 /// What a device can do.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Capabilities {
@@ -328,10 +373,44 @@ impl Resend {
 /// field of its own, so the website needn't read it out of a note.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Battery {
-    /// Charge, 0 to 100.
+    /// Charge, 0 to 100, or [`Battery::UNKNOWN`] (`null` in JSON) for one whose
+    /// level can't be told now: only that it is charging.
+    #[serde(with = "battery_level")]
     pub percent: u8,
     /// Whether it is charging now.
     pub charging: bool,
+}
+
+impl Battery {
+    /// The `percent` of a battery whose level can't be told.
+    pub const UNKNOWN: u8 = u8::MAX;
+
+    /// Charging, at a level that can't be told.
+    pub const fn charging_unknown() -> Self {
+        Battery { percent: Self::UNKNOWN, charging: true }
+    }
+
+    /// The level, when it is known.
+    pub fn level(&self) -> Option<u8> {
+        (self.percent <= 100).then_some(self.percent)
+    }
+}
+
+/// [`Battery::percent`] in JSON: a number, or `null` when it can't be told.
+mod battery_level {
+    use super::Battery;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(percent: &u8, s: S) -> Result<S::Ok, S::Error> {
+        match *percent {
+            p if p <= 100 => s.serialize_u8(p),
+            _ => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+        Ok(Option::<u8>::deserialize(d)?.map_or(Battery::UNKNOWN, |p| p.min(100)))
+    }
 }
 
 /// One cycle of a device's lighting, for devices that play an uploaded loop on
@@ -926,6 +1005,13 @@ pub trait Device: Send {
         Ok(())
     }
 
+    /// What the driver knows for certain about this device, for its About tab: how it
+    /// reaches the PC, whether it reads a coolant temperature. Default: nothing
+    /// stated, and the page says nothing.
+    fn facts(&self) -> Facts {
+        Facts::default()
+    }
+
     /// How "Detect connected devices" works for it: whether it reports what is
     /// plugged into it ([`Device::detect_attached`]), and whether its LED channels are
     /// set up step by step by lighting LEDs (protocol description
@@ -967,6 +1053,9 @@ pub trait Device: Send {
 
     /// The battery as the device last reported it (read by [`Device::refresh`] or
     /// while it runs); `None` for devices without one, or before it was read.
+    /// With several devices behind one receiver, the emptiest of those there now.
+    /// `None` while the device sleeps, is off or gone: an old level would be shown
+    /// as today's and keep a low-battery alert on.
     fn battery(&self) -> Option<Battery> {
         None
     }
@@ -1013,6 +1102,11 @@ pub trait Device: Send {
     /// error: the device keeps running. Default: none.
     fn warning(&self) -> Option<String> {
         None
+    }
+
+    /// How much its [warning](Device::warning) weighs now. Default: a hint.
+    fn warning_weight(&self) -> Weight {
+        Weight::Hint
     }
 
     /// The program the driver steps aside for now, which may set the device's fans
@@ -1327,5 +1421,18 @@ mod tests {
         assert_eq!(k.check(&json!("00ff7f")).unwrap(), json!("#00ff7f"));
         assert!(k.check(&json!("#00ff7")).is_err());
         assert!(k.check(&json!(5)).is_err());
+    }
+
+    #[test]
+    fn a_battery_whose_level_cant_be_told_is_charging_with_a_null_level() {
+        let unknown = Battery::charging_unknown();
+        assert_eq!(unknown.level(), None);
+        assert_eq!(serde_json::to_value(unknown).unwrap(), json!({ "percent": null, "charging": true }));
+        let back: Battery = serde_json::from_value(json!({ "percent": null, "charging": true })).unwrap();
+        assert_eq!(back, unknown);
+        let known = Battery { percent: 80, charging: false };
+        assert_eq!(known.level(), Some(80));
+        assert_eq!(serde_json::to_value(known).unwrap(), json!({ "percent": 80, "charging": false }));
+        assert_eq!(serde_json::from_value::<Battery>(json!({ "percent": 80, "charging": false })).unwrap(), known);
     }
 }

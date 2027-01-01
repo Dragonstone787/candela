@@ -72,10 +72,21 @@ impl Power for System {
 
     fn suspend(&self) -> Result<(), String> {
         use windows::Win32::System::Power::SetSuspendState;
+        let hibernate = match win::sleep_way() {
+            SleepWay::Sleep => 0,
+            SleepWay::Hibernate => {
+                tracing::warn!("alert: this PC can't sleep (Modern Standby): it hibernates");
+                1
+            }
+            SleepWay::Shutdown => {
+                tracing::warn!("alert: this PC can neither sleep nor hibernate: it shuts down");
+                return self.shutdown();
+            }
+        };
         win::shutdown_privilege()?;
-        // Sleep (not hibernate), not forced, wake-up events allowed.
+        // Sleep or hibernation, not forced, wake-up events allowed.
         // SAFETY: plain flags; returns once the PC is awake again.
-        if unsafe { SetSuspendState(0, 0, 0) } == 0 {
+        if unsafe { SetSuspendState(hibernate, 0, 0) } == 0 {
             return Err(format!(
                 "Windows refused to go to sleep: {}",
                 std::io::Error::last_os_error()
@@ -85,8 +96,40 @@ impl Power for System {
     }
 }
 
+/// How an alert's "Sleep" is carried out on Windows, by what the PC has
+/// (`GetPwrCapabilities`): sleep (S1 to S3); without it (PCs with Modern Standby, which
+/// may refuse `SetSuspendState`) hibernation, when its file is there; else a shutdown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+pub enum SleepWay {
+    Sleep,
+    Hibernate,
+    Shutdown,
+}
+
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+impl SleepWay {
+    pub fn of(sleeps: bool, hibernates: bool) -> Self {
+        match (sleeps, hibernates) {
+            (true, _) => Self::Sleep,
+            (false, true) => Self::Hibernate,
+            (false, false) => Self::Shutdown,
+        }
+    }
+
+    /// For `power_allowed.suspend`: "yes", or what is done instead.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Sleep => "yes",
+            Self::Hibernate => "hibernate",
+            Self::Shutdown => "shutdown",
+        }
+    }
+}
+
 #[cfg(windows)]
 mod win {
+    use super::SleepWay;
     use windows::Win32::Foundation::{CloseHandle, HANDLE, LUID};
     use windows::Win32::Security::{
         AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
@@ -94,6 +137,20 @@ mod win {
     };
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows::core::PCWSTR;
+
+    /// What this PC can do for "Sleep" (see [`SleepWay`]). Asked each time: a cheap
+    /// question, and hibernation can be turned on or off meanwhile.
+    pub fn sleep_way() -> SleepWay {
+        use windows::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+        let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+        // SAFETY: Windows fills the structure passed.
+        if unsafe { GetPwrCapabilities(&mut caps) } == 0 {
+            // Not known: as before.
+            return SleepWay::Sleep;
+        }
+        let sleeps = caps.SystemS1 != 0 || caps.SystemS2 != 0 || caps.SystemS3 != 0;
+        SleepWay::of(sleeps, caps.SystemS4 != 0 && caps.HiberFilePresent != 0)
+    }
 
     /// Turns on the right to shut the PC down in this process's token (every
     /// account has it, switched off until a program asks).
@@ -157,7 +214,10 @@ fn systemctl(what: &str) -> Result<(), String> {
 /// here). Only the account in front of the screen gets "yes" by default; a service
 /// on a PC nobody sits at, or over SSH, gets "challenge". `None` elsewhere and until
 /// known; asked again every minute on a thread of its own, so nobody waits.
+/// Windows: shutting down always; for "suspend" what [`SleepWay`] says.
 pub fn allowed() -> Option<serde_json::Value> {
+    #[cfg(windows)]
+    return Some(serde_json::json!({ "shutdown": "yes", "suspend": win::sleep_way().word() }));
     #[cfg(target_os = "linux")]
     {
         use std::sync::Mutex;
@@ -175,7 +235,7 @@ pub fn allowed() -> Option<serde_json::Value> {
         }
         last.0.as_ref().map(|(_, answer)| answer.clone())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", windows)))]
     None
 }
 
@@ -244,4 +304,14 @@ mod tests {
         assert!(run(&fake, PowerAction::Suspend).is_err());
         assert_eq!(*fake.asked.lock().unwrap(), [PowerAction::Suspend]);
     }
+}
+
+/// "Sleep" on a PC with Modern Standby hibernates, without hibernation it shuts down.
+#[test]
+fn sleep_goes_by_what_the_pc_has() {
+    assert_eq!(SleepWay::of(true, true), SleepWay::Sleep);
+    assert_eq!(SleepWay::of(true, false), SleepWay::Sleep);
+    assert_eq!(SleepWay::of(false, true), SleepWay::Hibernate);
+    assert_eq!(SleepWay::of(false, false), SleepWay::Shutdown);
+    assert_eq!([SleepWay::Sleep, SleepWay::Hibernate, SleepWay::Shutdown].map(SleepWay::word), ["yes", "hibernate", "shutdown"]);
 }

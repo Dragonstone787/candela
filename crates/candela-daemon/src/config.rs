@@ -17,7 +17,7 @@ pub use lenient::check_numbers;
 pub fn parse_lenient(bytes: &[u8]) -> Result<Config, String> {
     lenient::parse(bytes).map(|parsed| parsed.config)
 }
-pub use store::{ConfigStore, load_for_service};
+pub use store::{ConfigStore, HELD_LOOK, load_for_service, watch_held};
 
 use anyhow::Context;
 use candela_core::{Calibration, OutputCurve, Part, Placement, SceneSpec};
@@ -362,6 +362,10 @@ pub struct LcdSettings {
     /// Layouts shown in turn with `layout`, while no rule's program runs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn: Option<LayoutTurn>,
+    /// Against burn-in: a still dashboard moves by a pixel now and then and dims
+    /// after a long time unchanged. Unset: on for OLED panels, off otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub burn_in: Option<bool>,
 }
 
 /// Layouts a screen shows one after the other, beginning with its own.
@@ -402,6 +406,7 @@ impl Default for LcdSettings {
             options: BTreeMap::new(),
             rules: Vec::new(),
             turn: None,
+            burn_in: None,
         }
     }
 }
@@ -520,6 +525,11 @@ pub struct Config {
     pub network_lights: Vec<candela_net::NetLight>,
     #[serde(default)]
     pub devices: BTreeMap<String, DeviceSettings>,
+    /// The ids two devices with one serial number were told apart by (their USB port
+    /// added): each keeps its id over restarts, whatever order the system lists them in
+    /// (`devices/twin.rs`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub twins: BTreeSet<String>,
     /// LCD screens (motherboard panel, AIO pump heads), by LCD id.
     #[serde(default)]
     pub lcds: BTreeMap<String, LcdSettings>,

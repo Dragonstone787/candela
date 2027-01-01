@@ -63,8 +63,8 @@ pub(crate) const LEFT_ALONE: [(u16, &str); 3] = [
         0x7A42,
         "the AORUS 17X's backlight: it has no direct message, and every way to colour it is assumed to save",
     ),
-    (0x7A44, "the AORUS 15 BKF's backlight: as the 17X's"),
-    (0x8012, "the AORUS 16X's backlight: as the 17X's"),
+    (0x7A44, "the AORUS 15 BKF's backlight: every way to colour it is assumed to save"),
+    (0x8012, "the AORUS 16X's backlight: every way to colour it is assumed to save"),
 ];
 
 const fn entry((pid, name): (u16, &'static str)) -> SupportedDevice {

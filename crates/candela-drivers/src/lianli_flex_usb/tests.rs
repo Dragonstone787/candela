@@ -300,6 +300,8 @@ fn the_golden_status_says_who_the_fans_are() {
     fake.set(|s| s.status = flagged);
     assert_eq!(d.fan_readings()[0].rpm, Some(0));
     assert!(d.status.follows_board);
+    // No colours by cable on `0101`, so nothing to warn about.
+    assert_eq!(d.warning(), None);
 
     // The version's other form, and none.
     assert_eq!(wire::version(&msg(&[0x10, 1, 4])).as_deref(), Some("260"));
@@ -541,6 +543,16 @@ fn colours_by_cable_only_on_the_p28_v2_and_the_cl_flex() {
         // Fan speed by cable stays on all seven.
         d.set_fan("fans", FanSet::Duty(50.0)).unwrap();
         assert_eq!(fake.duties(), [[128, 128, 0, 0]], "{pid:04x}");
+        // Lighting that follows the motherboard is a warning while the status says so.
+        assert_eq!(d.warning(), None);
+        let mut synced = status(2, code);
+        synced[29] |= 0x40;
+        fake.set(|s| s.status = synced);
+        d.fan_readings();
+        assert_eq!(d.warning().as_deref(), streams.then_some(lianli_wireless::MB_LIGHT), "{pid:04x}");
+        fake.set(|s| s.status = status(2, code));
+        d.fan_readings();
+        assert_eq!(d.warning(), None, "{pid:04x}: gone once sync is off");
     }
 }
 
@@ -1334,7 +1346,8 @@ fn the_notes_are_short() {
         // the one untried public driver of fan speed on `0103`, `0106` and `0107`.
         let streams = model(pid).streams;
         let says = |what: &str| notes.iter().any(|n| n.contains(what));
-        assert_eq!(says("motherboard"), streams, "{pid:04x}");
+        assert!(!says("motherboard"), "a warning now: {pid:04x}");
+        assert_eq!(d.warning().is_some(), streams, "{pid:04x}");
         assert!(!says("dimmed"), "the SL FLEX gets no colours by cable");
         assert_eq!(says("No colours by cable"), !streams, "{pid:04x}");
         assert_eq!(says("nobody reports"), matches!(pid, 0x0103 | 0x0106 | 0x0107));

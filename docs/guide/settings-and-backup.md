@@ -57,6 +57,8 @@ a cold start, set a **Start-up delay**.
 Under **Settings › This PC** you can have the lights dimmed or turned off when the screen goes off or the PC is locked.
 **LCD screens too** does the same to the screens of coolers, cases and motherboards.
 What a device does while the PC sleeps or is off is set on the device's own **Settings** tab. Both only work on Windows.
+When Windows wakes the PC by itself at night, for an update say, lights that only light keep that look until somebody
+turns the screen on or unlocks the PC. Fans and pumps start at once.
 
 Lights that stay on while the PC is off get their power from the motherboard. Some boards have a setting for that in the
 BIOS.
@@ -75,8 +77,10 @@ Network addresses, pairing codes, tokens, serial numbers and user names are blur
 
 ## If something is wrong
 
-If the settings file is damaged, Candela starts with the last good copy and tells you where it put the broken one. While
-another program holds the file, Candela waits for up to 25 seconds. If it can't start after that, the tray icon says so.
+If the settings file is damaged or missing, Candela starts with the last good copy and tells you where it put the broken
+one. While another program holds the file, Candela waits for up to 25 seconds. If the file is still held after that,
+Candela runs with the last good copy, saves no changes, and loads the file as soon as it can be read. The tray icon and
+the page say so.
 [Troubleshooting](troubleshooting.md#find-the-settings-and-the-logs) says which folder the files are in.
 
 **Can't be imported** means that the file isn't a `.candela-setup` file. If it is a single profile, import it under

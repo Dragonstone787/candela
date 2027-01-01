@@ -174,6 +174,7 @@ describe('keys a keyboard keeps itself', { skip }, () => {
     assert.deepEqual(sent(), [['PATCH', '', { changes: [{ at: { layer: 2, cell: '1.0' }, was: 28, to: 29 }, { at: { layer: 2, cell: '1.1' }, was: 29, to: 28 }], sure: false }]]);
     assert.deepEqual(await rows(page), [['Z is now Y', 'On “Windows”, before: Z'], ['Y is now Z', 'On “Windows”, before: Y']]);
     assert.equal((await drawn(page))['1.1'], 'Y: Z (before: Y) (changed)');
+    assert.equal(await key(page, '1.1').locator('.kit-keymap-mark').count(), 0, 'a changed key without a hotkey has no icon');
     assert.match(await page.locator('cd-section[heading="Changed keys"]').getAttribute('help') ?? '', /a copy of how the keys were on Dec 20, 2026/);
     await page.getByRole('button', { name: 'Undo' }).click();
     await keyIs(page, '1.0', 'Z');
@@ -251,6 +252,7 @@ describe('keys a keyboard keeps itself', { skip }, () => {
     await make('1.0', 'Z, on “Windows”');
     await closed(page);
     await keyIs(page, '1.0', 'Z: F15: Lighting on or off (before: Z)');
+    assert.equal(await key(page, '1.0').locator('.kit-keymap-mark').count(), 1, 'its hotkey’s icon');
     assert.deepEqual(sent(), [['PATCH', '', { changes: [{ at: { layer: 2, cell: '1.0' }, was: 28, to: 106 }], sure: false }]]);
     assert.deepEqual(made(), [{ key: 'F15', do: { action: 'lighting_toggle' }, replace: false }]);
     // The same key again: its hotkey, which now does something else; the keyboard stays as it is.

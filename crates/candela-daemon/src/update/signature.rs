@@ -10,6 +10,11 @@
 //! would install an old version in its place. The release workflow signs with
 //! `minisign -S -m SHA256SUMS -t "Candela v<version> SHA256SUMS"`.
 //!
+//! A second key pair, the spare one, counts as well. Its secret half is kept offline
+//! in another place and signs nothing as long as the first is there. Should that get
+//! lost or stolen, the next release is signed with the spare one and brings a new pair
+//! in its place: without it, every installation would refuse all further updates.
+//!
 //! A build without the key (an empty file: forks, local builds) checks the
 //! checksums only, as before signatures existed, and says so in the update status.
 
@@ -18,36 +23,40 @@ use minisign_verify::{PublicKey, Signature};
 /// The release key: the public key file `minisign -G` writes (its comment line,
 /// then the key), or the key line alone. Empty: this build has none.
 const RELEASE_KEY: &str = include_str!("../../release-signing.pub");
+/// The release key and the spare one after it.
+const BOTH_KEYS: &str = concat!(include_str!("../../release-signing.pub"), "\n", include_str!("../../release-signing-spare.pub"));
 
 /// The signature file's name, next to `SHA256SUMS`.
 pub const SIGNATURE: &str = "SHA256SUMS.minisig";
 /// Largest signature file accepted.
 pub const MAX_SIGNATURE: u64 = 4096;
 
-/// This build's release key, if it has one.
+/// This build's release keys, if it has any: the one releases are signed with and the
+/// spare one. Without the first, the spare one doesn't count either.
 pub fn release_key() -> Option<&'static str> {
-    Some(RELEASE_KEY.trim()).filter(|k| !k.is_empty())
+    (!RELEASE_KEY.trim().is_empty()).then_some(BOTH_KEYS.trim())
 }
 
 /// What the update status says about signatures in a build without the key.
 pub const UNSIGNED_NOTE: &str = "Updates are not signed: this build of Candela has no release key, so a \
      download is only checked against the SHA-256 checksum published with it.";
 
-/// Reads a public key: minisign's file, or its key line alone.
-fn public_key(text: &str) -> Result<PublicKey, String> {
-    let line = text
+/// Reads public keys: minisign's files one after the other, or their key lines alone.
+fn public_keys(text: &str) -> Result<Vec<PublicKey>, String> {
+    let keys = text
         .lines()
         .map(str::trim)
-        .find(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
-        .ok_or("the release key is empty")?;
-    PublicKey::from_base64(line)
-        .map_err(|e| format!("the release key built into Candela is not valid ({e})"))
+        .filter(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
+        .map(PublicKey::from_base64)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("the release key built into Candela is not valid ({e})"))?;
+    if keys.is_empty() { Err("the release key is empty".into()) } else { Ok(keys) }
 }
 
-/// Checks that `signature` (a `.minisig` file) is `key`'s signature of `data` and
-/// that its trusted comment names release `tag`.
-pub fn verify(key: &str, data: &[u8], signature: &str, tag: &str) -> Result<(), String> {
-    let key = public_key(key)?;
+/// Checks that `signature` (a `.minisig` file) is a signature of `data` by one of `keys`
+/// and that its trusted comment names release `tag`.
+pub fn verify(keys: &str, data: &[u8], signature: &str, tag: &str) -> Result<(), String> {
+    let keys = public_keys(keys)?;
     let sig = Signature::decode(signature.trim_start_matches('\u{feff}')).map_err(|e| {
         format!("{SIGNATURE} of {tag} is not a minisign signature ({e}), so it is not installed")
     })?;
@@ -55,9 +64,9 @@ pub fn verify(key: &str, data: &[u8], signature: &str, tag: &str) -> Result<(), 
     // BLAKE2b hash (today's default) or of the file itself (older signers), which
     // for a small checksum list is just as strong. Taking both means a release
     // signed with an older tool doesn't stop every installation's updates.
-    key.verify(data, &sig, true).map_err(|e| {
-        format!("{SIGNATURE} of {tag} is not signed with Candela's release key ({e}), so it is not installed")
-    })?;
+    if !keys.iter().any(|key| key.verify(data, &sig, true).is_ok()) {
+        return Err(format!("{SIGNATURE} of {tag} is not signed with Candela's release key, so it is not installed"));
+    }
     if !names_tag(sig.trusted_comment(), tag) {
         return Err(format!(
             "the signature of {tag}'s checksums was made for another release (\"{}\"), so it is not installed",
@@ -140,9 +149,25 @@ mod tests {
     /// A key this build can't read would make it refuse every update.
     #[test]
     fn the_release_key_built_in_can_be_used() {
-        if let Some(key) = release_key() {
-            public_key(key).unwrap();
+        if let Some(keys) = release_key() {
+            assert_eq!(public_keys(keys).unwrap().len(), 2, "the release key and the spare one");
+            let (first, spare) = (RELEASE_KEY.trim(), include_str!("../../release-signing-spare.pub").trim());
+            assert_ne!(first.lines().last(), spare.lines().last(), "the spare key is another one");
         }
+    }
+
+    #[test]
+    fn the_spare_key_signs_as_well_as_the_first_and_no_third_one() {
+        let (first, spare, third) = (TestKey::new(), TestKey::new(), TestKey::new());
+        let keys = format!("{}\n{}", first.public(), spare.public());
+        for key in [&first, &spare] {
+            let sig = key.sign(SUMS, "Candela v0.2.0 SHA256SUMS");
+            verify(&keys, SUMS, &sig, "v0.2.0").unwrap();
+            assert!(verify(&keys, b"0123  other.zip\n", &sig, "v0.2.0").is_err(), "changed checksums");
+            assert!(verify(&keys, SUMS, &sig, "v0.3.0").unwrap_err().contains("another release"));
+        }
+        let err = verify(&keys, SUMS, &third.sign(SUMS, "Candela v0.2.0 SHA256SUMS"), "v0.2.0").unwrap_err();
+        assert!(err.contains("not signed with Candela's release key"), "{err}");
     }
 
     #[test]
@@ -194,7 +219,7 @@ mod tests {
     fn this_build_says_whether_it_has_a_key() {
         // The repository's file is empty until a key is made (scripts/make-signing-key.sh).
         if let Some(key) = release_key() {
-            public_key(key).expect("release-signing.pub holds a valid minisign public key");
+            public_keys(key).expect("release-signing.pub holds a valid minisign public key");
         }
     }
 }

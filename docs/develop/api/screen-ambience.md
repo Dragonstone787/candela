@@ -35,13 +35,16 @@ Each screen has a stable `id`. On Windows it is the monitor's device path, which
 connector, or else the GDI name such as `\\.\DISPLAY1`. The demo's test pattern is `test-pattern`. A screen-ambience
 layer with `screen_id` follows that monitor while it is connected, wherever it is in the list, so plugging in another
 monitor doesn't switch the picture. Without that monitor the layer goes by its `screen` index, so an editor should set
-both. Two layers on different monitors each get their own monitor's picture.
+both. Only one monitor is captured at a time: the one the first screen-ambience layer follows (linked layers first, then
+the device scenes, then the groups). A layer on another monitor gets no picture and fades out, so with two monitors one
+backlight stays dark. The Effects page says "Only one monitor at a time" on such a layer.
 
 `capture.screen` is the index actually captured and `capture.screen_id` its id.
 
 `capture.state` is one of these:
 
-- `idle`: no layer uses the screen.
+- `idle`: no layer uses the screen, the lights are off, or the screen is off or the PC locked (nobody looks: the layers
+  fade out as without a picture).
 - `ok`
 - `black`: the picture is all black, for example protected video.
 - `lost`: capture failed and is being retried.

@@ -103,6 +103,8 @@ describe('Audio › a microphone’s settings', { skip }, () => {
       await page.locator('[data-role="afx-noise-health"]').waitFor();
       // The microphone's level is measured on its page, without asking.
       await until(page, () => !!document.querySelector('.au-fact.voice .audio-level[data-level="input:wave3"]'), undefined, 5000);
+      // Only that one is opened: a Bluetooth headset elsewhere keeps its music sound.
+      assert.ok(state.devicesAsked.includes('input=wave3') && !state.devicesAsked.some((q) => q.includes('inputs=true')), state.devicesAsked.join(' '));
       // Record in view now, so clicking it later scrolls nothing.
       await page.locator('cd-button[data-role="afx-test-record"] button').scrollIntoViewIfNeeded();
       await page.waitForTimeout(600);
@@ -369,7 +371,7 @@ describe('Audio › a microphone’s settings', { skip }, () => {
     assert.equal(changes(calls).length, before, 'switching sends nothing');
 
     // Each sent as the service takes it: the voice's level with Auto on; Auto off, the gain by hand (what was set stays).
-    const field = pane.locator('cd-slider[data-role="afx-volume"] input[type="number"]');
+    const field = pane.locator('cd-slider[data-role="afx-volume"] input.num');
     await field.fill('-18');
     await field.press('Enter');
     await settled(() => m.settings.input_gain.target_db === -18);

@@ -220,8 +220,9 @@ describe('LED ports', { skip }, () => {
     ['another tab', ({ page }) => page.getByRole('tab', { name: 'About' }).or(page.getByRole('link', { name: 'About', exact: true })).first().click()],
     ['another page', ({ page }) => page.evaluate(() => { location.hash = '#/profiles'; })],
     // What a page sends as it goes away (`keepalive`) goes on without it, but Playwright drops such a request
-    // while it holds it for a route: it goes to the server as to the service, and is looked for there.
-    ['the page closed', async ({ page }) => { await page.unroute('**/api/**'); await page.goto('about:blank'); }],
+    // while it holds it for a route (any route holds every request a moment, which loses it on a busy PC): without
+    // routes it goes to the server as to the service, and is looked for there.
+    ['the page closed', async ({ page }) => { await page.unrouteAll({ behavior: 'wait' }); await page.goto('about:blank'); }],
   ];
   for (const [name, leave] of WAYS) {
     test(`the counting light goes out: ${name}`, async () => {
@@ -321,6 +322,32 @@ describe('LED ports', { skip }, () => {
     await foot.getByRole('button', { name: 'Add' }).click();
     await soon(() => sent(0)?.length === 1, 'added');
     assert.deepEqual(sent(0), [{ component: 'corsair.rs_120', count: 4, leds: 8 }]);
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('the current at white under each port: amber over its rating, and the switch that keeps it within', async () => {
+    const dev = board({ ports: [
+      { name: 'ARGB header 1', max: 240, rated: 3000, devices: [{ leds: 100 }] },
+      { name: 'ARGB header 2', max: 120, rated: 3000, devices: [{ leds: 20 }] },
+      { name: 'ARGB header 3', max: 120, devices: [{ leds: 27 }] },
+    ] });
+    const { port, problems, context } = await open(dev);
+    const line = (/** @type {number} */ i) => port(i).locator('.lp-amps');
+    assert.equal((await line(0).locator('.tnum').innerText()).trim(), 'About 5.0 of 3 A at white');
+    assert.match(await line(0).getAttribute('class') ?? '', /\bover\b/, 'over its rating: amber');
+    assert.equal((await line(1).locator('.tnum').innerText()).trim(), 'About 1.0 of 3 A at white');
+    assert.doesNotMatch(await line(1).getAttribute('class') ?? '', /\bover\b/);
+    // No rating known: the estimate alone, and nothing to keep within.
+    assert.equal((await line(2).locator('.tnum').innerText()).trim(), 'About 1.4 A at white');
+    assert.equal(await line(2).locator('cd-switch').count(), 0);
+    // Off by default; on, it is saved with the port.
+    const sw = line(0).locator('cd-switch input');
+    assert.equal(await sw.isChecked(), false);
+    await line(0).locator('cd-switch').getByText('Keep within 3 A').click();
+    await soon(() => dev.seen.puts.length > 0, 'saved');
+    assert.equal(dev.seen.puts.at(-1).channels[0].keep_within, true);
+    assert.equal(dev.seen.puts.at(-1).channels[1].keep_within, undefined);
     assert.deepEqual(real(problems), []);
     await context.close();
   });

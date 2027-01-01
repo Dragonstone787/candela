@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { find, fold, remember, score, wordsOf } from '../js/lib/search.js';
-import { opensSearch } from '../js/shell/search.js';
+import { arrange, opensSearch } from '../js/shell/search.js';
 
 const ITEMS = [
   { title: 'Cooling', keywords: ['fans', 'pumps', 'curves'] },
@@ -68,4 +68,15 @@ test('keys that open search: Ctrl+K always, Ctrl+F unless search is open or the 
   assert.equal(opensSearch(key('f', { altKey: true })), null);
   assert.equal(opensSearch(key('f', { ctrlKey: false })), null, 'F alone is typing');
   assert.equal(opensSearch(key('g')), null);
+});
+
+test('results: the best alone on top, then each group where its best hit ranks', () => {
+  const hits = [
+    { title: 'Updates', group: 'settings' }, { title: 'When it shows', group: 'pages' }, { title: 'Update rate', group: 'settings' }, { title: 'Check now', group: 'actions' },
+  ];
+  assert.deepEqual(arrange(hits, 8).map((g) => [g.group, titles(g.items)]), [
+    ['best', ['Updates']], ['pages', ['When it shows']], ['settings', ['Update rate']], ['actions', ['Check now']],
+  ]);
+  assert.deepEqual(arrange([]), []);
+  assert.equal(arrange([...Array(12)].map((_, i) => ({ title: `S${i}`, group: 'sensors' })), 8)[1].items.length, 8);
 });

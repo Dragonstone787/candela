@@ -238,7 +238,8 @@ because most people don't want a flash for those. **Intense** lights all five, a
 event from its list.
 
 For this guess to work, use names that say something. Candela understands `crash`, `low_fuel`, `died`, `goal` and
-`kill`, but not `evt_17`.
+`kill`, but not `evt_17`. Where a name could be read two ways, say it: `"meaning": "good"` on `shields_back` keeps it
+from pulsing like a warning (see [the reference](adapter-reference.md#events)).
 
 ## 10. Make a rev light
 
@@ -246,11 +247,7 @@ A signal can control a light all the time. To make a rev light across your devic
 
 1. Open **Lighting**, click **Add layer** and choose **Gauge** under **Live data**.
 2. Click the **⚡** next to **Value** in the settings on the right.
-3. Type `revs` under **Reading** and pick it.
-4. Set **Lowest at** to 0 and **Highest at** to 1.
-
-Don't skip the last step. When you change the reading, the old limits stay. If the gauge showed a temperature before,
-they're usually 30 to 90, and then the bar doesn't move.
+3. Type `revs` under **Reading** and pick it. The gauge takes its range, 0 to 1, with it.
 
 ## 11. Share it
 

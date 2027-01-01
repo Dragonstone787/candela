@@ -19,7 +19,8 @@ and **Album cover** with the colours of the song that is playing in Spotify, a b
 
 On Windows, add a layer with **Screen ambience**, pick your monitor and click **Use the … around your monitor** for the
 strips behind it. If the strips aren't set up yet, do that first on the device's [LED
-layout](lighting.md#tell-candela-what-is-plugged-in) tab. The picture stays on your PC.
+layout](lighting.md#tell-candela-what-is-plugged-in) tab. The picture stays on your PC. Candela follows one monitor at a time:
+with a layer for each of two monitors, only the first one's strips light.
 
 ## Light up with music
 
@@ -48,9 +49,15 @@ effects](game-effects.md).
 ## React to a temperature
 
 Click **+** next to **When something happens** and choose **A reading crosses a value…**. Set the reading, the value and
-the animation. With **Stay on while it lasts**, the light stays on for as long as the reading is over that value.
+the animation. With **Stay on while it lasts**, the light stays on for as long as the reading is over that value. It
+also comes on by itself, fading in, if the reading is over the value already when you switch profiles.
 
 If you also want a message, or want the PC to shut down, use an [alert](alerts.md#set-an-alert-of-your-own).
+
+## React to music
+
+Click **+** next to **When something happens** and choose **On the beat** or **When the music starts** under **Music**.
+Candela then listens to the sound, also without a sound layer. It reacts at most 3 times a second.
 
 ## See what a coding agent is doing
 
@@ -61,7 +68,9 @@ explains how to set that up.
 
 The strobe animation flashes three times a second unless you set it faster. Faster flashing can trigger seizures in
 people with photosensitive epilepsy. Candela warns you when you set **Strobe**, **Pulse** or **Flash** to more than
-that. **Steady colour** doesn't flash.
+that. **Steady colour** doesn't flash. An **Audio** pulse on the beat flashes at most three times a second, however fast
+the music is, and never goes fully dark between beats. It warns you as well if you switch off **Limit flashes**.
+Events that come quickly one after the other, such as damage in a fight, keep a flash lit instead of flashing each time.
 
 ## Nothing happens
 

@@ -100,6 +100,9 @@ describe('Audio › who hears a microphone, and setting it up by measuring', { s
       state.listeners.wave3 = { programs: [DISCORD, OBS, ...['a', 'b', 'c', 'd'].map((x) => ({ ...OBS, exe: `${x}.exe`, name: x.toUpperCase() }))], elsewhere: [ZOOM] };
       await until(page, () => document.querySelectorAll('[data-role="afx-who-program"]').length === 6, undefined, 5000);
       assert.deepEqual(await moved(page), [], 'with seven rows');
+      // Room for six rows; names and the hint in full.
+      assert.equal(await page.locator('.wh-list').evaluate((ul) => ul.clientHeight >= 6 * 52 && ul.scrollHeight > ul.clientHeight), true, 'room for six rows, then it scrolls');
+      assert.equal(await page.locator('.wh-name, .wh-hint > small').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1)), true, 'nothing cut');
       // Nobody again.
       state.listeners.wave3 = { programs: [], elsewhere: [] };
       await until(page, () => !!document.querySelector('[data-role="afx-who-empty"]'), undefined, 5000);
@@ -163,6 +166,8 @@ describe('Audio › who hears a microphone, and setting it up by measuring', { s
     await card.waitFor({ timeout: 5000 });
     assert.equal(await text(card.locator('[data-role="afx-measure-state"]')),
       'Quiet for 4 s, then talk for 6 s. For those ten seconds, programs recording this microphone hear it without effects.');
+    // Its whole sentence shows, on the two lines it has from the start.
+    assert.equal(await card.locator('[data-role="afx-measure-state"]').evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && el.clientHeight > 30), true, 'not cut');
     assert.equal(await card.locator('cd-button[data-role="afx-measure-apply"]').getAttribute('disabled'), '');
     // Measure in view first, so clicking it scrolls nothing.
     await card.locator('cd-button[data-role="afx-measure-start"] button').scrollIntoViewIfNeeded();

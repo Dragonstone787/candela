@@ -1119,7 +1119,10 @@ fn a_block_that_stalls_or_has_the_wrong_length_is_never_written() {
     let mut dev = open(Model::XlrMk2, &m);
     assert!(!has(&dev, "headphones") && has(&dev, "gain"));
     assert!(dev.set_option("headphones", &json!(-20)).is_err());
-    assert!(dev.capabilities().notes.iter().any(|n| n.contains("0005")));
+    // Said plainly; the block's number is in the log only.
+    let notes = dev.capabilities().notes;
+    assert!(notes.iter().any(|n| n.starts_with("Some settings are unavailable: the device refused")), "{notes:?}");
+    assert!(!notes.iter().any(|n| n.contains("0005") || n.contains("block")), "{notes:?}");
 
     let m = wave3();
     m.state().memory.insert((0x0000, 0x3303), vec![0u8; 12]);

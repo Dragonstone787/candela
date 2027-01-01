@@ -1995,6 +1995,11 @@ impl<I: HidIo> Core<I> {
 }
 
 impl<I: HidIo> Device for Core<I> {
+    fn facts(&self) -> candela_core::Facts {
+        // With a pump, its first probe is the coolant's.
+        candela_core::Facts { coolant: self.product.has_pump, ..Default::default() }
+    }
+
     fn info(&self) -> &DeviceInfo {
         &self.info
     }

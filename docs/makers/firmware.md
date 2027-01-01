@@ -55,7 +55,10 @@ that is older than the one a PC has seen never counts.
 
 ## Who sees what
 
-- The device's settings and **Settings › Updates** show the installed version, the newest one and all others.
+- The device's settings show the installed version and a link to a newer one. **Settings › Updates** shows the
+  installed version and the newest one. The others that Candela can install are in the row's menu: newer ones as
+  **Install**, older ones as **Go back to**. When the newest needs another version first (`from`), the row's button
+  installs that one.
 - `recommended` also shows a dot in the menu until the user decides: **Install**, **Later** or **Skip**.
 - `security`, and a version that replaces a withdrawn one, also shows one notification in Windows.
 
@@ -133,5 +136,8 @@ your own: a drive with another board's name never gets your file.
 - During the update Candela sends the device nothing else. It keeps the PC awake, and its own update and a shutdown it
   was asked for wait. Setup and the uninstaller stop nothing meanwhile and ask the user to try again later.
 - After a power cut or a fault, Candela says at its next start that the update isn't finished, and offers to go on.
+  The message stays on every page until the update is finished or the device is back as usual. On the PC itself the user
+  can also say that the device isn't there any more (sent back, say): after one question Candela forgets the update and
+  deletes the file it kept to finish it.
 - If a version turns out to be bad, give it `withdrawn` with the reason and sign the list again. Who has it is told the
   same day, and nobody can install it any more.

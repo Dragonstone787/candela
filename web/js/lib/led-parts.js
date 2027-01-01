@@ -20,7 +20,7 @@ const ROW_GAP = 14;
  */
 /** @typedef {{ kind?: 'fan' | 'strip', size_mm?: number, length_mm?: number, shape?: string, start_deg?: number, clockwise?: boolean, name?: string }} Universal */
 /** @typedef {{ component?: string, count?: number, leds?: number, fan?: string, turn?: number, mirror?: boolean, universal?: Universal }} Entry */
-/** @typedef {{ devices: Entry[] }} Channel */
+/** @typedef {{ devices: Entry[], keep_within?: boolean }} Channel */
 /**
  * A part as `GET /api/parts` lists it.
  * @typedef {{ id: string, family: string, brand: string, name: string, title: string, kind: 'fan' | 'strip' | 'block', size_mm: number, box_mm: number[],
@@ -30,7 +30,14 @@ const ROW_GAP = 14;
 /** Parts that differ in size only: one tile. @typedef {{ id: string, brand: string, name: string, kind: Part['kind'], own: boolean, generic: boolean, parts: Part[] }} Family */
 /** @typedef {{ brand: string, name: string, kind: string, reason: string, words: string }} Unsupported */
 /** @typedef {{ families: Family[], byId: Map<string, Part>, brands: string[], unsupported: Unsupported[], universal: any, maxEntries: number, maxCount: number }} Catalogue */
-/** A port as `GET …/ports` lists it. @typedef {{ port: number, name: string, min_leds: number, max_leds: number, fixed: boolean, count?: { can: boolean, max: number, reason: string | null } }} Port */
+/** A port as `GET …/ports` lists it. @typedef {{ port: number, name: string, min_leds: number, max_leds: number, fixed: boolean, count?: { can: boolean, max: number, reason: string | null },
+ *   rated_ma?: number | null }} Port */
+
+/** What an LED takes at full white, as the service estimates it (LED_MA). */
+export const LED_MA = 50;
+
+/** The current `leds` LEDs take in full white, in A. @param {number} leds */
+export const whiteAmps = (leds) => (Math.max(0, leds) * LED_MA) / 1000;
 
 const num = (/** @type {unknown} */ v, d = 0) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
 const clamp = (/** @type {number} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => Math.min(hi, Math.max(lo, v));
@@ -315,7 +322,8 @@ function canon(e) {
 
 /** Whether two setups say the same (the service fills in what an entry leaves out). @param {Channel[]} a @param {Channel[]} b */
 export const sameChannels = (a, b) => a.length === b.length
-  && JSON.stringify(a.map((c) => c.devices.map(canon))) === JSON.stringify(b.map((c) => c.devices.map(canon)));
+  && JSON.stringify(a.map((c) => c.devices.map(canon))) === JSON.stringify(b.map((c) => c.devices.map(canon)))
+  && a.every((c, i) => !!c.keep_within === !!b[i].keep_within);
 
 /* ─── On the real hardware ─── */
 

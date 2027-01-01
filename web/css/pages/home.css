@@ -1,4 +1,4 @@
-/* Home (js/pages/home.js): the dashboard (docs/design/ui-plan.md, 4.2). The
+/* Home (js/pages/home.js): the dashboard (docs/develop/website.md, "Home"). The
    sections sit on a grid of tracks (`--tracks`, from the dashboard's width);
    each section's cards on a grid of two columns per track, each drawn as six
    (`--cols`, so free columns are shared evenly) and on rows of a pixel, of

@@ -296,6 +296,45 @@ fn restore_mix_volumes(dir: &Path, notes: &mut Vec<Said>, status: &dyn Fn(&Text)
     }
 }
 
+/// Turns back on what "Stop and keep off" turned off in other programs' start with
+/// Windows, as this account's settings record it: the copy's own `candela.exe
+/// --restore-startups` in `dir`, as this account, and once more with administrator
+/// rights (Windows asks) when a service or task needs them, given the settings'
+/// file. Then a last run as the account says what stays off, named on the last page.
+/// A failure never stops the uninstall. Before the files and the settings go.
+fn restore_startups(dir: &Path, owner: Option<HWND>, notes: &mut Vec<Said>, status: &dyn Fn(&Text)) {
+    let Some(config) = env_dir("APPDATA").map(|d| d.join("candela").join("config.json")) else {
+        return;
+    };
+    // Nothing recorded: nothing to do, and no question from Windows.
+    if !fs::read_to_string(&config).is_ok_and(|text| text.contains("\"vendor_autostart\"")) {
+        return;
+    }
+    status(&steps::RESTORING_STARTUPS);
+    let candela = dir.join(package::SERVICE);
+    let run = || match shell::run_hidden(&candela, &[removal::STARTUPS_RESTORE], Duration::from_secs(120)) {
+        Ok((code, out)) => {
+            log!("candela {} ({code}): {out}", removal::STARTUPS_RESTORE);
+            (code, out)
+        }
+        Err(e) => {
+            log!("turning other programs' start with Windows back on: {e}");
+            (1, String::new())
+        }
+    };
+    let (mut code, mut out) = run();
+    if code == removal::STARTUPS_NEED_RIGHTS {
+        let args = format!("{} --config \"{}\"", removal::STARTUPS_RESTORE, config.display());
+        match shell::run_elevated(&candela, &args, owner) {
+            Ok(code) => log!("with administrator rights: exit code {code}"),
+            Err(Elevated::Declined) => log!("with administrator rights: declined"),
+            Err(Elevated::Failed(e)) => log!("with administrator rights: {e}"),
+        }
+        (code, out) = run();
+    }
+    notes.extend(removal::startups_note(code, &removal::startups_not_restored(&out)));
+}
+
 /// Whether Candela's audio plugin is set up on this PC (one of its keys under
 /// `HKLM` is there).
 fn audio_plugin_set_up() -> bool {
@@ -325,7 +364,7 @@ fn another_copy(dir: &Path, shortcut: bool) -> Option<String> {
 /// done, why Candela may not be stopped now.
 fn this_account(dir: &Path, status: &dyn Fn(&Text)) -> Result<(Vec<Said>, Option<String>), Said> {
     status(&steps::STOPPING);
-    let mut notes = super::procs::stop_candela(dir, status)?;
+    let mut notes = super::procs::stop_candela_to_remove(dir, status)?;
     let elsewhere = another_copy(dir, true);
     status(&steps::REMOVING_START);
     notes.extend(account::remove_run_entries(dir));
@@ -390,6 +429,7 @@ fn uninstall(
     // starts another copy, whose it would rather be.
     account::remove_login_tasks(dir, elsewhere.is_none(), owner, &mut notes, status);
     restore_mix_volumes(dir, &mut notes, status);
+    restore_startups(dir, owner, &mut notes, status);
 
     // Only when no other copy of Candela stays set up (it would still use them).
     if elsewhere.is_none() {
@@ -446,6 +486,7 @@ fn uninstall_all_users(
         Err(refusal) => return left_alone(refusal),
     };
     restore_mix_volumes(dir, &mut notes, status);
+    restore_startups(dir, owner, &mut notes, status);
     if elsewhere.is_none() {
         switch_keyboard_layouts_off(dir, status);
     }

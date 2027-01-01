@@ -749,6 +749,11 @@ fn firmware_without_live_colours_is_left_alone() {
     }
     assert!(live_firmware(Family::Argb, None).is_err());
     assert!(live_firmware(Family::Keys, None).is_ok());
+    // Plain words, never the serial number as the program holds it.
+    for serial in [None, Some("X1")] {
+        let why = live_firmware(Family::Argb, serial).unwrap_err();
+        assert!(!why.contains("None") && !why.contains("Some(") && !why.contains("X1"), "{why}");
+    }
 }
 
 #[test]

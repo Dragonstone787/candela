@@ -11,7 +11,7 @@ import { api, loadDevices, reportError, store } from '../core.js';
 import { deviceLedCount } from '../data.js';
 import { poll } from '../ui.js';
 import { AGENT_STATES, AGENTS, AGENTS_SOURCE, agentOf, fileOn, hookLines, stateWord } from '../lib/agents.js';
-import { formatNumber, messages } from '../lib/i18n.js';
+import { formatDate, formatNumber, messages } from '../lib/i18n.js';
 import { copyButton, outsideLink } from './settings/parts.js';
 import '../kit/button.js';
 import '../kit/colour.js';
@@ -43,6 +43,7 @@ const t = messages('modules.agents', {
   copied: 'Copied',
   docs: '{agent}: hooks',
   trust: 'Then allow them once in Codex: /hooks',
+  pasteAgain: 'These lines changed on {date}: a sub-agent that waits now shows by itself. Paste them again; older lines keep working.',
   onlyHere: 'Only on the PC Candela runs on',
   loadFailed: 'Couldn’t read the agents: {error}',
   saveFailed: 'Couldn’t change the lights',
@@ -165,7 +166,9 @@ class AgentsPanel extends CdElement {
         ${outsideLink(agent.docs, t('docs', { agent: agent.label }))}</div>
       ${command ? html`<div class="ag-row"><code class="ag-file" title=${file}>${file}</code><span class="mbs-grow"></span>${copyButton(lines, t('copied'))}</div>
         <pre class="ag-lines" tabindex="0" aria-label=${t('lines', { file })}>${lines}</pre>
-        ${agent.id === 'codex' ? html`<p class="mbs-none">${t('trust')}</p>` : nothing}` : html`<p class="mbs-none">${t('onlyHere')}</p>`}
+        ${agent.id === 'codex' ? html`<p class="mbs-none">${t('trust')}</p>` : nothing}
+        ${agent.changed ? html`<cd-note tone="info" data-role="ag-paste-again" text=${t('pasteAgain', { date: formatDate(new Date(`${agent.changed}T12:00:00`), { dateStyle: 'long' }) })}></cd-note>` : nothing}`
+      : html`<p class="mbs-none">${t('onlyHere')}</p>`}
     </section>`;
   }
 

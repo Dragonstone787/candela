@@ -162,6 +162,17 @@ describe('the Performance page’s Benchmark', { skip }, () => {
     await context.close();
   });
 
+  test('results that can’t be read say why above the list', async () => {
+    const { api } = service({ results: [], results_unread: { kind: 'set_aside', detail: 'results.json: EOF' } });
+    const { page, problems, context } = await h.page({ width: 1440, height: 900, api });
+    const tab = await openTab(page, h.url);
+    const note = tab.locator('[data-role="bench-unread"]');
+    assert.match(await text(note), /couldn’t be read.*results\.json\.bad/);
+    assert.ok(await note.evaluate((n) => !!(n.compareDocumentPosition(/** @type {Node} */ (document.querySelector('[data-role="no-bench-results"]'))) & Node.DOCUMENT_POSITION_FOLLOWING)), 'above the list');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
   test('Candela’s own: started, followed with its readings, stopped', async () => {
     const { api, sent, state } = service({ results: [] });
     const { page, problems, context } = await h.page({ width: 1440, height: 900, api });

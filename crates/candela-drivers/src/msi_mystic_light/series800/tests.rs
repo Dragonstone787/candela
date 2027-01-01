@@ -401,16 +401,18 @@ fn g9_says_nothing_and_a_strip_id_does() {
     let same: Vec<Vec<u8>> = (0x90..0x94).map(g9).collect();
     let mut fan = same.clone();
     fan[2][1..5].copy_from_slice(&[0, 0, 0, 0x21]);
-    for (gen2, notes) in [(Vec::new(), 1), (same, 1), (fan, 2)] {
+    for (gen2, warns) in [(Vec::new(), false), (same, false), (fan, true)] {
         let c = Controller::new(g1());
         *c.gen2.lock().unwrap() = gen2;
         let dev = opened(&new_id(), x870e_p(), &c);
         assert!(c.mock.sequence().is_empty(), "only read");
         let caps = dev.capabilities();
-        assert_eq!(caps.notes.len(), notes, "{:?}", caps.notes);
-        if notes == 2 {
-            assert!(caps.notes[1].starts_with("JARGB_V2_3 "));
-        }
+        assert_eq!(caps.notes.len(), 1, "{:?}", caps.notes);
+        // At the head of the page, not under About.
+        assert_eq!(
+            dev.warning().as_deref(),
+            warns.then_some("JARGB_V2_3 has Gen2 devices and may not follow Candela.")
+        );
     }
 }
 

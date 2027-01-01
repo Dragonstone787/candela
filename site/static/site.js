@@ -122,14 +122,20 @@ if (room && (wide || room.dataset.live !== undefined)) {
   new IntersectionObserver((e) => { const now = !e.at(-1).isIntersecting; if (now === away) return; away = now; if (room.dataset.ready !== undefined) told(); }).observe(room);
 }
 
-// The list of devices, loaded when it comes near. It always has eight rows, empty ones too.
+// The list of devices, loaded when it comes near. It has eight rows, empty ones too, until all that are found are asked
+// for. What Candela doesn't drive comes last.
 const devices = $('.devices'), FEW = ['ASUS ROG Astral GeForce RTX 5090', 'WireView Pro II', 'Galahad II LCD lighting', 'LS100 Smart', 'DDR5 RAM', 'K70 CORE RGB', 'ROG Crosshair X870E Extreme LCD', 'Wave XLR'];
 if (devices) {
-  const input = $('input', devices), body = $('tbody', devices), told = $('[aria-live]', devices);
-  const start = async () => { const { kinds, does, limits, dark, rows } = await load('devices'); const text = rows.map((r) => (r[0] + ' ' + r[1] + ' ' + kinds[r[2]]).toLowerCase()); const show = () => {
-    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), found = words.length ? rows.filter((r, i) => words.every((w) => text[i].includes(w))) : FEW.map((n) => rows.find((r) => r[1].startsWith(n))).filter(Boolean);
-    body.innerHTML = Array.from({ length: 8 }, (_, i) => { const r = found[i]; if (!r) return '<tr aria-hidden="true"><td>&nbsp;</td><td></td><td></td><td></td></tr>'; const name = esc(r[1].replace(r[0] + ' ', '')), works = r[3].map((f, k) => (k && tongue !== 'de' && /^\p{Lu}\p{Ll}/u.test(does[f]) ? does[f][0].toLowerCase() + does[f].slice(1) : does[f])).join(', '), limit = limits[r[5]] || ''; return `<tr><td title="${name}"><b>${esc(r[0])}</b> ${name}</td><td title="${works}"><span>${works}</span></td><td title="${limit}"><span>${limit}</span></td><td>${r[4] ? say('Tested') : r[3][0] === dark ? say('Known') : say('Experimental')}</td></tr>`; }).join('');
-    told.textContent = !words.length ? say('{n} models. A few of them:', { n: count(rows.length) }) : !found.length ? say('Nothing by that name. Check the spelling.') : found.length === 1 ? say('1 model') : found.length > 8 ? say('{n} models, the first 8:', { n: count(found.length) }) : say('{n} models', { n: count(found.length) }); }; input.addEventListener('input', show); show(); };
+  const input = $('input', devices), body = $('tbody', devices), told = $('[aria-live]', devices), more = document.createElement('button');
+  more.type = 'button'; more.className = 'btn plain small all'; more.hidden = true; $('.scroll', devices).after(more);
+  const start = async () => { const { kinds, does, limits, dark, rows } = await load('devices'); const text = rows.map((r) => (r[0] + ' ' + r[1] + ' ' + kinds[r[2]]).toLowerCase()); let all = false; const show = () => {
+    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean), hit = words.length ? rows.filter((r, i) => words.every((w) => text[i].includes(w))) : FEW.map((n) => rows.find((r) => r[1].startsWith(n))).filter(Boolean);
+    const found = [...hit.filter((r) => r[3][0] !== dark), ...hit.filter((r) => r[3][0] === dark)], many = words.length > 0 && found.length > 8, shown = all && many ? found.length : 8;
+    body.innerHTML = Array.from({ length: shown }, (_, i) => { const r = found[i]; if (!r) return '<tr aria-hidden="true"><td>&nbsp;</td><td></td><td></td><td></td></tr>'; const name = esc(r[1].replace(r[0] + ' ', '')), works = r[3].map((f, k) => (k && tongue !== 'de' && /^\p{Lu}\p{Ll}/u.test(does[f]) ? does[f][0].toLowerCase() + does[f].slice(1) : does[f])).join(', '), limit = limits[r[5]] || ''; return `<tr><td title="${name}"><b>${esc(r[0])}</b> ${name}</td><td title="${works}"><span>${works}</span></td><td title="${limit}"><span>${limit}</span></td><td>${r[4] ? say('Tested') : r[3][0] === dark ? say('Known') : say('Experimental')}</td></tr>`; }).join('');
+    more.hidden = !many || all; more.textContent = say('Show all {n}', { n: count(found.length) });
+    if (words.length && !found.length) told.innerHTML = esc(say('Nothing by that name. Check the spelling.')) + ' ' + say('Or look in {a}the whole list{/a}.', { a: `<a href="${base}docs/devices-list/">` }).replace('{/a}', '</a>');
+    else told.textContent = !words.length ? say('{n} models. A few of them:', { n: count(rows.length) }) : found.length === 1 ? say('1 model') : many && !all ? say('{n} models, the first 8:', { n: count(found.length) }) : say('{n} models', { n: count(found.length) }); };
+    input.addEventListener('input', () => { all = false; show(); }); more.addEventListener('click', () => { all = true; show(); }); show(); };
   new IntersectionObserver((e, o) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); start(); } }, { rootMargin: '600px' }).observe(devices);
 }
 

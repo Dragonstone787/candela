@@ -95,7 +95,7 @@ missing or out of range gets 400 with the reason.
   "status": { "logging": true, "readings": 14, "error": null, "bytes": 4194304, "files": 31,
               "oldest_ms": 1765500000000 },
   "defaults": ["cpu.temp", "cpu.load", "cpu.power", "gpu.temp", "gpu.hotspot", "gpu.vram_temp", "gpu.load", "gpu.power",
-               "gpu.clock", "coolant", "wireview.power", "disk.temp", "disk.read", "disk.write", "net.down", "net.up"],
+               "gpu.clock", "coolant", "mem.load", "pc.power", "wireview.power", "disk.temp", "disk.read", "disk.write", "net.down", "net.up"],
   "limits": { "raw_hours": [1, 168], "days": [1, 365], "max_mb": [16, 65536], "readings": 512 } }
 ```
 
@@ -103,6 +103,10 @@ missing or out of range gets 400 with the reason.
   (`fan:<device>/<channel>`). Names have no spaces or commas, and at most 512 are logged.
 - `raw_hours`: how long each second is kept. `days`: how long the minutes and the events are kept.
 - `max_mb`: the most the files may take. Past it the oldest seconds go first, then the oldest minutes and events.
+  Removing by age doesn't trust a date more than two days after the newest record: nothing goes by age until that
+  date held for an hour, then at most one day of records per hour, so a wrong date doesn't take the history.
+- `status.error`: why the folder can't be used, for example a full drive. It is tried again every minute, and logging
+  starts once it can be used.
 - `enabled: false` stops logging and recording events, and [game sessions](game-sessions.md) too. What was kept stays
   until it is too old.
 - `game_frames`: the frame rate is measured whenever a game runs, for its session.

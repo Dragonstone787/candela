@@ -172,6 +172,7 @@ const EVENT_KEYS: &[&str] = &[
     "when",
     "key",
     "value",
+    "meaning",
 ];
 const WHEN_KEYS: &[&str] = &["path", "equals", "equals_path", "matches", "not"];
 
@@ -500,6 +501,9 @@ pub(crate) struct EventRule {
     pub key: Option<String>,
     /// Where a `match` event's value is.
     pub value: Option<String>,
+    /// What it means for the lights, as the adapter says (one of
+    /// [`candela_core::game::MEANINGS`]).
+    pub meaning: Option<String>,
 }
 
 /// What an event rule reacts to.
@@ -1541,6 +1545,16 @@ fn parse_events(
         if value.is_some() && !matches!(on, Some(Trigger::Match(_))) {
             return Err(format!("`{ctx}value` is for \"match\" rules; the others have the number they watch as their value"));
         }
+        let meaning = match opt_str(obj, "meaning", &ctx)? {
+            None => None,
+            Some(m) if candela_core::game::MEANINGS.contains(&m) => Some(m.to_string()),
+            Some(m) => {
+                return Err(format!(
+                    "`{ctx}meaning`: unknown meaning `{m}`; use one of {}",
+                    candela_core::game::MEANINGS.join(", ")
+                ));
+            }
+        };
         out.push(EventRule {
             name: full_name(id, name),
             path,
@@ -1551,6 +1565,7 @@ fn parse_events(
             when,
             key,
             value,
+            meaning,
         });
     }
     Ok(out)

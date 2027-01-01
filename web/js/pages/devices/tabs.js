@@ -136,6 +136,7 @@ const tr = messages('devices.tabs', {
   zones: 'Zones',
   zone: 'Zone {n}',
   pointHint: 'Point at an LED or a zone to find it',
+  tapHint: 'Tap an LED or a zone to find it',
   pointLed: 'LED {k} · {zone}',
   pointZone: '{zone} · {range}',
   walkAt: 'LED {k} of {total}',
@@ -860,7 +861,7 @@ export function layoutWarning(d) {
 }
 
 /**
- * LED layout, a workbench (ui-plan.md 8.2): the card "Drawing" (the product or
+ * LED layout, a workbench: the card "Drawing" (the product or
  * its LED numbers, the walk through the LEDs) stays in view on the left, and
  * beside it "Zones" (resizable ones take a count), the device's setup (with
  * Detect connected devices) and where it sits on the layout, in one line with
@@ -889,7 +890,11 @@ export function layoutTab(d, el, signal, ctx) {
   // (A device that only takes still lighting can't be walked through.)
   const walkBox = stillOnly(d) ? null : h('div', { class: 'walk', role: 'group', 'aria-label': tr('walk') }, prevBtn, playBtn, nextBtn, walkText);
   // What is pointed at; the walk's own line takes its place while it runs.
-  const pointText = h('span', { class: 'lay-point tnum', dataset: { role: 'point' } }, tr('pointHint'));
+  // On a touch screen one taps instead of pointing: a tap keeps its mark until the next.
+  const hint = () => tr(globalThis.matchMedia?.('(pointer: coarse)').matches ? 'tapHint' : 'pointHint');
+  /** A touch lifts off the screen after a tap: its mark stays. @param {PointerEvent} e */
+  const lifts = (e) => e.pointerType === 'touch';
+  const pointText = h('span', { class: 'lay-point tnum', dataset: { role: 'point' } }, hint());
   const warnBox = h('div');
   const zonesBox = h('div', { class: 'zone-list' });
   const setupBox = h('div', { class: 'setup' });
@@ -963,21 +968,32 @@ export function layoutTab(d, el, signal, ctx) {
     plate.highlightZone(zi);
     pointText.textContent = text;
   }
-  const unpoint = () => point(null, tr('pointHint'));
+  const unpoint = () => point(null, hint());
   let frame = 0;
   let at = [0, 0];
+  /** The LED at `at` and its zone marked, or nothing. */
+  const pointAt = () => {
+    const i = plate.ledAt(at[0], at[1]);
+    if (i < 0) { unpoint(); return; }
+    const z = zoneOf(i);
+    point(z ? z.zi : null, z ? tr('pointLed', { k: i + 1, zone: z.name }) : tr('walkAt', { k: i + 1, total: n() }));
+  };
   plate.el.addEventListener('pointermove', (e) => {
+    if (lifts(e)) return;
     at = [e.clientX, e.clientY];
     if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const i = plate.ledAt(at[0], at[1]);
-      if (i < 0) { unpoint(); return; }
-      const z = zoneOf(i);
-      point(z ? z.zi : null, z ? tr('pointLed', { k: i + 1, zone: z.name }) : tr('walkAt', { k: i + 1, total: n() }));
-    });
+    frame = requestAnimationFrame(() => { frame = 0; pointAt(); });
   });
-  plate.el.addEventListener('pointerleave', () => { cancelAnimationFrame(frame); frame = 0; unpoint(); });
+  // A tap marks what it hit, or clears the mark beside every LED: at its click, which
+  // comes after the focus has left a zone tapped before.
+  let tapped = false;
+  plate.el.addEventListener('pointerdown', (e) => { tapped = lifts(e); });
+  plate.el.addEventListener('click', (e) => {
+    if (!tapped) return;
+    at = [e.clientX, e.clientY];
+    pointAt();
+  });
+  plate.el.addEventListener('pointerleave', (e) => { if (lifts(e)) return; cancelAnimationFrame(frame); frame = 0; unpoint(); });
   signal.addEventListener('abort', () => cancelAnimationFrame(frame));
 
   async function show(k) {
@@ -1098,7 +1114,7 @@ export function layoutTab(d, el, signal, ctx) {
         h('span', { class: 'zl-text' }, h('span', { class: 'zl-name' }, name), h('span', { class: 'zl-sub tnum' }, range)),
         countEl, budgetBar);
       const on = () => point(zi, tr('pointZone', { zone: name, range }));
-      row.addEventListener('pointerenter', on); row.addEventListener('pointerleave', unpoint);
+      row.addEventListener('pointerenter', on); row.addEventListener('pointerleave', (e) => { if (!lifts(e)) unpoint(); });
       row.addEventListener('focusin', on); row.addEventListener('focusout', unpoint);
       zonesBox.append(row);
       start += cnt;
@@ -1138,7 +1154,7 @@ export function layoutTab(d, el, signal, ctx) {
     setupRead = true;
     if (!isObj(setup)) { fitBench(); return; }
     // The monitor backlight beside the drawing, which shows its strips: a strip pointed at marks its LEDs there.
-    const mark = (range, text) => { plate.highlightLeds(range); markRow(null); pointText.textContent = range ? text : tr('pointHint'); };
+    const mark = (range, text) => { plate.highlightLeds(range); markRow(null); pointText.textContent = range ? text : hint(); };
     if (setup.kind === 'monitor_backlight') setupBox.append(monitorSetup(d, setup, signal, reload, { side: true, mark }));
     else if (setup.kind === 'memory_slots') setupBox.append(memorySlots(d, setup, signal, reload));
     else setupBox.append(dvCard(tr('setup'), { part: 'setup' }, note(tr('unknownSetup', { kind: setup.kind }))));

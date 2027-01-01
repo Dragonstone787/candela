@@ -282,20 +282,32 @@ fn change(s: &AppState, id: &str, wanted: impl FnOnce(&Seen) -> Result<(Vec<Chan
     let before = copy_of(&now);
     let mut copies = copies.unwrap_or_else(|| Copies { first: before.clone(), last: before.clone() });
     // What the keyboard is to have, kept before it does: a change that is cut off halfway
-    // can be finished from it.
-    copies.last = before;
+    // can be finished from it. Only the keys changed now are set in the copy of how
+    // Candela left it: keys changed elsewhere since stay noticed there, until "Keep it
+    // this way" (or putting them back).
+    copies.last.at = before.at;
     changes.iter().for_each(|c| copies.last.map.set(c.at, c.to));
     copies.write(&folder, id, &now).map_err(ApiError::internal)?;
     let saved = saved.unwrap_or_else(|| copies.first.clone());
     let asked = changes.len();
+    let spots: Vec<Spot> = changes.iter().map(|c| c.at).collect();
     let done = ask(s, id, Job::Write { changes, saved, had: now.keys.clone() })?;
     match &done.stopped {
         None => tracing::info!("{}: {asked} stored in the keyboard's own memory", done.board.name),
         Some(why) => tracing::warn!("{}: {} of {asked} stored in the keyboard's own memory, then: {why}", done.board.name, done.written),
     }
-    if done.keys.map != copies.last.map && done.keys.map.same_shape(&copies.last.map) {
-        copies.last = copy_of(&done);
-        if let Err(e) = copies.write(&folder, id, &done) {
+    // What the changed keys do now, where that isn't what was asked (cut off halfway).
+    if done.keys.map.same_shape(&copies.last.map) {
+        let mut moved = false;
+        for at in spots {
+            if let Some(n) = done.keys.map.get(at)
+                && copies.last.map.get(at) != Some(n)
+            {
+                copies.last.map.set(at, n);
+                moved = true;
+            }
+        }
+        if moved && let Err(e) = copies.write(&folder, id, &done) {
             tracing::warn!("{e}");
         }
     }

@@ -161,9 +161,11 @@ impl Chain {
         self.lines.push(Line::left_out(found, from, why));
     }
 
-    /// The gain's word: an output's output gain, a microphone's input gain.
+    /// The gain's word: an output's gain before the equaliser (a preamp turns the
+    /// equaliser's boosts down before the compressor and the limiter), a microphone's
+    /// input gain.
     pub fn gain_name(&self) -> &'static str {
-        if self.output { "output gain" } else { "input gain" }
+        if self.output { "gain before the equaliser" } else { "input gain" }
     }
 
     /// Adds `db` to the gain (several add up, 4.1).
@@ -176,7 +178,7 @@ impl Chain {
     /// The gain within Candela's limits, and why it differs when it does.
     fn gain_set(&self) -> Option<(f64, Option<String>)> {
         let g = self.gain_db?;
-        let path = if self.output { "gain.db" } else { "input_gain.db" };
+        let path = if self.output { "pre_gain.db" } else { "input_gain.db" };
         let (lo, hi) = self.limits(path);
         let c = g.clamp(lo, hi);
         Some((super::filters::round(c, 2), (c != g).then(|| format!("{} clamped to {}", db(g), db(c)))))
@@ -209,7 +211,7 @@ impl Chain {
             // A microphone's gain from a file is one by hand: the automatic level
             // would ignore it.
             let gain = if self.output { json!({"on": true, "db": g}) } else { json!({"on": true, "db": g, "auto": false}) };
-            out.insert(if self.output { "gain" } else { "input_gain" }.into(), gain);
+            out.insert(if self.output { "pre_gain" } else { "input_gain" }.into(), gain);
         }
         if !self.output && let Some((on, threshold)) = self.gate {
             let mut gate = Map::new();

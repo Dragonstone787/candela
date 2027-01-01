@@ -9,7 +9,9 @@
 //! - **The session's end** (signing out, restarting, shutting down:
 //!   `session_events::hand_back`): after the fans, with a deadline as well, and the
 //!   devices that showed a look keep it (they are not handed back with `stop`).
-//! - **Waking**: every device starts afresh, as before.
+//! - **Waking**: every device starts afresh, as before. When Windows woke the PC by
+//!   itself and nobody is there, the devices that only light keep their look until
+//!   somebody is (`session_events::resumed_by`).
 //!
 //! An effect a device keeps in its flash memory ([`SleepEffect::stored`]) is written
 //! once, when the user chooses it (`PUT /api/devices/{id}/sleep`), never at a

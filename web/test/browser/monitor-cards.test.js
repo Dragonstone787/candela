@@ -220,6 +220,26 @@ describe('Monitor with two graphics cards of one model', { skip }, () => {
     assert.equal(first[2].checked, 'true');
     await page.keyboard.press('Escape');
 
+    // The WireView's name whole, at 1440 px and on a phone: "Belongs to" becomes its icon (its words
+    // stay for a screen reader) and the count goes before the name is cut.
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const wv = await page.evaluate(() => {
+        const main = document.querySelector('.mon-hw[data-part="src:wireview/DEMO1"] .kit-card-toggle > span:not(.hint)');
+        const button = document.querySelector('.mon-hw[data-part="src:wireview/DEMO1"] .mon-pick cd-button button');
+        return { whole: !!main && main.scrollWidth <= main.clientWidth + 1, name: button?.textContent?.trim() };
+      });
+      assert.deepEqual(wv, { whole: true, name: 'Belongs to' }, `${width} px`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // No calculated sensor yet: open, the list's own "New calculated sensor" is the only one.
+    const adds = () => page.locator('.mon-calc cd-button[label="New calculated sensor"]').count();
+    assert.equal(await adds(), 1);
+    await page.click('.mon-calc .kit-card-toggle');
+    await page.waitForSelector('.mon-calc cd-empty');
+    assert.equal(await adds(), 1);
+    await page.click('.mon-calc .kit-card-toggle');
+
     // The WireView: no panel of its own; "Belongs to" in its head offers the two cards, nothing else.
     assert.equal(await page.locator('.mon-panel[data-panel="src:wireview/DEMO1"]').count(), 0);
     await page.locator('.mon-hw[data-part="src:wireview/DEMO1"] .mon-pick cd-button').click();

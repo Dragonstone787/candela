@@ -190,7 +190,7 @@ cd-segmented.osds-fill { width: 100%; }
 .osds-insp .osd-add-signal .sig-field { flex: 1 1 auto; max-width: none; }
 .osds-insp .osdp-editor { padding: var(--sp-10); }
 .osds-grow { flex: 1 1 140px; }
-.osds-grow input[type="text"] { width: 100%; }
+.osds-grow input[type="text"]:not([data-number]) { width: 100%; }
 .osds-short { width: 72px; }
 /* A rule in two lines: when, then what changes. */
 .osds-insp .osdp-rule { display: grid; gap: var(--sp-6); padding: var(--sp-8); }

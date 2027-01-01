@@ -218,6 +218,32 @@ impl ProcessWatcher {
         answer
     }
 
+    /// A watcher that never reads the system: what runs is what a test says
+    /// ([`ProcessWatcher::pretend_running`]).
+    #[cfg(test)]
+    pub(crate) fn pretend() -> Arc<Self> {
+        let w = Arc::new(Self {
+            interval: Duration::from_secs(3600),
+            state: Mutex::new(WatchState::default()),
+            paths: Mutex::new(BTreeMap::new()),
+            thread: OnceLock::new(),
+            changes: AtomicU64::new(0),
+            on_change: OnceLock::new(),
+        });
+        w.pretend_running(&[]);
+        w
+    }
+
+    /// These processes run now, and no other (a watcher from [`ProcessWatcher::pretend`]).
+    #[cfg(test)]
+    pub(crate) fn pretend_running(&self, names: &[&str]) {
+        let mut s = Snapshot::default();
+        for n in names {
+            s.add(n);
+        }
+        self.set_snapshot(s);
+    }
+
     /// Replaces the list (for tests that must not depend on real processes).
     #[cfg(test)]
     fn set_snapshot(&self, snapshot: Snapshot) {

@@ -7,8 +7,8 @@ What a dashboard on an LCD screen or in a dashboard window is made of. The scree
 
 A layout is JSON. Positions are fractions of the width (`x`) and height (`y`). Sizes (radii, thicknesses, font sizes)
 are fractions of the shorter side, so one layout fits every square or round screen. Angles are degrees clockwise from 12
-o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, `secondary`, `text`, `label` or
-`background`. A theme colour can be faded to a percentage of its opacity (`"accent/20"`). Elements draw in order.
+o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, `secondary`, `text`, `label`,
+`background` or `background_end`. A theme colour can be faded to a percentage of its opacity (`"accent/20"`). Elements draw in order.
 
 ```json
 { "name": "Example", "background": { "type": "solid", "color": "#0b0f17" },
@@ -23,12 +23,13 @@ o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, 
 - Layout: `name`, `background`, `mask_round` (default `true`: black outside the circle of round screens), `smoothing_ms`
   (default 250), `theme`, `groups`, `elements`. `smoothing_ms` is how long a gauge glides to a new reading, fast at
   first, until it stands exactly at it. With 0 it jumps.
-- `theme`: `name`, the colours `accent`, `secondary`, `text`, `label` and `background`, the colours by value `good`,
-  `warn` and `critical`, `font` and `corners`.
+- `theme`: `name`, the colours `accent`, `secondary`, `text`, `label`, `background` and `background_end` (where the
+  background's gradients end; unset, the background at 47 % over black), the colours by value `good`, `warn` and
+  `critical`, `font` and `corners`.
   - `font` is `regular`, `bold`, `condensed` or `italic`, all drawn from Candela's one font. `corners` is `round`,
     `soft` or `square`.
   - A layout without a theme uses Candela's: accent `#2fd1ff`, secondary `#8a5cff`, text `#ffffff`, label `#8fa3c0`,
-    background `#0b0f17`, good `#2ee6a6`, warn `#ffd23f`, critical `#ff3b6b`.
+    background `#0b0f17`, background_end `#05070b`, good `#2ee6a6`, warn `#ffd23f`, critical `#ff3b6b`.
   - With a theme, rings, bars and particles without `colors` take the accent, or accent to secondary if they have a
     gradient. Numbers' labels without `label_color` take the label colour. The corners apply to rings' caps, bars'
     rounding and boxes' corners.
@@ -78,7 +79,10 @@ o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, 
     work in the slot templates too.
   - Showing an `audio.*` or `media.*` value starts those sources, as a scene that uses them does.
 - `sparkline`: a history graph with `value`, `rect`, `min`/`max` (automatic when absent), `samples` (60), `interval_ms`
-  (1000), `color`, `fill` and `line_width`.
+  (1000), `color`, `fill` and `line_width`. An automatic range spans at least `min_span`: unset, 5 for a temperature,
+  10 for a percentage and a tenth of the value otherwise, so a steady reading draws a steady line. It widens at once
+  for a new high or low and narrows a little with each sample. A time without a reading (a sensor gone, the PC asleep)
+  leaves a gap in the line.
 - `circle` (`center`, `radius`) and `rect` (`rect`, `corner`), each with `fill`, `stroke` and `stroke_width`. In place
   of `fill`, a `rect` can take `stops`: a gradient across it along `angle` (CSS direction, default 180: downwards). A
   shade from clear to dark, for example, keeps text readable over any picture.
@@ -97,6 +101,9 @@ o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, 
   (`[x, y, width, height]`), `fit` and `opacity` (0 to 1, default 1).
   - `fit` is `cover` (the default: fills the rect and cuts off what sticks out), `contain` (the whole picture) or
     `stretch`.
+  - `aspect` (width over height, optional) draws the picture in the largest box of that shape inside the rect, so a
+    cover with `"aspect": 1` stays square on any screen. `place` puts that box at the `top`, in the `middle` (the
+    default) or at the `bottom` when the rect is taller; across it is always in the middle.
   - The background `image` takes `image`, `fit` and `dim` (0 to 1: how much darker it is drawn).
   - Nothing is drawn for a picture Candela doesn't keep, or for the cover while no player shares one.
   - Animated GIFs play at their own timing as far as the frame rate allows. Frames between two screen frames are

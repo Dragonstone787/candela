@@ -366,8 +366,12 @@ struct Receiver {
     taken: bool,
     next_ping: Instant,
     next_poll: Instant,
-    /// Slots where a device turned up that Candela didn't open, logged once.
+    /// Slots where a device was that Candela didn't open: at the opening, or turned up
+    /// since (once per slot and opening, so a device Candela doesn't know makes no loop).
     unknown: Vec<u8>,
+    /// Of those, the slots a device connected in after the opening: it gets its
+    /// lighting when the receiver is opened again, which follows at once.
+    late: Vec<u8>,
 }
 
 /// What Candela keeps of a headset (report 02) besides its lighting and battery
@@ -503,6 +507,8 @@ pub(super) struct NewerDevice<I: HidIo> {
     board: Option<Board>,
     /// The extra keys of its keyboards, which they report while Candela lights them.
     extra: Option<Arc<Listener>>,
+    /// Why it ended itself, so the service opens it again.
+    lost: Option<&'static str>,
 }
 
 impl<I: HidIo> NewerDevice<I> {
@@ -567,6 +573,7 @@ impl<I: HidIo> NewerDevice<I> {
                 next_ping: now + PING_RECEIVER,
                 next_poll: now + POLL_EVERY,
                 unknown: Vec::new(),
+                late: Vec::new(),
             }),
             targets: Vec::new(),
             started: false,
@@ -576,6 +583,7 @@ impl<I: HidIo> NewerDevice<I> {
             headset: audio.map(|a| HeadsetState::new(a, now)),
             board,
             extra: None,
+            lost: None,
         };
         let found = match (headset, receiver) {
             (true, true) => device.find_headset(model, lights),
@@ -841,10 +849,7 @@ impl<I: HidIo> NewerDevice<I> {
     /// The reads of [`Self::identify_board`]: firmware and layout.
     fn read_board(&mut self) -> DeviceResult<(u32, Option<Region>)> {
         let unknown = || {
-            DeviceError::Unsupported(
-                "it doesn't answer the way this model should (section 7.12); Candela leaves it alone"
-                    .into(),
-            )
+            DeviceError::Unsupported(super::left_alone("its board doesn't answer the way this model should (section 7.12)"))
         };
         let head = self.board.map_or(Head::Short, |b| b.head);
         if head != Head::Short {
@@ -1691,10 +1696,14 @@ impl<I: HidIo> NewerDevice<I> {
                 continue;
             }
             let prefix = OWN + slot;
+            // A device that isn't opened now doesn't open the receiver again later.
+            let unknown = |me: &mut Self| me.receiver.iter_mut().for_each(|r| r.unknown.push(slot));
             let Some((vid, pid)) = self.slot_ids(prefix)? else {
+                unknown(self);
                 continue;
             };
             let Some(member) = models::member(pid).filter(|_| vid == VID) else {
+                unknown(self);
                 self.notes.push(format!(
                     "A device Candela doesn't drive ({vid:04x}:{pid:04x}) is connected to it in slot {slot}; \
                      Candela leaves it alone."
@@ -2093,6 +2102,7 @@ impl<I: HidIo> NewerDevice<I> {
             }
         }
         let known: Vec<u8> = self.targets.iter().map(|t| t.prefix - OWN).collect();
+        let mut late = false;
         if let Some(receiver) = self.receiver.as_mut() {
             for slot in 1..=7u8 {
                 if mask & (1 << slot) != 0
@@ -2100,13 +2110,19 @@ impl<I: HidIo> NewerDevice<I> {
                     && !receiver.unknown.contains(&slot)
                 {
                     receiver.unknown.push(slot);
+                    receiver.late.push(slot);
+                    late = true;
                     tracing::info!(
-                        "{}: a device connected in slot {slot} after Candela opened the receiver; it gets its \
-                         lighting when Candela opens the receiver again",
+                        "{}: a device connected in slot {slot} after Candela opened the receiver; Candela \
+                         opens the receiver again to light it",
                         self.info.name
                     );
                 }
             }
+        }
+        if late {
+            self.lost = Some("a device connected to it after Candela opened it; it is opened again to light it");
+            return Err(DeviceError::Disconnected);
         }
         Ok(())
     }
@@ -2235,6 +2251,12 @@ impl<I: HidIo> Device for NewerDevice<I> {
         }
         for note in &self.notes {
             caps = caps.with_note(note.clone());
+        }
+        for slot in self.receiver.iter().flat_map(|r| &r.late) {
+            caps = caps.with_note(format!(
+                "A device in slot {slot} was asleep or off when Candela opened the receiver: it gets lighting \
+                 once the receiver is opened again (turn it off and on in Candela)."
+            ));
         }
         if self.keyboards().next().is_some() {
             caps = caps.with_note(NOTE_FN_KEYS);
@@ -2397,6 +2419,10 @@ impl<I: HidIo> Device for NewerDevice<I> {
 
     fn hears_keys(&self) -> Option<Arc<dyn HearsKeys>> {
         self.extra.clone().map(|e| e as Arc<dyn HearsKeys>)
+    }
+
+    fn lost_because(&self) -> Option<String> {
+        self.lost.map(String::from)
     }
 
     fn warning(&self) -> Option<String> {

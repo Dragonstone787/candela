@@ -304,6 +304,34 @@ describe('the on-screen display’s preview', { skip }, () => {
     await context.close();
   });
 
+  test('a section link takes the keyboard along: the next Tab is in that section', async () => {
+    const { page, problems, context } = await site();
+    await page.locator('.osdp-layer-row[data-id="main"] .osdp-layer-pick').click();
+    const link = page.locator('.osds-insp-nav button[data-to="place"]');
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await until(page, () => document.activeElement?.closest('.osdp-sec')?.getAttribute('data-sec'), 'place');
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'H3');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement?.closest('.osdp-sec')?.getAttribute('data-sec')), 'place');
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
+  test('a new point under Place puts the layer in the middle along a middle axis and keeps its gap at an edge', async () => {
+    const { page, problems, context, puts } = await site();
+    await page.locator('.osdp-layer-row[data-id="main"] .osdp-layer-pick').click();
+    const saved = async (n) => {
+      for (let i = 0; i < 80 && puts.filter((b) => Array.isArray(b?.layers)).length < n; i++) await page.waitForTimeout(50);
+      const main = puts.filter((b) => Array.isArray(b?.layers))[n - 1]?.layers.find((/** @type {any} */ l) => l.id === 'main');
+      return main && { anchor: main.anchor, offset: main.offset };
+    };
+    await page.locator('.osdp-anchor.a-top input').check();
+    assert.deepEqual(await saved(1), { anchor: 'top', offset: [0, 16] });
+    assert.deepEqual(real(problems), []);
+    await context.close();
+  });
+
   /** A Notifications layer as the service makes it. */
   const NOTIFICATIONS = { id: 'notifications', name: 'Notifications', enabled: true, kind: 'notifications', anchor: 'top_right', offset: [16, 16], monitor: 'foreground', scale: 1, opacity: 1, metrics: [], show: 'always', seconds: 8, cover: true, alerts: true, windows: 'none' };
 

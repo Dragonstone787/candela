@@ -47,6 +47,7 @@ impl Rig {
             info: dev.info().clone(),
             caps: dev.capabilities(),
             options: dev.options(),
+            oled: dev.oled(),
         };
         let shared = Arc::new(Shared::new(view, Arc::new(PreviewStore::default()), settings, tries, Arc::default()));
         let mut w = Worker::new(dev, Arc::clone(&shared), env.clone(), false, applied);
@@ -1204,6 +1205,100 @@ fn still_dashboard() -> LcdSettings {
         layout: Some(json!({ "background": { "type": "solid", "color": "#102030" }, "elements": [] })),
         ..Default::default()
     }
+}
+
+/// On an OLED panel a still dashboard moves on by a pixel every few minutes and
+/// dims after half an hour unchanged; somebody at the PC or another layout ends
+/// the dimming at once. Other screens get it only when it is turned on.
+#[test]
+fn a_still_dashboard_on_an_oled_moves_and_dims_against_burn_in() {
+    let min = |m: u64| m * 60_000;
+    let fake = FakeLcd::aio("a").oled();
+    let h = fake.handle.clone();
+    let mut r = Rig::new(Box::new(fake), still_dashboard());
+    let plain = FakeLcd::aio("b");
+    let hp = plain.handle.clone();
+    let mut other = Rig::new(Box::new(plain), still_dashboard());
+    r.tick(0);
+    other.tick(0);
+    // The preview is the picture as drawn; the screen has it moved.
+    let drawn = r.shared.preview.frame().unwrap();
+    let first = h.shown().unwrap();
+    assert!(first == drawn.moved(NUDGES[0].0, NUDGES[0].1));
+    let px = |f: &Frame| f.pixel(10, 10).unwrap();
+    // One picture until the first step, then one more for each step.
+    for t in (1000..=min(3) - 1000).step_by(1000) {
+        r.tick(t);
+    }
+    assert_eq!(h.frames(), 1);
+    for t in (min(3)..=min(10)).step_by(1000) {
+        r.tick(t);
+        other.tick(t);
+    }
+    assert_eq!(h.frames(), 4, "at 3, 6 and 9 minutes");
+    assert_eq!(hp.frames(), 1, "a screen that isn't an OLED stays as it is");
+    let at_9 = h.shown().unwrap();
+    assert!(at_9 == drawn.moved(NUDGES[3].0, NUDGES[3].1), "moved on, the same size");
+    assert_eq!(px(&at_9), px(&first), "not dimmed yet");
+    // Half an hour unchanged: dimmed, and moved on.
+    for t in (min(10)..=min(31)).step_by(10_000) {
+        r.tick(t);
+    }
+    let dim = h.shown().unwrap();
+    assert!(px(&dim)[2] < px(&first)[2], "dimmed: {:?} after {:?}", px(&dim), px(&first));
+    // Somebody comes to the PC: bright again at once.
+    super::super::touched();
+    r.tick(min(31) + 1000);
+    assert_eq!(px(&h.shown().unwrap()), px(&first));
+    // Turned off: the picture as drawn.
+    r.settings(min(32), |s| s.burn_in = Some(false));
+    r.tick(min(32) + 1000);
+    assert!(h.shown().unwrap() == *drawn);
+    // Turned on for a screen that isn't an OLED (a dashboard window, say).
+    other.settings(min(32), |s| s.burn_in = Some(true));
+    other.tick(min(33));
+    assert!(hp.shown().unwrap() == drawn.moved(NUDGES[11].0, NUDGES[11].1));
+}
+
+#[test]
+fn the_care_against_burn_in_loops_within_two_pixels_and_dims_after_half_an_hour() {
+    let at = |m: u64, unchanged: u64| Care::at(Duration::from_secs(m * 60), Duration::from_secs(unchanged * 60));
+    assert_eq!(at(0, 0), Care { nudge: (0, -2), dim: false });
+    assert_eq!(at(3, 0).nudge, (1, -2));
+    assert_eq!(at(48, 0).nudge, (0, -2), "round the loop in 48 minutes");
+    assert!(NUDGES.iter().all(|&(x, y)| x.abs() <= 2 && y.abs() <= 2));
+    // Each step is a pixel from the one before.
+    for i in 0..NUDGES.len() {
+        let (a, b) = (NUDGES[i], NUDGES[(i + 1) % NUDGES.len()]);
+        assert_eq!((a.0 - b.0).abs() + (a.1 - b.1).abs(), 1, "{a:?} to {b:?}");
+    }
+    assert!(!at(60, 29).dim && at(60, 30).dim);
+}
+
+/// A still picture follows a new brightness and a new rotation at once: the
+/// picture again (on the ASUS panel it carries the brightness; Lian Li's screens
+/// only remember a rotation), at the screen's pace, not one more per change.
+#[test]
+fn a_still_picture_follows_a_new_brightness_and_rotation_at_once() {
+    let fake = FakeLcd::aio("a");
+    let h = fake.handle.clone();
+    let mut r = Rig::new(Box::new(fake), LcdSettings { brightness: Some(80), ..still_dashboard() });
+    for t in (0..=3000).step_by(100) {
+        r.tick(t);
+    }
+    assert_eq!(h.frames(), 1);
+    r.settings(3100, |s| s.brightness = Some(40));
+    for t in (3100..=6000).step_by(100) {
+        r.tick(t);
+    }
+    assert_eq!(h.frames(), 2, "once after the new brightness");
+    let (tx, rx) = mpsc::channel();
+    r.w.handle(Command::SetOption { key: "rotation".into(), value: json!("90"), reset: false, reply: tx });
+    rx.recv().unwrap().unwrap();
+    for t in (6100..=9000).step_by(100) {
+        r.tick(t);
+    }
+    assert_eq!(h.frames(), 3, "once after the new rotation");
 }
 
 /// A picture that stands is sent to the ASUS panel again now and then, so one that

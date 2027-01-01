@@ -10,6 +10,16 @@ import { messages } from './i18n.js';
 import { readingIndex } from './reading-devices.js';
 import { signalOptions } from './signals.js';
 
+/** An answer older than this (ms) is no value now: a graph doesn't draw what wasn't measured. */
+export const STALE_MS = 3000;
+
+/**
+ * The value for a graph's step now: `value` while the answer it came with
+ * (`answered`, ms on the same clock as `now`) is at most STALE_MS old, else none.
+ * @param {number | null} value @param {number | null | undefined} answered @param {number} now
+ */
+export const liveOrNone = (value, answered, now) => (typeof answered === 'number' && now - answered <= STALE_MS ? value : null);
+
 /** @typedef {import('./history.js').HistoryEntry & { from?: string[], part?: string }} CatalogueEntry */
 /** A fan channel: its history name, its own, its device's and its speed now. @typedef {{ name: string, title: string, device: string, rpm: number | null }} Fan */
 
@@ -60,7 +70,7 @@ export const scalesOf = (units) => [...new Set(units)].slice(0, 2);
 const fanItems = (fans, catalogue) => fans.filter((f) => catalogue.has(f.name)).map((f) => ({
   value: f.name, title: f.title, label: t('fanSpeed'), group: f.device, unit: 'RPM', kind: 'fan', sensor: true,
   part: catalogue.get(f.name)?.part || '', hardware: f.device,
-  now: f.rpm ?? undefined, most: f.rpm ?? undefined, detail: f.rpm === null ? '' : `${fmtValue(f.rpm, 'RPM')} RPM`,
+  now: f.rpm ?? undefined, most: f.rpm ?? undefined, detail: f.rpm === null ? '' : `${fmtValue(f.rpm, 'RPM')} rpm`,
 }));
 
 /**

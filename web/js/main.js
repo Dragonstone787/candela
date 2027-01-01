@@ -16,6 +16,7 @@
 // drawings.js what several pages share; editors/ the shared editors; pages/ one
 // module per page, loaded the first time the page opens (below).
 
+import './start-key.js';
 import {
   $, api, connectLive, fill, h, loadLayout, preloadPage, registerPage, reportError, route, tellLogOfErrors, viewStart,
 } from './core.js';
@@ -46,7 +47,7 @@ const t = messages('shell.boot', {
 
 /* ═════════════════════════════ Pages ═════════════════════════════ */
 
-// Every page, by the name in its address (docs/design/ui-plan.md, 3.4; pages
+// Every page, by the name in its address (docs/develop/website-frame.md, "How pages load"; pages
 // under another page's address and old addresses: lib/route.js). A page's
 // module loads the first time it opens, or ahead of that (shell.js,
 // preloadOnIntent), and sets PAGES.<name> (core.js); test/pages.test.js keeps

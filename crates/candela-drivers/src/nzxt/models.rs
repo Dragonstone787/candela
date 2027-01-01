@@ -367,13 +367,13 @@ pub(crate) const NEVER: &[(u16, u16, &str)] = &[
     (
         NZXT,
         BOOTLOADER,
-        "the Krakens' bootloader, a firmware state (part 2, section 2.3): cutting standby power \
+        "a Kraken in its update mode (part 2, section 2.3): cutting standby power \
          for about 30 seconds brings the cooler back",
     ),
     (
         NZXT,
         BOOTLOADER_2026,
-        "the Kraken Plus 360 RGB's bootloader, a firmware state (part 2, section 2.4)",
+        "the Kraken Plus 360 RGB in its update mode (part 2, section 2.4)",
     ),
     (
         NZXT,
@@ -388,12 +388,12 @@ pub(crate) const NEVER: &[(u16, u16, &str)] = &[
     (
         NZXT,
         0x2023,
-        "the N7 Z890's controller (part 2, sections 2.4 and 2.5), in no public source",
+        "the N7 Z890's controller: no public driver (part 2, sections 2.4 and 2.5)",
     ),
     (
         0x2433,
         0xB200,
-        "Asetek's id, on NZXT's older Krakens and other brands' coolers: another protocol",
+        "Asetek's id, on NZXT's older Krakens and other brands' coolers: they speak another protocol",
     ),
     (
         0x7793,

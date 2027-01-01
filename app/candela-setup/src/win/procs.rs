@@ -533,10 +533,32 @@ pub fn firmware_refusal(dirs: &[&Path]) -> Option<Said> {
     })
 }
 
+/// Whether the tray app or the service runs from `dir` (one [`stop_candela`] would
+/// stop): after a failure Setup starts it again.
+pub fn candela_runs(dir: &Path) -> bool {
+    let own = Own::new(dir);
+    processes().iter().any(|p| {
+        (p.name.eq_ignore_ascii_case(APP) && own.may_end(p))
+            || (p.name.eq_ignore_ascii_case(SERVICE) && own.may_ask(p))
+    })
+}
+
 /// Stops every Candela program running from `dir` (see the module notes). Returns a
 /// note for each one still running afterwards, or, before anything is stopped, why
 /// nothing may be ([`firmware_refusal`]).
 pub fn stop_candela(dir: &Path, status: &dyn Fn(&Text)) -> Result<Vec<Said>, Said> {
+    stop(dir, status, false)
+}
+
+/// [`stop_candela`] before Candela's files are removed: a service that had to be ended
+/// by force (another account's, whose token this one doesn't have) is ended with the
+/// emergency service let go of its mark, so it hands the fans back to the board
+/// first, and is waited for ([`stopping::sweep`]).
+pub fn stop_candela_to_remove(dir: &Path, status: &dyn Fn(&Text)) -> Result<Vec<Said>, Said> {
+    stop(dir, status, true)
+}
+
+fn stop(dir: &Path, status: &dyn Fn(&Text), removing: bool) -> Result<Vec<Said>, Said> {
     if let Some(refusal) = firmware_refusal(&[dir]) {
         return Err(refusal);
     }
@@ -609,17 +631,46 @@ pub fn stop_candela(dir: &Path, status: &dyn Fn(&Text)) -> Result<Vec<Said>, Sai
         }
     }
 
-    // 3. Whatever else still runs from the folder.
-    let rest: Vec<(u32, String)> = processes()
+    // 3. Whatever else still runs from the folder: when the files go and a service
+    // didn't stop, the emergency service hands its fans back first.
+    let rest: Vec<((u32, String), bool, bool)> = processes()
         .into_iter()
         .filter(|p| own.may_end(p))
-        .map(|p| (p.pid, p.name))
+        .map(|p| {
+            let candela = p.name.eq_ignore_ascii_case(SERVICE);
+            let service = candela && removing && listening(p.pid).into_iter().any(http::is_candela);
+            ((p.pid, p.name), candela, service)
+        })
         .collect();
-    for (pid, name) in &rest {
-        crate::log::log!("ending {name} (process {pid})");
-        terminate(*pid);
+    let sweep = stopping::sweep(rest, removing);
+    let end = |list: &[(u32, String)]| {
+        for (pid, name) in list {
+            crate::log::log!("ending {name} (process {pid})");
+            terminate(*pid);
+        }
+    };
+    end(&sweep.first);
+    let mut ended = sweep.first.clone();
+    if !sweep.services.is_empty() {
+        let _ = wait_gone(&sweep.first, Duration::from_secs(5));
+        status(&steps::HANDING_FANS_BACK);
+        crate::log::log!("the service had to be ended by force: the emergency service hands the fans back first");
+        files_done();
+        end(&sweep.services);
+        let _ = wait_gone(&sweep.services, Duration::from_secs(5));
+        let left = wait_gone(&sweep.after_rescue, stopping::RESCUE_WAIT);
+        if !left.is_empty() {
+            crate::log::log!("still running after {} s: {left:?}", stopping::RESCUE_WAIT.as_secs());
+        }
+        stand_down();
+        end(&left);
+        ended.extend(sweep.services);
+        ended.extend(left);
+    } else {
+        end(&sweep.after_rescue);
+        ended.extend(sweep.after_rescue);
     }
-    for (pid, name) in wait_gone(&rest, Duration::from_secs(5)) {
+    for (pid, name) in wait_gone(&ended, Duration::from_secs(5)) {
         notes.push(about(&problems::NOT_ENDED, &name, pid));
     }
     // A service whose path isn't shown and that did not stop when asked.

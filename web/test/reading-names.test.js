@@ -1,7 +1,7 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setLanguage } from '../js/lib/i18n.js';
-import { channelName, metricName, partName, sensorName, sensorNameOf, sourceName, valueName } from '../js/lib/reading-names.js';
+import { channelName, missingText, metricName, partName, sensorName, sensorNameOf, sourceName, valueName } from '../js/lib/reading-names.js';
 import { readingDevices, readingIndex, searchReadings } from '../js/lib/reading-devices.js';
 import { signalOptions, signalTitle } from '../js/lib/signals.js';
 import readings from '../js/i18n/de/readings.js';
@@ -103,5 +103,12 @@ test('a search finds a reading by its name in the language on show and by its En
   assert.ok(found('gpu-auslastung').includes('gpu.load'));
   assert.equal(signalTitle(items, 'sensor:nvml/pci-0-27-0/temp'), 'GPU-Kern (NVIDIA GeForce RTX 3090)');
   assert.equal(signalTitle(items, 'cpu.temp'), 'CPU-Temperatur (Tctl/Tdie oder Package)');
+  setLanguage('en');
+});
+
+test('a WireView port left alone says so in the reader’s words, with its port', () => {
+  german();
+  assert.equal(missingText("COM5: Didn't answer three times; left alone. Set its port under Sensor sources, or plug it in again."),
+    'COM5: Hat dreimal nicht geantwortet und wird in Ruhe gelassen. Lege seinen Anschluss unter Sensorquellen fest oder stecke es neu ein.');
   setLanguage('en');
 });

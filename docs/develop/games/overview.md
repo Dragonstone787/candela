@@ -69,5 +69,5 @@ The code for games is in `crates/candela-games`:
 | `pipboy.rs` | The messages of Fallout 4's Pip-Boy app |
 | `chroma/`, `corsair/` | Lighting that comes from games |
 
-The looks that the program suggests for a new event come from `web/js/lib/game-library.js`, where `meaning()` guesses
-from the event's name what happened.
+The looks that the program suggests for a new event come from `web/js/lib/game-library.js`: a table for each built-in
+game, else the event's own `meaning`, else `meaning()`, which guesses from the event's name what happened.

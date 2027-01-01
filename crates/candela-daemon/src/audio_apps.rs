@@ -196,6 +196,9 @@ struct Before {
     default_output: Option<String>,
     /// The default output a row set.
     set_output: Option<String>,
+    /// The row's output wasn't listed when it switched in: it is set once it comes,
+    /// while the default output is still this one (nobody changed it meanwhile).
+    output_awaited: Option<Option<String>>,
     /// Devices whose effects a row's preset stands in for: (output, id).
     overlays: Vec<(bool, String)>,
 }
@@ -375,6 +378,7 @@ fn needed(cfg: &AudioAppsConfig, inner: &Inner) -> bool {
         || cfg.game_profiles.enabled
         || cfg.programs.values().any(|p| p.output.is_some())
         || !inner.journal.entries.is_empty()
+        || inner.journal.output.is_some()
         || inner.switcher.applied.is_some()
         || inner.before.is_some()
 }
@@ -510,6 +514,9 @@ fn tick(state: &AppState, looked: &mut Option<Instant>, listening: &mut quiet::W
         }
     };
 
+    output_after_crash(&snap, &mut **backend, &mut inner);
+    awaited_output(state, &snap, &mut **backend, &mut inner);
+
     // Programs' outputs, set again where they play elsewhere.
     for app in &snap.apps {
         let Some(want) = cfg.programs.get(&app.exe).and_then(|p| output_now(p, &snap.outputs)) else {
@@ -593,6 +600,36 @@ fn run_steps(set: &mut dyn FnMut(&str, Volume) -> Result<(), String>, inner: &mu
     }
 }
 
+/// A game profile's output that wasn't there when it switched in: once it is listed,
+/// the profile switches in again, so it becomes the default and the headphones' preset
+/// goes on it, unless the default output was changed to another one meanwhile.
+fn awaited_output(state: &AppState, snap: &AppsSnapshot, backend: &mut dyn AppAudio, inner: &mut Inner) {
+    let Some(was) = inner.before.as_ref().and_then(|b| b.output_awaited.clone()) else {
+        return;
+    };
+    let row = {
+        let cfg = lock(&state.config);
+        inner.switcher.applied.as_deref().and_then(|k| cfg.audio_apps.game_profiles.row(k)).cloned()
+    };
+    let default_now = snap.default_output().map(|d| d.id.clone());
+    let output = row.as_ref().and_then(|r| row_output(r, &snap.outputs));
+    let Some(before) = inner.before.as_mut() else {
+        return;
+    };
+    // Windows itself may have made it the default as it came.
+    let by_hand = default_now != was && (output.is_none() || default_now != output);
+    if row.is_none_or(|r| r.output.is_none()) || by_hand {
+        before.output_awaited = None;
+        return;
+    }
+    let Some(id) = output else {
+        return;
+    };
+    tracing::info!("game profiles: {id} came");
+    let applied = inner.switcher.applied.clone();
+    profile_switch(state, backend, inner, applied);
+}
+
 /// Switches game profiles to row `to` (a program's key, `*`, or `None`: back to
 /// what was set before).
 fn profile_switch(state: &AppState, backend: &mut dyn AppAudio, inner: &mut Inner, to: Option<String>) {
@@ -624,17 +661,22 @@ fn profile_switch(state: &AppState, backend: &mut dyn AppAudio, inner: &mut Inne
                 crate::micfx::put_back_settings(state, *output, id);
             }
         }
+        journal_output(inner);
         return;
     };
     let before = inner.before.get_or_insert_with(|| Before { default_output: default_now.clone(), ..Before::default() });
     let mut problems = Vec::new();
-    // The default output.
-    match &row.output {
+    // The default output: found by its name under a new id, and set once it comes.
+    let listed = snap.as_ref().map_or(&[][..], |s| s.outputs.as_slice());
+    let output = row_output(&row, listed);
+    before.output_awaited = (row.output.is_some() && output.is_none()).then(|| default_now.clone());
+    match &output {
         Some(id) if default_now.as_ref() != Some(id) => match backend.set_default_output(id) {
             Ok(()) => before.set_output = Some(id.clone()),
             Err(e) => problems.push(format!("game profiles: {id} can't be made the default output: {e}")),
         },
         Some(_) => {}
+        None if row.output.is_some() => {}
         None => {
             if let (Some(set), Some(was)) = (before.set_output.take(), &before.default_output)
                 && default_now.as_ref() == Some(&set)
@@ -645,8 +687,9 @@ fn profile_switch(state: &AppState, backend: &mut dyn AppAudio, inner: &mut Inne
         }
     }
     // The effects presets: on the row's output (else the default) and the
-    // default microphone.
-    let headphones = row.output.clone().or(default_now);
+    // default microphone. While the row's output isn't there, its preset waits
+    // there for it, not on the speakers.
+    let headphones = output.or_else(|| row.output.clone()).or(default_now);
     let microphone = snap.as_ref().and_then(|s| s.default_input()).map(|d| d.id.clone());
     let mut overlays = Vec::new();
     for (output, preset, id) in [(true, &row.headphones, headphones), (false, &row.microphone, microphone)] {
@@ -665,6 +708,38 @@ fn profile_switch(state: &AppState, backend: &mut dyn AppAudio, inner: &mut Inne
     for p in problems {
         inner.problem(p);
     }
+    journal_output(inner);
+}
+
+/// Keeps the default output a game profile set in the journal, with the one before
+/// it, so that a start after a crash puts it back ([`output_after_crash`]).
+fn journal_output(inner: &mut Inner) {
+    let set = inner.before.as_ref().and_then(|b| {
+        Some(chatmix::OutputSet { was: b.default_output.clone()?, set: b.set_output.clone()? })
+    });
+    if let Err(e) = inner.journal.set_output(set) {
+        inner.problem(format!("game profiles: {e}"));
+    }
+}
+
+/// After a crash or a power cut: the default output a game profile set goes back to the
+/// one before it, if it is still the default (nobody changed it since).
+fn output_after_crash(snap: &AppsSnapshot, backend: &mut dyn AppAudio, inner: &mut Inner) {
+    if inner.before.is_some() {
+        return;
+    }
+    let Some(journaled) = inner.journal.output.clone() else {
+        return;
+    };
+    if snap.default_output().is_some_and(|d| d.id == journaled.set) {
+        match backend.set_default_output(&journaled.was) {
+            Ok(()) => tracing::info!("game profiles: the default output is {} again, as before the game", journaled.was),
+            Err(e) => inner.problem(format!("game profiles: the default output can't be put back: {e}")),
+        }
+    }
+    if let Err(e) = inner.journal.set_output(None) {
+        inner.problem(format!("game profiles: {e}"));
+    }
 }
 
 /// The output a program's settings send it to, as listed now: by its id, or,
@@ -672,14 +747,24 @@ fn profile_switch(state: &AppState, backend: &mut dyn AppAudio, inner: &mut Inne
 /// reinstalled), by its name, if exactly one output has it. `None` while it
 /// isn't listed.
 fn output_now(prefs: &ProgramPrefs, outputs: &[candela_audio::AudioDevice]) -> Option<String> {
-    let want = prefs.output.as_deref()?;
-    if outputs.iter().any(|d| d.id == want) {
-        return Some(want.to_string());
+    output_by(prefs.output.as_deref()?, &prefs.output_name, outputs)
+}
+
+/// The output `id` (named `name`) as listed now: by its id, else by its name if
+/// exactly one output has it.
+fn output_by(id: &str, name: &str, outputs: &[candela_audio::AudioDevice]) -> Option<String> {
+    if outputs.iter().any(|d| d.id == id) {
+        return Some(id.to_string());
     }
-    match outputs.iter().filter(|d| crate::micfx::same_name(&d.name, &prefs.output_name)).collect::<Vec<_>>().as_slice() {
+    match outputs.iter().filter(|d| crate::micfx::same_name(&d.name, name)).collect::<Vec<_>>().as_slice() {
         [one] => Some(one.id.clone()),
         _ => None,
     }
+}
+
+/// A game profile's output as listed now ([`output_by`]); `None` while it isn't.
+fn row_output(row: &profiles::GameProfile, outputs: &[candela_audio::AudioDevice]) -> Option<String> {
+    output_by(row.output.as_deref()?, &row.output_name, outputs)
 }
 
 pub fn routes() -> Router<Arc<AppState>> {
@@ -702,8 +787,11 @@ fn program_view(
     icon: Option<icons::Icon>,
 ) -> Value {
     let prefs = prefs.cloned().unwrap_or_default();
-    let output_name = prefs
-        .output
+    // The chosen output as it is listed now, maybe under a new id; the saved one while
+    // it isn't.
+    let now = output_now(&prefs, &snap.outputs);
+    let output = now.clone().or_else(|| prefs.output.clone());
+    let output_name = now
         .as_ref()
         .and_then(|id| snap.outputs.iter().find(|d| &d.id == id))
         .map_or(prefs.output_name.clone(), |d| d.name.clone());
@@ -717,9 +805,12 @@ fn program_view(
         "heard": app.map(|a| a.volume),
         "muted": app.map(|a| a.muted),
         "plays_on": app.map_or_else(Vec::new, |a| a.plays_on.clone()),
-        "output": prefs.output,
-        "output_name": if prefs.output.is_some() { json!(output_name) } else { Value::Null },
-        "output_connected": prefs.output.as_ref().map(|id| snap.outputs.iter().any(|d| &d.id == id)),
+        "output": output,
+        "output_name": if output.is_some() { json!(output_name) } else { Value::Null },
+        "output_connected": output.as_ref().map(|_| now.is_some()),
+        // Windows has the chosen output set for it (while it plays elsewhere, it
+        // must start again to move).
+        "output_set": app.zip(output.as_ref()).map(|(a, id)| a.chosen.as_ref() == Some(id)),
         "tag": prefs.tag,
         "chatmix": chatmix,
         // Its own icon's address, while the service has one (Windows).
@@ -1018,42 +1109,46 @@ async fn get_chatmix(State(s): St, peer: Option<Peer>) -> ApiResult {
 /// `"enabled"` and `"level"`, 0..=100). Saved.
 async fn patch_chatmix(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Map<String, Value>>) -> ApiResult {
     from_this_pc(peer)?;
-    let mut next = lock(&s.config).audio_apps.chatmix.clone();
-    let mut slider = false;
-    for (key, v) in &body {
-        match key.as_str() {
-            "enabled" => next.enabled = v.as_bool().ok_or_else(|| ApiError::bad("chatmix.enabled must be true or false"))?,
-            "dial" => next.dial = v.as_bool().ok_or_else(|| ApiError::bad("chatmix.dial must be true or false"))?,
-            "value" => {
-                next.value = v
-                    .as_i64()
-                    .filter(|x| (-100..=100).contains(x))
-                    .ok_or_else(|| ApiError::bad("chatmix.value must be a whole number from -100 to 100"))? as i32;
-                slider = true;
-            }
-            "quiet_music" => {
-                for (key, v) in v.as_object().ok_or_else(|| ApiError::bad("chatmix.quiet_music must be an object"))? {
-                    match key.as_str() {
-                        "enabled" => next.quiet_music.enabled = v.as_bool().ok_or_else(|| ApiError::bad("quiet_music.enabled must be true or false"))?,
-                        "level" => {
-                            next.quiet_music.level = v
-                                .as_u64()
-                                .and_then(|x| u8::try_from(x).ok())
-                                .filter(|x| *x <= 100)
-                                .ok_or_else(|| ApiError::bad("quiet_music.level must be a whole number from 0 to 100"))?;
+    // Read, checked and written under one lock: two changes at the same moment both stay.
+    let (slider, changed) = {
+        let mut cfg = lock(&s.config);
+        let mut next = cfg.audio_apps.chatmix.clone();
+        let mut slider = false;
+        for (key, v) in &body {
+            match key.as_str() {
+                "enabled" => next.enabled = v.as_bool().ok_or_else(|| ApiError::bad("chatmix.enabled must be true or false"))?,
+                "dial" => next.dial = v.as_bool().ok_or_else(|| ApiError::bad("chatmix.dial must be true or false"))?,
+                "value" => {
+                    next.value = v
+                        .as_i64()
+                        .filter(|x| (-100..=100).contains(x))
+                        .ok_or_else(|| ApiError::bad("chatmix.value must be a whole number from -100 to 100"))? as i32;
+                    slider = true;
+                }
+                "quiet_music" => {
+                    for (key, v) in v.as_object().ok_or_else(|| ApiError::bad("chatmix.quiet_music must be an object"))? {
+                        match key.as_str() {
+                            "enabled" => next.quiet_music.enabled = v.as_bool().ok_or_else(|| ApiError::bad("quiet_music.enabled must be true or false"))?,
+                            "level" => {
+                                next.quiet_music.level = v
+                                    .as_u64()
+                                    .and_then(|x| u8::try_from(x).ok())
+                                    .filter(|x| *x <= 100)
+                                    .ok_or_else(|| ApiError::bad("quiet_music.level must be a whole number from 0 to 100"))?;
+                            }
+                            other => return Err(ApiError::bad(format!("unknown quieter music setting {other:?}"))),
                         }
-                        other => return Err(ApiError::bad(format!("unknown quieter music setting {other:?}"))),
                     }
                 }
+                other => return Err(ApiError::bad(format!("unknown ChatMix setting {other:?}"))),
             }
-            other => return Err(ApiError::bad(format!("unknown ChatMix setting {other:?}"))),
         }
-    }
-    let changed = {
-        let mut cfg = lock(&s.config);
-        let changed = cfg.audio_apps.chatmix != next;
-        cfg.audio_apps.chatmix = next;
-        changed
+        let changed = {
+            let changed = cfg.audio_apps.chatmix != next;
+            cfg.audio_apps.chatmix = next;
+            changed
+        };
+        (slider, changed)
     };
     {
         let mut inner = lock(&s.audio_apps.inner);
@@ -1076,10 +1171,18 @@ fn profiles_answer(state: &AppState) -> Value {
     let effects = crate::micfx::enabled(&cfg);
     drop(cfg);
     let inner = lock(&state.audio_apps.inner);
+    // Each row's output as it is listed now, maybe under a new id.
+    let outputs = inner.look.as_ref().and_then(|(_, look)| look.as_ref().ok()).map_or(&[][..], |l| &l.outputs);
+    let shown = |mut row: profiles::GameProfile| {
+        if let Some(id) = row_output(&row, outputs) {
+            row.output = Some(id);
+        }
+        row
+    };
     json!({
         "enabled": table.enabled,
-        "rows": table.rows,
-        "everything_else": table.everything_else,
+        "rows": table.rows.into_iter().map(shown).collect::<Vec<_>>(),
+        "everything_else": table.everything_else.map(shown),
         "active": inner.switcher.applied,
         "in_front": inner.in_front,
         "how": inner.how,
@@ -1090,6 +1193,21 @@ fn profiles_answer(state: &AppState) -> Value {
         },
         "problems": inner.problems,
     })
+}
+
+/// Gives a row's output its name: the listed one's, else the one it had.
+fn name_output(row: &mut profiles::GameProfile, listed: &[candela_audio::AudioDevice], olds: &[&profiles::GameProfile]) {
+    let Some(id) = row.output.clone() else {
+        row.output_name.clear();
+        return;
+    };
+    if let Some(d) = listed.iter().find(|d| d.id == id) {
+        row.output_name = d.name.clone();
+    } else if row.output_name.is_empty()
+        && let Some(o) = olds.iter().find(|o| o.output.as_deref() == Some(id.as_str()) && !o.output_name.is_empty())
+    {
+        row.output_name = o.output_name.clone();
+    }
 }
 
 /// `GET /api/audio/game-profiles` (this PC only: it names the program in front).
@@ -1103,24 +1221,33 @@ async fn get_profiles(State(s): St, peer: Option<Peer>) -> ApiResult {
 /// then saved; a row that applies now applies again with its new values.
 async fn patch_profiles(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<Map<String, Value>>) -> ApiResult {
     from_this_pc(peer)?;
-    let mut next = lock(&s.config).audio_apps.game_profiles.clone();
-    for (key, v) in &body {
-        match key.as_str() {
-            "enabled" => next.enabled = v.as_bool().ok_or_else(|| ApiError::bad("game_profiles.enabled must be true or false"))?,
-            "rows" => next.rows = crate::web::parse_checked(v.clone())?,
-            "everything_else" => next.everything_else = crate::web::parse_checked(v.clone())?,
-            other => return Err(ApiError::bad(format!("unknown game profiles setting {other:?}"))),
-        }
-    }
-    for r in &mut next.rows {
-        r.program = r.program.trim().to_lowercase();
-    }
-    profiles::check(&next).map_err(ApiError::bad)?;
-    if let Some(e) = &mut next.everything_else {
-        e.program.clear();
-    }
+    // The outputs' names, so that each row finds its output again under a new id.
+    let st = Arc::clone(&s);
+    let listed = blocking(move || st.audio_apps.look(Duration::ZERO).map(|l| l.outputs).unwrap_or_default()).await?;
+    // Read, checked and written under one lock: two changes at the same moment both stay.
     let changed = {
         let mut cfg = lock(&s.config);
+        let mut next = cfg.audio_apps.game_profiles.clone();
+        for (key, v) in &body {
+            match key.as_str() {
+                "enabled" => next.enabled = v.as_bool().ok_or_else(|| ApiError::bad("game_profiles.enabled must be true or false"))?,
+                "rows" => next.rows = crate::web::parse_checked(v.clone())?,
+                "everything_else" => next.everything_else = crate::web::parse_checked(v.clone())?,
+                other => return Err(ApiError::bad(format!("unknown game profiles setting {other:?}"))),
+            }
+        }
+        for r in &mut next.rows {
+            r.program = r.program.trim().to_lowercase();
+        }
+        let old = &cfg.audio_apps.game_profiles;
+        let olds: Vec<&profiles::GameProfile> = old.rows.iter().chain(&old.everything_else).collect();
+        for r in next.rows.iter_mut().chain(&mut next.everything_else) {
+            name_output(r, &listed, &olds);
+        }
+        profiles::check(&next).map_err(ApiError::bad)?;
+        if let Some(e) = &mut next.everything_else {
+            e.program.clear();
+        }
         let changed = cfg.audio_apps.game_profiles != next;
         cfg.audio_apps.game_profiles = next;
         changed
@@ -1159,6 +1286,171 @@ mod tests {
         assert_eq!(output_now(&prefs, &[dev("a", "Headphones (USB Audio)"), dev("b", "Headphones (2- USB Audio)")]), None, "two alike");
         assert_eq!(output_now(&prefs, &[dev("sp", "Speakers")]), None);
         assert_eq!(output_now(&ProgramPrefs::default(), &[dev("sp", "Speakers")]), None, "the default output");
+    }
+
+    #[test]
+    fn an_output_listed_under_a_new_id_shows_as_the_programs_own_and_connected() {
+        let dev = |id: &str, name: &str| candela_audio::AudioDevice { id: id.into(), name: name.into(), default: false, hardware: Default::default() };
+        let prefs = ProgramPrefs { output: Some("old".into()), output_name: "Headphones (USB Audio)".into(), tag: None };
+        let view = |outputs: Vec<candela_audio::AudioDevice>| {
+            let snap = AppsSnapshot { outputs, ..Default::default() };
+            let v = program_view("game.exe", None, Some(&prefs), &snap, None, json!({}), None);
+            (v["output"].clone(), v["output_name"].clone(), v["output_connected"].clone())
+        };
+        assert_eq!(view(vec![dev("new", "Headphones (2- USB Audio)")]), (json!("new"), json!("Headphones (2- USB Audio)"), json!(true)));
+        assert_eq!(view(vec![dev("sp", "Speakers")]), (json!("old"), json!("Headphones (USB Audio)"), json!(false)), "not connected");
+        let v = program_view("game.exe", None, None, &AppsSnapshot::default(), None, json!({}), None);
+        assert_eq!((&v["output"], &v["output_name"], &v["output_connected"]), (&Value::Null, &Value::Null, &Value::Null), "the default output");
+    }
+
+    /// Outputs that come and go, and the default one.
+    struct Plugged {
+        outputs: Vec<candela_audio::AudioDevice>,
+        default: String,
+    }
+
+    impl AppAudio for Plugged {
+        fn backend(&self) -> &'static str {
+            "test"
+        }
+        fn snapshot(&mut self) -> Result<AppsSnapshot, String> {
+            let mut outputs = self.outputs.clone();
+            for d in &mut outputs {
+                d.default = d.id == self.default;
+            }
+            Ok(AppsSnapshot { outputs, inputs: Vec::new(), apps: Vec::new() })
+        }
+        fn set_volume(&mut self, _: &str, _: Volume) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_output(&mut self, _: &str, _: Option<&str>) -> Result<(), String> {
+            Ok(())
+        }
+        fn set_default_output(&mut self, id: &str) -> Result<(), String> {
+            if !self.outputs.iter().any(|d| d.id == id) {
+                return Err(format!("there is no output {id:?}"));
+            }
+            self.default = id.to_string();
+            Ok(())
+        }
+    }
+
+    fn dev(id: &str, name: &str) -> candela_audio::AudioDevice {
+        candela_audio::AudioDevice { id: id.into(), name: name.into(), default: false, hardware: Default::default() }
+    }
+
+    fn with_game(name: &str) -> Arc<AppState> {
+        let dir = std::env::temp_dir().join(format!("candela-audio-apps-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let mut cfg: crate::config::Config = serde_json::from_value(json!({ "audio_apps": { "game_profiles": { "enabled": true, "rows": [
+            { "program": "aces.exe", "output": "old", "output_name": "Headset Earphone (USB Headset)" },
+        ] } } }))
+        .unwrap();
+        cfg.ensure_profiles();
+        AppState::new(cfg, dir.join("config.json"), crate::config::Overrides { demo: true, no_hid: true, ..Default::default() })
+    }
+
+    #[test]
+    fn a_game_profiles_output_turned_on_after_the_game_came_to_the_front_is_set_then() {
+        let state = with_game("later");
+        let mut plugged = Plugged { outputs: vec![dev("sp", "Speakers")], default: "sp".into() };
+        let mut inner = Inner::default();
+        inner.switcher.applied = Some("aces.exe".into());
+        profile_switch(&state, &mut plugged, &mut inner, Some("aces.exe".into()));
+        assert_eq!(plugged.default, "sp", "the headset is off");
+        // Turned on, at another USB port: a new id, the same name.
+        plugged.outputs.push(dev("new", "Headset Earphone (USB Headset)"));
+        let snap = plugged.snapshot().unwrap();
+        awaited_output(&state, &snap, &mut plugged, &mut inner);
+        assert_eq!(plugged.default, "new");
+        // Back to what was before when the game goes.
+        profile_switch(&state, &mut plugged, &mut inner, None);
+        assert_eq!(plugged.default, "sp");
+    }
+
+    #[test]
+    fn a_game_profiles_headphones_preset_goes_on_its_output_when_that_comes_not_on_the_speakers() {
+        let state = with_game("preset");
+        {
+            let mut cfg = lock(&state.config);
+            cfg.audio_apps.game_profiles.rows[0].headphones = Some("night".into());
+            assert!(crate::modules::set_installed(&mut cfg, crate::modules::MICFX, true));
+        }
+        let mut plugged = Plugged { outputs: vec![dev("sp", "Speakers")], default: "sp".into() };
+        let mut inner = Inner::default();
+        inner.switcher.applied = Some("aces.exe".into());
+        profile_switch(&state, &mut plugged, &mut inner, Some("aces.exe".into()));
+        let on = |inner: &Inner| inner.before.as_ref().map(|b| b.overlays.clone());
+        assert_eq!(on(&inner), Some(vec![(true, "old".to_string())]), "waits on the headset");
+        // Turned on under a new id, and Windows makes it the default itself.
+        plugged.outputs.push(dev("new", "Headset Earphone (USB Headset)"));
+        plugged.default = "new".into();
+        let snap = plugged.snapshot().unwrap();
+        awaited_output(&state, &snap, &mut plugged, &mut inner);
+        assert_eq!(on(&inner), Some(vec![(true, "new".to_string())]));
+        assert_eq!(plugged.default, "new");
+        assert!(inner.before.as_ref().is_some_and(|b| b.output_awaited.is_none()));
+        profile_switch(&state, &mut plugged, &mut inner, None);
+        assert!(inner.before.is_none());
+    }
+
+    #[test]
+    fn a_game_profiles_late_output_leaves_a_default_changed_by_hand_meanwhile() {
+        let state = with_game("by-hand");
+        let mut plugged = Plugged { outputs: vec![dev("sp", "Speakers"), dev("tv", "TV")], default: "sp".into() };
+        let mut inner = Inner::default();
+        inner.switcher.applied = Some("aces.exe".into());
+        profile_switch(&state, &mut plugged, &mut inner, Some("aces.exe".into()));
+        plugged.default = "tv".into();
+        plugged.outputs.push(dev("old", "Headset Earphone (USB Headset)"));
+        let snap = plugged.snapshot().unwrap();
+        awaited_output(&state, &snap, &mut plugged, &mut inner);
+        assert_eq!(plugged.default, "tv");
+    }
+
+    #[test]
+    fn a_start_after_a_crash_during_a_game_puts_the_default_output_back() {
+        let state = with_game("crash");
+        let dir = std::env::temp_dir().join(format!("candela-audio-apps-crash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join(chatmix::JOURNAL_FILE);
+        let mut plugged = Plugged { outputs: vec![dev("sp", "Speakers"), dev("old", "Headset Earphone (USB Headset)"), dev("tv", "TV")], default: "sp".into() };
+        let mut inner = Inner { journal: Journal::open(path.clone()), ..Inner::default() };
+        inner.switcher.applied = Some("aces.exe".into());
+        profile_switch(&state, &mut plugged, &mut inner, Some("aces.exe".into()));
+        assert_eq!(plugged.default, "old");
+        // The power goes: the next start finds the journal.
+        let mut inner = Inner { journal: Journal::open(path.clone()), ..Inner::default() };
+        let snap = plugged.snapshot().unwrap();
+        output_after_crash(&snap, &mut plugged, &mut inner);
+        assert_eq!(plugged.default, "sp");
+        assert!(!path.exists(), "nothing left to put back");
+        // Changed by hand before the start: theirs stays.
+        let mut inner = Inner { journal: Journal::open(path.clone()), ..Inner::default() };
+        inner.switcher.applied = Some("aces.exe".into());
+        profile_switch(&state, &mut plugged, &mut inner, Some("aces.exe".into()));
+        plugged.default = "tv".into();
+        let mut inner = Inner { journal: Journal::open(path.clone()), ..Inner::default() };
+        let snap = plugged.snapshot().unwrap();
+        output_after_crash(&snap, &mut plugged, &mut inner);
+        assert_eq!(plugged.default, "tv");
+        assert!(inner.journal.output.is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_game_profiles_output_keeps_its_name_while_it_isnt_listed() {
+        let row = |output: Option<&str>, name: &str| profiles::GameProfile { program: "aces.exe".into(), output: output.map(str::to_string), output_name: name.into(), ..Default::default() };
+        let old = row(Some("old"), "Headset Earphone (USB Headset)");
+        let mut r = row(Some("old"), "");
+        name_output(&mut r, &[dev("sp", "Speakers")], &[&old]);
+        assert_eq!(r.output_name, "Headset Earphone (USB Headset)");
+        let mut r = row(Some("sp"), "Headset Earphone (USB Headset)");
+        name_output(&mut r, &[dev("sp", "Speakers")], &[&old]);
+        assert_eq!(r.output_name, "Speakers", "another output chosen");
+        let mut r = row(None, "Speakers");
+        name_output(&mut r, &[], &[]);
+        assert_eq!(r.output_name, "");
     }
 
     #[test]
