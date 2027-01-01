@@ -278,8 +278,9 @@ fn lights_of(engine: &Engine, source: &Source, flat: &dyn Fn(usize) -> Option<Rg
         lit_devices += usize::from(shows);
         let one = flat(i).map(linear);
         for led in range {
+            let skip = !k.is_multiple_of(stride);
             k += 1;
-            if (k - 1) % stride != 0 {
+            if skip {
                 continue;
             }
             let (Some(p), Some(c)) = (points.get(led), canvas.get(led)) else { continue };
