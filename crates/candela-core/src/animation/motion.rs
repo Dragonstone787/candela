@@ -8,7 +8,7 @@
 //! stretches or squeezes it to fit.
 
 use super::paint::{BLACK, Colors, WHITE, band, beat, blend, dying, flicker, grain, held, noise, rgb, scaled, struck, triangle, whole};
-use super::{Cell, Place};
+use super::{Cell, Pattern, Place};
 use crate::Rgb;
 use serde::{Deserialize, Serialize};
 use std::f32::consts::TAU;
@@ -169,6 +169,9 @@ pub enum Motion {
     Matrix,
     /// A board of squares that swap their colours.
     Checker,
+    /// A picture the user draws, in frames that come in turn, moved as a whole
+    /// ([`super::Pattern`]).
+    Pattern,
 }
 
 use Motion::*;
@@ -178,7 +181,7 @@ impl Motion {
     pub const ALL: &[Motion] = &[
         Still, Gradient, Flash, Breathe, Blink, Heartbeat, Alarm, Glow, Faint, FadeTo, Course, Cycle, Hint, Wave,
         Wipe, Drain, Chase, Scanner, Stripes, Rainbow, Up, Down, Left, Right, Rise, Fill, Finish, Burn, Drift, Turns,
-        Span, Pulse, Ring, RingIn, Burst, Beam, Halo, Wheel, Spin, Heart, Aid, Arc, Cross, Claws, Slash, Sides, Middle,
+        Span, Pattern, Pulse, Ring, RingIn, Burst, Beam, Halo, Wheel, Spin, Heart, Aid, Arc, Cross, Claws, Slash, Sides, Middle,
         Band, Bar, Border, Edges, Throb, Frame, Flag, Recoil, Checker, Splatter, Dead, Sky, Land, Ground, Shore, Clouds,
         Flight, Fall, Snow, Flames, Water, Aurora, Lightning, Grain, Noise, Sparkle, Confetti, Matrix, Stars, Pillars,
     ];
@@ -220,7 +223,7 @@ const ID: &[&str] = &[
     "beam", "arc", "band", "sparkle", "heart", "aid", "spin", "faint", "dead", "fade_to", "span", "halo", "frame",
     "drift", "course", "cycle", "flag", "stars", "pillars", "burn", "wave", "gradient", "rainbow", "chase", "scanner",
     "stripes", "wipe", "drain", "ring_in", "breathe", "blink", "heartbeat", "wheel", "snow", "water", "aurora",
-    "confetti", "matrix", "checker",
+    "confetti", "matrix", "checker", "pattern",
 ];
 
 /// What a motion is like, for the editor and for the drawing.
@@ -228,8 +231,8 @@ const ID: &[&str] = &[
 pub struct MotionInfo {
     /// Where the editor lists it: `whole`, `moving`, `shapes`, `nature` or `texture`.
     pub group: &'static str,
-    /// Which of a track's shape fields it looks at: `angle`, `size`, `softness`,
-    /// `origin`.
+    /// Which of a track's fields beyond the usual it looks at: `angle`, `size`,
+    /// `softness`, `origin`, and `pattern` for the one that draws what the user drew.
     pub uses: &'static [&'static str],
     /// Its colours when a track gives none; as many as it is made for.
     pub colors: &'static [Rgb],
@@ -431,6 +434,12 @@ const INFO: &[MotionInfo] = &[
     MotionInfo { size: 0.5, ..i("texture", &["angle", "size"], &[rgb(180, 255, 180), rgb(0, 170, 40)], 2.0, true) },
     // Checker
     MotionInfo { size: 0.25, flashes: Some(1.0), ..i("shapes", &["angle", "size", "softness"], &[rgb(255, 0, 80), rgb(0, 60, 255)], 2.0, true) },
+    // Pattern: a run shows all its frames once; how fast it may run, its frames say.
+    MotionInfo {
+        size: 1.0,
+        softness: 0.0,
+        ..i("shapes", &["pattern", "angle", "size", "softness", "origin"], &[rgb(255, 42, 109), rgb(255, 233, 208)], 1.0, true)
+    },
 ];
 
 /// A track's shape fields, filled in from the motion's where the track gives none.
@@ -477,14 +486,23 @@ pub struct Pen<'a> {
     /// Whether it has a middle to move, and a way to turn.
     moves: bool,
     turns: bool,
+    /// What a pattern draws.
+    pattern: Option<&'a Pattern>,
 }
 
 impl<'a> Pen<'a> {
     pub fn new(motion: Motion, colors: Colors<'a>, shape: Shape) -> Self {
         let info = motion.info();
-        let turns = info.uses.contains(&"angle") && motion != Wheel && shape.angle != 0.0;
-        let moves = info.uses.contains(&"origin") && shape.origin != [0.5, 0.5];
-        Pen { motion, colors, shape, seconds: info.seconds, moves, turns }
+        // A pattern turns and moves its picture itself, in its cells; a wheel turns itself.
+        let pattern = motion == Motion::Pattern;
+        let turns = info.uses.contains(&"angle") && motion != Wheel && !pattern && shape.angle != 0.0;
+        let moves = info.uses.contains(&"origin") && !pattern && shape.origin != [0.5, 0.5];
+        Pen { motion, colors, shape, seconds: info.seconds, moves, turns, pattern: None }
+    }
+
+    /// The same drawing `pattern`, for the motion that draws one.
+    pub fn with_pattern(self, pattern: Option<&'a Pattern>) -> Self {
+        Pen { pattern, ..self }
     }
 
     /// The colour and how much it covers (0 to 1) at `cell`, `t` of the motion's own
@@ -901,6 +919,12 @@ fn picture(pen: &Pen, cell: Cell, t: f32, u: f32) -> (Rgb, f32) {
             let cover = if behind < tail { (1.0 - behind / tail).powf(1.5) } else { 0.0 };
             (blend(main, other, behind / (tail * 0.25).max(1e-3)), cover)
         }
+        // Drawn light by light here; laid over lights, it is drawn with the pattern's
+        // own moment for all of them and shares for small devices (`Animation::draw_placed`).
+        Pattern => match pen.pattern {
+            Some(p) => p.at(&p.moment(t / seconds, shape), &colors, shape, x, y),
+            None => (main, 0.0),
+        },
         Checker => {
             let size = shape.size.max(0.02);
             let odd = (whole(x / size) + whole(y / size)).is_multiple_of(2);
@@ -937,7 +961,7 @@ mod tests {
             let info = m.info();
             assert!(!info.colors.is_empty() && info.colors.len() <= 8, "{m:?}");
             assert!(info.seconds > 0.0, "{m:?}");
-            assert!(info.uses.iter().all(|u| ["angle", "size", "softness", "origin"].contains(u)), "{m:?}");
+            assert!(info.uses.iter().all(|u| ["angle", "size", "softness", "origin", "pattern"].contains(u)), "{m:?}");
             if m.happens_once() {
                 assert!(!info.goes_on, "{m:?}");
             }

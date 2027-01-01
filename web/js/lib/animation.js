@@ -8,7 +8,10 @@
 // An animation is a round of `duration_ms` with up to eight tracks over each other,
 // each a motion in its colours over an area. Lights are given as the page knows them:
 // where each is in its device (any unit), where on the desk (0 to 1), whether its
-// device has keys, its device's id and kind, its key and its number.
+// device has keys, its device's id and kind, its key and its number. A track of the
+// motion `pattern` draws what the user drew (lib/pattern-draw.js).
+
+import { isStill, patternAt, patternFlashes, patternMoment, patternOver, readFrames, sharesOf, startsAgain } from './pattern-draw.js';
 
 /* ─── Types ─── */
 
@@ -16,7 +19,8 @@
  * @typedef {{ keys?: string[], kinds?: string[], devices?: string[], leds?: [number, number][], box?: [number, number, number, number] }} AreaPart
  * @typedef {{ motion: string, colors?: string[], area?: AreaPart[], fit?: 'device'|'area'|'canvas', start_ms?: number,
  *   length_ms?: number, runs?: number, fade_in_ms?: number, fade_out_ms?: number, angle?: number, size?: number,
- *   softness?: number, origin?: [number, number], opacity?: number, blend?: string }} Track
+ *   softness?: number, origin?: [number, number], opacity?: number, blend?: string,
+ *   pattern?: import('./pattern-draw.js').Pattern }} Track
  * @typedef {{ duration_ms: number, pause_ms?: number, tracks: Track[] }} Animation
  * @typedef {{ x: number, y: number, cx?: number, cy?: number, few?: boolean, seed?: number, device?: string,
  *   kind?: string, key?: string|null, led?: number }} Light
@@ -75,6 +79,7 @@ export const MOTIONS = {
   drift: info('moving', ['angle'], ['#ff005a', '#ff8c00', '#00c8a0', '#5000ff'], 3, true, { flashes: 1.1, fills: true }),
   turns: info('moving', ['angle'], ['#ff0000', '#0000ff'], 2, true, { flashes: 0.52 }),
   span: info('moving', ['angle'], ['#463ca0', '#aa3c82', '#f05a32', '#ff9628'], 3, true, { fills: true }),
+  pattern: info('shapes', ['pattern', 'angle', 'size', 'softness', 'origin'], ['#ff2a6d', '#ffe9d0'], 1, true, { size: 1, softness: 0 }),
   pulse: info('shapes', ['origin', 'softness'], ['#ff4100'], 2, false, { softness: 0.3, flashes: 2 }),
   ring: info('shapes', ['origin', 'size', 'softness'], ['#00ffff', '#006eff'], 0.95, false, { size: 0.2, softness: 1, flashes: 0.95, once: true }),
   ring_in: info('shapes', ['origin', 'size', 'softness'], ['#aa00ff'], 0.95, false, { size: 0.15, softness: 1, flashes: 0.95 }),
@@ -249,8 +254,12 @@ class Pen {
     this.colors = colors;
     this.shape = shape;
     this.seconds = m.seconds;
-    this.turns = m.uses.includes('angle') && motion !== 'wheel' && shape.angle !== 0;
-    this.moves = m.uses.includes('origin') && (shape.origin[0] !== 0.5 || shape.origin[1] !== 0.5);
+    // A pattern turns and moves its picture itself, in its cells; a wheel turns itself.
+    const pattern = motion === 'pattern';
+    this.turns = m.uses.includes('angle') && motion !== 'wheel' && !pattern && shape.angle !== 0;
+    this.moves = m.uses.includes('origin') && !pattern && (shape.origin[0] !== 0.5 || shape.origin[1] !== 0.5);
+    /** @type {import('./pattern-draw.js').Pattern | null} */
+    this.pattern = null;
   }
 
   /** @param {Cell} cell @param {number} t @param {number} u @returns {[Rgb, number]} */
@@ -619,6 +628,12 @@ function picture(pen, cell, t, u) {
       const k = clamp((triangle(t / seconds) - 0.5) / soft + 0.5, 0, 1);
       return [odd ? blend(main, other, k) : blend(other, main, k), 1];
     }
+    case 'pattern': {
+      const p = pen.pattern;
+      if (!p) return [main, 0];
+      const fr = readFrames(p);
+      return patternAt(fr, p, patternMoment(fr, p, f(t / seconds), shape), colors.list, shape, x, y);
+    }
     default: return [main, 0];
   }
 }
@@ -652,11 +667,41 @@ function palette(track) {
 
 const roundMs = (/** @type {Animation} */ a) => clamp(Math.round(Number(a.duration_ms) || 0), LIMITS.minDuration, LIMITS.maxDuration);
 
+/** Whether a track's motion goes on from round to round: a pattern that grows or shrinks begins again. @param {Track} t */
+export function goesOn(t) {
+  return (MOTIONS[t.motion] || MOTIONS.still).goesOn && !(t.motion === 'pattern' && startsAgain(t.pattern?.move));
+}
+
 /** Whether its rounds follow each other without a seam. @param {Animation} a */
 function goesOnSmoothly(a) {
   const duration = roundMs(a);
   return !(Number(a.pause_ms) > 0) && a.tracks.every((t) => !(t.start_ms > 0) && (t.length_ms == null || t.length_ms >= duration)
-    && !(t.fade_in_ms > 0) && !(t.fade_out_ms > 0) && (MOTIONS[t.motion] || MOTIONS.still).goesOn);
+    && !(t.fade_in_ms > 0) && !(t.fade_out_ms > 0) && goesOn(t));
+}
+
+/** @type {WeakMap<object, { key: string, ms: number }>} */
+const plans = new WeakMap();
+
+/**
+ * The shortest a run of a pattern track may last for how often it flashes, in ms,
+ * worked out once for the same pattern (and again when its colours or shape change).
+ * @param {Track} track
+ */
+export function shortestRunMs(track) {
+  const p = track.pattern;
+  if (track.motion !== 'pattern' || !p || typeof p !== 'object') return 0;
+  const shape = trackShape(track);
+  const key = JSON.stringify([track.colors, shape, p.order, p.fade, p.move, p.repeat]);
+  const known = plans.get(p);
+  if (known && known.key === key) return known.ms;
+  const ms = patternFlashes(readFrames(p), p, palette(track).list, shape) * FLASH_MS;
+  plans.set(p, { key, ms });
+  return ms;
+}
+
+/** Whether a track never changes from its start on: a motion that settles at once, or a still pattern. @param {Track} t */
+export function settlesAtOnce(t) {
+  return t.motion === 'pattern' ? isStill(t.pattern) : (MOTIONS[t.motion] || MOTIONS.still).settles === 0;
 }
 
 /** One round and the rest after it, when it repeats. @param {Animation} a */
@@ -688,9 +733,11 @@ export function trackTime(track, duration, round, within) {
   const runsGiven = f(Number(track.runs ?? 1));
   const runs = Number.isFinite(runsGiven) ? clamp(runsGiven, f(LIMITS.minRuns), LIMITS.maxRuns) : 1;
   const seconds = m.seconds;
-  const fastest = m.flashes != null ? m.flashes * 1000 / FLASH_MS : m.goesOn ? FASTEST : seconds * 1000 / FLASH_MS;
+  const on = goesOn(track);
+  const fastest = track.motion === 'pattern' ? Math.min(seconds * 1000 / Math.max(shortestRunMs(track), 1), FASTEST)
+    : m.flashes != null ? m.flashes * 1000 / FLASH_MS : on ? FASTEST : seconds * 1000 / FLASH_MS;
   let t, u;
-  if (m.goesOn) {
+  if (on) {
     const speed = Math.min(runs * seconds * 1000 / len, fastest);
     t = (round * len + at) / 1000 * speed;
     u = Math.min(t / seconds, 1);
@@ -831,10 +878,21 @@ export function drawAnimation(animation, lights, ms, { held: heldOn = false } = 
     for (const track of tracks) {
       const time = trackTime(track, duration, at[0], at[1]);
       if (!time) continue;
-      const pen = new Pen(track.motion, palette(track), trackShape(track));
+      const colors = palette(track), shape = trackShape(track);
+      const pen = new Pen(track.motion, colors, shape);
       const mode = MODES[track.blend || 'normal'] || MODES.normal;
-      for (const [i, cell] of placeLights(lights, track.fit, track.area)) {
-        const [color, cover] = pen.draw(cell, time.t, time.u);
+      const placedCells = placeLights(lights, track.fit, track.area);
+      // A pattern: where it is, once for all its lights, and what the lights of small devices stand for.
+      const p = track.motion === 'pattern' && track.pattern && typeof track.pattern === 'object' ? track.pattern : null;
+      const fr = p ? readFrames(p) : null;
+      const moment = p && fr ? patternMoment(fr, p, f(time.t / pen.seconds), shape) : null;
+      const shares = p && fr ? sharesFor(lights, track, fr, shape, placedCells) : null;
+      for (let j = 0; j < placedCells.length; j++) {
+        const [i, cell] = placedCells[j];
+        const from = shares ? shares.of[2 * j] : 0, to = shares ? shares.of[2 * j + 1] : 0;
+        const [color, cover] = !(p && fr && moment) ? pen.draw(cell, time.t, time.u)
+          : shares && to > from ? patternOver(fr, p, moment, colors.list, shape, shares.points, from, to)
+            : patternAt(fr, p, moment, colors.list, shape, cell.x, cell.y);
         const a = clamp(cover * time.alpha, 0, 1);
         if (!(a > 0)) continue;
         const o = i * 4;
@@ -858,6 +916,25 @@ export function drawAnimation(animation, lights, ms, { held: heldOn = false } = 
       : [0, 0, 0, 0];
   }
   return out;
+}
+
+/** @type {WeakMap<Light[], Map<string, ReturnType<typeof sharesOf>>>} */
+const sharesKept = new WeakMap();
+
+/**
+ * What the lights of devices without keys stand for in a pattern track's picture, worked
+ * out once for the same lights, fit, area, size of the frames and of the picture.
+ * @param {Light[]} lights @param {Track} track @param {import('./pattern-draw.js').Frames} fr @param {Shape} shape @param {[number, Cell][]} cells
+ */
+function sharesFor(lights, track, fr, shape, cells) {
+  let kept = sharesKept.get(lights);
+  if (!kept) { kept = new Map(); sharesKept.set(lights, kept); }
+  const key = `${track.fit || 'device'}|${track.area ? JSON.stringify(track.area) : ''}|${fr.w}x${fr.h}|${shape.size}`;
+  if (kept.has(key)) return kept.get(key) ?? null;
+  const got = sharesOf(fr, shape, cells.map(([i, c]) => ({ device: String(lights[i].device ?? ''), x: c.x, y: c.y, few: c.few })));
+  if (kept.size > 64) kept.clear();
+  kept.set(key, got);
+  return got;
 }
 
 /** Whether a motion id is one Candela knows. @param {unknown} id */

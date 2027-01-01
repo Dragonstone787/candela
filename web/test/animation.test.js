@@ -1,12 +1,13 @@
 // The animations drawn in the browser (js/lib/animation.js) against the service's own
 // drawing: every motion as it comes and tracks with their fields set, on twelve lights
-// at six times, as crates/candela-core/src/animation/tests.rs writes them.
+// at six times, and patterns on a keyboard, a strip, a ring and a mouse, as
+// crates/candela-core/src/animation/tests.rs writes them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MOTIONS, drawAnimation, isMotion, placeLights } from '../js/lib/animation.js';
 
-/** @type {{ lights: any[], motions: any[], cases: { name: string, animation: any, held: boolean, ms: number[], out: number[][][] }[] }} */
+/** @type {{ lights: any[], pattern_lights: any[], motions: any[], cases: { name: string, animation: any, held: boolean, ms: number[], out: number[][][], lights?: string }[] }} */
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/animation.json', import.meta.url), 'utf8'));
 const f = Math.fround;
 
@@ -28,7 +29,7 @@ test('every animation draws what the service draws, at most 2 of 255 apart', () 
   let worst = 0;
   for (const c of fixture.cases) {
     c.ms.forEach((ms, k) => {
-      const drawn = drawAnimation(c.animation, fixture.lights, ms, { held: c.held });
+      const drawn = drawAnimation(c.animation, c.lights === 'patterns' ? fixture.pattern_lights : fixture.lights, ms, { held: c.held });
       c.out[k].forEach((want, i) => {
         const got = drawn[i];
         const lit = (/** @type {number[]} */ v) => [v[0] * v[3], v[1] * v[3], v[2] * v[3], v[3] * 255];
