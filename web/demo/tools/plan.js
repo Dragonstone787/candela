@@ -115,6 +115,7 @@ export const PLAN = {
   '/api/lcds/{id}/hand_back': lcds,
   '/api/lcds/{id}/preview': live,
   '/api/licences/{which}': live,
+  '/api/lighting/animations': keep,
   '/api/lighting/import': keep,
   '/api/lighting/library': keep,
   '/api/lighting/quick': live,

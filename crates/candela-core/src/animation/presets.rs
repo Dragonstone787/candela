@@ -1,5 +1,6 @@
 //! The program's own animations, offered in the editor's library: `presets.json`, read
-//! once. The website's demo has the same file (`web/demo/data/animations.json`).
+//! once. The website's demo has them too, in its recording of the service's answers
+//! (`web/demo/data/api.json`, `GET /api/lighting/animations`).
 
 use super::Animation;
 use serde::{Deserialize, Serialize};
@@ -62,9 +63,19 @@ mod tests {
 
     #[test]
     fn the_demo_offers_the_same_presets_as_the_program() {
-        let demo = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/animations.json");
-        let demo = std::fs::read_to_string(demo).expect("the demo's copy is there");
-        assert!(demo == JSON, "web/demo/data/animations.json differs from presets.json: copy it over");
+        // The demo's recorder keeps a long answer in a file of its own, a short one in api.json.
+        let data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../web/demo/data/");
+        let read = |file: &str| -> serde_json::Value {
+            let text = std::fs::read_to_string(format!("{data}{file}")).unwrap_or_else(|e| panic!("{file}: {e}"));
+            serde_json::from_str(&text).unwrap_or_else(|e| panic!("{file}: {e}"))
+        };
+        let recorded = read("api.json")["/api/lighting/animations"].clone();
+        let answer = match recorded["file"].as_str() {
+            Some(file) => read(file),
+            None => recorded["is"].clone(),
+        };
+        let demo: Vec<Preset> = serde_json::from_value(answer["presets"].clone()).expect("the demo has the presets");
+        assert!(demo == presets(), "the demo's presets differ from presets.json: record the demo again (scripts/record-demo.sh)");
     }
 
     /// Light as the eye takes it, 0 to 1, of an sRGB colour covering black by `cover`.
