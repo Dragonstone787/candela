@@ -347,11 +347,19 @@ pub(super) struct ScreenLighting {
     heard: Option<Arc<Lights>>,
     backdrop: Option<((u32, u32), Backdrop)>,
     wanted: bool,
-    /// What was last shown, when, and the setting and size it was made for ([`STEP`]).
-    shown: Option<(Duration, LcdLighting, (u32, u32), Option<Lighting>)>,
+    /// What was last shown ([`STEP`]).
+    shown: Option<Shown>,
     /// The lights come from somewhere else now (for the status, even when they look
     /// the same).
     moved: bool,
+}
+
+/// The colours a screen was last given, when, and the setting and size they were made for.
+struct Shown {
+    at: Duration,
+    setting: LcdLighting,
+    size: (u32, u32),
+    lighting: Option<Lighting>,
 }
 
 impl ScreenLighting {
@@ -366,15 +374,15 @@ impl ScreenLighting {
             return None;
         };
         self.wanted = true;
-        if let Some((at, made_by, made_for, lighting)) = &self.shown
-            && made_by == setting
-            && *made_for == size
-            && t.saturating_sub(*at) < STEP
+        if let Some(shown) = &self.shown
+            && shown.setting == *setting
+            && shown.size == size
+            && t.saturating_sub(shown.at) < STEP
         {
-            return lighting.clone();
+            return shown.lighting.clone();
         }
         let lighting = self.now(env, screen, setting, size, now, t);
-        self.shown = Some((t, setting.clone(), size, lighting.clone()));
+        self.shown = Some(Shown { at: t, setting: setting.clone(), size, lighting: lighting.clone() });
         lighting
     }
 

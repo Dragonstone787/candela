@@ -94,12 +94,13 @@ name under **Keep as** to use it again.
 
 ### Draw a pattern
 
-Choose the motion **Pattern** to draw a picture of your own, in frames. The preview turns into a drawing: the chosen
-frame lies under the keys of a device, and each key shows the colour it will get. **Draw on** picks another device, and
-**Preview** plays the animation again.
+Choose the motion **Pattern** to draw a picture of your own, in frames. The preview turns into a drawing of your
+keyboard with the chosen frame on it, every key in the colour it will get. The list at the top right picks another
+device, and **Preview** plays the animation again.
 
-- Press and drag to paint. Over a key you paint all the cells it covers. The right mouse button or the **Eraser**
-  clears, Shift with a click draws a straight line from the last cell, and **Fill** paints a patch of one colour.
+- Press and drag to paint. A key is painted whole, and only that key. The outline shows which ones a click would
+  change. Where the keyboard has no key you paint a square, which other devices and a moving picture can show. The
+  right mouse button or the **Eraser** clears, Shift with a click draws a straight line from the last cell, and **Fill** paints a patch of one colour.
 - **Shapes** has a heart, arrows, a skull, a crosshair and more, and a field for up to six letters. The shape stays on
   the pointer, and each click puts it down, until you press Escape.
 - Click a colour to paint with it and click it again to change it. **+** adds one, up to eight.
