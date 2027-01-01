@@ -770,3 +770,137 @@ async fn a_dashboard_a_panel_cannot_show_now_stays_chosen() {
     assert_eq!(now, LcdSettings { brightness: Some(40), zoom: Some(90), ..saved });
     assert_eq!(handle.frames(), 0, "no live picture without the record");
 }
+
+/// The render loop's part for screens in the lighting's colours, as often as it
+/// would, until `ok` holds for `GET uri`.
+async fn lit_until(app: &TestApp, uri: &str, what: &str, ok: impl Fn(&Value) -> bool) -> Value {
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(30);
+    loop {
+        {
+            let mut engine = lock(&app.state.engine);
+            engine.render(start.elapsed().as_secs_f64(), 0.05, &Default::default());
+            crate::lcd::lighting::sample(&app.state, &engine, &|_| None, Instant::now());
+        }
+        let v = app.get(uri).await;
+        if ok(&v) {
+            return v;
+        }
+        assert!(Instant::now() < deadline, "{uri}: never {what}: {v}");
+        tokio::time::sleep(Duration::from_millis(70)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_dashboard_takes_its_colours_from_the_lighting_when_asked() {
+    use crate::lcd::lighting::LcdLighting;
+    let app = TestApp::new("lcd-lighting");
+    let v = wait_for(&app, AIO, "running", running).await;
+    assert!(v["settings"]["lighting"].is_null(), "not unless asked");
+    let own = v["device"]["id"].as_str().map(str::to_string);
+    let scene = json!({ "layers": [{ "effect": { "type": "solid", "color": "#ff2000" } }] });
+    lock(&app.state.engine).set_scene(serde_json::from_value(scene).unwrap()).unwrap();
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "own" } })).await;
+    assert_eq!(status, OK, "{v}");
+    assert_eq!(v["settings"]["lighting"], json!({ "from": "own" }));
+    assert_eq!(lock(&app.state.config).lcd("virtual_lcd:aio").lighting, Some(LcdLighting::default()));
+    let v = lit_until(&app, AIO, "in the lighting's colours", |v| v["status"]["lighting"]["accent"].is_string()).await;
+    let lit = &v["status"]["lighting"];
+    assert_eq!(lit["from"].as_str(), Some(own.as_deref().unwrap_or("all")), "its own device's lights: {lit}");
+    assert!(lit["accent"].as_str().unwrap().starts_with('#') && lit["secondary"].as_str().unwrap().len() == 7, "{lit}");
+    assert!(lit["backdrop"].is_null());
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "all", "background": true } })).await;
+    assert_eq!(status, OK, "{v}");
+    // (For a moment the lights it had are behind it already.)
+    let all = |v: &Value| v["status"]["lighting"]["from"] == "all" && v["status"]["lighting"]["backdrop"]["colors"].is_array();
+    let v = lit_until(&app, AIO, "all lights behind", all).await;
+    let b = &v["status"]["lighting"]["backdrop"];
+    assert_eq!(b["colors"].as_array().unwrap().len() as u64, b["cols"].as_u64().unwrap() * b["rows"].as_u64().unwrap());
+
+    for (bad, says) in [
+        (json!({ "lighting": "own" }), "lighting must be"),
+        (json!({ "lighting": { "from": "" } }), "lighting.from"),
+        (json!({ "lighting": { "from": 3 } }), "lighting.from"),
+        (json!({ "lighting": { "background": "yes" } }), "lighting.background"),
+        (json!({ "lighting": { "glow": true } }), "unknown field lighting.glow"),
+    ] {
+        let (status, v) = app.send("PATCH", AIO, bad.clone()).await;
+        assert_eq!(status, BAD, "{bad}: {v}");
+        assert!(v["error"].as_str().unwrap().contains(says), "{bad}: {v}");
+    }
+    let (status, v) = app.send("PATCH", PANEL, json!({ "lighting": { "from": "all" } })).await;
+    assert_eq!(status, BAD, "the panel draws its own pictures: {v}");
+    assert!(v["error"].as_str().unwrap().contains("colours from the lighting"), "{v}");
+
+    // A device of another PC: kept as it was saved, and the screen's own lights shown.
+    let (status, _) = app.send("PATCH", AIO, json!({ "lighting": { "from": "hid:not-here" } })).await;
+    assert_eq!(status, OK);
+    let v = lit_until(&app, AIO, "its own lights again", |v| v["status"]["lighting"]["from"] != "all").await;
+    assert_eq!(v["settings"]["lighting"]["from"], "hid:not-here");
+    assert_eq!(v["status"]["lighting"]["from"].as_str(), Some(own.as_deref().unwrap_or("all")));
+
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": null })).await;
+    assert_eq!(status, OK, "{v}");
+    assert!(v["settings"]["lighting"].is_null());
+    lit_until(&app, AIO, "in its own colours", |v| v["status"]["lighting"].is_null()).await;
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(app.dir.join("config.json")).unwrap()).unwrap();
+    let saved = &file["lcds"]["virtual_lcd:aio"];
+    assert!(saved.is_object() && saved.get("lighting").is_none(), "nothing left of it in the settings: {saved}");
+}
+
+#[tokio::test]
+async fn what_a_screen_shows_of_the_monitors_colours_stays_on_this_pc() {
+    let app = TestApp::new("lcd-lighting-screen");
+    wait_for(&app, AIO, "running", running).await;
+    let preview = format!("{AIO}/preview");
+    let scene = |effect: Value| serde_json::from_value(json!({ "layers": [{ "effect": effect }] })).unwrap();
+    lock(&app.state.engine).set_scene(scene(json!({ "type": "solid", "color": "#ff2000" }))).unwrap();
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "all", "background": true } })).await;
+    assert_eq!(status, OK, "{v}");
+    let lit = |v: &Value| v["status"]["lighting"]["accent"].is_string() && v["status"]["preview"] == true;
+    lit_until(&app, AIO, "lit", lit).await;
+    let (status, v) = app.lan_call("GET", AIO, None).await;
+    assert!(status == OK && lit(&v), "a phone sees the lights' colours: {v}");
+    assert_eq!(app.lan_call("GET", &preview, None).await.0, OK);
+
+    {
+        let mut engine = lock(&app.state.engine);
+        engine.set_scene(scene(json!({ "type": "screen_ambience", "smoothing_ms": 0 }))).unwrap();
+        let blue = candela_core::screen::ScreenFrame::new(0, 1, 4, 4, vec![[0.0, 0.0, 1.0]; 16]);
+        engine.set_screen_frame(Some(std::sync::Arc::new(blue)));
+    }
+    let blue = |v: &Value| {
+        let c = v["status"]["lighting"]["backdrop"]["colors"][0].as_str()?;
+        let part = |i: usize| u8::from_str_radix(c.get(i..i + 2)?, 16).ok();
+        Some(part(5)? > part(1)?)
+    };
+    lit_until(&app, AIO, "in the monitor's blue", |v| blue(v) == Some(true)).await;
+    let (status, v) = app.lan_call("GET", AIO, None).await;
+    assert_eq!(status, OK);
+    assert!(v["status"]["lighting"].is_null(), "{v}");
+    let (_, all) = app.lan_call("GET", "/api/lcds", None).await;
+    let of = |all: &Value| all.as_array().unwrap().iter().find(|l| l["id"] == "virtual_lcd:aio").unwrap()["status"]["lighting"].clone();
+    assert!(of(&all).is_null(), "{all}");
+    // (The picture follows the status within the same look at the lights.)
+    let start = Instant::now();
+    while app.lan_call("GET", &preview, None).await.0 != StatusCode::NO_CONTENT {
+        assert!(start.elapsed() < Duration::from_secs(20), "a phone still gets the picture");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!of(&app.get("/api/lcds").await).is_null(), "this PC sees it");
+    assert_eq!(app.call("GET", &preview, None, &[]).await.0, OK);
+
+    // Other lights again: a phone sees the screen again.
+    lock(&app.state.engine).set_scene(scene(json!({ "type": "solid", "color": "#ff2000" }))).unwrap();
+    let start = Instant::now();
+    loop {
+        lit_until(&app, AIO, "lit", lit).await;
+        if app.lan_call("GET", &preview, None).await.0 == OK {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "a phone never sees the screen again");
+    }
+    assert!(!app.lan_call("GET", AIO, None).await.1["status"]["lighting"].is_null());
+}

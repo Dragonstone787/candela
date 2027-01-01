@@ -32,6 +32,14 @@ o'clock. A colour is `"#rrggbb"` or `"#rrggbbaa"`, or a theme colour: `accent`, 
   - With a theme, rings, bars and particles without `colors` take the accent, or accent to secondary if they have a
     gradient. Numbers' labels without `label_color` take the label colour. The corners apply to rings' caps, bars'
     rounding and boxes' corners.
+  - On a screen that takes its colours from the lighting (its `lighting` setting, see
+    [LCD screens](lcd-screens.md#changing-a-screen)), the lights' two colours take the place of `accent` and
+    `secondary`. Where rings, bars and particles run through `good`, `warn` and `critical` in `colors`, these follow as
+    well: `good` takes the accent, `critical` the secondary colour and `warn` the colour halfway between. Where `good` or
+    `warn` stands alone for one line of several, in a graph, a dot, a title or the only entry of `colors`, `warn` takes
+    the accent and `good` a colour that can be told from it: the secondary one, or a paler accent while the lights have
+    one colour. With nothing in the accent beside it, `good` takes the accent too. Rings, bars and particles without `colors` take the accent even without a theme. Thresholds, numbers,
+    `text` and `label` and colours written as `#rrggbb` keep their own, so a layout can fix a colour that must stay.
 - `groups`: `[{"name": "Stats", "hidden": false, "when": "only", "programs": ["eldenring.exe"]}]`, at most 32. An
   element names its group in `group`. A hidden group's elements don't draw. `when` is `always`, `only` (they show only
   while one of `programs` runs) or `except` (they show except then), as for the on-screen display's groups.

@@ -1,9 +1,11 @@
-//! Packs (`.candela-pack`): screen layouts with the pictures they draw, and lighting
-//! looks, in one file to send to somebody. See `docs/develop/api/packs.md`.
+//! Packs (`.candela-pack`): screen layouts with the pictures they draw, lighting looks,
+//! games' effects and reactions, animations and areas, in one file to send to somebody.
+//! See `docs/develop/api/packs.md`.
 //!
-//! A pack is a zip archive with `pack.json` (its name, who made it, the layouts and
-//! the looks) and `pictures/<id>.png`, `.jpg` or `.gif`, every picture a layout
-//! draws. Reading goes through the theme packages' reader (`themes/package.rs`: the
+//! A pack is a zip archive with `pack.json` (its name, who made it, the layouts, looks,
+//! games, animations and areas) and `pictures/<id>.png`, `.jpg` or `.gif`, every picture
+//! a layout draws. One with games, animations or areas is of format 2, which versions
+//! before them refuse; one without stays 1. Reading goes through the theme packages' reader (`themes/package.rs`: the
 //! directory checked first, at most 100 MB unpacked, links refused); nothing is
 //! unpacked to disk. `signature.json` shows whether anything was changed since
 //! ([`signature`]); a pack that was isn't added. A picture is kept as an upload is:
@@ -13,14 +15,16 @@
 //! What belongs to one PC stays out: a value that follows one exact sensor goes out
 //! under its common name (`gpu.temp`) where it has one, and else keeps its name only
 //! when that says nothing but where the chip sits ([`only_a_place`]); the ids of devices,
-//! which can hold a serial number, never go out. Looks come without devices and
-//! sensors from the website (`web/js/lib/look-files.js`), on the way out and in.
+//! which can hold a serial number, never go out. Looks, games, animations and areas come
+//! without devices and sensors from the website (`web/js/lib/look-files.js`), on the way
+//! out and in.
 //!
 //! - `POST /api/packs/export`: makes one.
 //! - `POST /api/packs/read` with a pack: what it holds, with a picture of each screen.
 //! - `POST /api/packs/add?screens=0,2` with it again: keeps those screens' pictures and
-//!   adds the layouts to the user's own. The website adds the looks itself
-//!   (`PUT /api/lighting/library`).
+//!   adds the layouts to the user's own. The website adds the rest itself: looks
+//!   (`PUT /api/lighting/library`), games into profiles, animations and areas
+//!   (`PUT /api/lighting/animations`).
 //! - `POST /api/lcd/layout/picture`: a picture of any layout.
 
 pub mod signature;
@@ -31,6 +35,7 @@ use crate::config::SavedScreenLayout;
 use crate::lcd::pictures::{AddError, PictureInfo, kept_limits, valid_id};
 use crate::state::{AppState, lock};
 use crate::web::lcd::{MAX_LAYOUTS, tidy};
+use crate::web::animations::{animation_problem, area_problem};
 use crate::web::lighting::{LightingLibrary, Look, library_problem};
 use crate::web::{ApiError, ApiJson, ApiResult, Peer, St, blocking, from_this_pc};
 use axum::body::Bytes;
@@ -43,6 +48,7 @@ use base64::Engine;
 use candela_lcd::encode::{Subsampling, encode_jpeg};
 use candela_lcd::picture::{self, ALBUM_ART, Picture};
 use candela_lcd::render::defaults::{self, Suits};
+use candela_core::scene::SceneSpec;
 use candela_lcd::render::{Layout, LocalTime, Renderer, Values};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -54,13 +60,20 @@ use std::time::Duration;
 
 /// What the file says it is.
 const KIND: &str = "candela-pack";
-/// The file's format. A newer one is refused: this version can't know what it means.
-const FORMAT: u64 = 1;
+/// The newest format this version reads and writes. A newer one is refused: this version
+/// can't know what it means.
+const FORMAT: u64 = 2;
+/// The format of a pack of screens and looks alone, which versions before games,
+/// animations and areas open too.
+const FORMAT_FIRST: u64 = 1;
 /// The largest pack, made or read.
 pub const MAX_FILE: usize = 64 << 20;
 const MAX_HEAD: u64 = 4 << 20;
 const MAX_SCREENS: usize = 16;
 const MAX_LOOKS: usize = 16;
+const MAX_GAMES: usize = 16;
+const MAX_ANIMATIONS: usize = 64;
+const MAX_AREAS: usize = 64;
 const MAX_PICTURES: usize = 64;
 /// The longest name of a layout, in bytes (as `PUT /api/lcd/layouts` has it).
 const MAX_NAME: usize = 64;
@@ -99,6 +112,33 @@ struct Screen {
     layout: Layout,
 }
 
+/// A game's effects and reactions in a pack, as the website took them from a profile.
+/// Kept as they were sent once they read, as looks are.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Game {
+    name: String,
+    /// The game's id (`cs2`, `icue_farcry6`).
+    game: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    effects: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    reactions: Vec<Value>,
+}
+
+/// An animation under a name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct NamedAnimation {
+    name: String,
+    animation: Value,
+}
+
+/// An area under a name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct NamedArea {
+    name: String,
+    area: Value,
+}
+
 /// `pack.json` as it is written.
 #[derive(Serialize)]
 struct Head<'a> {
@@ -112,6 +152,12 @@ struct Head<'a> {
     screens: &'a [Screen],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     looks: &'a [Look],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    games: &'a [Game],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    animations: &'a [NamedAnimation],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    areas: &'a [NamedArea],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     pictures: &'a [PictureName],
 }
@@ -129,6 +175,12 @@ struct HeadIn {
     screens: Vec<Value>,
     #[serde(default)]
     looks: Vec<Value>,
+    #[serde(default)]
+    games: Vec<Value>,
+    #[serde(default)]
+    animations: Vec<Value>,
+    #[serde(default)]
+    areas: Vec<Value>,
     #[serde(default)]
     pictures: Vec<PictureName>,
 }
@@ -152,11 +204,18 @@ struct ExportBody {
     screens: Vec<Value>,
     #[serde(default)]
     looks: Vec<Look>,
+    #[serde(default)]
+    games: Vec<Value>,
+    #[serde(default)]
+    animations: Vec<Value>,
+    #[serde(default)]
+    areas: Vec<Value>,
 }
 
 /// `POST /api/packs/export`: `{ "name", "author", "screens": [{ "name", "suits", "size",
-/// "layout" }], "looks": [{ "name", "scene" }] }` as a pack to download. Only from this PC,
-/// whose key signs it.
+/// "layout" }], "looks": [{ "name", "scene" }], "games": [{ "name", "game", "effects",
+/// "reactions" }], "animations": [{ "name", "animation" }], "areas": [{ "name", "area" }] }`
+/// as a pack to download. Only from this PC, whose key signs it.
 async fn export(State(s): St, peer: Option<Peer>, ApiJson(body): ApiJson<ExportBody>) -> Result<Response, ApiError> {
     from_this_pc(peer)?;
     let st = Arc::clone(&s);
@@ -182,11 +241,15 @@ fn make(state: &AppState, body: ExportBody) -> Result<(String, Vec<u8>, String),
     if name.is_empty() {
         return Err("give the pack a name".into());
     }
-    if body.screens.is_empty() && body.looks.is_empty() {
-        return Err("choose a screen or a look".into());
+    let lighting = body.games.len() + body.animations.len() + body.areas.len();
+    if body.screens.is_empty() && body.looks.is_empty() && lighting == 0 {
+        return Err("choose a screen, a look, a game, an animation or an area".into());
     }
     if body.screens.len() > MAX_SCREENS || body.looks.len() > MAX_LOOKS {
         return Err(format!("at most {MAX_SCREENS} screens and {MAX_LOOKS} looks go into a pack"));
+    }
+    if body.games.len() > MAX_GAMES || body.animations.len() > MAX_ANIMATIONS || body.areas.len() > MAX_AREAS {
+        return Err(format!("at most {MAX_GAMES} games, {MAX_ANIMATIONS} animations and {MAX_AREAS} areas go into a pack"));
     }
     let common = common_names(state);
     let mut screens = Vec::new();
@@ -198,6 +261,9 @@ fn make(state: &AppState, body: ExportBody) -> Result<(String, Vec<u8>, String),
     if let Some(why) = library_problem(&LightingLibrary { looks: body.looks.clone(), ..Default::default() }) {
         return Err(why);
     }
+    let games = body.games.iter().map(game_of).collect::<Result<Vec<_>, _>>()?;
+    let animations = body.animations.iter().map(animation_of).collect::<Result<Vec<_>, _>>()?;
+    let areas = body.areas.iter().map(area_of).collect::<Result<Vec<_>, _>>()?;
 
     // The pictures the layouts draw. One that isn't kept any more shows nothing on this
     // PC either.
@@ -223,22 +289,39 @@ fn make(state: &AppState, body: ExportBody) -> Result<(String, Vec<u8>, String),
             (MAX_FILE >> 20) - 1
         ));
     }
+    let format = if lighting == 0 { FORMAT_FIRST } else { FORMAT };
     let head = Head {
         kind: KIND,
-        format: FORMAT,
+        format,
         candela: env!("CARGO_PKG_VERSION"),
         name: &name,
         author: &line(&body.author, MAX_AUTHOR),
         screens: &screens,
         looks: &body.looks,
+        games: &games,
+        animations: &animations,
+        areas: &areas,
         pictures: &names,
     };
-    let mut files = vec![("pack.json".to_string(), serde_json::to_vec_pretty(&head).map_err(|e| e.to_string())?)];
+    let text = serde_json::to_vec_pretty(&head).map_err(|e| e.to_string())?;
+    // What is larger than that, no Candela opens.
+    if text.len() as u64 > MAX_HEAD {
+        return Err(format!("this is too much for one pack: without its pictures one may be {} MB", MAX_HEAD >> 20));
+    }
+    let mut files = vec![("pack.json".to_string(), text)];
     files.extend(pictures);
-    let (signature, code) = signature::sign(state, &files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect::<Vec<_>>())?;
+    let (signature, code) = signature::sign(state, &files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect::<Vec<_>>(), format)?;
     files.push((signature::FILE.into(), signature));
     let file = zip(&files)?;
-    tracing::info!("packs: exported {name:?}: {} screens, {} pictures, {} looks", screens.len(), names.len(), body.looks.len());
+    tracing::info!(
+        "packs: exported {name:?}: {} screens, {} pictures, {} looks, {} games, {} animations, {} areas",
+        screens.len(),
+        names.len(),
+        body.looks.len(),
+        games.len(),
+        animations.len(),
+        areas.len()
+    );
     Ok((name, file, code))
 }
 
@@ -265,6 +348,66 @@ fn screen_of(v: &Value) -> Result<Screen, String> {
     let suits = serde_json::from_value(v.get("suits").cloned().unwrap_or_default()).map_err(|e| say(e.to_string()))?;
     let (_, layout) = crate::lcd::resolve_layout(v.get("layout").unwrap_or(&Value::Null)).map_err(say)?;
     Ok(Screen { suits, size: size_of(v.get("size")), layout, name })
+}
+
+/// The name of an item of a pack, in one line.
+fn name_of(v: &Value) -> String {
+    line(v.get("name").and_then(Value::as_str).unwrap_or_default(), MAX_NAME)
+}
+
+/// Whether `id` can be a game's id: small letters, digits and `_`, `-` or `.`.
+fn game_id(id: &str) -> bool {
+    (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-.".contains(&b))
+}
+
+/// A game of a pack, checked: its effects and reactions as a scene would hold them.
+fn game_of(v: &Value) -> Result<Game, String> {
+    let name = name_of(v);
+    if name.is_empty() {
+        return Err("a game in it has no name".into());
+    }
+    let say = |e: String| format!("the game “{name}”: {e}");
+    let game = v.get("game").and_then(Value::as_str).unwrap_or_default();
+    if !game_id(game) {
+        return Err(say(format!("“{}” is no game's id", line(game, MAX_NAME))));
+    }
+    let list = |key: &str| match v.get(key) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(items)) => Ok(items.clone()),
+        Some(_) => Err(say(format!("its {key} aren't a list"))),
+    };
+    let (effects, reactions) = (list("effects")?, list("reactions")?);
+    if effects.is_empty() && reactions.is_empty() {
+        return Err(say("it has no effects and no reactions".into()));
+    }
+    let scene = json!({ "reactions": reactions, "game_effects": effects });
+    let scene: SceneSpec = serde_json::from_value(scene).map_err(|e| say(format!("this version can't read it: {e}")))?;
+    scene.validate().map_err(say)?;
+    Ok(Game { name, game: game.to_string(), effects, reactions })
+}
+
+fn animation_of(v: &Value) -> Result<NamedAnimation, String> {
+    let name = name_of(v);
+    if name.is_empty() {
+        return Err("an animation in it has no name".into());
+    }
+    let animation = v.get("animation").cloned().unwrap_or_default();
+    match animation_problem(&animation) {
+        Some(why) => Err(format!("the animation “{name}”: {why}")),
+        None => Ok(NamedAnimation { name, animation }),
+    }
+}
+
+fn area_of(v: &Value) -> Result<NamedArea, String> {
+    let name = name_of(v);
+    if name.is_empty() {
+        return Err("an area in it has no name".into());
+    }
+    let area = v.get("area").cloned().unwrap_or_default();
+    match area_problem(&area) {
+        Some(why) => Err(format!("the area “{name}”: {why}")),
+        None => Ok(NamedArea { name, area }),
+    }
 }
 
 fn size_of(v: Option<&Value>) -> Option<[u32; 2]> {
@@ -336,6 +479,11 @@ struct Pack {
     screens: Vec<Result<Screen, (String, String)>>,
     /// Each look with why this version can't use it.
     looks: Vec<(Look, Option<String>)>,
+    /// Each game, or its name, id and why this version can't use it.
+    games: Vec<Result<Game, (String, String, String)>>,
+    /// Each animation and area, or its name and why this version can't use it.
+    animations: Vec<Result<NamedAnimation, (String, String)>>,
+    areas: Vec<Result<NamedArea, (String, String)>>,
     signed: Signed,
     /// The pictures the screens draw, by the id the pack has them under.
     pictures: HashMap<String, (String, Vec<u8>)>,
@@ -350,19 +498,21 @@ fn open(bytes: Vec<u8>) -> Result<Pack, String> {
     if !package.has("pack.json") {
         return Err(not_ours.into());
     }
-    let signed = signature::check(&mut package, kept_limits().max_bytes as u64)?;
     let text = package.read_text("pack.json", MAX_HEAD, "pack.json")?;
     let head: Value = serde_json::from_str(&text).map_err(|e| format!("pack.json: {e}"))?;
     if head.get("kind").and_then(Value::as_str) != Some(KIND) {
         return Err(not_ours.into());
     }
-    match head.get("format").and_then(Value::as_u64) {
-        Some(f) if f <= FORMAT => {}
+    let format = match head.get("format").and_then(Value::as_u64) {
+        Some(f) if f <= FORMAT => f,
         Some(_) => return Err("a newer version of Candela made this pack: update Candela to open it".into()),
         None => return Err(not_ours.into()),
-    }
+    };
+    // The signature covers the format too: a pack can't pass for one of another.
+    let signed = signature::check(&mut package, kept_limits().max_bytes as u64, format)?;
     let head: HeadIn = serde_json::from_value(head).map_err(|e| format!("pack.json: {e}"))?;
-    if head.screens.len() > MAX_SCREENS || head.looks.len() > MAX_LOOKS || head.pictures.len() > MAX_PICTURES {
+    let over = head.screens.len() > MAX_SCREENS || head.looks.len() > MAX_LOOKS || head.pictures.len() > MAX_PICTURES;
+    if over || head.games.len() > MAX_GAMES || head.animations.len() > MAX_ANIMATIONS || head.areas.len() > MAX_AREAS {
         return Err("it holds more than a pack may".into());
     }
     let named = |v: &Value| line(v.get("name").and_then(Value::as_str).unwrap_or("?"), MAX_NAME);
@@ -386,13 +536,29 @@ fn open(bytes: Vec<u8>) -> Result<Pack, String> {
             pictures.insert(p.id.clone(), (name.to_string(), bytes));
         }
     }
-    Ok(Pack { candela: line(&head.candela, 32), name: line(&head.name, MAX_NAME), author: line(&head.author, MAX_AUTHOR), screens, looks, signed, pictures })
+    let id = |v: &Value| line(v.get("game").and_then(Value::as_str).unwrap_or_default(), MAX_NAME);
+    let games = head.games.iter().map(|v| game_of(v).map_err(|why| (named(v), id(v), why))).collect();
+    let animations = head.animations.iter().map(|v| animation_of(v).map_err(|why| (named(v), why))).collect();
+    let areas = head.areas.iter().map(|v| area_of(v).map_err(|why| (named(v), why))).collect();
+    Ok(Pack {
+        candela: line(&head.candela, 32),
+        name: line(&head.name, MAX_NAME),
+        author: line(&head.author, MAX_AUTHOR),
+        screens,
+        looks,
+        games,
+        animations,
+        areas,
+        signed,
+        pictures,
+    })
 }
 
 /// `POST /api/packs/read` with a pack: `{ "name", "author", "candela", "bytes",
 /// "pictures", "screens": [{ "name", "suits", "picture", "missing" }], "looks": [{ "name",
-/// "scene" }] }`, or `"problem"` in place of what a screen or look has when this version
-/// can't use it.
+/// "scene" }], "games": [{ "name", "game", "effects", "reactions" }], "animations":
+/// [{ "name", "animation" }], "areas": [{ "name", "area" }] }`, or `"problem"` in place of
+/// what one has when this version can't use it (a game keeps its `game`).
 async fn read(State(s): St, peer: Option<Peer>, body: Bytes) -> ApiResult {
     from_this_pc(peer)?;
     let st = Arc::clone(&s);
@@ -432,9 +598,24 @@ async fn read(State(s): St, peer: Option<Peer>, body: Bytes) -> ApiResult {
                 Some(why) => json!({ "name": l.name, "problem": why }),
             })
             .collect();
+        let checked = |item: Result<Value, &(String, String)>| match item {
+            Ok(v) => v,
+            Err((name, why)) => json!({ "name": name, "problem": why }),
+        };
+        let games: Vec<Value> = pack
+            .games
+            .iter()
+            .map(|g| match g {
+                Ok(g) => json!(g),
+                Err((name, id, why)) => json!({ "name": name, "game": id, "problem": why }),
+            })
+            .collect();
+        let animations: Vec<Value> = pack.animations.iter().map(|a| checked(a.as_ref().map(|a| json!(a)))).collect();
+        let areas: Vec<Value> = pack.areas.iter().map(|a| checked(a.as_ref().map(|a| json!(a)))).collect();
         Ok(Json(json!({
             "name": pack.name, "author": pack.author, "candela": pack.candela, "bytes": bytes,
-            "pictures": pack.pictures.len(), "screens": screens, "looks": looks, "signature": signature_view(&st, &pack),
+            "pictures": pack.pictures.len(), "screens": screens, "looks": looks, "games": games,
+            "animations": animations, "areas": areas, "signature": signature_view(&st, &pack),
         })))
     })
     .await?

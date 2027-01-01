@@ -230,6 +230,7 @@
 .rx-item.is-none .item-title { color: var(--text-2); font-weight: 400; }
 .rx-item .item-title, .rx-item .item-sub { white-space: normal; overflow-wrap: anywhere; }
 .rx-foot { display: flex; }
+.rx-sub-head { margin: var(--sp-8) 0 0; font: var(--type-label); color: var(--text-2); }
 .rx-rows .rx-item .item-tools { min-width: var(--ctl-h-sm); justify-content: flex-end; }
 .insp-back-bar { padding: var(--sp-6) var(--sp-8) 0; }
 .insp-back {

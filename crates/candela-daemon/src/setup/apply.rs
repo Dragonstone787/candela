@@ -365,6 +365,12 @@ fn check(part: Part, c: &Config) -> Result<(), String> {
             for (i, rule) in c.thresholds.iter().enumerate() {
                 rule.check().map_err(|e| format!("threshold {}: {e}", i + 1))?;
             }
+            if let Some(e) = crate::web::lighting::library_problem(&c.lighting_library) {
+                return Err(format!("looks and palettes: {e}"));
+            }
+            if let Some(e) = crate::web::animations::library_problem(&c.animation_library, &Default::default()) {
+                return Err(format!("animations: {e}"));
+            }
         }
         Part::Devices => {}
         Part::Fans => {

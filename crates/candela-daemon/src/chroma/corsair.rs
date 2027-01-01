@@ -6,6 +6,7 @@
 //! - `win`: Windows' named pipes for it. Elsewhere there is nothing to answer on.
 
 use candela_games::chroma::ChromaHub;
+use candela_games::maker_games::MakerGames;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 
@@ -67,26 +68,26 @@ impl Corsair {
     /// Starts or stops, if that changes anything. Call it from within the service's
     /// async runtime.
     #[cfg(windows)]
-    pub(super) fn set(&mut self, on: bool, hub: &Arc<ChromaHub>) {
+    pub(super) fn set(&mut self, on: bool, hub: &Arc<ChromaHub>, makers: &Arc<MakerGames>) {
         match (on, self.running.is_some()) {
-            (true, false) => self.start(win::Pipes, hub, server::Timing::default()),
+            (true, false) => self.start(win::Pipes, hub, makers, server::Timing::default()),
             (false, true) => self.stop(),
             _ => {}
         }
     }
 
     #[cfg(not(windows))]
-    pub(super) fn set(&mut self, on: bool, _hub: &Arc<ChromaHub>) {
+    pub(super) fn set(&mut self, on: bool, _hub: &Arc<ChromaHub>, _makers: &Arc<MakerGames>) {
         let error = on.then(|| ONLY_WINDOWS.to_string());
         lock(&self.status).error = error;
     }
 
     #[cfg(any(windows, test))]
-    fn start<T: server::Transport>(&mut self, transport: T, hub: &Arc<ChromaHub>, timing: server::Timing) {
+    fn start<T: server::Transport>(&mut self, transport: T, hub: &Arc<ChromaHub>, makers: &Arc<MakerGames>, timing: server::Timing) {
         let (stop, stopped) = tokio::sync::watch::channel(false);
         // A status of its own: the one before may still be writing to its.
         self.status = Arc::default();
-        let server = server::Server::new(transport, Arc::clone(hub), Arc::clone(&self.status), timing);
+        let server = server::Server::new(transport, Arc::clone(hub), Arc::clone(makers), Arc::clone(&self.status), timing);
         let task = tokio::spawn(Arc::new(server).run(self.ended.take(), stopped));
         self.running = Some(Running { stop, task });
     }

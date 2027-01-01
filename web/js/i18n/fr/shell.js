@@ -1322,6 +1322,8 @@ export default {
     readFailed: 'Impossible d’ouvrir le pack',
     added: 'Ajouté : {names}.',
     haveAll: 'Vous avez déjà tout ce qu’il contient.',
+    undo: 'Annuler',
+    undone: 'Retiré à nouveau',
   },
   'shell.share': {
     share: 'Partager',
@@ -1912,5 +1914,17 @@ export default {
     hotspot: 'point chaud {c} °C',
     vram: 'VRAM {c} °C',
     empty: 'Pas encore de mesures',
+  },
+  'shell.pack.games': {
+    games: 'Effets de jeux',
+    animations: 'Animations',
+    areas: 'Zones',
+    effects: { one: '{n} effet', other: '{n} effets' },
+    reactions: { one: '{n} réaction', other: '{n} réactions' },
+    notHere: 'Pas encore sur ce PC',
+    intoProfile: 'Dans le profil',
+    runningNow: '{profile} (actif)',
+    fullEffects: '{profile} a de la place pour {n} effets de plus.',
+    fullLibrary: 'Il y a de la place pour {n} animations personnelles et {m} zones.',
   },
 };

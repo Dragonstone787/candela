@@ -60,11 +60,13 @@ last one:
   "mode_now": "dashboard",
   "default_mode": "dashboard",
   "suits": "square",
-  "settings": { "mode": "dashboard", "layout": "square_gauges", "fps": 10, "zoom": 100, "text_size": 100, "brightness": null,
-                "wallpaper": 0, "animation": 0, "flash_slot": 0, "hw_monitor": null },
+  "settings": { "mode": "dashboard", "layout": "square_gauges", "fps": 10, "zoom": 100, "text_size": 100,
+                "lighting": { "from": "own" }, "brightness": null, "wallpaper": 0, "animation": 0, "flash_slot": 0,
+                "hw_monitor": null },
   "layout_error": null,
   "status": { "state": "running", "error": null, "frames": 1234, "fps": 9.8, "mode": "dashboard", "slots": [],
               "flashing": false, "unsure_slots": [], "notes": [], "preview": true, "gave_up": false, "tries": null,
+              "lighting": { "from": "virtual:aio", "accent": "#ff5a36", "secondary": "#c2391b", "amount": 1.0 },
               "readings": { "aio.coolant_temp": 31.2, "aio.pump_rpm": 2650 } },
   "options": []
 }
@@ -126,6 +128,15 @@ last one:
   - `unsure_slots`: flash slots whose last write or erase stopped half-way (see "Flash images").
   - `preview`: a preview picture exists.
   - `readings`: values the screen reports, also published as signals.
+  - `lighting`: the lighting's colours the dashboard is drawn in now (see `lighting` under "Changing a screen"), or
+    `null` while it shows its layout's own colours: the setting is off, the lights haven't come yet or they are off.
+    `from` is whose lights they are, as found on this PC (`"all"` or a device's id). `accent` and `secondary` are the
+    two colours, already made readable on the layout's background. `amount` is how much of them shows, from 0 (the
+    layout's own colours) to 1. A layout's theme colours are mixed toward them by that much. Other computers get `null`
+    while the lights copy the monitor. With the lights as the
+    background, `backdrop` has them as a small picture: `{"cols": 24, "rows": 24, "colors": ["#1a0604", …]}`, row by
+    row from the top. A layout with dark texts draws these cells lightened (to 70 % of the way to white), and one with
+    a picture as its background doesn't draw them.
   - `notes`: things that are not errors, such as an option that couldn't be applied.
   - `live_stopped`: sending live pictures failed. The screen shows its own picture, and Candela tries again after a
     pause (`error` says when).
@@ -161,8 +172,8 @@ nothing until you choose another mode.
 
 ## Changing a screen
 
-`PATCH /api/lcds/{id}` takes any of `enabled`, `mode`, `layout`, `fps`, `zoom`, `text_size`, `brightness`, `wallpaper`,
-`animation`, `flash_slot`, `hw_monitor`, `rules`, `turn` and `options`, and returns the updated screen. `null` resets a
+`PATCH /api/lcds/{id}` takes any of `enabled`, `mode`, `layout`, `fps`, `zoom`, `text_size`, `lighting`, `brightness`,
+`wallpaper`, `animation`, `flash_slot`, `hw_monitor`, `rules`, `turn` and `options`, and returns the updated screen. `null` resets a
 field to the screen's default. Everything except `options` is checked against the screen first. If a field is invalid,
 the request changes nothing and gets a 400 with the reason. The new settings are saved by screen id under `lcds` in the
 configuration file and handed to the screen's thread, which applies them on its own.
@@ -191,6 +202,32 @@ configuration file and handed to the screen's thread, which applies them on its 
   hides them. The chosen layout itself is not changed.
 - `text_size`: the size of the dashboard's numbers and texts in percent, on top of the zoom, 50 to 250 (default 100).
   Screens without dashboards refuse `zoom` and `text_size`, and both are `null` in their `settings`.
+- `lighting`: the dashboard takes its colours from the lighting: `{"from": "own", "background": false}`, both optional.
+  `null` (the default) keeps the layout's own colours. It works with every layout and changes none.
+  - `from` is whose lights: `"own"` (the device the screen is built into, `device` above; all devices for a screen
+    without one), `"all"`, or a lighting device's id. An id this PC doesn't have, as in settings from another PC, is
+    kept as it is and counts as `"own"` until that device is there.
+  - The lights count as they are now, before the brightness and the devices' colour correction, with what draws on
+    them: the scene, a game's lighting, reactions and a device's own effect. Two colours are made from them, the lights
+    in two halves along the way they are laid out, and replace the theme's `accent` and `secondary`. Rings, bars, dots
+    and graphs that use `good`, `warn` or `critical` as decoration take them too, and two lines of a graph stay two
+    colours ([dashboard layouts](lcd-layouts.md) say which takes which). Thresholds, numbers, plain texts and colours
+    given as `#rrggbb` keep their own.
+  - Each colour keeps its hue and is made lighter (on a light layout: darker) until it stands out from the layout's
+    background by at least 3 to 1. White or grey lights give white or grey. The colours glide to the lights' over
+    about a quarter of a second, and a sudden change, such as a red flash, shows at once. Lights that go dark keep their
+    colours for a moment, then the layout's own colours come back over less than a second.
+  - `background: true` draws the lights behind the dashboard, blurred and dimmed, the outer lights at the screen's
+    edges. A layout with a picture as its background keeps the picture.
+  - The lights are taken only while a screen with the setting draws, at most 15 times a second, and still lights cost
+    nothing more: the screen draws a new picture only when its colours change visibly, and never faster than its
+    `fps` or about 15 times a second. While graphics card and memory lighting holds still in a game, a screen following such a device keeps its
+    colours as well.
+  - Lights that copy the monitor (a screen ambience layer) colour the dashboard like any others. What is made from them
+    stays on this PC, as the lights' own preview does: other computers get `null` for `status.lighting` and no preview
+    picture until a second after the last of these colours is gone.
+  - Screens without dashboards refuse it, and it is `null` in their `settings`. Setup files carry it with the screen's
+    other settings.
 - `brightness`: 0 to 100. The ASUS panel stores a standby setting along with the brightness, so its driver sends at most
   one change a second. Debounce sliders (the web interface waits about a second).
 - `wallpaper`, `animation`, `flash_slot`: numbers from 0, below the screen's count.
@@ -220,7 +257,8 @@ configuration file and handed to the screen's thread, which applies them on its 
 `GET /api/lcds/{id}/preview` returns the last picture as `image/jpeg`: the frame Candela sent to a live screen, or the
 virtual panel's own picture. Its `ETag` changes with the picture. As long as the picture is the same, a request with
 that value in `If-None-Match` gets a 304, so polling 2 to 5 times a second is cheap. If there is no picture, because the
-screen is off or shows something its firmware draws, the answer is 204 without a body. A dashboard window is only drawn
+screen is off or shows something its firmware draws, the answer is 204 without a body. Other computers also get 204
+while the dashboard has its colours from lights that copy the monitor. A dashboard window is only drawn
 as long as somebody asks for its picture (see "Dashboard windows").
 
 ## Flash images (the ASUS panel)

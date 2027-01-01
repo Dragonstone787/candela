@@ -1,0 +1,87 @@
+/* Shapes with keyframes (js/editors/animation/shape-*.js, curve-box.js): the shape placed on
+   a device in the editor's stage, its keyframes on the timeline, its fields and the curve
+   box. Only the lights are colourful: what is round them takes the theme's roles. */
+
+cd-shape-stage { display: block; min-width: 0; }
+.shp-stage { display: grid; gap: var(--sp-8); min-width: 0; }
+.shp-head-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-8); margin-inline-start: auto; min-width: 0; }
+.shp-canvas-wrap { border-radius: var(--r-8); min-width: 0; }
+.shp-canvas-wrap:focus { outline: none; }
+.shp-canvas-wrap:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A finger moves the shape instead of scrolling the page. */
+.shp-canvas { display: block; width: 100%; cursor: grab; touch-action: none; }
+.shp-canvas.is-picking { cursor: crosshair; }
+.shp-tool-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.shp-tool-bar > .help { flex: 1 1 240px; margin: 0; }
+.shp-tool-gap { flex: 1 1 0; }
+.shp-help { margin: 0; }
+cd-shape-pad { display: block; min-width: 0; }
+
+/* A shape's keyframes on its lane of the timeline: diamonds in their colours. */
+.atl-key {
+  position: absolute; top: 50%; left: calc(var(--k) * 100%); width: 16px; height: 16px; margin: -8px 0 0 -8px; padding: 0;
+  border: 2px solid var(--surface-1); border-radius: 3px; background: var(--c); box-shadow: 0 0 0 1px var(--line-strong);
+  transform: rotate(45deg); cursor: ew-resize; touch-action: none; z-index: 1;
+}
+.atl-key::before { content: ""; position: absolute; inset: -6px; }
+.atl-key.is-on { box-shadow: 0 0 0 2px var(--accent); }
+.atl-key:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.atl-key-echo {
+  position: absolute; top: 50%; left: calc(var(--k) * 100%); width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 2px;
+  background: var(--c); opacity: 0.55; transform: rotate(45deg); pointer-events: none;
+}
+@media (pointer: coarse) {
+  .atl-key { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+  .atl-key::before { inset: -8px; }
+}
+
+/* The fields: the inspector's grid takes them one under the other. */
+cd-shape-fields { display: contents; }
+.shp-frame-bar { display: flex; align-items: center; gap: var(--sp-4); min-width: 0; }
+.shp-between { margin: 0; }
+.shp-forms { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-6); }
+.shp-form {
+  display: grid; place-items: center; min-height: 40px; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-6);
+  background: var(--surface-1); color: var(--text); cursor: pointer;
+}
+.shp-form:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.shp-form.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.shp-form:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.shp-form svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+.shp-form .i { width: 20px; height: 20px; }
+@media (pointer: coarse) { .shp-form { min-height: 44px; } }
+.shp-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-6); align-items: end; }
+.shp-size cd-number { justify-items: stretch; }
+.shp-size .kit-number { width: auto; max-width: 192px; }
+/* As the inspector's pairs: on a narrow touch screen the height goes under the width, the lock beside the width. */
+@container (max-width: 459px) {
+  @media (pointer: coarse) {
+    .shp-size { grid-template-columns: minmax(0, 1fr) auto; }
+    .shp-size > :last-child { grid-column: 1; }
+  }
+}
+.shp-colours { display: grid; gap: var(--sp-4); }
+.shp-next > legend, .shp-fields > legend { display: flex; align-items: center; gap: var(--sp-4); }
+
+/* The curve box: time to the right, the way up; the shape swings over above and below. */
+cd-curve-box { display: block; width: 100%; max-width: 280px; }
+.crv-svg { display: block; width: 100%; height: auto; touch-action: none; }
+.crv-box { fill: var(--stage); stroke: var(--line-strong); stroke-width: 1; }
+.crv-over { stroke: var(--line); stroke-dasharray: 3 3; }
+.crv-arm { stroke: var(--text-3); stroke-width: 1; }
+.crv-path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
+/* A handle is a circle to see and a larger one, not painted, for the pointer: 44 px for a finger. */
+.crv-grip { cursor: grab; }
+.crv-grip:focus { outline: none; }
+.crv-hit { fill: transparent; }
+.crv-handle { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2.5; }
+.crv-grip.is-off { opacity: 0.4; }
+.crv-grip:focus-visible .crv-handle { stroke: var(--focus); stroke-width: 4; }
+.crv-dot { fill: var(--text); pointer-events: none; }
+@media (pointer: coarse) {
+  cd-curve-box { width: 280px; max-width: 100%; }
+  .crv-handle { r: 11; }
+  .crv-hit { r: 17; }
+}
+/* On a touch screen a "?" takes 44 px, more than the gap to the field above it. */
+@media (pointer: coarse) { cd-shape-fields .anim-insp-group { row-gap: var(--sp-16); } }

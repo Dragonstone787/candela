@@ -9,10 +9,16 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use candela_core::{DeviceScene, SceneSpec};
 
-/// The tag of the linked effects: the layers and the reactions. What devices and
-/// groups have of their own isn't in it (those have editors and tags of their own).
+/// The tag of the linked effects: the layers, the reactions and the game effects.
+/// What devices and groups have of their own isn't in it (those have editors and tags
+/// of their own). A scene without game effects keeps the tag it had before there were
+/// any.
 pub(super) fn linked(scene: &SceneSpec) -> String {
-    of(&(&scene.layers, &scene.reactions))
+    if scene.game_effects.is_empty() {
+        of(&(&scene.layers, &scene.reactions))
+    } else {
+        of(&(&scene.layers, &scene.reactions, &scene.game_effects))
+    }
 }
 
 /// The tag of a device's or a group's own effects (`None`: it is linked).

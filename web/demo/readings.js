@@ -7,6 +7,7 @@
 import { curveFn } from '../js/lib/curve.js';
 import { clamp, num } from '../js/lib/util.js';
 import { flightAt, frameRate } from './game.js';
+import { makerStates, makerValues, matchAt } from './match.js';
 import { DAY, coolantAt, doing, readingsAt, round, wander } from './pc.js';
 import { tuned } from './tuning.js';
 
@@ -187,7 +188,7 @@ export class Readings {
 
   /** Every signal with a value, the pump's and the radiator's speeds, the sound and the game too. @param {number} t @returns {Values} */
   signals(t) {
-    const v = { ...this.at(t), ...soundAt(t), ...flightAt(t) };
+    const v = { ...this.at(t), ...soundAt(t), ...flightAt(t), ...matchAt(t), ...makerValues(t), ...makerStates(t) };
     for (const c of this.fans().channels) {
       const rpm = this.rolling.get(`${c.device}/${c.channel}`) ?? this.fan(c, t).rpm;
       if (c.device === 'virtual:aio') v[c.kind === 'pump' ? 'aio.pump_rpm' : 'aio.fan_rpm'] = Math.round(rpm);

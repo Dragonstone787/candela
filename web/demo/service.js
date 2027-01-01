@@ -11,6 +11,7 @@ import { clamp, clone, isObj, num } from '../js/lib/util.js';
 import { live, watch } from './alerts.js';
 import { Capture } from './capture.js';
 import { battle, frameRate } from './game.js';
+import { makerEvents, matchEvents } from './match.js';
 import { moveCard } from './graphics.js';
 import { Lights } from './lights.js';
 import { groupPicture, layerPicture, noteCard, onScreen } from './overlay.js';
@@ -18,6 +19,7 @@ import { round } from './pc.js';
 import { Readings, inWords, movePower, soundAt } from './readings.js';
 import { ROUTES } from './routes.js';
 import { drawLayout, monitorLayout } from './screens.js';
+import { demoLights, lightingNow } from '../js/lib/lcd-lighting.js';
 import { Sessions } from './sessions.js';
 import { Store, stampOf } from './state.js';
 import { cardsOf, reset } from './tuning.js';
@@ -87,6 +89,8 @@ export class DemoService {
     this.catalog = [];
     /** Requests nothing here knows, for the tests. @type {string[]} */
     this.unknown = [];
+    /** The presets of animations, once loaded (animations.js). @type {any[] | null} */
+    this.presets = null;
     const is = (/** @type {string} */ path) => clone(this.recorded[path].is);
     const fans = is('/api/fans');
     this.store = new Store(storage, stampOf(api), {
@@ -104,6 +108,7 @@ export class DemoService {
       alerts: is('/api/alerts').alerts.map(({ state: _, title, error, text, since_s, signal_name, unit, value, ...rule }) => rule),
       gpu: { values: {}, presets: {}, at_start: false, after_sleep: false },
       monitors: { 'demo-display-1': 70, 'demo-display-2': 40 },
+      animations: { own: [], areas: [] },
     });
     if (language !== null && this.store.state.appearance.language !== language) {
       this.store.state.appearance.language = language;
@@ -126,6 +131,9 @@ export class DemoService {
     const [layout, themes, signals] = await Promise.all([this.file('/api/layout'), this.file('/api/themes'), this.file('/api/signals')]);
     this.catalog = signals.catalog;
     this.lights = new Lights(layout, this.recorded['/api/groups'].is);
+    // The keys' names, so that an area of keys finds them on the keyboard.
+    const devices = await this.file('/api/devices');
+    this.lights.setNames(Object.fromEntries((devices ?? []).map((/** @type {any} */ d) => [d.id, (d.zones ?? []).flatMap((/** @type {any} */ z) => z.led_names ?? Array.from({ length: z.led_count ?? 0 }, () => ''))])));
     this.themes = themes.themes;
     this.relight();
   }
@@ -201,8 +209,9 @@ export class DemoService {
     const groups = stacks(scene.groups ?? old.groups);
     return {
       layers: (scene.layers ?? []).map(layer),
-      reactions: (scene.reactions ?? []).map((/** @type {any} */ r) => ({ enabled: true, devices: null, scale_by_value: false, ...r, effect: usual(about.reactions, r.effect) })),
+      reactions: (scene.reactions ?? []).map((/** @type {any} */ r) => ({ enabled: true, devices: null, scale_by_value: false, ...r, effect: r.effect?.type === 'animation' ? r.effect : usual(about.reactions, r.effect) })),
       devices: stacks(scene.devices ?? old.devices),
+      ...(Array.isArray(scene.game_effects) && scene.game_effects.length ? { game_effects: scene.game_effects.slice(0, 64) } : {}),
       ...(Object.keys(groups).length ? { groups } : {}),
     };
   }
@@ -276,7 +285,7 @@ export class DemoService {
 
   /** Something happened, in the game or because the visitor tries a reaction. @param {string} name @param {number} [value] @param {string | null} [text] */
   event(name, value = 1, text = null) {
-    const entry = { at_s: Math.round((this.now() - this.readings.since) * 10) / 10, event: { name, value, text }, reactions: this.lights?.event(name) ?? 0 };
+    const entry = { at_s: Math.round((this.now() - this.readings.since) * 10) / 10, event: { name, value, text }, reactions: this.lights?.event(name, value) ?? 0 };
     this.happened = [...this.happened, entry].slice(-200);
     this.tell?.({ type: 'event', entry });
   }
@@ -451,9 +460,17 @@ export class DemoService {
     const slots = settings.mode === 'hardware_monitor' ? (settings.hw_monitor?.slots ?? []) : [];
     return {
       ...lcd, settings, mode_now: settings.mode,
-      status: { ...lcd.status, mode: settings.mode, readings: lcd.device?.id === 'virtual:aio' ? Object.fromEntries(['aio.coolant_temp', 'aio.fan_rpm', 'aio.pump_rpm'].map((n) => [n, signals[n]])) : {},
+      status: { ...lcd.status, mode: settings.mode, lighting: this.litNow(lcd, settings), readings: lcd.device?.id === 'virtual:aio' ? Object.fromEntries(['aio.coolant_temp', 'aio.fan_rpm', 'aio.pump_rpm'].map((n) => [n, signals[n]])) : {},
         slots: slots.map((/** @type {any} */ s) => ({ ...s, value: s.value.replace(/\{([^{}:]+)(?::(\d))?\}/g, (/** @type {string} */ _, /** @type {string} */ n, /** @type {string} */ d) => signals[n]?.toFixed(Number(d ?? 0)) ?? '--') })) },
     };
+  }
+
+  /** What a dashboard shows of the lighting now (lib/lcd-lighting.js), or null. @param {any} lcd @param {any} settings @param {any} [layout] */
+  litNow(lcd, settings, layout) {
+    const set = settings.mode === 'dashboard' && isObj(settings.lighting) ? settings.lighting : null;
+    if (!set) return null;
+    layout ??= typeof settings.layout === 'string' ? this.recorded['/api/lcd/presets']?.is?.presets?.find((/** @type {any} */ p) => p.id === settings.layout)?.layout : settings.layout;
+    return lightingNow(layout ?? {}, demoLights(this.lights, String(set.from ?? 'own'), lcd.device?.id), set, { width: lcd.info.width, height: lcd.info.height });
   }
 
   /** @param {string} id */
@@ -465,13 +482,13 @@ export class DemoService {
 
   /** The picture on a screen. @param {string} id @returns {Promise<Answer>} */
   async picture(id) {
-    const { info, settings } = this.lcd(id), t = this.now(), size = { width: info.width, height: info.height, round: info.shape === 'round' };
+    const { info, settings, device } = this.lcd(id), t = this.now(), size = { width: info.width, height: info.height, round: info.shape === 'round' };
     let layout = settings.layout;
     if (settings.mode === 'hardware_monitor') layout = monitorLayout(settings.hw_monitor, size);
     else if (typeof layout === 'string') layout = (await this.file('/api/lcd/presets')).presets.find((/** @type {any} */ p) => p.id === layout)?.layout;
     if (settings.mode === 'off' || settings.mode === 'idle') layout = { background: { type: 'solid', color: '#000000' }, elements: [] };
     if (!layout) throw this.refuse(404);
-    return { status: 200, type: 'image/svg+xml', headers: { ETag: `"${Math.floor(t * 30)}-${JSON.stringify(settings).length}"` }, body: drawLayout(layout, size, this.readings.drawn(t), new Date(t * 1000)) };
+    return { status: 200, type: 'image/svg+xml', headers: { ETag: `"${Math.floor(t * 30)}-${JSON.stringify(settings).length}"` }, body: drawLayout(layout, size, this.readings.drawn(t), new Date(t * 1000), this.litNow({ info, device }, settings, layout)) };
   }
 
   /* ─── On-screen display ─── */
@@ -549,7 +566,7 @@ export class DemoService {
   /** The once-a-second message of the live connection. @param {number} dt  Seconds since the last one. */
   async live(dt) {
     const t = this.now(), devices = await this.file('/api/devices');
-    for (const name of battle(t - dt, t)) this.event(name);
+    for (const name of [...battle(t - dt, t), ...matchEvents(t - dt, t), ...makerEvents(t - dt, t)]) this.event(name);
     watch(this);
     const fps = (/** @type {number} */ i) => 60 + 0.4 * Math.sin(t / 3 + i);
     return {

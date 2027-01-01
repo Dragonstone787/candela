@@ -432,10 +432,11 @@ fn settings_are_checked_against_the_screen() {
 #[test]
 fn previews_are_encoded_once_per_picture() {
     let p = PreviewStore::default();
-    assert!(p.seq().is_none() && p.jpeg().is_none());
+    assert!(p.seq().is_none() && p.jpeg(true).is_none());
     p.set(Some(Frame::solid(16, 16, [200, 0, 0])));
-    let (seq, a) = p.jpeg().unwrap();
-    let (seq2, b) = p.jpeg().unwrap();
+    let (seq, a) = p.jpeg(true).unwrap();
+    assert!(p.jpeg(false).is_some(), "for other computers too");
+    let (seq2, b) = p.jpeg(true).unwrap();
     assert_eq!(seq, seq2);
     assert!(Arc::ptr_eq(&a, &b), "cached");
     assert_eq!(&a[..2], &[0xFF, 0xD8]);

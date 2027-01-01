@@ -290,7 +290,10 @@ fn fix(
             }
         }
     }
-    for depth in (1..=at.len()).rev() {
+    // A reaction or a game effect goes aside whole: without a part (a track, a level)
+    // it would show something else than what was made, or not be allowed at all.
+    let deepest = whole_effect(at).unwrap_or(at.len());
+    for depth in (1..=deepest).rev() {
         let part = &at[..depth];
         let Some(removed) = remove(file, part) else {
             continue;
@@ -313,6 +316,20 @@ fn fix(
         let _ = put(file, part, removed, None);
     }
     false
+}
+
+/// For a place in a profile's reaction or game effect, how deep the effect itself is:
+/// `/profiles/P/game_effects/3/levels/0/...` gives 4.
+fn whole_effect(at: &[Step]) -> Option<usize> {
+    use Step::{Index, Key};
+    match at {
+        [Key(p), Key(_), Key(list), Index(_), _, ..]
+            if p == "profiles" && (list == "reactions" || list == "game_effects") =>
+        {
+            Some(4)
+        }
+        _ => None,
+    }
 }
 
 /// Whether the file loads now, or fails only away from `around`: neither there nor
@@ -426,6 +443,9 @@ fn place(at: &[Step]) -> String {
                 }
                 [Key(r), Index(i), rest @ ..] if r == "reactions" => {
                     named(format!("{profile}, game reaction {}", i + 1), rest)
+                }
+                [Key(g), Index(i), rest @ ..] if g == "game_effects" => {
+                    named(format!("{profile}, game effect {}", i + 1), rest)
                 }
                 [Key(g), Key(id), Key(l), Index(i), rest @ ..]
                     if l == "layers" && (g == "devices" || g == "groups") =>
@@ -616,6 +636,27 @@ mod tests {
             ["Red", "Aurora", "Wave"]
         );
         assert!(upgraded.config.unreadable.is_empty());
+    }
+
+    #[test]
+    fn a_game_effect_this_version_cant_read_is_set_aside_whole_and_the_scene_loads() {
+        let animation = |motion: &str| json!({ "duration_ms": 900, "tracks": [{ "motion": "still" }, { "motion": motion }] });
+        let effect = |name: &str, motion: &str| json!({ "id": name, "name": name,
+            "when": { "type": "value", "signal": "hp" }, "levels": [{ "from": 0, "animation": animation(motion) }] });
+        let newer = effect("Shield", "warp");
+        let file = json!({ "profiles": { "P": {
+            "layers": [layer("Red", json!({ "type": "solid", "color": "#ff0000" }))],
+            "game_effects": [effect("Low health", "breathe"), newer.clone()],
+            "reactions": [{ "event": "x", "effect": { "type": "animation", "duration_ms": 500, "tracks": [{ "motion": "warp" }] } }]
+        } } });
+        let parsed = read(file);
+        let scene = &parsed.config.profiles["P"];
+        assert_eq!((scene.layers.len(), scene.game_effects.len(), scene.reactions.len()), (1, 1, 0));
+        assert_eq!(scene.game_effects[0].levels[0].animation.as_ref().unwrap().tracks.len(), 2, "the other one whole");
+        let kept: Vec<&str> = parsed.config.unreadable.iter().map(|u| u.path.as_str()).collect();
+        assert_eq!(kept, ["/profiles/P/game_effects/1", "/profiles/P/reactions/0"]);
+        assert_eq!(parsed.config.unreadable[0].value, newer);
+        assert!(parsed.problems.iter().any(|p| p.starts_with("profile \"P\", game effect 2")), "{:?}", parsed.problems);
     }
 
     #[test]

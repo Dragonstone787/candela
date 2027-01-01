@@ -3,8 +3,10 @@
 //! state lasts ([`ReactionRule::hold`]): War Thunder's overspeed warning stays
 //! red until the aircraft is slow enough again. A steady colour
 //! ([`ReactionSpec::Solid`]) is made for that: it fades in, stays on without
-//! flashing and fades out.
+//! flashing and fades out. Any [`Animation`] can be a reaction too
+//! ([`ReactionSpec::Animation`]); held, it repeats its rounds while the state lasts.
 
+use crate::animation::{Animation, Lights, Load, Motion, Placed, Room, Track, canvas_cell};
 use crate::color::{BlendMode, Color, Rgb, blend};
 use crate::layout::LedPoint;
 use crate::signals::{Event, SignalBus, event_matches};
@@ -12,6 +14,9 @@ use serde::{Deserialize, Serialize};
 
 fn d_true() -> bool {
     true
+}
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 fn d_flash_ms() -> u32 {
     450
@@ -72,6 +77,10 @@ pub struct ReactionRule {
     /// don't hold. `None`: the animation plays once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<String>,
+    /// Drawn beneath what a game lights itself (Razer Chroma, a maker's SDK) instead of
+    /// over it: it shows where the game leaves the lights dark.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub under: bool,
 }
 
 /// The animation a reaction plays.
@@ -131,7 +140,14 @@ pub enum ReactionSpec {
         #[serde(default = "d_fade_ms")]
         fade_ms: u32,
     },
+    /// An animation of up to eight tracks (see [`crate::animation`]). Held for a
+    /// state it repeats its rounds, with its pause, while the state lasts, and fades
+    /// out over [`ANIMATION_FADE_S`] when it ends.
+    Animation(Animation),
 }
+
+/// How long a held animation takes to fade out once its state has ended.
+pub const ANIMATION_FADE_S: f32 = 0.35;
 
 impl ReactionSpec {
     /// `"flash"`, `"ripple"`, ... as in the JSON.
@@ -143,9 +159,11 @@ impl ReactionSpec {
             ReactionSpec::Strobe { .. } => "strobe",
             ReactionSpec::Sweep { .. } => "sweep",
             ReactionSpec::Solid { .. } => "solid",
+            ReactionSpec::Animation(_) => "animation",
         }
     }
 
+    /// Its colour; an animation's is the first of its first track.
     pub fn color(&self) -> Rgb {
         match self {
             ReactionSpec::Flash { color, .. }
@@ -154,9 +172,12 @@ impl ReactionSpec {
             | ReactionSpec::Strobe { color, .. }
             | ReactionSpec::Sweep { color, .. }
             | ReactionSpec::Solid { color, .. } => *color,
+            ReactionSpec::Animation(a) => a.tracks.first().map_or(Rgb::WHITE, |t| t.palette().colors().get(0)),
         }
     }
 
+    /// Its colour to change; for an animation the first of its first track, which
+    /// then gets the motion's own colours written out if it had none.
     pub fn color_mut(&mut self) -> &mut Rgb {
         match self {
             ReactionSpec::Flash { color, .. }
@@ -165,6 +186,16 @@ impl ReactionSpec {
             | ReactionSpec::Strobe { color, .. }
             | ReactionSpec::Sweep { color, .. }
             | ReactionSpec::Solid { color, .. } => color,
+            ReactionSpec::Animation(a) => {
+                if a.tracks.is_empty() {
+                    a.tracks.push(Track::new(Motion::Still));
+                }
+                let track = &mut a.tracks[0];
+                if track.colors.is_empty() {
+                    track.colors = track.motion.info().colors.to_vec();
+                }
+                &mut track.colors[0]
+            }
         }
     }
 
@@ -179,6 +210,7 @@ impl ReactionSpec {
             | ReactionSpec::Strobe { duration_ms, .. }
             | ReactionSpec::Sweep { duration_ms, .. }
             | ReactionSpec::Solid { duration_ms, .. } => *duration_ms,
+            ReactionSpec::Animation(a) => return a.round_ms() as f32 / 1000.0,
         };
         (ms as f32 / 1000.0).max(0.01)
     }
@@ -219,6 +251,9 @@ impl ReactionSpec {
         let released = released?;
         let once = self.duration_s();
         Some(match self {
+            // Released in its first round, it plays that round as if not held.
+            ReactionSpec::Animation(_) if released < once => once,
+            ReactionSpec::Animation(_) => released + ANIMATION_FADE_S,
             ReactionSpec::Flash { .. } => released.max(FLASH_ATTACK * once) + (1.0 - FLASH_ATTACK) * once,
             // Fully on before it fades out; a test event (no state) stays its length.
             ReactionSpec::Solid { .. } => {
@@ -255,6 +290,7 @@ impl ReactionSpec {
             // Their own clock repeats them already.
             ReactionSpec::Pulse { .. } | ReactionSpec::Strobe { .. } => self.alpha(elapsed, led),
             ReactionSpec::Ripple { .. } | ReactionSpec::Sweep { .. } => self.alpha(elapsed % self.duration_s(), led),
+            ReactionSpec::Animation(_) => 0.0,
         }
     }
 
@@ -303,7 +339,25 @@ impl ReactionSpec {
                 (1.0 - (pos - center).abs() / w).max(0.0)
             }
             ReactionSpec::Solid { .. } => steady(elapsed, Some(self.duration_s()), self.fade_once_s()),
+            // Drawn light by light through its placed map (see `ReactionRuntime::draw`).
+            ReactionSpec::Animation(_) => 0.0,
         }
+    }
+
+    /// For an animation: the moment of it to draw at `elapsed` seconds into a
+    /// reaction released at `released` (`None` while it holds or for one that doesn't
+    /// hold), as ms into the animation, whether it repeats, and how far it has faded
+    /// out. `None` for the other kinds.
+    fn moment(&self, elapsed: f32, hold: bool, released: Option<f32>) -> Option<(f64, bool, f32)> {
+        let ReactionSpec::Animation(_) = self else { return None };
+        let ms = f64::from(elapsed) * 1000.0;
+        let once = self.duration_s();
+        Some(match released {
+            _ if !hold => (ms, false, 1.0),
+            Some(r) if r < once => (ms, false, 1.0),
+            Some(r) => (ms, true, (1.0 - (elapsed - r) / ANIMATION_FADE_S).clamp(0.0, 1.0)),
+            None => (ms, true, 1.0),
+        })
     }
 }
 
@@ -358,7 +412,7 @@ pub const MAX_ACTIVE: usize = 32;
 /// same animation and the same state to hold for, and `new` is on. Where it plays
 /// (`devices`) may change.
 fn plays_on(old: &ReactionRule, new: &ReactionRule) -> bool {
-    new.enabled && new.event == old.event && new.effect == old.effect && new.hold == old.hold
+    new.enabled && new.event == old.event && new.effect == old.effect && new.hold == old.hold && new.under == old.under
 }
 
 struct Active {
@@ -392,6 +446,22 @@ impl Active {
         };
         alpha * self.strength
     }
+
+    /// For an animation: the moment of it to draw at `now` (see
+    /// [`ReactionSpec::moment`]), with its strength in the fade.
+    fn moment(&self, rule: &ReactionRule, now: f64) -> Option<(f64, bool, f32)> {
+        let elapsed = (now - self.start).max(0.0) as f32;
+        let released = self.released.map(|r| (r - self.start).max(0.0) as f32);
+        let (ms, held, fade) = rule.effect.moment(elapsed, rule.hold.is_some(), released)?;
+        Some((ms, held, fade * self.strength))
+    }
+
+    /// Whether what it draws stands still at `now`, for as long as it holds: a held
+    /// animation that has settled (see [`Animation::still_from`]).
+    fn stands_still(&self, rule: &ReactionRule, now: f64) -> bool {
+        let ReactionSpec::Animation(a) = &rule.effect else { return false };
+        rule.hold.is_some() && self.released.is_none() && a.still_from().is_some_and(|from| (now - self.start) * 1000.0 >= from)
+    }
 }
 
 /// Holds the rules and the animations currently playing.
@@ -400,7 +470,12 @@ pub struct ReactionRuntime {
     rules: Vec<ReactionRule>,
     colors: Vec<Color>,
     masks: Vec<Option<Vec<bool>>>,
+    /// For each rule that plays an animation: where its tracks draw, laid over the
+    /// LEDs when they or the rules change (see [`ReactionRuntime::resolve_masks`]).
+    placed: Vec<Option<Placed>>,
     active: Vec<Active>,
+    /// When the reactions were last brought up to date (see [`ReactionRuntime::update`]).
+    now: f64,
 }
 
 impl ReactionRuntime {
@@ -436,6 +511,7 @@ impl ReactionRuntime {
             .map(|r| Color::from_rgb8(r.effect.color()))
             .collect();
         self.masks = vec![None; rules.len()];
+        self.placed = vec![None; rules.len()];
         self.rules = rules;
     }
 
@@ -443,9 +519,12 @@ impl ReactionRuntime {
         &self.rules
     }
 
-    /// Recomputes device masks; call after the device list or the rules change.
-    /// `quiet` marks LEDs that no reaction draws on (devices with reactions off).
-    pub fn resolve_masks(&mut self, leds: &[LedPoint], device_ids: &[String], quiet: Option<&[bool]>) {
+    /// Recomputes device masks, and where animations draw; call after the device list
+    /// or the rules change. `quiet` marks LEDs that no reaction draws on (devices with
+    /// reactions off). `lights` are the LEDs as animations see them, in the same order;
+    /// they are only needed when a rule plays an animation (see
+    /// [`ReactionRuntime::wants_lights`]): without, those rules draw nothing.
+    pub fn resolve_masks(&mut self, leds: &[LedPoint], device_ids: &[String], quiet: Option<&[bool]>, lights: Option<&Lights>) {
         self.masks = self
             .rules
             .iter()
@@ -454,6 +533,24 @@ impl ReactionRuntime {
                 crate::engine::linked_mask(filter, quiet)
             })
             .collect();
+        self.placed = self
+            .rules
+            .iter()
+            .zip(&self.masks)
+            .map(|(r, mask)| match (&r.effect, lights) {
+                (ReactionSpec::Animation(a), Some(lights)) => {
+                    let keep = |i: u32| mask.as_ref().is_none_or(|m| m.get(i as usize).copied().unwrap_or(false));
+                    Some(Placed::new(a, lights, keep))
+                }
+                _ => None,
+            })
+            .collect();
+    }
+
+    /// Whether a rule plays an animation, so [`ReactionRuntime::resolve_masks`] needs
+    /// the LEDs as animations see them.
+    pub fn wants_lights(&self) -> bool {
+        self.rules.iter().any(|r| matches!(r.effect, ReactionSpec::Animation(_)))
     }
 
     /// Starts every enabled rule matching `ev`; returns how many started.
@@ -484,7 +581,11 @@ impl ReactionRuntime {
                 strength,
                 released: None,
             });
-            let lit = self.masks.get(i).and_then(|m| m.as_ref()).map(|m| m.iter().filter(|b| **b).count());
+            let lit = match self.placed.get(i).and_then(Option::as_ref) {
+                Some(placed) => Some(placed.lights().len()),
+                None if matches!(rule.effect, ReactionSpec::Animation(_)) => Some(0),
+                None => self.masks.get(i).and_then(|m| m.as_ref()).map(|m| m.iter().filter(|b| **b).count()),
+            };
             started.push(describe(rule, strength, lit));
         }
         // The oldest go first, those holding for a state last.
@@ -497,15 +598,30 @@ impl ReactionRuntime {
     }
 
     /// The running animations in drawing order: those that hold for a state over
-    /// the others.
-    fn in_order(&self) -> impl Iterator<Item = &Active> {
-        let holds = |a: &&Active| self.rules[a.rule].hold.is_some();
-        self.active.iter().filter(move |a| !holds(a)).chain(self.active.iter().filter(holds))
+    /// the others. With `under`, only those drawn beneath what a game lights itself;
+    /// without, only the others.
+    fn in_order(&self, under: bool) -> impl Iterator<Item = &Active> {
+        let rules = &self.rules;
+        let holds = |a: &&Active| rules[a.rule].hold.is_some();
+        let mine = move |a: &&Active| rules[a.rule].under == under;
+        let all = self.active.iter().filter(mine);
+        all.clone().filter(move |a| !holds(a)).chain(all.filter(holds))
     }
 
     /// Composites all running animations over `canvas` and drops finished ones.
-    /// `signals` tell reactions that hold whether their state lasts.
+    /// `signals` tell reactions that hold whether their state lasts. Those drawn
+    /// beneath a game's own lighting come first: [`ReactionRuntime::update`] and
+    /// [`ReactionRuntime::draw`] let something go between.
     pub fn render(&mut self, now: f64, leds: &[LedPoint], canvas: &mut [Color], signals: &SignalBus) {
+        self.update(now, signals);
+        let mut room = Room::of(self.loads(now));
+        self.draw(now, leds, canvas, true, &mut room);
+        self.draw(now, leds, canvas, false, &mut room);
+    }
+
+    /// Brings the reactions to `now`: those that hold learn whether their state
+    /// lasts from `signals`, the finished ones go.
+    pub fn update(&mut self, now: f64, signals: &SignalBus) {
         for a in &mut self.active {
             let Some(signal) = &self.rules[a.rule].hold else { continue };
             if a.released.is_none() && !signals.holds(signal) {
@@ -514,8 +630,33 @@ impl ReactionRuntime {
         }
         let rules = &self.rules;
         self.active.retain(|a| a.plays(&rules[a.rule], now));
-        for a in self.in_order() {
+        self.now = now;
+    }
+
+    /// What drawing each running animation takes at `now` (see [`Room`]). The other kinds
+    /// take a light each, and there are few of them.
+    pub fn loads(&self, now: f64) -> impl Iterator<Item = Load> + '_ {
+        self.active.iter().filter_map(move |a| {
+            a.moment(&self.rules[a.rule], now)?;
+            self.placed.get(a.rule)?.as_ref().map(Placed::load)
+        })
+    }
+
+    /// Composites the running reactions drawn beneath a game's own lighting
+    /// (`under`), or the others, over `canvas`, as far as there is `room`.
+    pub fn draw(&self, now: f64, leds: &[LedPoint], canvas: &mut [Color], under: bool, room: &mut Room) {
+        for a in self.in_order(under) {
             let rule = &self.rules[a.rule];
+            if let ReactionSpec::Animation(animation) = &rule.effect {
+                let (Some(placed), Some((ms, held, alpha))) = (&self.placed[a.rule], a.moment(rule, now)) else { continue };
+                let Some(trail) = room.take(placed.load()) else { continue };
+                animation.draw_within(placed, ms, held, trail, |i, color, cover| {
+                    if let Some(dst) = canvas.get_mut(i as usize) {
+                        *dst = blend(*dst, Color::from_rgb8(color).with_alpha(cover * alpha), BlendMode::Normal, 1.0);
+                    }
+                });
+                continue;
+            }
             let color = self.colors[a.rule];
             let mask = self.masks.get(a.rule).and_then(|m| m.as_ref());
             for (i, (dst, led)) in canvas.iter_mut().zip(leds).enumerate() {
@@ -533,11 +674,39 @@ impl ReactionRuntime {
     /// Draws the running animations of rules for every device over `points` (not
     /// LEDs: a picture of the canvas, see [`crate::Engine::render_grid`]), without
     /// changing what runs. Rules limited to devices are left out: the picture has
-    /// no devices.
+    /// no devices. So are an animation's tracks that keep to an area, for the same
+    /// reason; the others show as one picture over the whole canvas.
     pub fn render_unfiltered(&self, now: f64, points: &[LedPoint], canvas: &mut [Color]) {
-        for a in self.in_order() {
+        let mut cells = Vec::new();
+        let load = |animation: &Animation| {
+            let tracks = animation.tracks.iter().filter(|t| t.area.is_none()).count();
+            Load { plain: (tracks * points.len()) as u64, moment: 0 }
+        };
+        let drawn = self.active.iter().filter_map(|a| match &self.rules[a.rule] {
+            ReactionRule { devices: None, effect: ReactionSpec::Animation(animation), .. } => a.moment(&self.rules[a.rule], now).map(|_| load(animation)),
+            _ => None,
+        });
+        let mut room = Room::of(drawn);
+        for a in self.in_order(true).chain(self.in_order(false)) {
             let rule = &self.rules[a.rule];
             if rule.devices.is_some() || !a.plays(rule, now) {
+                continue;
+            }
+            if let ReactionSpec::Animation(animation) = &rule.effect {
+                let Some((ms, held, alpha)) = a.moment(rule, now) else { continue };
+                if room.take(load(animation)).is_none() {
+                    continue;
+                }
+                if cells.is_empty() {
+                    cells = points.iter().enumerate().map(|(i, p)| canvas_cell(p.x, p.y, i as u32)).collect();
+                }
+                let plans = self.placed.get(a.rule).and_then(Option::as_ref).map(Placed::plans);
+                let drawn = animation.draw_cells_of(&cells, ms, held, plans, |t| t.area.is_none());
+                for (dst, (color, cover)) in canvas.iter_mut().zip(drawn) {
+                    if cover > 0.0 {
+                        *dst = blend(*dst, Color::from_rgb8(color).with_alpha(cover * alpha), BlendMode::Normal, 1.0);
+                    }
+                }
                 continue;
             }
             let color = self.colors[a.rule];
@@ -554,15 +723,44 @@ impl ReactionRuntime {
         self.active.len()
     }
 
+    /// Whether what the running reactions draw changes from frame to frame. Not while
+    /// every one is a held animation that stands still (see [`Animation::still_from`]):
+    /// a loop may rest then, as long as it wakes when their states end (see
+    /// [`ReactionRuntime::holding`]).
+    pub fn moves(&self) -> bool {
+        self.active.iter().any(|a| !a.stands_still(&self.rules[a.rule], self.now))
+    }
+
+    /// The states the running reactions hold for and that haven't ended yet.
+    pub fn holding(&self) -> impl Iterator<Item = &str> {
+        self.active.iter().filter(|a| a.released.is_none()).filter_map(|a| self.rules[a.rule].hold.as_deref())
+    }
+
+    /// Whether a reaction is drawn beneath what a game lights itself.
+    pub fn any_under(&self) -> bool {
+        self.rules.iter().any(|r| r.enabled && r.under)
+    }
+
     /// Whether a reaction playing now draws on any of the LEDs `leds` (canvas
     /// indices, one device's).
     pub fn lights(&self, leds: std::ops::Range<usize>) -> bool {
-        self.active.iter().any(|a| match self.masks.get(a.rule).and_then(Option::as_ref) {
-            None => true,
-            Some(mask) => mask.get(leds.clone()).is_some_and(|m| m.contains(&true)),
+        self.active.iter().any(|a| {
+            if let Some(placed) = self.placed.get(a.rule).and_then(Option::as_ref) {
+                return placed.lights().iter().any(|i| leds.contains(&(*i as usize)));
+            }
+            if matches!(self.rules[a.rule].effect, ReactionSpec::Animation(_)) {
+                return false;
+            }
+            match self.masks.get(a.rule).and_then(Option::as_ref) {
+                None => true,
+                Some(mask) => mask.get(leds.clone()).is_some_and(|m| m.contains(&true)),
+            }
         })
     }
 }
+
+#[cfg(test)]
+mod animated_tests;
 
 #[cfg(test)]
 mod tests {
@@ -587,6 +785,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         }
     }
 

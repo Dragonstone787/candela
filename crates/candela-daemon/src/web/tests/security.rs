@@ -342,6 +342,8 @@ const PAIRED_COMPUTERS_MAY: &[(&str, &str)] = &[
     ("PUT", "/api/scene"),
     ("PUT", "/api/scene/clock"),
     ("PUT", "/api/lighting/library"),
+    ("PUT", "/api/lighting/animations"),
+    ("POST", "/api/lighting/animations/try"),
     ("PUT", "/api/lighting/quick"),
     ("DELETE", "/api/lighting/quick"),
     // Profiles hold the lighting; deleting one drops its fan and GPU settings too, so that is for this PC.
@@ -374,6 +376,7 @@ const PAIRED_COMPUTERS_MAY: &[(&str, &str)] = &[
     // Carries its adapter's own token.
     ("POST", "/api/adapters/{id}/push"),
     // Game lighting.
+    ("POST", "/api/games/{id}/names/try"),
     ("PUT", "/api/games/wt/overg-warning"),
     ("PUT", "/api/games/wt/overspeed-warning"),
     // What the pages show: thresholds, dashboards, min and max, where a card's sensors are drawn.
@@ -1393,6 +1396,7 @@ const READS: &[(&str, Reads)] = &[
     ("/api/games/icons/{id}", Paired),
     ("/api/games/keys", Paired),
     ("/api/games/keys/{id}", Paired),
+    ("/api/games/{id}/names", Paired),
     ("/api/games/wt/overg-warning", Paired),
     ("/api/games/wt/overspeed-warning", Paired),
     ("/api/gpu", Paired),
@@ -1428,11 +1432,12 @@ const READS: &[(&str, Reads)] = &[
     ("/api/lcd/presets", Paired),
     ("/api/lcd/themes", Paired),
     ("/api/lcd/windows", Paired),
-    ("/api/lcds", Paired),
-    ("/api/lcds/{id}", Paired),
+    ("/api/lcds", Less), // colours that copy the monitor
+    ("/api/lcds/{id}", Less),
     ("/api/lcds/{id}/hand_back", Paired),
-    ("/api/lcds/{id}/preview", Paired),
+    ("/api/lcds/{id}/preview", Less),
     ("/api/licences/{which}", Paired),
+    ("/api/lighting/animations", Paired),
     ("/api/lighting/import", Here),
     ("/api/lighting/library", Paired),
     ("/api/lighting/quick", Paired),

@@ -200,6 +200,11 @@ pub struct SceneSpec {
     /// `over_linked`). Kept while no member is connected; they then draw nothing.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub groups: BTreeMap<String, DeviceScene>,
+    /// Effects from a game's values, at most 64, later ones over earlier ones: drawn
+    /// over the layers and a game's own lighting, beneath the reactions (see
+    /// [`crate::game_effects`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub game_effects: Vec<crate::game_effects::GameEffect>,
 }
 
 /// The device groups that can share effects: id, name, and the kind of device
@@ -232,6 +237,7 @@ fn wt_reactions(t: WtTimes) -> Vec<ReactionRule> {
         devices: None,
         scale_by_value,
         hold: None,
+        under: false,
     };
     let gold = Rgb::new(255, 190, 0);
     let red = Rgb::new(255, 0, 0);
@@ -272,6 +278,7 @@ pub fn war_thunder_overspeed_reaction() -> ReactionRule {
         devices: None,
         scale_by_value: false,
         hold: Some("wt.overspeed".into()),
+        under: false,
     }
 }
 
@@ -286,6 +293,7 @@ pub fn war_thunder_overg_reaction() -> ReactionRule {
         devices: None,
         scale_by_value: false,
         hold: Some("wt.overg".into()),
+        under: false,
     }
 }
 
@@ -366,6 +374,19 @@ impl SceneSpec {
         limits::scene(self)
     }
 
+    /// The part of [`SceneSpec::check_limits`] that counts its game effects and reactions
+    /// together: for a scene put together from one checked already and one sent.
+    pub fn check_animations(&self) -> Result<(), String> {
+        limits::animations(self)
+    }
+
+    /// Works out what takes a while and stays with the scene and its clones (see
+    /// [`crate::animation::Animation::prepare`]): up to some seconds for the largest scene
+    /// there can be. Before it gets to an engine others wait for.
+    pub fn prepare(&self) {
+        limits::all_animations(self).for_each(crate::animation::Animation::prepare);
+    }
+
     /// Brings default War Thunder reactions that still have the first, shorter
     /// timings up to today's (reactions the user changed are left alone). Returns
     /// how many it changed.
@@ -392,6 +413,7 @@ impl SceneSpec {
             reactions: Vec::new(),
             devices: BTreeMap::new(),
             groups: BTreeMap::new(),
+            game_effects: Vec::new(),
         }
     }
 }

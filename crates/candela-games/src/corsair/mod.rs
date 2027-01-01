@@ -45,6 +45,11 @@ pub const OUT: &str = "_out";
 /// connect to it.
 pub const CALLBACK: &str = "_callback";
 
+/// The names Candela has looks of its own for ([`Look::of`]), most of them one game's.
+pub fn own_names() -> impl Iterator<Item = &'static str> {
+    own::OWN.iter().map(|own| own.0)
+}
+
 /// The name of the pipes of one game, without the endings. Any name will do.
 pub fn session_name(pid: u32, n: u64) -> String {
     format!(r"\\.\pipe\CandelaCue\{pid}-{n}")

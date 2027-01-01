@@ -52,9 +52,10 @@ pub fn shown(state: &AppState, local: bool) -> std::collections::BTreeMap<String
     games
 }
 
-/// The running integration threads.
+/// The running integration threads, and the one that brings the games of makers'
+/// programs onto the bus (it runs from the first start on, through every reload).
 #[derive(Default)]
-pub struct Threads(Vec<Running>);
+pub struct Threads(Vec<Running>, Option<crate::chroma::makers::Drain>);
 
 struct Running {
     id: String,
@@ -81,10 +82,15 @@ pub fn spawn_all(state: &Arc<AppState>) -> Reload {
     let mut threads = lock(&state.game_threads);
     stop(state, std::mem::take(&mut threads.0));
     lock(&state.games).clear();
+    // The games of makers' programs aren't threads here: back at once.
+    crate::chroma::makers::list(state);
     state.game_ctx.push.clear();
     let plan = plan(state);
     let reload = start(state, &mut threads, plan, &HashSet::new());
     state.minecraft_file.sync(&state.game_ctx.push);
+    if threads.1.is_none() {
+        threads.1 = crate::chroma::makers::start(state);
+    }
     reload
 }
 
@@ -108,6 +114,9 @@ pub fn reload_changed(state: &Arc<AppState>) -> Reload {
     let unchanged: HashSet<String> = threads.0.iter().map(|r| r.id.clone()).collect();
     let reload = start(state, &mut threads, plan, &unchanged);
     state.minecraft_file.sync(&state.game_ctx.push);
+    if threads.1.is_none() {
+        threads.1 = crate::chroma::makers::start(state);
+    }
     reload
 }
 
@@ -133,6 +142,9 @@ fn plan(state: &AppState) -> candela_games::Plan {
 pub fn stop_all(state: &AppState) {
     let mut threads = lock(&state.game_threads);
     stop(state, std::mem::take(&mut threads.0));
+    if let Some(drain) = threads.1.take() {
+        drain.stop();
+    }
     lock(&state.games).clear();
     state.minecraft_file.remove();
 }

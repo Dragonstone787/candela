@@ -24,6 +24,12 @@ const groups = each((get) => get('/api/groups').map((/** @type {any} */ g) => g.
 const lcds = each((get) => get('/api/lcds').map((/** @type {any} */ l) => l.id));
 const profiles = each((get) => get('/api/profiles').profiles);
 
+/**
+ * Files of data/ the recorder leaves as they are: the animations' presets, a copy of the
+ * service's own (crates/candela-core/src/animation/presets.json, a test keeps them the same).
+ */
+export const OWN_FILES = ['animations.json'];
+
 /** @type {Record<string, Take>} */
 export const PLAN = {
   '/api/adapters': keep,
@@ -73,6 +79,7 @@ export const PLAN = {
   '/api/games/icons/{id}': none('icons come from a PC’s own games'),
   '/api/games/keys': keep,
   '/api/games/keys/{id}': each((get) => get('/api/games/keys').games.map((/** @type {any} */ g) => g.id)),
+  '/api/games/{id}/names': live,
   '/api/games/wt/overg-warning': keep,
   '/api/games/wt/overspeed-warning': keep,
   '/api/gpu': keep,
@@ -116,6 +123,7 @@ export const PLAN = {
   '/api/lcds/{id}/preview': live,
   '/api/licences/{which}': live,
   '/api/lighting/import': keep,
+  '/api/lighting/animations': live,
   '/api/lighting/library': keep,
   '/api/lighting/quick': live,
   '/api/live': live,

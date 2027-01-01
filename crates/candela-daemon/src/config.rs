@@ -343,6 +343,9 @@ pub struct LcdSettings {
     pub zoom: Option<u16>,
     /// Dashboard text and numbers, in percent on top of the zoom (unset: 100).
     pub text_size: Option<u16>,
+    /// The dashboard's colours from the lighting (unset: the layout's own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lighting: Option<crate::lcd::lighting::LcdLighting>,
     /// Backlight brightness in percent; unset: the screen keeps its own.
     pub brightness: Option<u8>,
     /// Built-in wallpaper, animation and flash slot for those modes, from 0.
@@ -390,6 +393,7 @@ impl Default for LcdSettings {
             fps: None,
             zoom: None,
             text_size: None,
+            lighting: None,
             brightness: None,
             wallpaper: 0,
             animation: 0,
@@ -588,6 +592,10 @@ pub struct Config {
     /// See `/api/lighting/library`.
     #[serde(default, skip_serializing_if = "crate::web::lighting::LightingLibrary::is_empty")]
     pub lighting_library: crate::web::lighting::LightingLibrary,
+    /// Own animations and areas of the game effects' editor, for every profile. See
+    /// `/api/lighting/animations`.
+    #[serde(default, skip_serializing_if = "crate::web::animations::AnimationLibrary::is_empty")]
+    pub animation_library: crate::web::animations::AnimationLibrary,
     /// Sensors made from others (coolant minus room, a moving average, ...),
     /// published as `sensor:calc/<id>`. See `calculated.rs`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

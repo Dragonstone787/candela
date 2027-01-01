@@ -1,0 +1,156 @@
+/* Effects from a game's values (js/pages/game-effects/): the "Own effects" card on a
+   game's page with its rows and starts, the effect's own page with When, the level bar
+   and the picked level above the animation editor (css/pages/animation.css). */
+
+/* ─── The card ─── */
+
+cd-game-effects { display: block; min-width: 0; container-type: inline-size; }
+.gfx-card { display: grid; gap: var(--sp-12); min-width: 0; padding: var(--sp-20); }
+.gfx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
+.gfx-head h2 { margin: 0; font: var(--type-title); }
+/* New effect and its menu stay together when the head wraps. */
+.gfx-head-acts { display: flex; align-items: center; gap: var(--sp-4); margin-inline-start: auto; }
+/* On a phone the header wraps: the ⋯ goes along with the switch before it, never alone. */
+.gfe-head-last { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: var(--sp-12); }
+.gfx-profile { color: var(--text-2); font: var(--type-caption); }
+.gfx-gap { flex: 1 1 0; }
+.gfx-sub { margin: 0; font: var(--type-label); color: var(--text-2); }
+
+.gfx-list { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-8); }
+.gfx-row {
+  display: grid; grid-template-columns: auto 120px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12);
+  min-height: 60px; padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--line);
+}
+.gfx-row:first-child { border-top: 0; }
+.gfx-strip { display: flex; height: 20px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-4); background: var(--led-off); }
+.gfx-strip > i { flex: 1 1 0; min-width: 0; }
+.gfx-strip > i.is-dark { background: var(--led-off); }
+.gfx-row.is-off .gfx-strip { opacity: 0.35; }
+.gfx-name { display: grid; gap: 2px; min-width: 0; color: var(--text); text-decoration: none; }
+.gfx-name:hover .gfx-title { text-decoration-line: underline; }
+.gfx-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.gfx-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-2); }
+.gfx-row.is-off .gfx-title { color: var(--text-2); }
+.gfx-acts { display: flex; align-items: center; gap: var(--sp-6); }
+@container (max-width: 560px) {
+  .gfx-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .gfx-strip { grid-column: 2; grid-row: 2; width: 120px; }
+  .gfx-name { grid-column: 2; grid-row: 1; }
+  .gfx-acts { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; }
+}
+
+/* The starts, as tiles. */
+.gfx-starts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: var(--sp-8); }
+.gfx-start {
+  display: grid; gap: var(--sp-6); padding: var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-8);
+  background: var(--surface-1); color: var(--text); text-align: start; cursor: pointer;
+}
+.gfx-start:hover { border-color: var(--line-strong); background: var(--surface-2); }
+.gfx-start:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.gfx-start cd-anim-tile { border-radius: var(--r-4); background: var(--stage); }
+.gfx-start-name { font: var(--type-small); padding: 0 var(--sp-2) var(--sp-2); }
+
+/* ─── The effect's page ─── */
+
+cd-game-effect-page { display: contents; }
+.gfe { display: grid; gap: var(--sp-16); min-width: 0; }
+.gfe-when { display: grid; gap: var(--sp-12); padding: var(--sp-16) var(--sp-20); min-width: 0; }
+.gfe-when-row, .gfe-bar-foot, .gfe-opts, .gfe-level { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-10); min-width: 0; }
+.gfe-label { font: var(--type-subtitle); }
+.gfe-what { min-width: 160px; }
+.gfe-gap { flex: 1 1 0; }
+.gfe-test { flex: 0 1 320px; min-width: 200px; }
+.gfe-strength { flex: 0 1 240px; min-width: 180px; }
+.gfe-only { display: grid; gap: var(--sp-8); padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.gfe-rule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.gfe-opts { padding-top: var(--sp-8); border-top: 1px solid var(--line); }
+.gfe-level { padding: var(--sp-8) var(--sp-12); border: 1px solid var(--line); border-radius: var(--r-8); background: var(--surface-1); }
+.gfe-level-name { font: var(--type-label); margin-inline-end: var(--sp-8); }
+.gfe-nothing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); padding: var(--sp-24); }
+.gfe-nothing .help { flex: 1 1 100%; margin: 0; }
+/* On a very wide screen the value and its levels stand beside the look, not above it. */
+@media (min-width: 2600px) {
+  .gfe { grid-template-columns: minmax(0, 1100px) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .gfe > .gfe-when { grid-column: 1; grid-row: 1; }
+  .gfe > .gfe-level { grid-column: 1; grid-row: 2; }
+  .gfe > cd-animation-editor, .gfe > .gfe-nothing { grid-column: 2; grid-row: 1 / span 2; }
+}
+
+/* ─── The level bar ─── */
+
+cd-level-bar { display: block; min-width: 0; padding-top: 22px; }
+.lvb { display: grid; gap: var(--sp-4); min-width: 0; }
+.lvb-track { position: relative; height: 52px; border: 1px solid var(--line-strong); border-radius: var(--r-6); background: var(--track); }
+.lvb-none, .lvb-seg { position: absolute; top: 0; bottom: 0; left: calc(var(--l) * 100%); width: calc((var(--r) - var(--l)) * 100%); }
+.lvb-none { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.lvb-seg {
+  display: flex; align-items: flex-end; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: var(--led-off); cursor: pointer;
+}
+.lvb-seg > i { flex: 1 1 0; align-self: stretch; min-width: 0; }
+.lvb-seg.is-on { box-shadow: inset 0 0 0 2px var(--accent); z-index: 1; }
+.lvb-seg:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; z-index: 2; }
+.lvb-name {
+  position: absolute; left: var(--sp-6); bottom: var(--sp-6); max-width: calc(100% - 12px); overflow: hidden; padding: 1px var(--sp-6);
+  border-radius: var(--r-4); background: var(--surface-1); color: var(--text); font: var(--type-caption); font-weight: 600;
+  white-space: nowrap; text-overflow: ellipsis; pointer-events: none;
+}
+.lvb-handle {
+  position: absolute; top: -4px; bottom: -4px; left: calc(var(--x) * 100%); width: 16px; margin-left: -8px; z-index: 3;
+  cursor: ew-resize; touch-action: none;
+}
+.lvb-handle::before { content: ""; position: absolute; top: 0; bottom: 0; left: 7px; width: 2px; background: var(--text); }
+.lvb-handle::after { content: ""; position: absolute; top: 50%; left: 3px; width: 10px; height: 18px; margin-top: -9px; border: 1px solid var(--line-strong); border-radius: 3px; background: var(--surface-1); }
+.lvb-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
+.lvb-test { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 100%); width: 0; border-left: 2px dashed var(--text-2); z-index: 2; pointer-events: none; }
+.lvb-live { position: absolute; top: -22px; left: calc(var(--x) * 100%); z-index: 4; transform: translateX(-50%); pointer-events: none; display: grid; justify-items: center; }
+.lvb-live b { white-space: nowrap; padding: 0 var(--sp-4); border-radius: var(--r-4); background: var(--ok); color: var(--on-ok); font: var(--type-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lvb-live::after { content: ""; width: 0; height: 0; border: 5px solid transparent; border-top-color: var(--ok); }
+.lvb-scale { position: relative; height: 18px; }
+.lvb-scale > span { position: absolute; left: calc(var(--x) * 100%); transform: translateX(-50%); font: var(--type-caption); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lvb-scale > span:first-child { transform: none; }
+.lvb-scale > span:last-child { transform: translateX(-100%); }
+@media (pointer: coarse) {
+  .lvb-handle { width: 44px; margin-left: -22px; }
+  .lvb-handle::before { left: 21px; }
+  .lvb-handle::after { left: 17px; }
+  .lvb-track { height: 60px; }
+}
+
+/* ─── A game that lights through a maker's program (maker-page.js) ─── */
+
+cd-maker-game-page { display: contents; }
+cd-page-header .mk-mark { margin-inline-start: var(--sp-10); vertical-align: middle; font: var(--type-label); }
+.mk-off { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); }
+.mk-off cd-note { flex: 1 1 320px; }
+.mk-card { display: grid; gap: var(--sp-12); min-width: 0; padding: var(--sp-20); container-type: inline-size; }
+.mk-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); min-width: 0; }
+.mk-head h2 { margin: 0; font: var(--type-title); }
+.mk-filter { min-width: 0; }
+.mk-search { flex: 0 1 240px; min-width: 160px; margin-inline-start: auto; }
+.mk-wait, .mk-none { margin: 0; color: var(--text-2); font: var(--type-small); }
+.mk-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: var(--r-8); }
+.mk-row {
+  display: grid; grid-template-columns: auto 120px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-12);
+  min-height: 60px; padding: var(--sp-8) var(--sp-12); border-top: 1px solid var(--line);
+}
+.mk-row:first-child { border-top: 0; }
+.mk-look { display: block; width: 120px; border-radius: var(--r-4); background: var(--stage); }
+.mk-row.is-off .mk-look { opacity: 0.35; }
+.mk-text { display: grid; gap: 2px; min-width: 0; }
+.mk-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
+.mk-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-2); }
+.mk-row.is-off .mk-label { color: var(--text-2); }
+.mk-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-6); }
+/* On a very wide screen the names go into columns, so Try and Edit stay near them. The
+   rows' lines sit on the list's own border at its edges (margins of -1px, cut off). */
+@container (min-width: 1500px) {
+  .mk-rows { grid-template-columns: repeat(auto-fill, minmax(680px, 1fr)); overflow: hidden; }
+  .mk-row, .mk-row:first-child { margin: 0 -1px -1px 0; border-top: 0; border-bottom: 1px solid var(--line); border-inline-end: 1px solid var(--line); }
+}
+@container (max-width: 560px) {
+  .mk-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .mk-look { grid-column: 2; grid-row: 2; }
+  .mk-text { grid-column: 2; grid-row: 1; }
+  .mk-acts { grid-column: 3; grid-row: 1 / span 2; flex-direction: column; align-items: stretch; }
+  .mk-search { flex: 1 1 100%; margin-inline-start: 0; }
+}

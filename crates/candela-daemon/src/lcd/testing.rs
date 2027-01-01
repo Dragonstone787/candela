@@ -381,6 +381,7 @@ pub fn env() -> LcdEnv {
         pictures: Arc::new(super::pictures::Pictures::new(std::env::temp_dir().join("candela-no-pictures"))),
         slots_written: Arc::new(super::slots_written::SlotsWritten::in_memory()),
         running: Arc::new(|_: &str| false),
+        lighting: Arc::default(),
     }
 }
 

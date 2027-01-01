@@ -281,7 +281,7 @@ export function layerLine(layer, o = {}) {
  */
 export function reactionLine(r, animation, state) {
   const name = animation || humanize(r?.effect?.type || 'animation');
-  const colour = colourName(r?.effect?.color || '');
+  const colour = colourName(r?.effect?.color || (r?.effect?.type === 'animation' ? r.effect.tracks?.[0]?.colors?.[0] : '') || '');
   const held = typeof r?.hold === 'string' ? r.hold.trim() : '';
   const hold = !held ? '' : held === (state || r?.event) ? t('whileItLasts') : t('whileOn', { signal: held });
   return [colour ? `${name}, ${colour}` : name, r?.scale_by_value ? t('stronger') : '', hold].filter(Boolean).join(' · ');

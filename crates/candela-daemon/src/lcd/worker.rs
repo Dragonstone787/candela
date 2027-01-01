@@ -330,6 +330,8 @@ pub(super) struct Worker {
     /// The last warning logged and when, so the same one isn't logged again and
     /// again (see [`LOG_REMINDER`]).
     warned: Option<(String, Instant)>,
+    /// How the dashboard follows the lighting's colours, when it does.
+    lit: super::lighting::ScreenLighting,
 }
 
 /// The pause before the live mode is tried again after `failures` failures.
@@ -492,6 +494,7 @@ impl Worker {
             warned: None,
             away: None,
             black_at: None,
+            lit: Default::default(),
         }
     }
 
@@ -755,6 +758,7 @@ impl Worker {
             }
         }
         lock(&self.shared.readings).clear();
+        self.env.lighting.unwant(&self.info.id);
         if !self.self_preview {
             self.shared.preview.set(None);
         }
@@ -1278,11 +1282,24 @@ impl Worker {
                 d.renderer.sample(&self.env.values(&d.bindings), t);
             }
         }
+        // The lighting's colours as they are at this frame (none: the layout's own).
+        let lighting = self.lit.at(&self.env, &self.info.id, self.eff.lighting.as_ref(), size, now, t);
         let Some(d) = &mut self.dash else {
             return Ok(());
         };
         if d.supply_pictures(&self.env) {
             d.stable = false;
+        }
+        let changed = d.renderer.set_lighting(lighting.clone());
+        if changed {
+            d.stable = false;
+        }
+        if changed | self.lit.moved() {
+            let view = self.lit.view(&d.renderer, lighting.as_ref());
+            let mut s = lock(&self.shared.status);
+            if s.lighting != view {
+                s.lighting = view;
+            }
         }
         // The picture has stood for long: the same one again, should the screen have
         // left its live mode unnoticed.
@@ -1305,11 +1322,13 @@ impl Worker {
         // the screen shows (a number as printed, a gauge to the pixel) draw nothing; a
         // gauge's glide to a new reading draws until it stands exactly at it.
         if !force && d.stable && !d.renderer.animates() && d.renderer.looks_unchanged(&values, t) {
+            self.shared.preview.mark_of_screen(self.lit.of_screen());
             return Ok(()); // It would look the same.
         }
         d.last_render = Some(now);
         let Some(frame) = d.renderer.render_changed_at(&values, t) else {
             d.stable = true;
+            self.shared.preview.mark_of_screen(self.lit.of_screen());
             return Ok(());
         };
         d.stable = false;
@@ -1321,7 +1340,7 @@ impl Worker {
                 d.last_sent = Some(now);
                 self.window.1 += 1;
                 self.beat.1 += 1;
-                self.shared.preview.set(Some(frame));
+                self.shared.preview.set_coloured(frame, self.lit.of_screen());
                 if self.live_failures > 0
                     && self.live_entered_at.is_some_and(|t| now.saturating_duration_since(t) >= LIVE_HEALTHY)
                 {

@@ -4,6 +4,7 @@
 cd-number { display: grid; gap: var(--sp-4); align-content: start; justify-items: start; min-width: 0; }
 
 .kit-number { gap: var(--sp-4); }
+.kit-number.w-xs { width: 84px; }
 .kit-number.w-s { width: 152px; }
 .kit-number.w-m { width: 200px; }
 .kit-number.w-l { width: 360px; }

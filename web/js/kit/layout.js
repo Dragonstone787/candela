@@ -57,6 +57,7 @@ export class CdPage extends CdElement {
   static properties = {
     heading: {},
     description: {},
+    status: { attribute: false },
     actions: { attribute: false },
     nav: { attribute: false },
     crumbs: { attribute: false },
@@ -66,6 +67,8 @@ export class CdPage extends CdElement {
     super();
     this.heading = '';
     this.description = '';
+    /** A badge after the heading (a game's state, the program it lights through). @type {unknown} */
+    this.status = null;
     /** @type {unknown} */
     this.actions = null;
     /** @type {unknown} */
@@ -81,7 +84,7 @@ export class CdPage extends CdElement {
 
   updated() {
     claimHeader(this, {
-      title: this.heading, description: this.description || undefined, actions: this.actions ?? undefined, tabs: this.nav ?? undefined, crumbs: this.crumbs,
+      title: this.heading, status: this.status ?? undefined, description: this.description || undefined, actions: this.actions ?? undefined, tabs: this.nav ?? undefined, crumbs: this.crumbs,
     });
   }
 

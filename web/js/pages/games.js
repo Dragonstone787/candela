@@ -26,6 +26,7 @@ import {
   applyPack, countOn, eventText, gameLayers, initials, isHere, lookFor, lookOf, looksFor, orderEvents, PACKS, packOf, programKey, setLook, setOn, setTints,
   shownReaction, SHEET_PART, SOURCE_TEXT, STATE_TEXT, tileState, tintsOn, undoGame, undoTints,
 } from '../lib/game-library.js';
+import { isMakerId } from '../lib/maker-games.js';
 import { colourName, reactionLine } from '../lib/effect-words.js';
 import { eventDescription } from '../lib/event-words.js';
 import { guideText } from '../lib/guide-words.js';
@@ -41,6 +42,10 @@ import '../kit/help.js';
 import '../kit/select.js';
 import '../kit/swatches.js';
 import '../kit/switch.js';
+import './game-effects/card.js';
+import './game-effects/effect-page.js';
+import './game-effects/event-page.js';
+import './game-effects/maker-page.js';
 
 const tr = messages('games.page', {
   rangeOf: '{from} to {to}',
@@ -260,6 +265,8 @@ const rx = messages('games.reactions', {
   tryLabel: 'Try it: {what}',
   fineTune: 'Fine-tune in Lighting',
   fineTuneOne: 'Fine-tune in Lighting: {what}',
+  edit: 'Edit the lights',
+  editOne: 'Edit the lights for {what}',
   look: 'Look for: {what}',
   use: 'React to: {what}',
   loading: 'Loading the reactions…',
@@ -275,8 +282,20 @@ const rx = messages('games.reactions', {
   count: { one: '{lit} of {n} event lights up', other: '{lit} of {n} events light up' },
   reactionsOn: { one: '{n} reaction on', other: '{n} reactions on' },
   events: '{game} events',
+  eventCount: { one: '{n} event', other: '{n} events' },
   about: 'About {heading}',
 });
+
+/** Whether a game's rows of events are open, as this browser remembers it. */
+const FOLDS = 'candela.gameEvents';
+/** @param {string} game @returns {boolean | undefined} */
+function foldOpen(game) {
+  try { const v = JSON.parse(localStorage.getItem(FOLDS) ?? '{}')?.[game]; return typeof v === 'boolean' ? v : undefined; } catch { return undefined; }
+}
+/** @param {string} game @param {boolean} open */
+function rememberFold(game, open) {
+  try { localStorage.setItem(FOLDS, JSON.stringify({ ...JSON.parse(localStorage.getItem(FOLDS) ?? '{}'), [game]: open })); } catch { /* private mode */ }
+}
 
 /** A pack's look as a dot in its card. @typedef {{ name: string, color: string | null }} Dot */
 
@@ -558,6 +577,7 @@ export class CdGameReactions extends CdElement {
           ?disabled=${!this._scene} @change=${(/** @type {any} */ e) => this.choose(ev, e.currentTarget.value, e.currentTarget.closest('li'))}></cd-select>
         <cd-button small icon="bolt" label=${rx('try')} full-label=${rx('tryLabel', { what: title })} ?disabled=${!here}
           @click=${(/** @type {any} */ e) => this.tryIt(ev, e.currentTarget.closest('li'))}></cd-button>
+        <a class="icon-btn sm grx-edit" href=${`#/games/${enc(id)}/event/${enc(ev.name)}`} aria-label=${rx('editOne', { what: title })} title=${rx('edit')}>${litIcon('edit')}</a>
         ${r ? html`<a class="icon-btn sm grx-tune" href=${`#/lighting/reaction/${enc(ev.name)}`} aria-label=${rx('fineTuneOne', { what: title })} title=${rx('fineTune')}>${litIcon('sliders')}</a>`
           : html`<span class="grx-tune-gap" aria-hidden="true"></span>`}
       </span>
@@ -609,7 +629,11 @@ export class CdGameReactions extends CdElement {
         : !this._scene || !this.events ? html`<p class="help">${rx('loading')}</p>`
           : !list.length ? html`<p class="help">${rx('noEvents', { game: this.game.name })}</p>`
             : html`${this.renderPacks()}
-              <ul class="grx-list" aria-label=${rx('events', { game: this.game.name })}>${repeat(list, (ev) => ev.name, (ev) => this.renderRow(ev))}${this.renderTints()}</ul>
+              <details class="more grx-fold" ?open=${foldOpen(this.game.id) ?? this.pack === ''}
+                @toggle=${(/** @type {Event} */ e) => rememberFold(this.game.id, /** @type {HTMLDetailsElement} */ (e.currentTarget).open)}>
+                <summary>${litIcon('chev')}${rx('eventCount', { n: list.length })}</summary>
+                <ul class="grx-list" aria-label=${rx('events', { game: this.game.name })}>${repeat(list, (ev) => ev.name, (ev) => this.renderRow(ev))}${this.renderTints()}</ul>
+              </details>
               <p class="grx-foot">${rx('footer')}<a href="#/lighting">${rx('lighting')}</a>.</p>`}
     </section>`;
   }
@@ -681,6 +705,8 @@ function gamePage(root, signal, id) {
   let reactionsKey = '';
   /** Its last sessions (game-sessions.js), made once it is added. @type {any} */
   let sessions = null;
+  /** Its own effects from its values (game-effects/card.js), made once it is added. @type {any} */
+  let effects = null;
   /** Whether the program of a game that was neither found here nor added runs: the catalog and `GET /api/games` can't say. */
   let runsHere = false;
 
@@ -807,7 +833,10 @@ function gamePage(root, signal, id) {
       sessions.game = g.process;
     }
     if (play) play.game = { id: g.id, name: g.name || g.id };
-    fill(body, ...first, toAdd ? steps : null, play, os?.el, og?.el, hasSource() ? sessions : null, cardBox, toAdd ? null : steps);
+    if (hasSource() && !effects) effects = document.createElement('cd-game-effects');
+    if (effects) effects.game = { id: g.id, name: g.name || g.id };
+    fill(body, ...first, toAdd ? steps : null, play, hasSource() ? effects : null, os?.el, og?.el, hasSource() ? sessions : null, cardBox, toAdd ? null : steps);
+    if (effects && lastLive) setLive(lastLive);
     if (play && lastLive) setEvents(lastLive);
     if (!first.length && !lastLive && hasSource()) {
       cardBox.append(h('p', { class: 'help' }, tr('liveValuesShowHereOnce')));
@@ -826,6 +855,16 @@ function gamePage(root, signal, id) {
     fill(sideBox, details.el, hasSource() ? sourcePanel.el : null);
   }
 
+  /** The game's values, signals and events for its own effects. @param {any} game */
+  function setLive(game) {
+    if (!effects) return;
+    const signals = Array.isArray(game?.signals) ? game.signals : [];
+    const events = Array.isArray(game?.events) ? game.events : [];
+    if (JSON.stringify(signals) !== JSON.stringify(effects.signals)) effects.signals = signals;
+    if (JSON.stringify(events) !== JSON.stringify(effects.events)) effects.events = events;
+    effects.values = game?.values ?? null;
+  }
+
   /** The game's events for its reactions, when they changed. @param {any} game */
   function setEvents(game) {
     if (!reactions) return;
@@ -839,6 +878,7 @@ function gamePage(root, signal, id) {
   function live(game) {
     if (!g) return;
     setEvents(game);
+    setLive(game);
     const box = body.querySelector('.ggame-live');
     if (!box) return;
     const key = JSON.stringify([game.signals, game.events]);
@@ -900,11 +940,27 @@ function gamePage(root, signal, id) {
 /** Whether an address after `#/games/` is a game's own page (not the library, nor a game's sheet in it). @param {string[]} rest */
 const ownPage = (rest) => !!rest[0] && rest[0] !== SHEET_PART;
 
+/** The pages within a game's: one of its own effects (`#/games/<id>/effect/<effect id>`) and the lights of one event (`…/event/<event>`). */
+const SUB_PAGES = /** @type {Record<string, string>} */ ({ effect: 'cd-game-effect-page', event: 'cd-game-event-page', maker: 'cd-maker-game-page' });
+
+/** A page within a game's, as one element (base/page.js, litPage). @param {HTMLElement} root @param {AbortSignal} signal @param {string[]} rest */
+function subPage(root, signal, rest) {
+  const el = /** @type {HTMLElement & { route: string[] }} */ (document.createElement(SUB_PAGES[rest[1]]));
+  el.classList.add('boxless');
+  root.classList.add('page-kit');
+  el.route = rest;
+  root.append(el);
+  signal.addEventListener('abort', () => el.remove(), { once: true });
+}
+
 PAGES.games = {
   get title() { return tr('games'); },
-  // The library and its sheets (`#/games/this-pc/<program>`) are one view.
-  key: (rest) => `games:${ownPage(rest) ? rest[0] : ''}`,
+  // The library and its sheets (`#/games/this-pc/<program>`) are one view; a game's
+  // page and each page within it are views of their own.
+  key: (rest) => (ownPage(rest) ? `games:${rest[0]}${SUB_PAGES[rest[1]] ? `:${rest[1]}:${rest[2] ?? ''}` : ''}` : 'games:'),
   mount(root, signal, rest = []) {
+    if (ownPage(rest) && SUB_PAGES[rest[1]] && rest[2]) { subPage(root, signal, rest); return undefined; }
+    if (ownPage(rest) && isMakerId(rest[0])) { subPage(root, signal, [rest[0], 'maker']); return undefined; }
     if (ownPage(rest)) { gamePage(root, signal, rest[0]); return undefined; }
     return libraryPage(root, signal, rest);
   },

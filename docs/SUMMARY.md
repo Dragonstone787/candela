@@ -37,6 +37,7 @@
 # Games and everyday use
 
 - [Games](guide/games.md)
+  - [Make your own game effects](guide/game-effects.md)
 - [Profiles](guide/profiles.md)
 - [Hotkeys and quick control](guide/hotkeys.md)
 - [Phones and other computers](guide/other-computers.md)
@@ -134,6 +135,7 @@
   - [Components, shared files and device rules](develop/api/components.md)
   - [Scene](develop/api/scene.md)
   - [Effects, saved looks and quick lighting](develop/api/effects.md)
+  - [Animations and game effects](develop/api/animations.md)
   - [Profiles](develop/api/profiles.md)
   - [Screens (screen ambience)](develop/api/screen-ambience.md)
   - [Games that light the devices (Razer, Corsair, Logitech, SteelSeries, ASUS, LightFX)](develop/api/game-lighting.md)

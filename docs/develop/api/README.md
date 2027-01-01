@@ -30,6 +30,7 @@ Everything the web interface does goes through this API, so your own scripts and
 | **Lighting** | |
 | [Scene](scene.md) | Layers, reactions, bindings to signals, effects of one device or a group |
 | [Effects, saved looks and quick lighting](effects.md) | The effects and their settings, pause, saved looks, quick lighting |
+| [Animations and game effects](animations.md) | Animations and their motions, areas, effects from a game's values, the library, trying one |
 | [Profiles](profiles.md) | Profiles, profile files, lighting from other programs, auto-profiles, programs that start with a game |
 | [Screens](screen-ambience.md) | Monitors as a source of colours |
 | **Fans and graphics cards** | |
@@ -49,7 +50,7 @@ Everything the web interface does goes through this API, so your own scripts and
 | **Screens** | |
 | [LCD screens](lcd-screens.md) | LCD screens: modes, settings, stored pictures, firmware, dashboard windows |
 | [Dashboard layouts and pictures](lcd-layouts.md) | The format of dashboards, themes, pictures |
-| [Packs](packs.md) | Screens with their pictures and lighting looks in one signed file |
+| [Packs](packs.md) | Screens with their pictures, lighting looks, games, animations and areas in one signed file |
 | [On-screen display](on-screen-display.md) | The display over games: layers, frame rate, lows |
 | **Sound** | |
 | [Sound and the song playing](sound.md) | What the lighting listens to, the song playing, sounds of alerts |
@@ -397,6 +398,8 @@ Some of these have an exception, or a reason to know:
   them `null` for the volume and the song (see [Quick control](quick-control.md)).
 - `GET /api/displays/brightness` gives other computers what is known, without asking the monitors.
 - `GET /api/audio/devices` answers other computers without apps, levels or measuring inputs.
+- `GET /api/lcds` and a screen's preview leave out, for other computers, colours that come from lights copying the
+  monitor (see [LCD screens](lcd-screens.md)).
 - `GET /api/profiles`, the live status, the rules in `GET /api/settings`, `GET /api/history/events` and a profile's
   export don't tell other computers that a rule waits for the microphone, a full-screen game or a device (see
   [Profiles](profiles.md)).

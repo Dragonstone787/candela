@@ -1,7 +1,7 @@
 //! The HTTP API and the control website. See `docs/develop/api/README.md` for the contract.
 
 use crate::config::{Config, OpenRgbServer, ScreenConfig, StillShows};
-use crate::state::{AppState, EventLogEntry, GameEntry, Live, lock};
+use crate::state::{AppState, Live, lock};
 use crate::{adapters, games, monitor, profiles, request_checks};
 use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -25,6 +25,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+pub(crate) mod animations;
 mod dashboards;
 mod device_page;
 mod diagnostics;
@@ -38,6 +39,7 @@ mod lcd_windows;
 mod licences;
 /// Signing in programs on this PC: the local token, its tickets and cookie.
 pub(crate) mod local_auth;
+mod maker_games;
 mod makers;
 mod modules;
 pub(crate) mod pairing;
@@ -365,6 +367,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/scene", get(get_scene).put(put_scene))
         .route("/api/scene/clock", get(lighting::clock_get).put(lighting::clock_put))
         .route("/api/lighting/library", get(lighting::library_get).put(lighting::library_put))
+        .route("/api/lighting/animations", get(animations::get).put(animations::put))
+        .route("/api/lighting/animations/try", post(animations::try_one))
         .route("/api/lighting/quick", get(lighting::quick_get).put(lighting::quick_put).delete(lighting::quick_delete))
         .route("/api/groups", get(groups::list))
         .route(
@@ -399,7 +403,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .merge(crate::alerts::routes())
         .merge(crate::sounds::routes())
         .route("/api/signals", get(signals).post(post_signals))
-        .route("/api/games", get(games_view))
+        .merge(maker_games::routes())
         .route("/api/games/wt/overspeed-warning", get(overspeed_warning_get).put(overspeed_warning_put))
         .route("/api/games/wt/overg-warning", get(overg_warning_get).put(overg_warning_put))
         .route("/api/games/catalog", get(crate::game_icons::catalog))
@@ -505,6 +509,22 @@ pub(crate) async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(f)
         .await
         .map_err(ApiError::internal)
+}
+
+/// [`blocking`] for what reads or works out a whole scene or its animations. The largest
+/// take seconds, so they are kept off the web server's own threads (there are two, and
+/// every page waits for them), and one is done after the other, however many are sent.
+pub(crate) async fn one_at_a_time<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
+) -> Result<T, ApiError> {
+    static TURN: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let turn = TURN.acquire().await.map_err(ApiError::internal)?;
+    blocking(move || {
+        // Held until it is done, also when whoever asked has gone.
+        let _turn = turn;
+        f()
+    })
+    .await?
 }
 
 /// Linux: whether a desktop shows alerts' notifications ([`crate::desktop_notify`]).
@@ -3406,7 +3426,28 @@ fn reaction_catalog() -> Value {
             { "key": "duration_ms", "label": "Length", "kind": "number", "min": 100.0, "max": 10000.0, "help": "How long it stays on, unless it stays on while the event lasts", "show": "seconds", "unit": "s" },
             { "key": "fade_ms", "label": "Fade", "kind": "number", "min": 0.0, "max": 1000.0, "help": "How long it takes to fade in and out", "show": "seconds", "unit": "s" }],
           "example": ReactionSpec::Solid { color: c, duration_ms: 1000, fade_ms: 150 } },
+        { "kind": "animation", "name": "Animation", "description": "Up to eight tracks of motions over areas of the desk, from the animations' library.",
+          "params": [
+            { "key": "duration_ms", "label": "Round", "kind": "number", "min": 100.0, "max": 20000.0, "help": "How long one round lasts", "show": "seconds", "unit": "s" },
+            { "key": "pause_ms", "label": "Rest", "kind": "number", "min": 0.0, "max": 10000.0, "help": "The rest between two rounds while it holds", "show": "seconds", "unit": "s" },
+            { "key": "tracks", "label": "Tracks", "kind": "tracks", "help": "1 to 8 motions drawn over each other, the first at the bottom" }],
+          "example": ReactionSpec::Animation(candela_core::animation::Animation::of(800, candela_core::animation::Track {
+              colors: vec![c],
+              ..candela_core::animation::Track::new(candela_core::animation::Motion::Ring)
+          })) },
     ])
+}
+
+/// The motions an animation's tracks can have, each with the fields it uses and what
+/// it is like at its own pace: `[{"id", "group", "uses", "colors", "size", "softness",
+/// "seconds", "goes_on"}]`.
+fn motion_catalog() -> Value {
+    let motions = candela_core::animation::Motion::ALL.iter().map(|m| {
+        let info = m.info();
+        json!({ "id": m.id(), "group": info.group, "uses": info.uses, "colors": info.colors.len(), "size": info.size,
+            "softness": info.softness, "seconds": info.seconds, "goes_on": info.goes_on })
+    });
+    Value::Array(motions.collect())
 }
 
 async fn effects() -> Json<Value> {
@@ -3415,6 +3456,7 @@ async fn effects() -> Json<Value> {
         "palettes": candela_core::palette::PRESETS,
         "blend_modes": ["normal", "add", "multiply", "screen", "lighten", "darken"],
         "reactions": reaction_catalog(),
+        "motions": motion_catalog(),
     }))
 }
 
@@ -3456,27 +3498,38 @@ fn try_update_scene(
 }
 
 /// Replaces the running scene and saves it into the active profile. A body without
-/// a `devices` (or `groups`) field keeps the current device (or group) scenes, so
-/// an editor of the linked layers can't wipe effects it never loaded. `If-Match`:
-/// see `scene_tags`.
+/// a `devices` (or `groups`, `game_effects`) field keeps the current device (or group)
+/// scenes (or game effects), so an editor of the linked layers can't wipe effects it
+/// never loaded. `If-Match`: see `scene_tags`.
 async fn put_scene(
     State(s): St,
     headers: HeaderMap,
     ApiJson(body): ApiJson<Map<String, Value>>,
 ) -> Result<Response, ApiError> {
+    one_at_a_time(move || save_scene(&s, &headers, body)).await
+}
+
+fn save_scene(s: &AppState, headers: &HeaderMap, body: Map<String, Value>) -> Result<Response, ApiError> {
     let keep_devices = !body.contains_key("devices");
     let keep_groups = !body.contains_key("groups");
+    let keep_effects = !body.contains_key("game_effects");
     let mut new: SceneSpec = parse_checked(Value::Object(body))?;
     // What was sent: kept device and group scenes are saved already.
     new.check_limits().map_err(ApiError::bad)?;
+    new.prepare();
     let tag = scene_tags::linked(&new);
-    try_update_scene(&s, |scene| {
-        scene_tags::check(&headers, &scene_tags::linked(scene))?;
+    try_update_scene(s, |scene| {
+        scene_tags::check(headers, &scene_tags::linked(scene))?;
         if keep_devices {
             new.devices = std::mem::take(&mut scene.devices);
         }
         if keep_groups {
             new.groups = std::mem::take(&mut scene.groups);
+        }
+        if keep_effects {
+            new.game_effects = std::mem::take(&mut scene.game_effects);
+            // Counted together with the reactions sent, or it couldn't be saved again.
+            new.check_animations().map_err(ApiError::bad)?;
         }
         *scene = new;
         Ok(true)
@@ -3592,7 +3645,7 @@ async fn list_profiles(State(s): St, peer: Option<Peer>) -> Json<Value> {
 }
 
 /// What a profile sets, in short: `{"layers": [{"name", "effect"}], "own_layers":
-/// [...], "own_devices", "reactions", "fans", "gpu", "displays", "devices"}`. `layers`: the linked layers
+/// [...], "own_devices", "reactions", "game_effects", "fans", "gpu", "displays", "devices"}`. `layers`: the linked layers
 /// that are on, bottom first as in the scene; `own_layers`: those of devices and
 /// groups with effects of their own (`own_devices` of them); `fans`: the fan
 /// channels it sets; `gpu`: the graphics cards it gives a preset; `displays`: the
@@ -3610,6 +3663,7 @@ fn profile_summary(scene: &SceneSpec, settings: Option<&crate::profile_settings:
         "own_layers": own_layers,
         "own_devices": own.len(),
         "reactions": scene.reactions.len(),
+        "game_effects": scene.game_effects.len(),
         "fans": fans,
         "gpu": gpu,
         "displays": settings.map_or(0, |s| s.displays.len()),
@@ -3657,8 +3711,13 @@ async fn get_profile(State(s): St, Path(name): Path<String>) -> Result<Json<Scen
 }
 
 async fn put_profile(State(s): St, Path(name): Path<String>, ApiJson(body): ApiJson<Value>) -> ApiResult {
+    one_at_a_time(move || save_profile(&s, &name, body)).await
+}
+
+fn save_profile(s: &AppState, name: &str, body: Value) -> ApiResult {
     let scene: SceneSpec = parse_checked(body)?;
     scene.check_limits().map_err(ApiError::bad)?;
+    scene.prepare();
     let name = name.trim().to_string();
     if name.is_empty() || name.chars().count() > 64 {
         return Err(ApiError::bad("profile names must be 1 to 64 characters"));
@@ -3708,15 +3767,20 @@ async fn delete_profile(State(s): St, peer: Option<Peer>, Path(name): Path<Strin
 }
 
 async fn activate_profile(State(s): St, peer: Option<Peer>, Path(name): Path<String>) -> ApiResult {
+    let this_pc = from_this_pc(peer).is_ok();
+    blocking(move || activate(&s, this_pc, name)).await?
+}
+
+fn activate(s: &Arc<AppState>, this_pc: bool, name: String) -> ApiResult {
     if !lock(&s.config).profiles.contains_key(&name) {
         return Err(ApiError::not_found(format!("no profile {name}")));
     }
     // Paired computers switch the lighting; fans and graphics cards stay with this PC.
-    if from_this_pc(peer).is_ok() {
+    if this_pc {
         s.activate_profile(&name).map_err(ApiError::bad)?;
     } else {
         let switch = crate::quick::Action::Profile { name };
-        crate::quick::run_lighting(&s, &switch).map_err(crate::quick::Refused::api)?;
+        crate::quick::run_lighting(s, &switch).map_err(crate::quick::Refused::api)?;
     }
     Ok(Json(json!({ "ok": true })))
 }
@@ -3969,13 +4033,6 @@ async fn post_signals(State(s): St, peer: Option<Peer>, ApiJson(mut body): ApiJs
     }
     bus.extend_for(values, ttl);
     Ok(Json(json!({ "ok": true, "set": count })))
-}
-
-async fn games_view(State(s): St, peer: Option<Peer>) -> Json<Value> {
-    let local = from_this_pc(peer).is_ok();
-    let games: Vec<GameEntry> = crate::games::shown(&s, local).into_values().collect();
-    let recent: Vec<EventLogEntry> = lock(&s.recent_events).iter().cloned().collect();
-    Json(json!({ "games": games, "recent_events": recent }))
 }
 
 /// `GET /api/games/wt/overspeed-warning`: whether the active profile turns the

@@ -413,6 +413,8 @@ impl Engine {
             Some("a profile switch is fading in")
         } else if self.reactions.lights(range.clone()) {
             Some("a game reaction is playing")
+        } else if self.effects.lights(range.clone()) {
+            Some("a game effect is showing")
         } else if let Some(game) = self.chroma.frame().filter(|_| d.reactions) {
             Some(game.source.lights_it())
         } else if self.highlights.iter().any(|(id, _)| *id == d.id) {
@@ -955,6 +957,7 @@ mod tests {
             devices: None,
             scale_by_value: false,
             hold: None,
+            under: false,
         });
         e.set_scene(scene).unwrap();
         let signals = SignalBus::default();
@@ -1030,6 +1033,7 @@ mod tests {
             devices,
             scale_by_value: false,
             hold: None,
+            under: false,
         };
         scene.reactions = vec![flash("hit", Some(vec!["b".into()])), flash("boom", None)];
         e.set_scene(scene).unwrap();

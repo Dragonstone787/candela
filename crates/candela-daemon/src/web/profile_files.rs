@@ -568,7 +568,7 @@ pub(super) async fn import(
     State(s): St,
     peer: Option<Peer>,
     Path(action): Path<String>,
-    ApiJson(mut file): ApiJson<Map<String, Value>>,
+    ApiJson(file): ApiJson<Map<String, Value>>,
 ) -> ApiResult {
     if action != "import" {
         return Err(ApiError(
@@ -576,6 +576,11 @@ pub(super) async fn import(
             format!("POST is for /api/profiles/import; PUT /api/profiles/{action} saves a profile"),
         ));
     }
+    let this_pc = from_this_pc(peer).is_ok();
+    super::one_at_a_time(move || read(&s, this_pc, file)).await
+}
+
+fn read(s: &Arc<AppState>, this_pc: bool, mut file: Map<String, Value>) -> ApiResult {
     if file.get("kind").and_then(Value::as_str) != Some(KIND) {
         return Err(ApiError::bad(format!(
             "not a Candela profile file (\"kind\" must be \"{KIND}\")"
@@ -618,15 +623,14 @@ pub(super) async fn import(
     let scene: SceneSpec = parse_checked(scene)
         .map_err(|ApiError(status, why)| ApiError(status, format!("scene: {why}")))?;
     scene.check_limits().map_err(|e| ApiError::bad(format!("scene: {e}")))?;
+    scene.prepare();
     // Every layer must build, as for a profile saved from the website.
     candela_core::Engine::new()
         .set_scene(scene.clone())
         .map_err(|e| ApiError::bad(format!("scene: {e}")))?;
     // Format 1 holds the scene only, and leaves the profile's other settings alone.
     let extras = if format >= 2 { Some(read_extras(&mut file, &name)?) } else { None };
-    let this_pc = from_this_pc(peer).is_ok();
-    let st = Arc::clone(&s);
-    blocking(move || store(&st, name, scene, extras, replace, this_pc, format)).await?
+    store(s, name, scene, extras, replace, this_pc, format)
 }
 
 fn store(

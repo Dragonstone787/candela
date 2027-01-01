@@ -5,6 +5,7 @@
 //! frames.
 
 use super::looks::{Cell, Look, Place, blend};
+use crate::maker_games::Skip;
 use candela_core::{ChromaDevice, ChromaFrame, ChromaGrid, Rgb};
 use std::time::{Duration, Instant};
 
@@ -75,26 +76,45 @@ impl Running {
 #[derive(Clone, Default)]
 pub struct Stage {
     running: Vec<Running>,
+    /// The names the user's profile shows its own way: kept, but neither drawn nor
+    /// counted as light.
+    skip: Skip,
 }
 
 impl Stage {
+    /// Leaves out the names `skip` says, from now on.
+    pub fn set_skip(&mut self, skip: Skip) {
+        self.skip = skip;
+    }
+
+    /// What it leaves out.
+    pub fn skip(&self) -> &Skip {
+        &self.skip
+    }
+
+    /// What of it shows: all but the names taken over.
+    fn shown(&self) -> impl Iterator<Item = &Running> {
+        self.running.iter().filter(|r| !self.skip.skips(&r.name))
+    }
+
+    /// Whether nothing of it shows, now or later.
     pub fn is_empty(&self) -> bool {
-        self.running.is_empty()
+        self.shown().next().is_none()
     }
 
     /// Whether any of it shows light, now or later.
     pub fn lit(&self) -> bool {
-        self.running.iter().any(|r| !r.look.is_dark())
+        self.shown().any(|r| !r.look.is_dark())
     }
 
     /// Whether all of it is over by `now`.
     pub fn over(&self, now: Instant) -> bool {
-        self.running.iter().all(|r| r.ends.is_some_and(|ends| ends <= now))
+        self.shown().all(|r| r.ends.is_some_and(|ends| ends <= now))
     }
 
     /// Whether any of it shows light at `now` or later.
     pub fn lit_at(&self, now: Instant) -> bool {
-        self.running.iter().any(|r| !r.look.is_dark() && r.ends.is_none_or(|ends| ends > now))
+        self.shown().any(|r| !r.look.is_dark() && r.ends.is_none_or(|ends| ends > now))
     }
 
     pub fn hear(&mut self, says: &Says, now: Instant) {
@@ -192,11 +212,9 @@ impl Stage {
         if self.is_empty() {
             return;
         }
-        let parts: Vec<_> = self
-            .running
-            .iter()
-            .map(|r| (r, now.saturating_duration_since(r.since).as_secs_f32(), r.strength(now)))
-            .collect();
+        // A rule of the profile draws beneath: let it show.
+        let see_through = see_through || self.skip.see_through();
+        let parts: Vec<_> = self.shown().map(|r| (r, now.saturating_duration_since(r.since).as_secs_f32(), r.strength(now))).collect();
         let grid = |(rows, cols): (u8, u8), below: Option<&ChromaGrid>, place: Place, shapeless: bool| {
             // A keyboard's first column is for macro keys, which most don't have, and its
             // letters have a border of their own at Enter.
