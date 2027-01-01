@@ -894,6 +894,15 @@ mod tests {
     }
 
     #[test]
+    fn a_line_in_good_on_its_own_takes_the_accent() {
+        use crate::render::Element;
+        let red = Rgba8::rgb(255, 32, 0);
+        let lit = preset("square_big_number").resolved_lit(Some(LitColours { accent: red, secondary: Rgba8::rgb(197, 22, 0), amount: 1.0 }));
+        let line = lit.elements.iter().find_map(|e| if let Element::Sparkline(s) = e { Some(fixed(&s.color)) } else { None });
+        assert_eq!(line, Some(red));
+    }
+
+    #[test]
     fn fixed_colours_of_a_users_layout_stay() {
         let layout: Layout = serde_json::from_str(
             r##"{ "elements": [ { "type": "ring", "value": "v", "center": [0.5, 0.5], "radius": 0.4, "thickness": 0.05,

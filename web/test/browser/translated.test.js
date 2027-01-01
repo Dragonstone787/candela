@@ -106,7 +106,7 @@ describe('every text is translated', { skip, concurrency: 3 }, () => {
   async function look(page, where, found) {
     for (const { text, at } of await page.evaluate(textsOnPage)) {
       if (/dz-stage > text$/.test(at)) continue; // (The designer draws what the screen does, and that writes days and months in English.)
-      if (/log-scroll > table\.table > div\.ev$/.test(at)) continue; // (An event's id as the game sends it, the same in every language.)
+      if (/log-scroll > table\.table (?:> tr\.fresh )?> div\.ev$/.test(at)) continue; // (An event's id as the game sends it, the same in every language.)
       if (/^aside\.demo-(?:bar|maker)|demo-app/.test(at) || /settings-translation|glib-chip|rx-badge|mx-avatar|pp-icon|game-ico|colour-sample|st-credits/.test(at) || (/st-legal/.test(at) && text.includes(' · ')) || text.includes('Nicht in der Demo')) continue; // (The demo's own words, a sentence for who reads only English, a program's initials, “Aa”, other projects' names and licences.)
       const rest = left(text);
       if (/\p{L}{2,}/u.test(rest) && !found.has(rest)) found.set(rest, `${where}, ${at}: “${text.trim().slice(0, 160)}”`);

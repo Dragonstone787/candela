@@ -256,10 +256,26 @@ export function secondLine(accent, secondary, text, background) {
 }
 
 /**
+ * Whether something is drawn in the accent, or a line in the warn colour, beside which a
+ * line in the good colour is a second one (`has_first_line`).
+ * @param {any} layout
+ */
+function hasFirstLine(layout) {
+  const role = (/** @type {unknown} */ c) => roleOf(c)?.role ?? '', first = (/** @type {unknown} */ c) => ['accent', 'warn'].includes(role(c));
+  return (Array.isArray(layout.elements) ? layout.elements : []).filter(isObj).some((/** @type {any} */ e) => {
+    if (e.type === 'sparkline' || e.type === 'text') return first(e.color ?? (e.type === 'text' ? 'text' : 'accent'));
+    if (e.type === 'circle') return first(e.fill);
+    if (!['ring', 'bar', 'particles'].includes(e.type)) return false;
+    const stops = Array.isArray(e.colors) ? e.colors.filter(isObj) : [];
+    return stops.length === 0 || (stops.length === 1 ? first(stops[0].color) : stops.some((/** @type {any} */ s) => role(s.color) === 'accent'));
+  });
+}
+
+/**
  * `layout` in the lighting's colours (`resolved_lit`): the theme's accent and secondary
  * colour, and the good, warn and critical colours where rings, bars and dots run through
- * them. Where good or warn stands for a line of its own (a graph, its dot, its title), good
- * is the second line's colour and warn the accent. Thresholds, numbers and fixed `#rrggbb`
+ * them. Where good or warn stands for a line of its own (a graph, its dot, its title), warn
+ * is the accent and good the second line's colour, or the accent when it is the only one. Thresholds, numbers and fixed `#rrggbb`
  * colours keep theirs. Without `lit` (or none of it showing) the layout as it is.
  * @param {any} layout @param {LitColours | null | undefined} lit
  */
@@ -271,7 +287,7 @@ export function litLayout(layout, lit) {
   /** @type {Record<string, string>} */
   const deco = { good: mix(own.good, lit.accent, k), warn: mix(own.warn, mid, k), critical: mix(own.critical, lit.secondary, k) };
   /** @type {Record<string, string>} */
-  const line = { good: mix(own.good, secondLine(lit.accent, lit.secondary, own.text, own.background), k), warn: mix(own.warn, lit.accent, k) };
+  const line = { good: mix(own.good, hasFirstLine(layout) ? secondLine(lit.accent, lit.secondary, own.text, own.background) : lit.accent, k), warn: mix(own.warn, lit.accent, k) };
   const follow = (/** @type {unknown} */ c, to = deco) => { const r = roleOf(c); return r && to[r.role] ? withAlpha(to[r.role], r.alpha) : c; };
   for (const e of Array.isArray(out.elements) ? out.elements : []) {
     if (!isObj(e)) continue;

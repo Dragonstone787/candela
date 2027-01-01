@@ -1260,9 +1260,9 @@ impl Layout {
     /// the lighting's, as far as `lit.amount` says (0: the layout's own). Rings, bars and
     /// dots that run through the good, warn and critical colours (their `colors`) follow
     /// too, as do those that take the accent without a theme. Where one of those colours
-    /// stands for a line of its own, in a graph, its legend's dot and its title, good
-    /// becomes the second line's colour ([`super::lighting::second_line`]) and warn the
-    /// accent. Thresholds, numbers and fixed `#rrggbb` colours keep their own. Without
+    /// stands for a line of its own, in a graph, its legend's dot and its title, warn
+    /// becomes the accent and good the second line's colour
+    /// ([`super::lighting::second_line`]), or the accent when it is the only one. Thresholds, numbers and fixed `#rrggbb` colours keep their own. Without
     /// `lit` it is [`Layout::resolved`].
     pub fn resolved_lit(&self, lit: Option<LitColours>) -> Layout {
         let Some(lit) = lit.filter(|l| l.amount > 0.0) else {
@@ -1282,7 +1282,12 @@ impl Layout {
             Role::Critical => Some(own.critical.lerp(lit.secondary, k)),
             _ => None,
         };
-        let second = super::lighting::second_line(lit.accent, lit.secondary, own.text, own.background);
+        // Good on its own, with nothing in the accent beside it, is the first line itself.
+        let second = if self.has_first_line() {
+            super::lighting::second_line(lit.accent, lit.secondary, own.text, own.background)
+        } else {
+            lit.accent
+        };
         let line = |role: Role| match role {
             Role::Good => Some(own.good.lerp(second, k)),
             Role::Warn => Some(own.warn.lerp(lit.accent, k)),
@@ -1335,6 +1340,32 @@ impl Layout {
             }
         }
         src.resolved_in(&theme)
+    }
+
+    /// Whether something is drawn in the accent, or a line in the warn colour, beside
+    /// which a line in the good colour is a second one.
+    fn has_first_line(&self) -> bool {
+        let role = |c: &Color| match c {
+            Color::Theme(r) | Color::Faded(r, _) => Some(*r),
+            Color::Fixed(_) => None,
+        };
+        let first = |c: &Color| matches!(role(c), Some(Role::Accent | Role::Warn));
+        self.elements.iter().any(|e| {
+            let stops = match e {
+                Element::Ring(r) => &r.colors,
+                Element::Bar(b) => &b.colors,
+                Element::Particles(p) => &p.colors,
+                Element::Sparkline(s) => return first(&s.color),
+                Element::Circle(c) => return c.fill.as_ref().is_some_and(first),
+                Element::Text(t) => return first(&t.color),
+                _ => return false,
+            };
+            match &stops[..] {
+                [] => true,
+                [one] => first(&one.color),
+                all => all.iter().any(|s| role(&s.color) == Some(Role::Accent)),
+            }
+        })
     }
 
     /// [`Layout::resolved`] with the colours of `theme`; what elements leave unset

@@ -111,6 +111,8 @@ test('two lines of a chart stay two colours, each with its dot and title', () =>
   const [, red] = colours('#ff2000', '#c51600'), [, white] = colours('#ffffff', '#d0d0d0');
   const apart = (/** @type {string} */ p, /** @type {string} */ q) => { const [x, y] = [p, q].map((c) => fromLinear(linear(c))); return Math.hypot(x.l - y.l, x.a - y.a, x.b - y.b); };
   assert.ok(apart('#ff2000', red) > 0.1 && apart('#ffffff', white) > 0.1, `${red} ${white}`);
+  const alone = { elements: [{ type: 'text', text: 'GPU', color: 'label' }, { type: 'sparkline', value: 'gpu.temp', color: 'good' }] };
+  assert.equal(litLayout(alone, { accent: '#ff2000', secondary: '#c51600', amount: 1 }).elements[1].color, '#ff2000', 'on its own it is the first line');
 });
 
 test('the lights as the background: dim, light on light themes, never over a picture', () => {
