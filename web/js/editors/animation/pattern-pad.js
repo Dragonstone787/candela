@@ -267,6 +267,8 @@ export class CdPatternPad extends CdElement {
       return;
     }
     const value = this.valueOf(e.button === 2);
+    // The keyboard goes on from where the pointer painted.
+    this.at = [got.end[0], got.end[1]];
     const line = e.shiftKey && this.last ? lineCells(this.last[0], this.last[1], got.end[0], got.end[1]) : [];
     const frame = paint(this.current, w, h, [...line, ...got.cells], value);
     this.stroke = { frame, merge, last: got.end, value, pointer: e.pointerId };
@@ -451,7 +453,8 @@ export class CdPatternPad extends CdElement {
       for (const [c, r] of this.hover) { if (c < 0 || c >= w || r < 0 || r >= h) continue; const [x, y, cw, ch] = this.cellRect(c, r); ctx.fillRect(x, y, cw, ch); }
     }
     outline(this.hover, theme.accent, 2);
-    if (this.matches(':focus-within') && this.at[0] >= 0) outline([this.at], theme.focus, 3);
+    // The keyboard's cell, while the keyboard is used.
+    if (this.querySelector('.pat-pad')?.matches(':focus-visible') && this.at[0] >= 0) outline([this.at], theme.focus, 3);
     ctx.restore();
   }
 
