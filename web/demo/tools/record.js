@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { serveLhm } from './lhm.js';
 import { getRoutes } from './routes.js';
-import { PLAN } from './plan.js';
+import { OWN_FILES, PLAN } from './plan.js';
 import { EXPECTED, setUp } from './setup.js';
 import { clean } from './clean.js';
 import { privateIn, thisMachine } from './privacy.js';
@@ -161,7 +161,7 @@ function write(kept) {
   }
   files['api.json'] = stable(api);
   mkdirSync(DATA, { recursive: true });
-  for (const f of readdirSync(DATA)) if (!Object.hasOwn(files, f)) rmSync(join(DATA, f));
+  for (const f of readdirSync(DATA)) if (!Object.hasOwn(files, f) && !OWN_FILES.includes(f)) rmSync(join(DATA, f));
   for (const [f, body] of Object.entries(files)) writeFileSync(join(DATA, f), body);
   const size = Object.keys(files).reduce((n, f) => n + statSync(join(DATA, f)).size, 0);
   console.log(`${Object.keys(kept).length} answers in ${Object.keys(files).length} files, ${Math.round(size / 1000)} kB, in ${DATA}`);

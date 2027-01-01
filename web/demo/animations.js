@@ -7,7 +7,6 @@
 import { KNOWN_MOTIONS } from '../js/lib/animations.js';
 import { MAKER_GAMES, fullName, makerStates, makerValues } from './match.js';
 import { cs2Entry } from './match.js';
-import { PRESETS } from './presets.js';
 
 /** @typedef {import('./service.js').DemoService} DemoService */
 /** @typedef {import('./service.js').Request} Request */
@@ -17,18 +16,14 @@ const at = (/** @type {string} */ path) => new RegExp(`^${path.replaceAll('{}', 
 /** The most own animations and areas kept. */
 const MOST = 128;
 
-/** Whether the demo has the presets' file (data/animations.json); asking for one it lacks shows an error. */
-const PRESETS_FILE = false;
-
-/** The presets: the presets' file when the demo has it, else the stand-in ones. @param {DemoService} s */
+/** The presets: the service's own file (data/animations.json, the same as the engine's), loaded once. @param {DemoService} s */
 async function presetsOf(s) {
-  if (!s.presets && !PRESETS_FILE) s.presets = PRESETS;
   if (!s.presets) {
     try {
       const got = await s.load('animations.json');
       const list = Array.isArray(got) ? got : got?.presets;
-      s.presets = Array.isArray(list) && list.length ? list : PRESETS;
-    } catch { s.presets = PRESETS; }
+      s.presets = Array.isArray(list) ? list : [];
+    } catch { s.presets = []; }
   }
   return s.presets;
 }
