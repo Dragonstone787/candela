@@ -28,8 +28,8 @@ the switch next to it turns it off. A profile holds up to 64 effects.
 | **Change** | How much the value went **Up**, **Down** or **Any way** **Within** a few seconds | Damage taken in the last second |
 | **How often** | An event, **Each time** it comes, or **Counted** within a few seconds | Kills in a streak |
 
-A game that also sends the highest a value can reach has **Share of** next to **Value**. Pick that value there, and the
-levels are in per cent of it: a shift light at 90 % of the highest revs works in every car.
+If a game also sends the highest a value can reach, a list beside **How often** offers it as **% of** that value. The
+levels are then in per cent, so a shift light at 90 % of the highest revs works in every car.
 
 **Only while…** adds rules on other values that must hold as well, for example that your speed is at or above 10.
 **Under the game's own lighting**, in the **⋯** menu of games that light devices themselves, draws the effect beneath

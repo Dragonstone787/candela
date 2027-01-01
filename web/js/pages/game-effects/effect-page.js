@@ -49,7 +49,8 @@ const t = messages('games.effects.page', {
   often: 'How often',
   what: 'What it follows',
   of: 'Share of',
-  ofNothing: 'Nothing',
+  ofNothing: 'As it is',
+  ofWhat: '% of {name}',
   up: 'Up',
   down: 'Down',
   any: 'Any way',
@@ -432,8 +433,8 @@ export class CdGameEffectPage extends CdElement {
       <cd-segmented small label=${t('when')} hide-label .value=${w.type}
         .options=${[{ value: 'value', label: t('value'), disabled: !values.length }, { value: 'change', label: t('change'), disabled: !values.length }, { value: 'event', label: t('often'), disabled: !events.length }]}
         @change=${(/** @type {any} */ ev) => this.setType(ev.currentTarget.value)}></cd-segmented>
-      ${wholes.length ? html`<cd-select small class="gfe-of" label=${t('of')} .value=${w.of ?? ''} data-role="of"
-          .options=${[{ value: '', label: t('ofNothing') }, ...wholes.map((s) => ({ value: s.name, label: signalName(s) }))]}
+      ${wholes.length ? html`<cd-select small hide-label class="gfe-of" label=${t('of')} .value=${w.of ?? ''} data-role="of"
+          .options=${[{ value: '', label: t('ofNothing') }, ...wholes.map((s) => ({ value: s.name, label: t('ofWhat', { name: signalName(s) }) }))]}
           @change=${(/** @type {any} */ ev) => this.setWhen({ of: ev.currentTarget.value || undefined })}></cd-select>` : nothing}
       ${w.type === 'change' ? html`<cd-segmented small label=${t('change')} hide-label .value=${w.way ?? 'any'}
           .options=${[{ value: 'up', label: t('up') }, { value: 'down', label: t('down') }, { value: 'any', label: t('any') }]}
