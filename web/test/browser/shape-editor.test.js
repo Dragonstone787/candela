@@ -298,6 +298,22 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
     await context.close();
   });
 
+  test('a preset with a shape plays at once; Place shows its keyframes', async () => {
+    const { page, context, problems } = await h.page({ width: 1440, height: 1000 });
+    await stage(page);
+    await page.locator('cd-animation-editor [data-role="presets"]').click();
+    await page.getByRole('searchbox', { name: 'Find a preset' }).fill('comet trail');
+    await until(page, () => document.querySelectorAll('.anim-preset-pick').length === 1);
+    await page.locator('.anim-preset-pick').click();
+    await until(page, () => !document.querySelector('.anim-preset-pick') && !!document.querySelector('cd-anim-preview') && !document.querySelector('cd-shape-stage'));
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-anim-preview')).elapsed > 100);
+    await page.locator('.anim-stage').getByRole('button', { name: 'Place' }).or(page.locator('.anim-stage label', { hasText: 'Place' })).first().click();
+    await until(page, () => !!/** @type {any} */ (document.querySelector('cd-shape-stage'))?.geo);
+    assert.equal((await frames(page)).length, 3);
+    assert.deepEqual(problems, []);
+    await context.close();
+  });
+
   test('the keyboard alone moves, sizes, turns, adds and takes out keyframes, and a screen reader hears where the shape is', async () => {
     const { page, context, problems } = await h.page({ width: 1440, height: 1000 });
     await stage(page);

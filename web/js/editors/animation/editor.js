@@ -219,6 +219,9 @@ export class CdAnimationEditor extends CdElement {
     if (!got) return;
     const next = got.add ? withPresetAdded(this.animation, got.animation) : got.animation;
     this.reshape(next, 'preset', got.add ? this.animation.tracks.length : 0);
+    // It plays from the start, also one with a pattern or a shape.
+    this.clock = this._clock = 0;
+    this.setMode('preview');
   }
 
   /** Keeps a drawn area among the user's own. @param {string} name @param {any[]} area */
