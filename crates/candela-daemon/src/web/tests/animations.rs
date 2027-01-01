@@ -68,6 +68,8 @@ async fn the_effects_list_names_the_animation_reaction_and_every_motion() {
     for key in ["group", "uses", "colors", "size", "softness", "seconds", "goes_on"] {
         assert!(ring.get(key).is_some(), "{key}: {ring}");
     }
+    let shape = motions.iter().find(|m| m["id"] == "shape").unwrap();
+    assert_eq!((&shape["group"], &shape["uses"]), (&json!("shapes"), &json!(["shape", "softness"])), "{shape}");
 }
 
 #[tokio::test]

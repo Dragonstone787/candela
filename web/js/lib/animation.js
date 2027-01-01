@@ -9,9 +9,11 @@
 // each a motion in its colours over an area. Lights are given as the page knows them:
 // where each is in its device (any unit), where on the desk (0 to 1), whether its
 // device has keys, its device's id and kind, its key and its number. A track of the
-// motion `pattern` draws what the user drew (lib/pattern-draw.js).
+// motion `pattern` draws what the user drew (lib/pattern-draw.js), one of the motion
+// `shape` a form with keyframes (lib/shape-draw.js).
 
 import { isStill, patternAt, patternFlashes, patternMoment, patternOver, readFrames, sharesOf, startsAgain } from './pattern-draw.js';
+import { drawShape, isStillShape, readShape, shapeShortestRunMs, stageOf } from './shape-draw.js';
 
 /* ─── Types ─── */
 
@@ -20,7 +22,7 @@ import { isStill, patternAt, patternFlashes, patternMoment, patternOver, readFra
  * @typedef {{ motion: string, colors?: string[], area?: AreaPart[], fit?: 'device'|'area'|'canvas', start_ms?: number,
  *   length_ms?: number, runs?: number, fade_in_ms?: number, fade_out_ms?: number, angle?: number, size?: number,
  *   softness?: number, origin?: [number, number], opacity?: number, blend?: string,
- *   pattern?: import('./pattern-draw.js').Pattern }} Track
+ *   pattern?: import('./pattern-draw.js').Pattern, shape?: import('./shape-draw.js').ShapeGiven }} Track
  * @typedef {{ duration_ms: number, pause_ms?: number, tracks: Track[] }} Animation
  * @typedef {{ x: number, y: number, cx?: number, cy?: number, few?: boolean, seed?: number, device?: string,
  *   kind?: string, key?: string|null, led?: number }} Light
@@ -80,6 +82,7 @@ export const MOTIONS = {
   turns: info('moving', ['angle'], ['#ff0000', '#0000ff'], 2, true, { flashes: 0.52 }),
   span: info('moving', ['angle'], ['#463ca0', '#aa3c82', '#f05a32', '#ff9628'], 3, true, { fills: true }),
   pattern: info('shapes', ['pattern', 'angle', 'size', 'softness', 'origin'], ['#ff2a6d', '#ffe9d0'], 1, true, { size: 1, softness: 0 }),
+  shape: info('shapes', ['shape', 'softness'], ['#2f7bff', '#ff2a6d'], 1, true, { size: 1, softness: 0.5 }),
   pulse: info('shapes', ['origin', 'softness'], ['#ff4100'], 2, false, { softness: 0.3, flashes: 2 }),
   ring: info('shapes', ['origin', 'size', 'softness'], ['#00ffff', '#006eff'], 0.95, false, { size: 0.2, softness: 1, flashes: 0.95, once: true }),
   ring_in: info('shapes', ['origin', 'size', 'softness'], ['#aa00ff'], 0.95, false, { size: 0.15, softness: 1, flashes: 0.95 }),
@@ -254,8 +257,9 @@ class Pen {
     this.colors = colors;
     this.shape = shape;
     this.seconds = m.seconds;
-    // A pattern turns and moves its picture itself, in its cells; a wheel turns itself.
-    const pattern = motion === 'pattern';
+    // A pattern turns and moves its picture itself, in its cells, and a shape its form;
+    // a wheel turns itself.
+    const pattern = motion === 'pattern' || motion === 'shape';
     this.turns = m.uses.includes('angle') && motion !== 'wheel' && !pattern && shape.angle !== 0;
     this.moves = m.uses.includes('origin') && !pattern && (shape.origin[0] !== 0.5 || shape.origin[1] !== 0.5);
     /** @type {import('./pattern-draw.js').Pattern | null} */
@@ -679,15 +683,18 @@ function goesOnSmoothly(a) {
     && !(t.fade_in_ms > 0) && !(t.fade_out_ms > 0) && goesOn(t));
 }
 
-/** @type {WeakMap<object, { key: string, ms: number }>} */
+/** @type {WeakMap<object, { key: string, ms: number, keyframes?: unknown }>} */
 const plans = new WeakMap();
 
 /**
- * The shortest a run of a pattern track may last for how often it flashes, in ms,
- * worked out once for the same pattern (and again when its colours or shape change).
- * @param {Track} track
+ * The shortest a run of a pattern or shape track may last for how often it flashes, in
+ * ms, worked out once for the same pattern or shape (and again when its colours or shape
+ * fields change). A shape's trail is counted in a round of `duration` ms, as the service
+ * counts it; without one, in the longest round there can be.
+ * @param {Track} track @param {number} [duration]
  */
-export function shortestRunMs(track) {
+export function shortestRunMs(track, duration = LIMITS.maxDuration) {
+  if (track.motion === 'shape') return shapeRunMs(track, duration);
   const p = track.pattern;
   if (track.motion !== 'pattern' || !p || typeof p !== 'object') return 0;
   const shape = trackShape(track);
@@ -699,8 +706,28 @@ export function shortestRunMs(track) {
   return ms;
 }
 
-/** Whether a track never changes from its start on: a motion that settles at once, or a still pattern. @param {Track} t */
+/** @param {Track} track @param {number} duration */
+function shapeRunMs(track, duration) {
+  const s = track.shape;
+  const fig = s && typeof s === 'object' ? readShape(s) : null;
+  if (!fig) return 0;
+  const start = Number(track.start_ms) || 0;
+  const end = track.length_ms == null ? duration : Math.min(start + Number(track.length_ms), duration);
+  const runsGiven = f(Number(track.runs ?? 1));
+  const runs = Number.isFinite(runsGiven) ? clamp(runsGiven, f(LIMITS.minRuns), LIMITS.maxRuns) : 1;
+  const run = Math.max(end - start, 0) / runs;
+  const colors = palette(track).list, softness = trackShape(track).softness;
+  const key = JSON.stringify([track.colors, softness, run]);
+  const known = plans.get(s);
+  if (known && known.key === key && known.keyframes === s.keyframes) return known.ms;
+  const ms = shapeShortestRunMs(fig, colors, softness, run);
+  plans.set(s, { key, ms, keyframes: s.keyframes });
+  return ms;
+}
+
+/** Whether a track never changes from its start on: a motion that settles at once, a still pattern or shape. @param {Track} t */
 export function settlesAtOnce(t) {
+  if (t.motion === 'shape') return isStillShape(t.shape);
   return t.motion === 'pattern' ? isStill(t.pattern) : (MOTIONS[t.motion] || MOTIONS.still).settles === 0;
 }
 
@@ -734,7 +761,8 @@ export function trackTime(track, duration, round, within) {
   const runs = Number.isFinite(runsGiven) ? clamp(runsGiven, f(LIMITS.minRuns), LIMITS.maxRuns) : 1;
   const seconds = m.seconds;
   const on = goesOn(track);
-  const fastest = track.motion === 'pattern' ? Math.min(seconds * 1000 / Math.max(shortestRunMs(track), 1), FASTEST)
+  const fastest = track.motion === 'pattern' || track.motion === 'shape'
+    ? Math.min(seconds * 1000 / Math.max(shortestRunMs(track, duration), 1), FASTEST)
     : m.flashes != null ? m.flashes * 1000 / FLASH_MS : on ? FASTEST : seconds * 1000 / FLASH_MS;
   let t, u;
   if (on) {
@@ -919,14 +947,10 @@ export function drawAnimation(animation, lights, ms, { held: heldOn = false } = 
       const fr = p ? readFrames(p) : null;
       const moment = p && fr ? patternMoment(fr, p, f(time.t / pen.seconds), shape) : null;
       const shares = p && fr ? sharesFor(lights, track, fr, shape, placedCells) : null;
-      for (let j = 0; j < placedCells.length; j++) {
-        const [i, cell] = placedCells[j];
-        const from = shares ? shares.of[2 * j] : 0, to = shares ? shares.of[2 * j + 1] : 0;
-        const [color, cover] = !(p && fr && moment) ? pen.draw(cell, time.t, time.u)
-          : shares && to > from ? patternOver(fr, p, moment, colors.list, shape, shares.points, from, to)
-            : patternAt(fr, p, moment, colors.list, shape, cell.x, cell.y);
+      /** @param {number} i @param {Rgb} color @param {number} cover */
+      const add = (i, color, cover) => {
         const a = clamp(cover * time.alpha, 0, 1);
-        if (!(a > 0)) continue;
+        if (!(a > 0)) return;
         const o = i * 4;
         const b = mixed[o + 3];
         for (let ch = 0; ch < 3; ch++) {
@@ -936,6 +960,28 @@ export function drawAnimation(animation, lights, ms, { held: heldOn = false } = 
           mixed[o + ch] = a * s2 + mixed[o + ch] * (1 - a);
         }
         mixed[o + 3] = a + b * (1 - a);
+      };
+      // A shape: the lights near it, and its trail from where it was before.
+      const figure = track.motion === 'shape' ? readShape(track.shape) : null;
+      if (figure) {
+        const stage = stageFor(lights, track, placedCells);
+        const past = (/** @type {number} */ back) => {
+          const then = roundAt(animation, ms - back, heldOn);
+          const t = then && trackTime(track, duration, then[0], then[1]);
+          return t ? t.t / pen.seconds : null;
+        };
+        drawShape(stage, figure, colors.list, shape.softness, time.t / pen.seconds, past, placedCells.length,
+          (j, color, cover) => add(placedCells[j][0], color, f(cover)));
+        continue;
+      }
+      if (track.motion === 'shape') continue;
+      for (let j = 0; j < placedCells.length; j++) {
+        const [i, cell] = placedCells[j];
+        const from = shares ? shares.of[2 * j] : 0, to = shares ? shares.of[2 * j + 1] : 0;
+        const [color, cover] = !(p && fr && moment) ? pen.draw(cell, time.t, time.u)
+          : shares && to > from ? patternOver(fr, p, moment, colors.list, shape, shares.points, from, to)
+            : patternAt(fr, p, moment, colors.list, shape, cell.x, cell.y);
+        add(i, color, cover);
       }
     }
   }
@@ -948,6 +994,23 @@ export function drawAnimation(animation, lights, ms, { held: heldOn = false } = 
       : [0, 0, 0, 0];
   }
   return out;
+}
+
+/** @type {WeakMap<Light[], Map<string, import('./shape-draw.js').Stage>>} */
+const stagesKept = new WeakMap();
+
+/** A shape track's lights laid out once for the same lights, fit and area. @param {Light[]} lights @param {Track} track @param {[number, Cell][]} cells */
+function stageFor(lights, track, cells) {
+  let kept = stagesKept.get(lights);
+  if (!kept) { kept = new Map(); stagesKept.set(lights, kept); }
+  const key = `${track.fit || 'device'}|${track.area ? JSON.stringify(track.area) : ''}`;
+  let stage = kept.get(key);
+  if (!stage) {
+    stage = stageOf(lights, cells, track.fit);
+    if (kept.size > 64) kept.clear();
+    kept.set(key, stage);
+  }
+  return stage;
 }
 
 /** @type {WeakMap<Light[], Map<string, ReturnType<typeof sharesOf>>>} */

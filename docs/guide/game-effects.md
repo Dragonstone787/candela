@@ -59,7 +59,7 @@ Two buttons next to **When** change how the levels show:
 
 ## Make the look
 
-Each level has an animation. **Presets** has about 90 ready-made ones in groups such as hits, alerts, racing and
+Each level has an animation. **Presets** has about 100 ready-made ones in groups such as hits, alerts, racing and
 nature. Type in **Find a preset** to search. Under **When chosen**, **Replace** swaps the animation for the preset, and
 **Add tracks** adds the preset's tracks to it.
 
@@ -116,6 +116,42 @@ is the direction it slides or sways in. **Repeats** lays the picture next to its
 **Frames** plays them in turn or there and back, and **Crossfade** blends each into the next. **Grid** sets how many
 cells there are: a keyboard's 24 × 6, a square, a strip or a size of your own. A picture that fills its grid shows on
 fans and strips too, and a strip shows its columns.
+
+### Move a shape
+
+Choose the motion **Shape** to make a shape move, grow, turn or change into another over the round. The preview turns
+into a stage: the shape's outline lies over the keys, and the keys it lights are lit. **Place on** picks another device,
+and **Preview** plays the animation.
+
+A new shape is a circle of one key on the left that grows to three keys on the right and goes back again. Each moment
+that fixes the shape is a keyframe, a diamond on the track's bar in the timeline.
+
+- Drag the shape to move it, a corner to size it (with Shift it keeps its proportions), and the dot above it to turn it
+  (with Shift in steps of 15°).
+- To change it at another moment, click the time scale above the tracks there, then move or change the shape. Candela
+  adds a keyframe at that moment and works out the way in between. Double-click the bar, press K or click **Keyframe**
+  to add one without changing anything.
+- The other keyframes show faintly, with the way between them dashed. Click one to go to it, and drag the dot in the
+  middle of a way to bend it.
+- Drag a diamond to move its keyframe in time. Delete takes out the chosen keyframe, and Ctrl+C and Ctrl+V copy it to
+  another moment.
+- **Snap to keys** puts the shape on the keys as you drag: an odd size on the middle of a key, an even one on the border
+  between two. Hold Alt to drag freely.
+- With the keyboard alone, the arrow keys move the shape by a key (with Shift by a quarter), + and − size it, [ and ]
+  turn it, and Page Up and Page Down go to the keyframe before or after.
+
+Beside the stage, **Shape** picks the form. With **Keys** the form is keys you choose: click **Select keys**, then click
+or drag over them. **Draw** opens a drawing of your own, as for patterns. **Width** and **Height** are in keys, and
+**Turn**, **Line**, **Colour** and **Strength** belong to the keyframe too.
+
+**To the next** says how the shape goes on to the next keyframe. Drag the two handles of the curve, or pick **Straight**,
+**Soft**, **Fast start**, **Slow start**, **Overshoot** (it swings past and comes back), **Jump** (it stays, then jumps)
+or **Bounce**.
+
+Under **Whole shape**, **Keys** is **Whole** at first: a key is fully on or off, lit when the shape covers enough of it
+(**Covered**), and a shape of one key lights exactly one key. With **Soft**, keys at the edge glow. **Trail** leaves a
+fading trail behind it. **At the end** says what comes after the last keyframe: **Again** starts over, **Round** goes on
+into the first keyframe, and **There and back** goes back the same way.
 
 **Save as preset** keeps the animation with your own presets, under **Own** in **Presets**.
 

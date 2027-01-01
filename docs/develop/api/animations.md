@@ -123,6 +123,73 @@ track each, or 16 animations of eight such tracks. A request may be 2 MB, which 
 tracks. Drawing eight pattern tracks of 32 frames over 1000 lights takes about 0.5 ms a frame on a Ryzen 9 7950X3D,
 against 0.3 ms for eight waves. Working out a pattern's flashes takes about 3 ms, once, when the animation is laid out.
 
+## Shapes with keyframes
+
+A track of the motion `shape` shows one shape (a circle, a heart, some keys …) that changes from keyframe to keyframe:
+it moves, grows, turns, changes colour or turns into another form, and Candela works out everything in between. Several
+shapes at once are several tracks. The shape is in the track's `shape`, which only this motion takes:
+
+```json
+{ "motion": "shape", "colors": ["#2f7bff", "#ff2a6d"], "runs": 1,
+  "shape": {
+    "keyframes": [
+      { "at": 0, "form": "circle", "x": 0.1, "y": 0.45, "w": 1, "h": 1 },
+      { "at": 0.5, "form": "heart", "x": 0.5, "y": 0.45, "w": 5, "h": 5, "color": 2, "ease": [0.3, -0.3, 0.3, 1.3], "bend": [0, -1.5] },
+      { "at": 1, "form": "keys", "keys": ["KeyW", "KeyA", "KeyS", "KeyD"], "x": 0.15, "y": 0.5, "w": 3, "h": 2, "turn": 90, "opacity": 0.6 } ],
+    "edge": "whole", "cover": 0.5, "trail_ms": 200, "end": "again" } }
+```
+
+A keyframe:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `at` | needed | when within one run, 0 to 1. Each keyframe comes at or after the one before; 1 to 32 of them |
+| `form` | needed | `circle`, `square`, `triangle`, `diamond`, `star`, `heart`, `cross`, `arrow`, `keys` or `drawing` |
+| `keys` | | with `keys`: 1 to 128 key names, as in [areas](#areas). The form is the keys as they lie on a keyboard |
+| `cells` | | with `drawing`: rows of `.` and `1`, as a pattern's frame, at most 48 × 24 |
+| `x`, `y` | needed | its middle in the track's picture, 0 to 1 across and down; −0.5 to 1.5, so that it can come in from outside |
+| `w`, `h` | needed | its width and height in keys, 0.25 to 40. A form fills them exactly: 3 × 3 is three keys wide and high |
+| `turn` | 0 | degrees clockwise, −3600 to 3600, so that it can turn several times between two keyframes |
+| `line` | 0 | 0 filled, else an outline that many keys thick (up to 20), inwards |
+| `color` | 1 | which of the track's colours |
+| `opacity` | 1 | 0 to 1 |
+| `ease` | `[0.4, 0, 0.2, 1]` | how it goes on to the next keyframe: a cubic Bézier curve, x 0 to 1 and y −1 to 2, or `"hold"` (it stays, then jumps) or `"bounce"` |
+| `bend` | `[0, 0]` | how far the middle of the way to the next keyframe is pulled aside, in keys, across and down |
+
+Between two keyframes the place, size, turn, line and opacity follow the curve. Where the curve goes above 1 or below 0
+the shape swings over in place, size and turn, never in colour, opacity or form. Colours mix in linear light. Any form
+turns into any other: the two are blended by their distance to the edge, so a circle becomes a heart without a jump.
+
+The shape as a whole:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `edge` | `"whole"` | `whole`: a light is fully on or off. `soft`: it is as bright as the shape's edge over it, `softness` (the track's) keys wide |
+| `cover` | 0.5 | with `whole`: how much of a key the shape must cover to light it, 0.2 to 0.8 |
+| `trail_ms` | 0 | 0 to 3000: what the shape leaves behind goes dark over this long, in the colour it had there |
+| `end` | `"again"` | `again`: after the last keyframe it stays until the run ends, then starts over. `round`: after the last keyframe it goes on into the first, so a loop has no jump. `back`: there and back within one run |
+
+With `whole` a key counts as a rectangle of its real width (the space bar 6.25 keys, a Shift key 2.25 …), from its
+name's standard place, or from its neighbours when it has none. A light without a key counts as one key's square, or as
+its share of the device. A key is on when the shape covers at least `cover` of it. A shape of about one key or less
+(up to 1.3 keys of area), or one that covers no key enough, lights exactly one key: the one it lies on most, in a gap the
+nearest. So a point never vanishes and never lights two keys, and it steps from key to key as it moves. Further than a
+key away from every light it lights nothing. The trail is the only thing that isn't fully on or off. The service and the
+website decide every key the same way; `web/test/fixtures/shape.json`, written by a test of the service, holds them to it.
+
+One key as a measure: on a keyboard, the distance between two letter keys. In a picture without a keyboard (a fan, a
+strip, or `fit: canvas` on a desk without one), the picture's height divided by 6.25; for a single row of lights, the
+distance between two of them. A fan or a strip shows the shape while it passes over its share of the picture.
+
+`runs` says how many runs fit in `length_ms`. A shape counts its own flashes, once when the animation is laid out, from
+moments over a run with the trail: a run takes at least 334 ms for each time a quarter of the picture or more lights up at
+once.
+
+A wrong shape is refused with 400, for example `track 1 (shape): its shape: keyframe 2: its width in keys must be 0.25 to
+40, not 50`. A shape track is typically 0.3 to 1.5 kB of JSON; the largest possible, 32 keyframes that are each a drawing
+of 48 × 24 cells, is about 45 kB. Drawing eight shape tracks over 1000 lights takes about 0.5 ms a frame on a Ryzen 9
+7950X3D, about 4 ms with a trail, against 0.1 ms for eight waves.
+
 ## Areas
 
 An area is a list of 1 to 16 parts. A light belongs to it when it is in any of them. Within a part, everything given

@@ -312,6 +312,13 @@ fn pattern_lights() -> Vec<Light<'static>> {
     lights
 }
 
+/// A shape as a new track has it: a circle of one key at the left that becomes one of
+/// three at the right, and back.
+fn example_shape() -> serde_json::Value {
+    json!({ "keyframes": [{ "at": 0.0, "form": "circle", "x": 0.15, "y": 0.5, "w": 1.0, "h": 1.0 },
+        { "at": 1.0, "form": "circle", "x": 0.85, "y": 0.5, "w": 3.0, "h": 3.0 }], "end": "back" })
+}
+
 /// The contract's own example of a pattern.
 fn example_pattern() -> serde_json::Value {
     json!({ "frames": [["..11..", ".1221.", "..11.."], ["......", "..11..", "......"]] })
@@ -387,6 +394,9 @@ fn the_websites_drawing_has_its_worked_examples() {
             let mut track = json!({ "motion": m.id() });
             if *m == Motion::Pattern {
                 track["pattern"] = example_pattern();
+            }
+            if *m == Motion::Shape {
+                track["shape"] = example_shape();
             }
             (m.id().to_string(), json!({ "duration_ms": ms, "tracks": [track] }), info.goes_on)
         })
