@@ -8,7 +8,7 @@
 import { areaOf } from './areas.js';
 import { humanize } from './format.js';
 import { messages } from './i18n.js';
-import { isShare, rangeOf, shortName, stepOf, onStep } from './game-effects.js';
+import { isShare, rangeOf, shortName, stepOf, onStep, wholesOf } from './game-effects.js';
 
 const t = messages('games.effects.starts', {
   empty: 'Empty',
@@ -155,10 +155,15 @@ export function startsFor(game, signals, events = []) {
   if (money) add('money', onValue(game, money, [{ from: rangeOf(money)[0], animation: lit('#0a7a2a', NUMBERS) }, { from: at(money, 0.5), animation: lit(GREEN, NUMBERS) }, { from: at(money, 0.9), animation: lit('#ffd700', NUMBERS) }], barOf(money)));
   const rpm = f.sig(/^(rpm_ratio|rpm|revs)$/);
   if (rpm) {
-    add('rev', onValue(game, rpm, [
-      { from: rangeOf(rpm)[0], animation: lit(GREEN, FKEYS) }, { from: at(rpm, 0.6), animation: lit(AMBER, FKEYS) },
-      { from: at(rpm, 0.85), animation: lit(RED, FKEYS) }, { from: at(rpm, 0.95), animation: blink(RED, FKEYS) },
-    ], barOf(rpm)));
+    // In per cent of the car's highest revs where the game sends them: they differ from car to car.
+    const top = wholesOf(rpm, signals)[0];
+    /** @type {Signal} */
+    const seen = top ? { name: rpm.name, unit: '%', range: [0, 100] } : rpm;
+    const revs = onValue(game, rpm, [
+      { from: rangeOf(seen)[0], animation: lit(GREEN, FKEYS) }, { from: at(seen, 0.6), animation: lit(AMBER, FKEYS) },
+      { from: at(seen, 0.85), animation: lit(RED, FKEYS) }, { from: at(seen, 0.95), animation: blink(RED, FKEYS) },
+    ], barOf(seen));
+    add('rev', top ? { ...revs, when: { ...revs.when, of: top.name } } : revs);
   } else {
     const shift = f.ev(/^(redline|shift_light|shift)$/);
     if (shift) add('shift', onEvent(game, shift, [{ from: 0, animation: blink(RED, FKEYS) }]));

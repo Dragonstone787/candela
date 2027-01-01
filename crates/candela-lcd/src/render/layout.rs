@@ -321,6 +321,16 @@ impl Theme {
     }
 }
 
+/// The lighting's colours as a layout is drawn in them ([`Layout::resolved_lit`]):
+/// made readable on its background already, and how much of them shows (0: the
+/// layout's own colours, 1: the lighting's).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LitColours {
+    pub accent: Rgba8,
+    pub secondary: Rgba8,
+    pub amount: f32,
+}
+
 /// Over which programs a group of elements shows, as the on-screen display's
 /// groups say it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1242,8 +1252,127 @@ impl Layout {
     /// theme a layout looks as it always did. The same layout gives the same
     /// result, so drawing stays deterministic.
     pub fn resolved(&self) -> Layout {
+        self.resolved_in(&self.theme.clone().unwrap_or_default())
+    }
+
+    /// The layout as drawn in the colours of the lighting (`lit`, see
+    /// [`crate::render::lighting`]): its theme's accent and secondary colour become
+    /// the lighting's, as far as `lit.amount` says (0: the layout's own). Rings, bars and
+    /// dots that run through the good, warn and critical colours (their `colors`) follow
+    /// too, as do those that take the accent without a theme. Where one of those colours
+    /// stands for a line of its own, in a graph, its legend's dot and its title, warn
+    /// becomes the accent and good the second line's colour
+    /// ([`super::lighting::second_line`]), or the accent when it is the only one. Thresholds, numbers and fixed `#rrggbb` colours keep their own. Without
+    /// `lit` it is [`Layout::resolved`].
+    pub fn resolved_lit(&self, lit: Option<LitColours>) -> Layout {
+        let Some(lit) = lit.filter(|l| l.amount > 0.0) else {
+            return self.resolved();
+        };
+        let own = self.theme.clone().unwrap_or_default();
+        let k = lit.amount.clamp(0.0, 1.0);
+        let theme = Theme {
+            accent: own.accent.lerp(lit.accent, k),
+            secondary: own.secondary.lerp(lit.secondary, k),
+            ..own.clone()
+        };
+        let mid = lit.accent.lerp(lit.secondary, 0.5);
+        let decoration = |role: Role| match role {
+            Role::Good => Some(own.good.lerp(lit.accent, k)),
+            Role::Warn => Some(own.warn.lerp(mid, k)),
+            Role::Critical => Some(own.critical.lerp(lit.secondary, k)),
+            _ => None,
+        };
+        // Good on its own, with nothing in the accent beside it, is the first line itself.
+        let second = if self.has_first_line() {
+            super::lighting::second_line(lit.accent, lit.secondary, own.text, own.background)
+        } else {
+            lit.accent
+        };
+        let line = |role: Role| match role {
+            Role::Good => Some(own.good.lerp(second, k)),
+            Role::Warn => Some(own.warn.lerp(lit.accent, k)),
+            _ => None,
+        };
+        let follow = |c: &mut Color, to: &dyn Fn(Role) -> Option<Rgba8>| match *c {
+            Color::Theme(role) => {
+                if let Some(v) = to(role) {
+                    *c = Color::Fixed(v);
+                }
+            }
+            Color::Faded(role, percent) => {
+                if let Some(v) = to(role) {
+                    *c = Color::Fixed(faded(v, percent));
+                }
+            }
+            Color::Fixed(_) => {}
+        };
+        let themed = self.theme.is_some();
+        // Without a theme a gauge without colours takes the accent (as drawn).
+        let accent = || vec![Stop { pos: 0.0, color: Color::Theme(Role::Accent) }];
+        let mut src = self.clone();
+        for e in &mut src.elements {
+            let stops = match e {
+                Element::Ring(r) => &mut r.colors,
+                Element::Bar(b) => &mut b.colors,
+                Element::Particles(p) => &mut p.colors,
+                Element::Sparkline(s) => {
+                    follow(&mut s.color, &line);
+                    s.fill.iter_mut().for_each(|c| follow(c, &line));
+                    continue;
+                }
+                Element::Circle(c) => {
+                    c.fill.iter_mut().for_each(|c| follow(c, &line));
+                    continue;
+                }
+                Element::Text(t) => {
+                    follow(&mut t.color, &line);
+                    continue;
+                }
+                _ => continue,
+            };
+            if stops.is_empty() && !themed {
+                *stops = accent();
+            }
+            if let [one] = &mut stops[..] {
+                follow(&mut one.color, &line);
+            } else {
+                stops.iter_mut().for_each(|s| follow(&mut s.color, &decoration));
+            }
+        }
+        src.resolved_in(&theme)
+    }
+
+    /// Whether something is drawn in the accent, or a line in the warn colour, beside
+    /// which a line in the good colour is a second one.
+    fn has_first_line(&self) -> bool {
+        let role = |c: &Color| match c {
+            Color::Theme(r) | Color::Faded(r, _) => Some(*r),
+            Color::Fixed(_) => None,
+        };
+        let first = |c: &Color| matches!(role(c), Some(Role::Accent | Role::Warn));
+        self.elements.iter().any(|e| {
+            let stops = match e {
+                Element::Ring(r) => &r.colors,
+                Element::Bar(b) => &b.colors,
+                Element::Particles(p) => &p.colors,
+                Element::Sparkline(s) => return first(&s.color),
+                Element::Circle(c) => return c.fill.as_ref().is_some_and(first),
+                Element::Text(t) => return first(&t.color),
+                _ => return false,
+            };
+            match &stops[..] {
+                [] => true,
+                [one] => first(&one.color),
+                all => all.iter().any(|s| role(&s.color) == Some(Role::Accent)),
+            }
+        })
+    }
+
+    /// [`Layout::resolved`] with the colours of `theme`; what elements leave unset
+    /// comes from it only when the layout has a theme of its own.
+    fn resolved_in(&self, theme: &Theme) -> Layout {
         let mut out = self.clone();
-        let theme = self.theme.clone().unwrap_or_default();
+        let theme = theme.clone();
         let fix = |c: &mut Color| *c = Color::Fixed(c.in_theme(&theme));
         match &mut out.background {
             Background::Solid { color } => fix(color),

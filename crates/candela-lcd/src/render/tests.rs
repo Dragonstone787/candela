@@ -1312,3 +1312,23 @@ fn a_two_line_title_is_drawn_on_two_lines() {
     assert!(gaps >= 1, "rows {lit_rows:?}");
     assert!(lit_rows.first().is_some_and(|&y| y < 200) && lit_rows.last().is_some_and(|&y| y > 200));
 }
+
+#[test]
+fn the_lights_behind_are_stretched_smooth_and_opaque() {
+    // Two cells, red and blue, over a whole screen: red at the left, blue at the
+    // right, and no step anywhere between.
+    let mut cells = Pixmap::new(2, 1).unwrap();
+    cells.data_mut().copy_from_slice(&[120, 0, 0, 255, 0, 0, 120, 255]);
+    let full = stretch(&cells, 480, 240).unwrap();
+    let at = |x: usize, y: usize| {
+        let i = (y * 480 + x) * 4;
+        full.data()[i..i + 4].to_vec()
+    };
+    assert!(at(2, 120)[0] > 100 && at(2, 120)[2] < 20, "{:?}", at(2, 120));
+    assert!(at(477, 120)[2] > 100 && at(477, 120)[0] < 20, "{:?}", at(477, 120));
+    assert!(full.data().chunks_exact(4).all(|p| p[3] == 255));
+    for x in 1..480 {
+        let (a, b) = (at(x - 1, 100), at(x, 100));
+        assert!(a[0].abs_diff(b[0]) <= 2 && a[2].abs_diff(b[2]) <= 2, "a step at {x}: {a:?} {b:?}");
+    }
+}

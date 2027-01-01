@@ -404,6 +404,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/lib/layers.js",
     "js/lib/lcd-data.js",
     "js/lib/lcd-design.js",
+    "js/lib/lcd-lighting.js",
     "js/lib/lcd-pictures.js",
     "js/lib/lcd.js",
     "js/lib/led-parts.js",

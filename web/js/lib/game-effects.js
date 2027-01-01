@@ -33,6 +33,17 @@ export function rangeOf(s) {
 export const isShare = (s) => { const [a, b] = rangeOf(s); return a === 0 && b === 1 && !s?.unit; };
 
 /**
+ * The signals the value of `s` can be shown as a share of: the game's highest values
+ * in the same unit (`max_rpm` for `rpm`), and the one chosen already.
+ * @param {Signal | undefined | null} s @param {Signal[]} signals @param {string} [chosen]
+ */
+export function wholesOf(s, signals, chosen = '') {
+  const unit = s?.unit || '';
+  return signals.filter((x) => x.name !== s?.name && (x.name === chosen
+    || (!isShare(x) && (x.unit || '') === unit && /(^|_)(max|maximum|total|capacity)(_|$)/.test(shortName(x.name)))));
+}
+
+/**
  * The range the level bar of an effect shows: the signal's for a value (0 to 100 with
  * `of`), up to its span for a change, the count for an event counted, else 0 to 1.
  * @param {any} effect @param {Signal[]} signals @returns {[number, number]}
@@ -137,6 +148,7 @@ export function cleanEffect(e, cleanAnim = (a) => a) {
   if (value && isObj(e.bar)) {
     const b = e.bar;
     out.bar = { from: num(b.from, 0), to: num(b.to, 100) };
+    if (out.bar.to === out.bar.from) out.bar.to += 1;
     if (num(b.angle, 0)) out.bar.angle = num(b.angle, 0);
     if (b.fit && b.fit !== 'area') out.bar.fit = b.fit;
     if (b.whole) out.bar.whole = true;
@@ -154,9 +166,9 @@ export function cleanEffect(e, cleanAnim = (a) => a) {
 
 /** @param {any} w */
 function cleanWhen(w) {
-  if (w?.type === 'change') return { type: 'change', signal: String(w.signal ?? ''), way: ['up', 'down'].includes(w.way) ? w.way : 'any', within_ms: Math.round(clamp(num(w.within_ms, 1000), 100, 60000)) };
+  if (w?.type === 'change') return { type: 'change', signal: String(w.signal ?? ''), way: ['up', 'down'].includes(w.way) ? w.way : 'any', within_ms: Math.round(clamp(num(w.within_ms, 1000), 100, 600000)) };
   if (w?.type === 'event') return { type: 'event', event: String(w.event ?? ''), ...(num(w.count_ms, 0) > 0 ? { count_ms: Math.round(clamp(num(w.count_ms), 100, 600000)) } : {}) };
-  return { type: 'value', signal: String(w?.signal ?? ''), ...(num(w?.of, 0) > 0 ? { of: num(w.of) } : {}) };
+  return { type: 'value', signal: String(w?.signal ?? ''), ...(typeof w?.of === 'string' && w.of ? { of: w.of } : {}) };
 }
 
 /** A new effect's id, not taken in the scene. @param {any[]} all */
@@ -204,6 +216,7 @@ export function valueNow(e, values) {
   if (!values || w?.type !== 'value') return null;
   const v = values[w.signal];
   if (typeof v !== 'number' || !Number.isFinite(v)) return null;
-  if (w.of) return w.of ? (v / w.of) * 100 : null;
-  return v;
+  if (!w.of) return v;
+  const whole = values[w.of];
+  return typeof whole === 'number' && Number.isFinite(whole) && whole !== 0 ? (v / whole) * 100 : null;
 }

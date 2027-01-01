@@ -9,6 +9,7 @@
 // for the LEDs and for a picture, and a layer edited in place goes on where it was.
 
 import { shownEffect } from '../js/lib/accent.js';
+import { lightSeed } from '../js/lib/animation.js';
 import { bindingInput, fallbackValue, holdInput, mapBinding, smoothingSeconds } from '../js/lib/bindings.js';
 import { clamp01, cloud, colour, hash, hsv, mix, noise, palette, saturated, scale, toByte, toLinear, wrap } from './colour.js';
 import { Effects, paint, takenOver } from './effects.js';
@@ -377,7 +378,7 @@ export class Lights {
     // The same lights as the animations' drawing takes them (js/lib/animation.js).
     this.effects?.setCells(this.own.map((p, i) => {
       const device = this.devices[p.device], kind = String(device.kind ?? 'other'), name = this.names?.[device.id]?.[p.led];
-      return { x: p.x, y: p.y, cx: this.points[i].x, cy: this.points[i].y, device: device.id, kind, led: p.led, key: kind === 'keyboard' && name ? placeOf(name) : null, few: kind !== 'keyboard' };
+      return { x: p.x, y: p.y, cx: this.points[i].x, cy: this.points[i].y, seed: lightSeed(device.id, p.led), device: device.id, kind, led: p.led, key: kind === 'keyboard' && name ? placeOf(name) : null, few: kind !== 'keyboard' };
     }));
   }
 

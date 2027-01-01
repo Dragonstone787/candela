@@ -224,7 +224,7 @@ profile:
 ```
 
 The presets come in the groups `hits`, `alerts`, `wins`, `status`, `racing`, `nature`, `motion` and `calm`. The
-website's demo has the same list in `web/demo/data/animations.json`.
+website's demo answers with the same list from its recording (`web/demo/data/api.json`).
 
 `PUT /api/lighting/animations` with `{"own", "areas"}` replaces those lists, and one left out stays as it is. There can
 be at most 128 of each, with ids and names of 1 to 64 characters and no id twice. Each must be an animation or an area

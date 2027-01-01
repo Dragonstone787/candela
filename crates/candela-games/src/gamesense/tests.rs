@@ -344,3 +344,76 @@ fn nothing_grows_without_end() {
         assert_eq!(pc.post("/register_game_event", body), if i < MOST_EVENTS - 1 { 200 } else { 400 }, "{i}");
     }
 }
+
+#[test]
+fn what_a_game_posts_becomes_events_states_and_values_of_a_game_of_its_own() {
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let now = Instant::now();
+    let sender = Sender { pid: Some(77), exe: "demo.exe".into() };
+    let post = |path: &str, body: Value| server.request("POST", path, body.to_string().as_bytes(), &sender, now).status;
+    assert_eq!(post("/game_metadata", json!({ "game": "DEMO-GAME", "game_display_name": "Demo" })), 200);
+    assert_eq!(post("/register_game_event", json!({ "game": "DEMO-GAME", "event": "HEALTH", "min_value": 0, "max_value": 150 })), 200);
+    assert_eq!(post("/register_game_event", json!({ "game": "DEMO-GAME", "event": "BURNING", "min_value": 0, "max_value": 1 })), 200);
+    for (event, value) in [("HEALTH", 80), ("KILLS", 1), ("BURNING", 1), ("HEALTH", 80)] {
+        assert_eq!(post("/game_event", json!({ "game": "DEMO-GAME", "event": event, "data": { "value": value } })), 200);
+    }
+    let out = makers.take(&|_, app| app == "Demo");
+    let events: Vec<_> = out.events.iter().map(|e| (e.name.as_str(), e.value)).collect();
+    assert_eq!(events, [("steelseries_demogame.kills", Some(1.0)), ("steelseries_demogame.burning", None)]);
+    assert!(out.values.contains(&("steelseries_demogame.health".into(), 80.0)));
+    assert!(out.values.contains(&("steelseries_demogame.burning".into(), 1.0)));
+    let names = makers.names("steelseries_demogame").unwrap();
+    let health = names.names.iter().find(|n| n.name == "HEALTH").unwrap();
+    assert_eq!((health.kind, health.range, health.heard), (Kind::Value, Some([0.0, 150.0]), 1), "the same value counts once");
+    assert_eq!(names.sends, crate::maker_games::Sends::Values);
+    // It stops: it goes from the bus.
+    assert_eq!(post("/stop_game", json!({ "game": "DEMO-GAME" })), 200);
+    assert_eq!(makers.take(&|_, _| true).gone, ["steelseries_demogame."]);
+}
+
+#[test]
+fn a_bar_or_a_moment_the_profile_takes_over_isnt_drawn() {
+    use candela_core::game::NamesTaken;
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let start = Instant::now();
+    let mut pc = Pc { hub, server, start, now: start };
+    let declare = |event: &str, max: u32, icon: u32| {
+        json!({ "game": "DEMO-GAME", "event": event, "min_value": 0, "max_value": max, "icon_id": icon })
+    };
+    for (event, max, icon) in [("AMMO", 30, 3), ("HEALTH", 100, 1), ("KILLS", 100, 0)] {
+        assert_eq!(pc.post("/register_game_event", declare(event, max, icon)), 200);
+    }
+    pc.event("HEALTH", json!({ "value": 100 }));
+    pc.event("AMMO", json!({ "value": 30 }));
+    assert_eq!(pc.keys(&FN), [Some(Rgb::new(0, 255, 0)); 12]);
+    let taken = ["steelseries_demogame.health", "steelseries_demogame.kills"];
+    assert!(makers.take_over(&NamesTaken { taken: taken.map(String::from).into(), ..NamesTaken::default() }));
+    // At once, before the game says more: health is the profile's now.
+    assert!(pc.keys(&FN).iter().all(|k| k.is_none_or(|c| c != Rgb::new(0, 255, 0))), "{:?}", pc.keys(&FN));
+    // Said again, the ammunition takes the top row.
+    pc.event("AMMO", json!({ "value": 30 }));
+    assert!(pc.key("f1").is_some());
+    // A kill lights nothing of Candela's.
+    let letters = |pc: &Pc| pc.keys(&["g", "h", "b"]).iter().any(Option::is_some);
+    pc.event("KILLS", json!({ "value": 1 }));
+    assert!(!(0..20).any(|_| letters(pc.after(50))));
+}
+
+#[test]
+fn a_name_taken_over_shows_nothing_of_the_games_own_colours_either() {
+    use candela_core::game::NamesTaken;
+    let hub = Arc::new(ChromaHub::new());
+    let makers = Arc::new(MakerGames::new());
+    let server = GameSense::new(Arc::clone(&hub)).with_register(Arc::clone(&makers));
+    let start = Instant::now();
+    let pc = Pc { hub, server, start, now: start };
+    pc.bind("SHIELD", shield());
+    pc.event("SHIELD", json!({ "value": 100 }));
+    assert!(pc.key("f1").is_some());
+    assert!(makers.take_over(&NamesTaken { taken: ["steelseries_demogame.shield".to_string()].into(), ..NamesTaken::default() }));
+    assert!(pc.key("f1").is_none(), "the profile's look shows, not the game's");
+}

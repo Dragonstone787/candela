@@ -7,7 +7,7 @@ import { messages } from '../../lib/i18n.js';
 import { fmtNum, humanize } from '../../lib/format.js';
 import { valueName } from '../../lib/reading-names.js';
 import { eventText } from '../../lib/game-library.js';
-import { isShare, shortName } from '../../lib/game-effects.js';
+import { isShare, shortName, valueNow } from '../../lib/game-effects.js';
 import { motionName } from '../../editors/animation/words.js';
 
 const t = messages('games.effects.words', {
@@ -81,8 +81,8 @@ export function effectLine(e, { signals, events, game, values }) {
   } else {
     const s = signals.find((x) => x.name === w.signal);
     const name = signalName(s, w.signal);
-    const v = values?.[w.signal];
-    what = w.type === 'change' ? t('change', { name }) : typeof v === 'number' ? `${name} ${valueText(w.of ? (v / w.of) * 100 : v, s, w)}` : name;
+    const v = valueNow(e, values);
+    what = w.type === 'change' ? t('change', { name }) : v !== null ? `${name} ${valueText(v, s, w)}` : name;
   }
   const parts = [t('levels', { n: e?.levels?.length ?? 0 })];
   if (e?.bar) parts.push(t('bar'));

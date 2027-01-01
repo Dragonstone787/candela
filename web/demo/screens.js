@@ -5,6 +5,7 @@
 
 import { fillTemplate } from '../js/lib/lcd.js';
 import { colorCss, themeOf, thresholdColor } from '../js/lib/lcd-design.js';
+import { backdropSvg, litLayout } from '../js/lib/lcd-lighting.js';
 import { clamp, isObj, num } from '../js/lib/util.js';
 
 /** @typedef {Record<string, number | undefined>} Values */
@@ -42,9 +43,10 @@ function fill(text, values, date, fallback) {
 /**
  * A layout as an SVG picture.
  * @param {any} layout @param {{ width: number, height: number, round: boolean }} screen
- * @param {Source} source @param {Date} date
+ * @param {Source} source @param {Date} date @param {any} [lit]  The lighting's colours, as a screen's status says them (lib/lcd-lighting.js).
  */
-export function drawLayout(layout, { width, height, round }, { now: values, eased, past, turned }, date) {
+export function drawLayout(layout, { width, height, round }, { now: values, eased, past, turned }, date, lit = null) {
+  layout = litLayout(layout, lit);
   const theme = themeOf(layout), short = Math.min(width, height);
   const px = (/** @type {unknown} */ v) => num(v) * width, py = (/** @type {unknown} */ v) => num(v) * height, u = (/** @type {unknown} */ v) => num(v) * short;
   const col = (/** @type {unknown} */ c, fallback = 'transparent') => colorCss(c, theme, fallback);
@@ -134,7 +136,7 @@ export function drawLayout(layout, { width, height, round }, { now: values, ease
   for (const e of layout.elements ?? []) if (!hidden.has(e.group)) draw[e.type]?.(e);
   if (round && layout.mask_round !== false) defs.push(tag('clipPath', { id: 'round' }, tag('circle', { cx: width / 2, cy: height / 2, r: short / 2 })));
   return tag('svg', { xmlns: 'http://www.w3.org/2000/svg', width, height, viewBox: `0 0 ${width} ${height}`, 'font-family': 'system-ui, "Segoe UI", sans-serif' },
-    `<defs>${defs.join('')}</defs>${tag('rect', { width, height, fill: '#000' })}${tag('g', { 'clip-path': round && layout.mask_round !== false ? 'url(#round)' : null }, tag('rect', { width, height, fill: back }) + art.join(''))}`);
+    `<defs>${defs.join('')}</defs>${tag('rect', { width, height, fill: '#000' })}${tag('g', { 'clip-path': round && layout.mask_round !== false ? 'url(#round)' : null }, tag('rect', { width, height, fill: back }) + backdropSvg(layout, lit?.backdrop, width, height, num(lit?.amount), 'lit') + art.join(''))}`);
 }
 
 /** A screen's own hardware monitor as a layout: its slots under each other, or side by side on a wide screen. @param {any} monitor @param {{ width: number, height: number }} screen */

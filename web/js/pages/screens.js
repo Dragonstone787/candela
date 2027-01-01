@@ -14,14 +14,14 @@ import { deviceError, handBackOf, handBackText, screenNeeds, screenTries } from 
 import { bytesToBase64, cutBytes, fillTemplate, typeFirst, unitDecimals } from '../lib/lcd.js';
 import { fetchEvery } from '../lib/screen-window.js';
 import {
-  api, apiMaybe, append, btn, busy, fill, guardUnsaved, h, icon, iconBtn, loadSupported, LONG_TIMEOUT, reportError, toast,
+  api, apiMaybe, append, btn, busy, fill, guardUnsaved, h, icon, iconBtn, loadDevices, loadSupported, LONG_TIMEOUT, reportError, store, toast,
 } from '../core.js';
 import { openDialog } from '../kit/dialog.js';
 import {
   badge, combobox, confirmDialog, copyBtn, fader, formRow, infoTip, kitRow, note, numberInput, poll, segmented, selectInput, switchInput,
 } from '../ui.js';
 import { onThisPc } from '../shell.js';
-import { loadLcds, STATE_BADGE } from '../data.js';
+import { deviceLedCount, loadLcds, STATE_BADGE } from '../data.js';
 import { LivePicture } from '../live-picture.js';
 import { optionRows } from '../editors/options.js';
 import { signalField } from '../editors/signal-browser.js';
@@ -211,6 +211,22 @@ const t = messages('screens', {
   zoomHelp: 'Grows the whole dashboard around the middle of the screen: for unused space at the edges, or a frame that hides them.',
   textSize: 'Text size',
   textSizeHelp: 'Makes the numbers and labels bigger (or smaller) on top of the zoom. Very large text may run into other parts; the picture shows how it looks.',
+  colours: 'Colours',
+  coloursLabel: 'Dashboard colours',
+  'colours.layout': 'Layout',
+  'colours.lighting': 'Lighting',
+  coloursHelp: 'With Lighting, the dashboard’s accent and second colour follow the lights as they are now, and its rings, bars and graphs follow with them. They are made light enough to read. Numbers, warnings and colours the layout fixes as #rrggbb keep their own. When the lights are off, the layout’s own colours come back.',
+  coloursNow: 'The colours now',
+  lightingFrom: 'From',
+  lightingFromLabel: 'Whose lights',
+  fromOwn: 'This device ({name})',
+  fromAll: 'All devices',
+  fromGone: '{id}: not on this PC',
+  fromGoneHelp: 'That device isn’t on this PC, so the screen takes its own device’s lights meanwhile.',
+  fromHelp: 'The lights as they are now, before brightness: with effects, game lighting and reactions.',
+  lightsBehind: 'Background',
+  lightsBehindLabel: 'The lights behind the dashboard',
+  lightsBehindHelp: 'The lights, blurred and dimmed, behind the dashboard. A layout with a picture as its background keeps the picture.',
   values: 'Values on the screen',
   draftNote: 'The layout editor below has changes that are not applied yet. Apply or revert them first.',
   valuesFailed: 'Couldn\'t change the values on {name}',
@@ -651,6 +667,8 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
   let editorDet = null;
   /** The layout the values and pictures sections edit together, and how it is saved. */
   let layoutEdit = null;
+  /** Draws the designer again in the lighting's colours now. @type {(() => void) | null} */
+  let recolourDesigner = null;
   const card = {
     el: cards || el,
     shape: lcdShape(l),
@@ -723,6 +741,9 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
   /* Status line */
   const stateBadge = h('span');
   const fpsEl = h('span', { class: 'num' });
+  /** The lighting's colours the dashboard shows now (see coloursRows), and what they were last. */
+  const litDots = h('span', { class: 'dz-theme-dots', dataset: { role: 'lit-now' }, hidden: true });
+  let litSeen = '';
   const framesEl = h('span', { class: 'num' });
   const readingsEl = h('span', { class: 'lcd-readings' });
   const errEl = h('p', { class: 'dev-error', hidden: true });
@@ -893,6 +914,13 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
       : st.preview && caps.live ? (s.mode === 'dashboard' && typeof s.fps === 'number' ? t('livePictureFps', { fps: fmtNum(s.fps, 1) }) : t('livePicture'))
         : st.preview ? t('virtualPicture')
           : (l.mode_now || s.mode) === 'hardware_monitor' ? t('noLivePicture') : '';
+    // The lighting's colours changed: the dots and the designer show the new ones.
+    const lit = JSON.stringify(st.lighting ?? null);
+    if (lit !== litSeen) {
+      litSeen = lit;
+      showLit();
+      recolourDesigner?.();
+    }
   }
 
   /* Settings */
@@ -1027,6 +1055,7 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
     }
     if (l.layout_error) pickers.prepend(note([h('strong', {}, t('layoutError')), h('span', {}, l.layout_error)], 'bad'));
     append(form, formRow(t('layout'), pickers));
+    append(form, coloursRows());
     const live = dashLive;
     const maxFps = Math.max(1, Math.floor(num(live.max_fps, 10)));
     const sendFps = debounce((v) => save({ fps: v }).catch(() => {}), 350);
@@ -1104,12 +1133,67 @@ export function lcdCard(l0, ctx, { embedded = false, retry: canRetry = true, own
       picture: () => (l.status?.preview ? pic : null),
       // The screen draws the layout zoomed and its text grown: the designer too.
       scale: () => ({ zoom: num(l.settings?.zoom, 100) / 100, text: num(l.settings?.text_size, 100) / 100 }),
+      // And in the lighting's colours, as its status says them.
+      lighting: () => (isObj(l.settings?.lighting) ? { now: isObj(l.status?.lighting) ? l.status.lighting : null } : null),
     });
     if (layoutEdit) {
       layoutEdit.views.set('designer', d.refresh);
       layoutEdit.holds.set('designer', d.hold);
     }
+    recolourDesigner = d.recolour;
     return d.el;
+  }
+
+  /**
+   * The dashboard's colours: its layout's own or the lighting's (its own device's,
+   * all devices' or another one's), maybe with the lights as its background.
+   */
+  function coloursRows() {
+    const cur = isObj(s.lighting) ? s.lighting : null;
+    const from = cur ? String(cur.from || 'own') : 'own', behind = !!cur?.background;
+    const kind = segmented({
+      label: t('coloursLabel'), value: cur ? 'lighting' : 'layout',
+      options: [{ value: 'layout', label: t('colours.layout') }, { value: 'lighting', label: t('colours.lighting') }],
+      onChange: (v) => save({ lighting: v === 'lighting' ? { from, background: behind } : null }, { redraw: true }).catch(() => kind.set(cur ? 'lighting' : 'layout')),
+    });
+    kind.dataset.role = 'colours';
+    litDots.title = t('coloursNow');
+    const rows = [formRow(t('colours'), h('div', { class: 'inline' }, kind, litDots), t('coloursHelp'))];
+    showLit();
+    if (!cur) return rows;
+    const ownId = l.device?.id || null;
+    // Its own device is "own"; one this PC doesn't have shows as such until devices are known.
+    const picker = h('div', { class: 'stack' });
+    const drawFrom = () => {
+      const lit = (store.devices || []).filter((d) => d.id !== ownId && deviceLedCount(d) > 0);
+      const value = from === ownId || (from === 'own' && !ownId) ? (ownId ? 'own' : 'all') : from;
+      const known = value === 'own' || value === 'all' || lit.some((d) => d.id === value);
+      const options = [
+        ...(ownId ? [{ value: 'own', label: t('fromOwn', { name: l.device.name || ownId }) }] : []),
+        { value: 'all', label: t('fromAll') },
+        ...lit.map((d) => ({ value: d.id, label: d.name || d.id })),
+        ...(known || !store.devices ? [] : [{ value, label: t('fromGone', { id: value }) }]),
+      ];
+      const sel = selectInput({ options, value, label: t('lightingFromLabel'), onChange: (v) => save({ lighting: { from: v, background: behind } }, { redraw: true }).catch(() => { sel.value = value; }) });
+      sel.dataset.role = 'lighting-from';
+      fill(picker, sel, !known && store.devices ? h('p', { class: 'help' }, t('fromGoneHelp')) : null);
+    };
+    drawFrom();
+    if (!store.devices) loadDevices().then(() => { if (picker.isConnected) drawFrom(); }).catch(() => {});
+    const bg = switchInput({
+      checked: behind, label: t('lightsBehindLabel'),
+      onChange: (on) => save({ lighting: { from, background: on } }, { redraw: true }).catch(() => { bg.checked = !on; }),
+    });
+    bg.dataset.role = 'lighting-background';
+    rows.push(formRow(t('lightingFrom'), picker, t('fromHelp')), formRow(t('lightsBehind'), bg, t('lightsBehindHelp')));
+    return rows;
+  }
+
+  /** The two colours the screen shows now, beside the choice. */
+  function showLit() {
+    const lit = isObj(l.settings?.lighting) && isObj(l.status?.lighting) ? l.status.lighting : null;
+    litDots.hidden = !lit;
+    if (lit) fill(litDots, h('i', { style: { background: lit.accent } }), h('i', { style: { background: lit.secondary } }));
   }
 
   /** Zoom and text size: for small screens, and frames that hide the edges. */

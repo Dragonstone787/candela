@@ -11,7 +11,11 @@ other game, Candela can switch the lighting, the on-screen display and the sound
    tile, then **Game page**. In most games you have to change one setting, once.
 3. Under **Lights when things happen**, the profile that runs has **Recommended** already. Choose **Subtle** or
    **Intense** if you like.
-4. Click **Try it** next to an event to see it on your lights.
+4. Click the number of events below the packs to open their list, and **Try it** next to an event to see it on your
+   lights. The pencil next to it changes the event's lights.
+
+For lights that follow the game's values, such as a health bar on the keyboard, see [Make your own game
+effects](game-effects.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../images/guide/game-lights-dark.webp">

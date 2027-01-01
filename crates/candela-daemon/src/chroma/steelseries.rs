@@ -9,6 +9,7 @@ use super::local::{Stand, Why, answers, runs};
 use candela_games::chroma::ChromaHub;
 use candela_games::chroma::served::{Reply, Sender};
 use candela_games::files;
+use candela_games::maker_games::MakerGames;
 use candela_games::gamesense::{GameSense, MAX_BODY, announced, announcement};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -32,8 +33,10 @@ pub(super) struct SteelSeries {
 }
 
 impl SteelSeries {
-    pub(super) fn new(hub: &Arc<ChromaHub>) -> Self {
-        Self::with_file(hub, place())
+    pub(super) fn new(hub: &Arc<ChromaHub>, makers: &Arc<MakerGames>) -> Self {
+        let mut s = Self::with_file(hub, place());
+        s.games = s.games.with_register(Arc::clone(makers));
+        s
     }
 
     fn with_file(hub: &Arc<ChromaHub>, file: Option<PathBuf>) -> Self {

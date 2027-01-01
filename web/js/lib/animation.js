@@ -755,6 +755,17 @@ export function trackTime(track, duration, round, within) {
 
 /* ─── Lights in the picture ─── */
 
+/**
+ * A light's own number, for what looks like chance: the one the service gives light `n`
+ * of device `id` (engine/animated.rs), so a preview sparkles where the lights do.
+ * @param {string} id @param {number} n
+ */
+export function lightSeed(id, n) {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(id)) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+  return (h ^ Math.imul(n, 0x9e3779b9)) >>> 0;
+}
+
 /** The lights `members` of one device fitted to a picture from 0 to 1, as animation.rs does it.
  * @param {Light[]} lights @param {number[]} members @returns {Cell[]} */
 function fitToPicture(lights, members) {
