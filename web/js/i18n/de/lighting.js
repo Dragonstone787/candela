@@ -1313,6 +1313,7 @@ export default {
     removed: 'Keyframe entfernt',
     pasted: 'Keyframe eingefügt',
     copied: 'Keyframe kopiert',
+    reached: '{keyframe}: {state}',
   },
   'lighting.animation.shape.fields': {
     between: 'Zwischen Keyframe {a} und {b}',

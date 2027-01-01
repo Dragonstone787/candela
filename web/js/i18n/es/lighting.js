@@ -1313,6 +1313,7 @@ export default {
     removed: 'Fotograma clave quitado',
     pasted: 'Fotograma clave pegado',
     copied: 'Fotograma clave copiado',
+    reached: '{keyframe}: {state}',
   },
   'lighting.animation.shape.fields': {
     between: 'Entre los fotogramas clave {a} y {b}',

@@ -1313,6 +1313,7 @@ export default {
     removed: 'Quadro-chave tirado',
     pasted: 'Quadro-chave colado',
     copied: 'Quadro-chave copiado',
+    reached: '{keyframe}: {state}',
   },
   'lighting.animation.shape.fields': {
     between: 'Entre os quadros-chave {a} e {b}',

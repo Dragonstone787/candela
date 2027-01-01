@@ -31,7 +31,7 @@ import { outlineOf, stepFor } from '../../lib/shape-outline.js';
 import { pieces } from './data.js';
 import { arrange, drawArranged, drawColours } from './draw.js';
 import { coloursOf, copiedFrame, copyFrame, figureOf, hasPlace, lightUnder, litOn, pieceFor, placeOn, poseOn } from './shape-place.js';
-import { stateWords } from './shape-words.js';
+import { keyframeWords, stateWords } from './shape-words.js';
 import './shape-pad.js';
 import '../../kit/segmented.js';
 import '../../kit/select.js';
@@ -60,6 +60,7 @@ const t = messages('lighting.animation.shape.stage', {
   removed: 'Keyframe taken out',
   pasted: 'Keyframe put in',
   copied: 'Keyframe copied',
+  reached: '{keyframe}: {state}',
 });
 
 /** The device placed on, kept while the page is open. */
@@ -583,7 +584,9 @@ export class CdShapeStage extends CdElement {
       e.preventDefault();
       const before = v.kf.filter((x) => x.at < v.k - 1e-9).length;
       const to = e.key === 'PageUp' ? (v.on >= 0 ? v.on - 1 : before - 1) : (v.on >= 0 ? v.on + 1 : before);
-      this.tell('keyframe', { index: clamp(to, 0, v.kf.length - 1), seek: true });
+      const i = clamp(to, 0, v.kf.length - 1);
+      this.tell('keyframe', { index: i, seek: true });
+      this.say(v.kf[i], keyframeWords(i, v.kf.length));
       return;
     }
     if (!fields) return;
@@ -601,12 +604,13 @@ export class CdShapeStage extends CdElement {
     this.tell('keyframe', { index: got.index, seek: false });
   }
 
-  /** Says where the shape is, for screen readers. @param {any} frame */
-  say(frame) {
+  /** Says where the shape is, for screen readers, after which keyframe it is when given. @param {any} frame @param {string} [which] */
+  say(frame, which = '') {
     const place = this.place;
     if (!frame || !place) return;
     const i = lightUnder(place, [frame.x / this.keyIs[0], frame.y / this.keyIs[1]]);
-    this._said = stateWords(frame, i >= 0 ? place.piece.lights[i].label ?? '' : '');
+    const state = stateWords(frame, i >= 0 ? place.piece.lights[i].label ?? '' : '');
+    this._said = which ? t('reached', { keyframe: which, state }) : state;
   }
 
   /* ─── Keys of the form keys ─── */

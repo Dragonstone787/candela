@@ -51,6 +51,13 @@ cd-shape-fields { display: contents; }
 .shp-form .i { width: 20px; height: 20px; }
 @media (pointer: coarse) { .shp-form { min-height: 44px; } }
 .shp-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-6); align-items: end; }
+/* As the inspector's pairs: on a narrow touch screen the height goes under the width, the lock beside the width. */
+@container (max-width: 459px) {
+  @media (pointer: coarse) {
+    .shp-size { grid-template-columns: minmax(0, 1fr) auto; }
+    .shp-size > :last-child { grid-column: 1; }
+  }
+}
 .shp-colours { display: grid; gap: var(--sp-4); }
 .shp-next > legend, .shp-fields > legend { display: flex; align-items: center; gap: var(--sp-4); }
 
@@ -61,9 +68,18 @@ cd-curve-box { display: block; width: 100%; max-width: 280px; }
 .crv-over { stroke: var(--line); stroke-dasharray: 3 3; }
 .crv-arm { stroke: var(--text-3); stroke-width: 1; }
 .crv-path { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; }
-.crv-handle { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2.5; cursor: grab; }
-.crv-handle.is-off { opacity: 0.4; }
-.crv-handle:focus { outline: none; }
-.crv-handle:focus-visible { stroke: var(--focus); stroke-width: 4; }
+/* A handle is a circle to see and a larger one, not painted, for the pointer: 44 px for a finger. */
+.crv-grip { cursor: grab; }
+.crv-grip:focus { outline: none; }
+.crv-hit { fill: transparent; }
+.crv-handle { fill: var(--surface-1); stroke: var(--accent); stroke-width: 2.5; }
+.crv-grip.is-off { opacity: 0.4; }
+.crv-grip:focus-visible .crv-handle { stroke: var(--focus); stroke-width: 4; }
 .crv-dot { fill: var(--text); pointer-events: none; }
-@media (pointer: coarse) { .crv-handle { r: 11; } }
+@media (pointer: coarse) {
+  cd-curve-box { width: 280px; max-width: 100%; }
+  .crv-handle { r: 11; }
+  .crv-hit { r: 17; }
+}
+/* On a touch screen a "?" takes 44 px, more than the gap to the field above it. */
+@media (pointer: coarse) { cd-shape-fields .anim-insp-group { row-gap: var(--sp-16); } }

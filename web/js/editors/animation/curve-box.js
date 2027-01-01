@@ -83,7 +83,7 @@ export class CdCurveBox extends CdElement {
     const n = d0 <= d1 ? 0 : 1;
     this.drag = { n, pointer: e.pointerId };
     /** @type {SVGSVGElement} */ (e.currentTarget).setPointerCapture(e.pointerId);
-    /** @type {SVGElement | null} */ (this.querySelectorAll('.crv-handle')[n])?.focus?.();
+    /** @type {SVGElement | null} */ (this.querySelectorAll('.crv-grip')[n])?.focus?.();
     this.put(n, x, y, false);
     e.preventDefault();
   }
@@ -158,11 +158,13 @@ export class CdCurveBox extends CdElement {
           <line class="crv-arm" x1=${X(1)} y1=${Y(1)} x2=${X(c[2])} y2=${shown(c[3])}></line>` : nothing}
         <path class="crv-path" d=${this.path()}></path>
         <circle class="crv-dot" r="5" cx=${X(0)} cy=${Y(0)} visibility="hidden"></circle>
-        ${[0, 1].map((n) => svg`<circle class=${curve ? 'crv-handle' : 'crv-handle is-off'} r="7" cx=${X(c[n * 2])} cy=${shown(c[n * 2 + 1])}
+        ${[0, 1].map((n) => svg`<g class=${curve ? 'crv-grip' : 'crv-grip is-off'}
           tabindex=${this.disabled ? '-1' : '0'} role="slider" aria-label=${t('handle', { n: n + 1 })}
           aria-valuetext=${t('handleAt', { n: n + 1, x: pc(c[n * 2]), y: pc(c[n * 2 + 1]) })} aria-valuenow=${Math.round(c[n * 2] * 100)}
           aria-valuemin="0" aria-valuemax="100" aria-description=${t('handleHelp')}
-          @keydown=${(/** @type {KeyboardEvent} */ e) => this.key(e, n)}></circle>`)}`}
+          @keydown=${(/** @type {KeyboardEvent} */ e) => this.key(e, n)}>
+          <circle class="crv-hit" r="10" cx=${X(c[n * 2])} cy=${shown(c[n * 2 + 1])}></circle>
+          <circle class="crv-handle" r="7" cx=${X(c[n * 2])} cy=${shown(c[n * 2 + 1])}></circle></g>`)}`}
     </svg>`;
   }
 }

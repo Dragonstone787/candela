@@ -1313,6 +1313,7 @@ export default {
     removed: 'Image clé retirée',
     pasted: 'Image clé collée',
     copied: 'Image clé copiée',
+    reached: '{keyframe} : {state}',
   },
   'lighting.animation.shape.fields': {
     between: 'Entre les images clés {a} et {b}',
