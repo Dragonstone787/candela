@@ -760,7 +760,12 @@ fn fixture_lights() -> Vec<Light<'static>> {
     let mut all: Vec<Light> = keyboard(&keychron_keys(Layout::Ansi)).into_iter().map(|l| on_desk(l, "kb", [0.03, 0.05], [0.022, 0.05])).collect();
     all.extend(keyboard(&sixty_iso()).into_iter().map(|l| on_desk(l, "iso60", [0.03, 0.45], [0.025, 0.06])));
     all.extend((0..10u32).map(|i| Light { at: [i as f32, 0.0], canvas: [0.55 + i as f32 * 0.04, 0.96], place: Place::Few, kind: Some(DeviceKind::LedStrip), key: None, device: "strip", led: i, seed: 100 + i }));
-    all.extend(ring(8).into_iter().map(|l| Light { canvas: [0.85 + l.at[0] * 0.06, 0.6 + l.at[1] * 0.06], seed: 200 + l.led, ..l }));
+    // Rounded: what sin and cos give near 0 differs a little between systems.
+    let near = |v: f32| (v * 1e5).round() / 1e5 + 0.0;
+    all.extend(ring(8).into_iter().map(|l| {
+        let at = l.at.map(near);
+        Light { at, canvas: [near(0.85 + at[0] * 0.06), near(0.6 + at[1] * 0.06)], seed: 200 + l.led, ..l }
+    }));
     all.extend((0..2u32).map(|i| Light { at: [0.0, i as f32], canvas: [0.95, 0.15 + i as f32 * 0.05], place: Place::Few, kind: Some(DeviceKind::Mouse), key: None, device: "mouse", led: i, seed: 300 + i }));
     all
 }
