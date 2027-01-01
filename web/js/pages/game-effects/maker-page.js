@@ -77,6 +77,9 @@ const t = messages('games.makers', {
   import: 'Import…',
 });
 
+/** A name that shows nothing: the devices with every light dark. */
+const DARK = { duration_ms: 1200, pause_ms: 0, tracks: [] };
+
 /** A reaction's key among the profile's: its event. @param {any} r */
 const byEvent = (r) => (typeof r?.event === 'string' ? r.event : JSON.stringify(r));
 
@@ -275,7 +278,7 @@ export class CdMakerGamePage extends CdElement {
     const href = this.editHref(n);
     return html`<li class=${`mk-row${state === 'off' ? ' is-off' : ''}`} data-name=${n.name}>
       <cd-switch .checked=${state !== 'off'} hide-label label=${t('on', { name: n.label })} @change=${(/** @type {any} */ e) => this.setOn(n, e.currentTarget.checked)}></cd-switch>
-      ${shows && look ? html`<cd-anim-tile class="mk-look" .animation=${look}></cd-anim-tile>` : html`<span class="mk-look is-dark" aria-hidden="true"></span>`}
+      ${shows && look ? html`<cd-anim-tile class="mk-look" .animation=${look}></cd-anim-tile>` : html`<cd-anim-tile class="mk-look" .animation=${DARK}></cd-anim-tile>`}
       <span class="mk-text"><span class="mk-label">${n.label}</span><span class="mk-line">${this.line(n, state)}</span></span>
       <span class="mk-acts">
         ${state ? html`<cd-button small ghost label=${t('reset')} full-label=${t('resetLabel', { name: n.label })} data-role="reset" @click=${() => this.reset(n)}></cd-button>` : nothing}

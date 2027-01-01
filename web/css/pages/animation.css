@@ -86,7 +86,20 @@ cd-anim-timeline { display: block; min-width: 0; --at: 0; }
   .atl-lane { height: 44px; }
   .atl-eye { width: 44px; }
   .atl { --eye: 44px; }
-  .atl-end { height: 32px; min-width: 48px; }
+  .atl { --tail: 48px; }
+  .atl-ruler { height: 48px; }
+  .atl-end { height: 44px; min-width: 48px; }
+  .atl-bar { top: 0; bottom: 0; }
+  .atl-more button { min-inline-size: 44px; }
+  /* The play head is a 44 px grip on the ruler; its line over the lanes is drawn by
+     .atl::after, which no finger hits, so the bars under it stay in reach. */
+  .atl-head { bottom: auto; width: 44px; height: 44px; margin-inline-start: -22px; }
+  .atl-head::before { content: none; }
+  .atl-head::after { top: 4px; left: 12px; width: 20px; height: 20px; border-radius: 4px; }
+  .atl::after {
+    content: ""; position: absolute; top: 4px; bottom: 0; width: 2px; margin-inline-start: -1px; background: var(--accent); pointer-events: none; z-index: 2;
+    left: calc(var(--eye) + var(--label) + (100% - var(--eye) - var(--label) - var(--tail)) * var(--at));
+  }
 }
 
 /* ─── Fields of the chosen track ─── */
@@ -96,9 +109,15 @@ cd-anim-inspector { display: block; min-width: 0; }
 .anim-insp-group { display: grid; gap: var(--sp-8); min-width: 0; margin: 0; padding: var(--sp-8) 0 0; border: 0; border-top: 1px solid var(--line); }
 .anim-insp-group > legend { padding: 0 var(--sp-6) 0 0; font: var(--type-caption); color: var(--text-3); }
 .anim-insp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); align-items: end; }
+/* Two number fields side by side don't fit a narrow touch screen: they stack. */
+@container (max-width: 459px) {
+  @media (pointer: coarse) { .anim-insp-pair { grid-template-columns: minmax(0, 1fr); } }
+}
 /* Looks like the kit controls' own labels (Size, Colours) beside it. */
 .anim-insp-label { display: block; margin-bottom: var(--sp-4); }
 .anim-insp-area { display: grid; gap: var(--sp-8); min-width: 0; }
+/* Room between the area chips and the Fit label's "?", whose touch area reaches 13 px up. */
+@media (pointer: coarse) { .anim-insp-area { row-gap: var(--sp-16); } }
 /* The inspector is narrow: longer words (German, French) wrap the choices to a second
    line instead of hiding the last one behind a sideways scroll. */
 .anim-insp cd-segmented .seg { flex-wrap: wrap; overflow-x: visible; }

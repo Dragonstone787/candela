@@ -13,6 +13,7 @@ import { CdElement, icon } from '../../base/element.js';
 import { html, nothing, repeat } from '../../base/lit.js';
 import { barEnds, durationOf, gridOf, LIMITS, moveTrack, snap, spanOf, withDuration, withSpan } from '../../lib/animations.js';
 import { formatNumber, messages } from '../../lib/i18n.js';
+import { watchSize } from '../../kit/clock.js';
 import '../../kit/menu.js';
 import '../../kit/button.js';
 
@@ -41,6 +42,8 @@ const SNAP = 7;
 
 /** Seconds, as short as they can be said. @param {number} ms */
 export const sec = (ms) => String(Math.round(ms / 10) / 100);
+/** Pixels between two marks on the ruler, and free before its end button ("1,4 s"). */
+const TICK_GAP = 40, END_ROOM = 56;
 /** The same for reading: written as numbers are in the language on show (0,25 in German). @param {number} ms */
 const secShown = (ms) => formatNumber(Math.round(ms / 10) / 100, { maximumFractionDigits: 2 });
 
@@ -50,7 +53,11 @@ export class CdAnimTimeline extends CdElement {
     selected: { type: Number },
     off: { attribute: false },
     names: { attribute: false },
+    scaleWidth: { state: true },
   };
+
+  /** The ruler being watched for its width, in this stay on the page. @type {Element | null} */
+  #watched = null;
 
   constructor() {
     super();
@@ -65,6 +72,26 @@ export class CdAnimTimeline extends CdElement {
     this.at = 0;
     /** @type {{ kind: string, index: number, x0: number, y0: number, span: number[], dur: number, lane: DOMRect, moved: boolean, pointer: string, to?: number } | null} */
     this.drag = null;
+    /** The ruler's width in pixels, 0 before it was measured: its marks thin out on a narrow one. */
+    this.scaleWidth = 0;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.requestUpdate();
+  }
+
+  /** @param {Map<string, unknown>} changed */
+  updated(changed) {
+    super.updated(changed);
+    const scale = this.querySelector('.atl-scale');
+    if (!scale || scale === this.#watched || this.life.aborted) return;
+    this.#watched = scale;
+    this.life.addEventListener('abort', () => { this.#watched = null; }, { once: true });
+    watchSize(scale, (e) => {
+      const w = Math.round(e.contentRect.width);
+      if (Math.abs(w - this.scaleWidth) >= 8) this.scaleWidth = w;
+    }, this.life);
   }
 
   /** Puts the play head at `ms` of the round. @param {number} ms */
@@ -278,9 +305,12 @@ export class CdAnimTimeline extends CdElement {
   /* ─── Drawing ─── */
 
   ruler() {
-    const dur = durationOf(this.animation), step = gridOf(dur) * (dur / gridOf(dur) > 8 ? 2 : 1);
+    const dur = durationOf(this.animation), px = this.scaleWidth ? this.scaleWidth / dur : Infinity;
+    // Marks at least TICK_GAP pixels apart, and none under the round's end button.
+    let step = gridOf(dur) * (dur / gridOf(dur) > 8 ? 2 : 1);
+    while (step * px < TICK_GAP) step *= 2;
     const ticks = [];
-    for (let ms = 0; ms < dur - step * 0.4; ms += step) ticks.push(ms);
+    for (let ms = 0; ms < dur - step * 0.4 && (dur - ms) * px >= END_ROOM; ms += step) ticks.push(ms);
     return html`<div class="atl-ruler">
       <div class="atl-label-gap"></div>
       <div class="atl-scale" @pointerdown=${(/** @type {PointerEvent} */ e) => this.rulerDown(e)} @pointermove=${(/** @type {PointerEvent} */ e) => this.rulerMove(e)}

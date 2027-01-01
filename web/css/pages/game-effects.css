@@ -8,6 +8,8 @@ cd-game-effects { display: block; min-width: 0; container-type: inline-size; }
 .gfx-card { display: grid; gap: var(--sp-12); min-width: 0; padding: var(--sp-20); }
 .gfx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); min-width: 0; }
 .gfx-head h2 { margin: 0; font: var(--type-title); }
+/* New effect and its menu stay together when the head wraps. */
+.gfx-head-acts { display: flex; align-items: center; gap: var(--sp-4); margin-inline-start: auto; }
 .gfx-profile { color: var(--text-2); font: var(--type-caption); }
 .gfx-gap { flex: 1 1 0; }
 .gfx-sub { margin: 0; font: var(--type-label); color: var(--text-2); }
@@ -65,6 +67,13 @@ cd-game-effect-page { display: contents; }
 .gfe-level-name { font: var(--type-label); margin-inline-end: var(--sp-8); }
 .gfe-nothing { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); padding: var(--sp-24); }
 .gfe-nothing .help { flex: 1 1 100%; margin: 0; }
+/* On a very wide screen the value and its levels stand beside the look, not above it. */
+@media (min-width: 2600px) {
+  .gfe { grid-template-columns: minmax(0, 1100px) minmax(0, 1fr); grid-template-rows: auto 1fr; align-items: start; }
+  .gfe > .gfe-when { grid-column: 1; grid-row: 1; }
+  .gfe > .gfe-level { grid-column: 1; grid-row: 2; }
+  .gfe > cd-animation-editor, .gfe > .gfe-nothing { grid-column: 2; grid-row: 1 / span 2; }
+}
 
 /* ─── The level bar ─── */
 
@@ -93,16 +102,16 @@ cd-level-bar { display: block; min-width: 0; padding-top: 22px; }
 .lvb-handle:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-radius: 4px; }
 .lvb-test { position: absolute; top: 0; bottom: 0; left: calc(var(--x) * 100%); width: 0; border-left: 2px dashed var(--text-2); z-index: 2; pointer-events: none; }
 .lvb-live { position: absolute; top: -22px; left: calc(var(--x) * 100%); z-index: 4; transform: translateX(-50%); pointer-events: none; display: grid; justify-items: center; }
-.lvb-live b { padding: 0 var(--sp-4); border-radius: var(--r-4); background: var(--ok); color: var(--on-ok); font: var(--type-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
+.lvb-live b { white-space: nowrap; padding: 0 var(--sp-4); border-radius: var(--r-4); background: var(--ok); color: var(--on-ok); font: var(--type-caption); font-weight: 700; font-variant-numeric: tabular-nums; }
 .lvb-live::after { content: ""; width: 0; height: 0; border: 5px solid transparent; border-top-color: var(--ok); }
 .lvb-scale { position: relative; height: 18px; }
 .lvb-scale > span { position: absolute; left: calc(var(--x) * 100%); transform: translateX(-50%); font: var(--type-caption); color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lvb-scale > span:first-child { transform: none; }
 .lvb-scale > span:last-child { transform: translateX(-100%); }
 @media (pointer: coarse) {
-  .lvb-handle { width: 32px; margin-left: -16px; }
-  .lvb-handle::before { left: 15px; }
-  .lvb-handle::after { left: 11px; }
+  .lvb-handle { width: 44px; margin-left: -22px; }
+  .lvb-handle::before { left: 21px; }
+  .lvb-handle::after { left: 17px; }
   .lvb-track { height: 60px; }
 }
 
@@ -125,13 +134,18 @@ cd-page-header .mk-mark { margin-inline-start: var(--sp-10); vertical-align: mid
 }
 .mk-row:first-child { border-top: 0; }
 .mk-look { display: block; width: 120px; border-radius: var(--r-4); background: var(--stage); }
-.mk-look.is-dark { box-sizing: border-box; height: 36px; border: 1px solid var(--line); background: var(--led-off); }
 .mk-row.is-off .mk-look { opacity: 0.35; }
 .mk-text { display: grid; gap: 2px; min-width: 0; }
 .mk-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-label); }
 .mk-line { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--type-caption); color: var(--text-2); }
 .mk-row.is-off .mk-label { color: var(--text-2); }
 .mk-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-6); }
+/* On a very wide screen the names go into columns, so Try and Edit stay near them. The
+   rows' lines sit on the list's own border at its edges (margins of -1px, cut off). */
+@container (min-width: 1500px) {
+  .mk-rows { grid-template-columns: repeat(auto-fill, minmax(680px, 1fr)); overflow: hidden; }
+  .mk-row, .mk-row:first-child { margin: 0 -1px -1px 0; border-top: 0; border-bottom: 1px solid var(--line); border-inline-end: 1px solid var(--line); }
+}
 @container (max-width: 560px) {
   .mk-row { grid-template-columns: auto minmax(0, 1fr) auto; }
   .mk-look { grid-column: 2; grid-row: 2; }

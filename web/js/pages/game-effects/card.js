@@ -222,11 +222,11 @@ export class CdGameEffects extends CdElement {
         <cd-help label=${t('title')} text=${t('help')}></cd-help>
         ${this._profile && active && this._profile !== active ? html`<span class="gfx-profile">${t('inProfile', { profile: this._profile })}</span>` : nothing}
         <span class="gfx-gap"></span>
-        <cd-button small icon="plus" label=${t('add')} data-role="new-effect" ?disabled=${!this._scene} @click=${() => this.openStarts()}></cd-button>
+        <span class="gfx-head-acts"><cd-button small icon="plus" label=${t('add')} data-role="new-effect" ?disabled=${!this._scene} @click=${() => this.openStarts()}></cd-button>
         <cd-menu placement="bottom-end" label=${t('menu', { game: this.game.name })} .items=${[
           { label: t('export'), icon: 'upload', run: () => exportPack({ game: this.game }) },
           { label: t('import'), icon: 'download', run: () => openPackFile({ onAdded: () => this.load() }) },
-        ]}><cd-button small ghost icon-only icon="more" label=${t('menu', { game: this.game.name })} data-role="effects-menu"></cd-button></cd-menu>
+        ]}><cd-button small ghost icon-only icon="more" label=${t('menu', { game: this.game.name })} data-role="effects-menu"></cd-button></cd-menu></span>
       </header>
       ${this._error && !this._scene ? html`<p class="grx-error" role="alert">${t('failed', { why: this._error })}</p>`
         : !this._scene ? html`<p class="help">${t('loading')}</p>`
