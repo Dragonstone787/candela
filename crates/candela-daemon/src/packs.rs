@@ -303,7 +303,12 @@ fn make(state: &AppState, body: ExportBody) -> Result<(String, Vec<u8>, String),
         areas: &areas,
         pictures: &names,
     };
-    let mut files = vec![("pack.json".to_string(), serde_json::to_vec_pretty(&head).map_err(|e| e.to_string())?)];
+    let text = serde_json::to_vec_pretty(&head).map_err(|e| e.to_string())?;
+    // What is larger than that, no Candela opens.
+    if text.len() as u64 > MAX_HEAD {
+        return Err(format!("this is too much for one pack: without its pictures one may be {} MB", MAX_HEAD >> 20));
+    }
+    let mut files = vec![("pack.json".to_string(), text)];
     files.extend(pictures);
     let (signature, code) = signature::sign(state, &files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect::<Vec<_>>(), format)?;
     files.push((signature::FILE.into(), signature));
