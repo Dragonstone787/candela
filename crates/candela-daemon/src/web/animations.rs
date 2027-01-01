@@ -88,15 +88,19 @@ fn names_problem<'a>(what: &str, items: impl Iterator<Item = (&'a str, &'a str)>
     None
 }
 
-/// Why `lib` can't be kept, if it can't.
-pub(crate) fn library_problem(lib: &AnimationLibrary) -> Option<String> {
+/// Why `lib` can't be kept, if it can't. What `kept` has already, exactly so, isn't
+/// checked again: an animation a newer version saved, with a motion this one doesn't
+/// know, comes back with the list and mustn't stop it from being saved.
+pub(crate) fn library_problem(lib: &AnimationLibrary, kept: &AnimationLibrary) -> Option<String> {
     if lib.own.len() > MAX_OWN || lib.areas.len() > MAX_OWN {
         return Some(format!("at most {MAX_OWN} animations and {MAX_OWN} areas"));
     }
+    let new_animations = lib.own.iter().filter(|a| !kept.own.contains(a));
+    let new_areas = lib.areas.iter().filter(|a| !kept.areas.contains(a));
     names_problem("animation", lib.own.iter().map(|a| (a.id.as_str(), a.name.as_str())))
         .or_else(|| names_problem("area", lib.areas.iter().map(|a| (a.id.as_str(), a.name.as_str()))))
-        .or_else(|| lib.own.iter().find_map(|a| animation_problem(&a.animation).map(|e| format!("the animation “{}”: {e}", a.name))))
-        .or_else(|| lib.areas.iter().find_map(|a| area_problem(&a.area).map(|e| format!("the area “{}”: {e}", a.name))))
+        .or_else(|| new_animations.clone().find_map(|a| animation_problem(&a.animation).map(|e| format!("the animation “{}”: {e}", a.name))))
+        .or_else(|| new_areas.clone().find_map(|a| area_problem(&a.area).map(|e| format!("the area “{}”: {e}", a.name))))
 }
 
 /// `GET /api/lighting/animations`: `{"presets": [{"id", "group", "name", "animation"}],
@@ -114,14 +118,15 @@ pub(super) struct PutBody {
 
 /// `PUT /api/lighting/animations`: replaces the own animations, the own areas or both.
 pub(super) async fn put(State(s): St, ApiJson(body): ApiJson<PutBody>) -> ApiResult {
-    let mut lib = lock(&s.config).animation_library.clone();
+    let kept = lock(&s.config).animation_library.clone();
+    let mut lib = kept.clone();
     if let Some(own) = body.own {
         lib.own = own;
     }
     if let Some(areas) = body.areas {
         lib.areas = areas;
     }
-    if let Some(why) = library_problem(&lib) {
+    if let Some(why) = library_problem(&lib, &kept) {
         return Err(ApiError::bad(why));
     }
     lock(&s.config).animation_library = lib;
@@ -167,18 +172,22 @@ mod tests {
         let keys = json!([{ "keys": ["KeyW", "KeyA", "KeyS", "KeyD"] }]);
         let area = |id: &str, area: Value| OwnArea { id: id.into(), name: "WASD".into(), area };
         let ok = AnimationLibrary { own: vec![own("a", "Hit", flash.clone())], areas: vec![area("w", keys.clone())] };
-        assert_eq!(library_problem(&ok), None);
+        let none = AnimationLibrary::default();
+        assert_eq!(library_problem(&ok, &none), None);
         let twice = AnimationLibrary { own: vec![own("a", "Hit", flash.clone()), own("a", "Other", flash.clone())], ..ok.clone() };
-        assert_eq!(library_problem(&twice).unwrap(), "two animations have the id “a”");
+        assert_eq!(library_problem(&twice, &none).unwrap(), "two animations have the id “a”");
         let nameless = AnimationLibrary { own: vec![own("a", " ", flash.clone())], ..ok.clone() };
-        assert!(library_problem(&nameless).unwrap().contains("a name needs"));
+        assert!(library_problem(&nameless, &none).unwrap().contains("a name needs"));
         let short = AnimationLibrary { own: vec![own("a", "Hit", json!({ "duration_ms": 50, "tracks": [{ "motion": "flash" }] }))], ..ok.clone() };
-        assert!(library_problem(&short).unwrap().starts_with("the animation “Hit”: a round lasts 100 to 20000 ms"));
+        assert!(library_problem(&short, &none).unwrap().starts_with("the animation “Hit”: a round lasts 100 to 20000 ms"));
         let unknown = AnimationLibrary { own: vec![own("a", "Hit", json!({ "duration_ms": 400, "tracks": [{ "motion": "warp" }] }))], ..ok.clone() };
-        assert!(library_problem(&unknown).unwrap().contains("isn't an animation"));
+        assert!(library_problem(&unknown, &none).unwrap().contains("isn't an animation"));
+        // Kept already, as a newer version saved it: it comes back with the list, and stays.
+        let more = AnimationLibrary { own: vec![unknown.own[0].clone(), own("b", "Other", flash.clone())], ..ok.clone() };
+        assert_eq!(library_problem(&more, &unknown), None);
         let empty = AnimationLibrary { areas: vec![area("w", json!([]))], ..ok.clone() };
-        assert!(library_problem(&empty).unwrap().starts_with("the area “WASD”"));
+        assert!(library_problem(&empty, &none).unwrap().starts_with("the area “WASD”"));
         let many = AnimationLibrary { own: (0..=MAX_OWN).map(|i| own(&i.to_string(), "Hit", flash.clone())).collect(), ..ok };
-        assert!(library_problem(&many).unwrap().contains("at most 128"));
+        assert!(library_problem(&many, &none).unwrap().contains("at most 128"));
     }
 }

@@ -30,6 +30,7 @@ Everything the web interface does goes through this API, so your own scripts and
 | **Lighting** | |
 | [Scene](scene.md) | Layers, reactions, bindings to signals, effects of one device or a group |
 | [Effects, saved looks and quick lighting](effects.md) | The effects and their settings, pause, saved looks, quick lighting |
+| [Animations and game effects](animations.md) | Animations and their motions, areas, effects from a game's values, the library, trying one |
 | [Profiles](profiles.md) | Profiles, profile files, lighting from other programs, auto-profiles, programs that start with a game |
 | [Screens](screen-ambience.md) | Monitors as a source of colours |
 | **Fans and graphics cards** | |
@@ -49,7 +50,7 @@ Everything the web interface does goes through this API, so your own scripts and
 | **Screens** | |
 | [LCD screens](lcd-screens.md) | LCD screens: modes, settings, stored pictures, firmware, dashboard windows |
 | [Dashboard layouts and pictures](lcd-layouts.md) | The format of dashboards, themes, pictures |
-| [Packs](packs.md) | Screens with their pictures and lighting looks in one signed file |
+| [Packs](packs.md) | Screens with their pictures, lighting looks, games, animations and areas in one signed file |
 | [On-screen display](on-screen-display.md) | The display over games: layers, frame rate, lows |
 | **Sound** | |
 | [Sound and the song playing](sound.md) | What the lighting listens to, the song playing, sounds of alerts |
