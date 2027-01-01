@@ -16,6 +16,9 @@
 //   Page Down change the frame. What is under the focus is said to screen readers.
 // - Events (bubbling): `cells` { frame, merge, done }, `colour` { n }, `frame-step`
 //   { by }, `stamp-drop`.
+//
+// It stands on its own too: a sheet, a piece and a track whose `colors` has one colour
+// (or no track: white) are all it needs, and `cells` tells every change.
 
 import { CdElement } from '../../base/element.js';
 import { html } from '../../base/lit.js';
@@ -109,8 +112,8 @@ export class CdPatternPad extends CdElement {
 
   /** The track's picture of the chosen frame: what the lights will show when it rests. */
   litFrame() {
-    const piece = this.piece, tr = this.track;
-    if (!piece || !tr) return [];
+    const piece = this.piece, tr = this.track ?? { colors: ['#ffffff'] };
+    if (!piece) return [];
     const f = this.sheet.frames[this.frame] ?? this.sheet.frames[0];
     const rows = rowsOf(f, this.sheet.w, this.sheet.h);
     const key = JSON.stringify([rows, tr.colors, tr.size, tr.softness, tr.origin, tr.pattern?.repeat, piece.id]);
