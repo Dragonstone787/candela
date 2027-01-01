@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   backdrop, backdropFor, backdropSvg, backgroundLuminance, contrast, fromLinear, hexOf, lightingNow, litLayout, luminance, pick, readable, toLinear,
 } from '../js/lib/lcd-lighting.js';
@@ -12,9 +13,10 @@ const hueOf = (/** @type {string} */ hex) => { const c = fromLinear(linear(hex))
 const GAUGES = { background: { type: 'linear_gradient', angle: 160, stops: [{ pos: 0, color: 'background' }, { pos: 1, color: 'background/58' }] }, elements: [] };
 
 test('the colours are the service\'s for the same lights', () => {
-  // The service drew these for lights all #ff2000 on square_gauges (web/tests/lcd.rs).
-  const now = lightingNow(GAUGES, { from: 'all', lights: row(16, () => '#ff2000') }, {}, { width: 480, height: 480 });
-  assert.deepEqual(now, { from: 'all', accent: '#ff2000', secondary: '#bc1400', amount: 1 });
+  // As the renderer's test lights_all_one_orange_red_on_square_gauges (render/lighting.rs) has them.
+  const gauges = JSON.parse(readFileSync(new URL('../../crates/candela-lcd/src/render/presets/square_gauges.json', import.meta.url), 'utf8'));
+  const now = lightingNow(gauges, { from: 'all', lights: row(16, () => '#ff2000') }, {}, { width: 480, height: 480 });
+  assert.deepEqual(now, { from: 'all', accent: '#ff2000', secondary: '#c51600', amount: 1 });
 });
 
 test('a colour round trip through Oklab', () => {
@@ -101,7 +103,7 @@ test('decorations follow the lighting, thresholds and fixed colours keep theirs'
 test('the lights as the background: dim, light on light themes, never over a picture', () => {
   const cells = backdrop(row(8, (i) => (i < 4 ? '#ff0000' : '#0000ff')), 6, 4);
   assert.equal(cells.length, 24);
-  assert.ok(cells.every((c) => luminance(c) <= 0.0501), 'dim enough for text');
+  assert.ok(cells.every((c) => luminance(c) <= 0.0201), 'dim enough for text');
   assert.ok(parseInt(cells[0].slice(1, 3), 16) > parseInt(cells[0].slice(5, 7), 16), 'red on the left');
   assert.ok(parseInt(cells[5].slice(5, 7), 16) > parseInt(cells[5].slice(1, 3), 16), 'blue on the right');
   const paper = { theme: { text: '#202020' } };

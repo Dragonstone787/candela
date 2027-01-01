@@ -22,7 +22,7 @@
 //!    taking the colours of the lights near it, and dimmed far enough that text and
 //!    gauges stay readable over it. The renderer draws it stretched and smooth.
 
-use super::layout::{Background, Color, Layout, LitColours, Rgba8};
+use super::layout::{Background, Color, Element, Layout, LitColours, Rgba8, Role};
 use candela_core::color::{linear_to_srgb, srgb_to_linear};
 use std::time::Duration;
 
@@ -413,7 +413,9 @@ pub fn backdrop(lights: &[Light], cols: u32, rows: u32) -> Vec<u8> {
                 total += w;
             }
             let rgb = if total > 0.0 { sum.map(|v| v / total * BACKDROP_DIM) } else { [0.0; 3] };
+            // A little greyer, so a colour drawn over lights of its own hue stands out.
             let y_now = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+            let rgb = rgb.map(|v| v + (y_now - v) * BACKDROP_GREY);
             let cap = if y_now > BACKDROP_LUMINANCE { BACKDROP_LUMINANCE / y_now } else { 1.0 };
             out.extend(rgb.map(|v| (linear_to_srgb((v * cap).clamp(0.0, 1.0)) * 255.0).round() as u8));
         }
@@ -422,9 +424,12 @@ pub fn backdrop(lights: &[Light], cols: u32, rows: u32) -> Vec<u8> {
 }
 
 /// How much of the lights' light the background keeps, and the most luminance a
-/// place of it may have: white text stands out from it by 10 to 1 at least.
-const BACKDROP_DIM: f32 = 0.14;
-pub const BACKDROP_LUMINANCE: f32 = 0.05;
+/// place of it may have: white text stands out from it by 15 to 1, and a colour in the
+/// lights' own hue still by 3 to 1 ([`readable`] sees to it) without looking lost in them.
+const BACKDROP_DIM: f32 = 0.1;
+pub const BACKDROP_LUMINANCE: f32 = 0.02;
+/// How far the background's colours go toward grey.
+const BACKDROP_GREY: f32 = 0.25;
 
 /// The cells of a [`backdrop`] for a screen of `width` × `height`: 24 along the
 /// longer side.
@@ -470,19 +475,46 @@ pub fn backdrop_for(layout: &Layout, rgb: &[u8]) -> Vec<u8> {
 }
 
 /// The lighting's colours as `layout` is drawn in them: readable on its background,
-/// or on the lights where they are the background (`backdrop`, RGBA as drawn).
+/// or on the lights where they are the background (`backdrop`, RGBA as drawn), and on
+/// the see-through boxes (tiles) the layout puts over it.
 pub fn lit_colours(layout: &Layout, lighting: &Lighting, backdrop: Option<&[u8]>) -> LitColours {
     let light = light_text(layout);
     let own = background_luminance(layout);
+    let pick = |a: f32, b: f32| if light { a.max(b) } else { a.min(b) };
     let behind = backdrop.map_or(own, |px| {
-        let pick = |a: f32, b: f32| if light { a.max(b) } else { a.min(b) };
         px.chunks_exact(4).map(|p| luminance(Rgba8::rgb(p[0], p[1], p[2]))).fold(own, pick)
     });
+    let behind = tiles_over(layout, behind).into_iter().fold(behind, pick);
     LitColours {
         accent: readable(lighting.accent, behind, light),
         secondary: readable(lighting.secondary, behind, light),
         amount: lighting.amount.clamp(0.0, 1.0),
     }
+}
+
+/// The luminance of the layout's see-through boxes (rectangles filled at half opacity
+/// or less, such as the tiles behind a gauge and its numbers) over a background of
+/// luminance `behind`, taken as grey. Boxes in the accent or secondary colour, which
+/// change with the lights, don't count.
+fn tiles_over(layout: &Layout, behind: f32) -> Vec<f32> {
+    let theme = layout.theme.clone().unwrap_or_default();
+    let grey = linear_to_srgb(behind.clamp(0.0, 1.0));
+    let follows = |c: &Color| matches!(c, Color::Theme(r) | Color::Faded(r, _) if matches!(r, Role::Accent | Role::Secondary));
+    layout
+        .elements
+        .iter()
+        .filter_map(|e| match e {
+            Element::Rect(r) => r.fill.filter(|c| !follows(c)),
+            _ => None,
+        })
+        .map(|c| c.in_theme(&theme))
+        .filter(|c| c.a <= 128)
+        .map(|c| {
+            let a = f32::from(c.a) / 255.0;
+            let over = |v: u8| srgb_to_linear(grey * (1.0 - a) + f32::from(v) / 255.0 * a);
+            0.2126 * over(c.r) + 0.7152 * over(c.g) + 0.0722 * over(c.b)
+        })
+        .collect()
 }
 
 /// What a screen shows of the lighting at a moment, handed to the renderer
@@ -758,6 +790,36 @@ mod tests {
             crate::render::Color::Fixed(c) => *c,
             other => panic!("not resolved: {other:?}"),
         }
+    }
+
+    #[test]
+    fn colours_stand_out_on_the_tiles_over_the_lights_too() {
+        // square_three puts its numbers on see-through tiles, lighter than what is behind.
+        let layout = preset("square_three");
+        let lights = row(12, |_| lin("#0040ff"));
+        let picked = pick(&lights).unwrap();
+        let (cols, rows) = backdrop_size(480, 480);
+        let cells = backdrop_for(&layout, &backdrop(&lights, cols, rows));
+        let rgba: Vec<u8> = cells.chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect();
+        let lighting = Lighting { accent: picked.accent, secondary: picked.secondary, amount: 1.0, backdrop: None };
+        let lit = lit_colours(&layout, &lighting, Some(&rgba));
+        let behind = cells.chunks_exact(3).map(|c| luminance(Rgba8::rgb(c[0], c[1], c[2]))).fold(0.0, f32::max);
+        let tile = tiles_over(&layout, behind).into_iter().fold(behind, f32::max);
+        assert!(tile > behind, "the tiles are lighter");
+        for c in [lit.accent, lit.secondary] {
+            assert!(contrast(luminance(c), tile) >= MIN_CONTRAST - 0.01, "{c:?} on {tile}");
+        }
+        assert!(hue_gap(hue(Lab::from_rgba(lit.accent)), hue(Lab::from_linear(lin("#0040ff")))) < 8.0, "still blue");
+    }
+
+    /// What the website's twin (web/js/lib/lcd-lighting.js) must give too: its test
+    /// has the same lights and layout.
+    #[test]
+    fn lights_all_one_orange_red_on_square_gauges() {
+        let layout = preset("square_gauges");
+        let picked = pick(&row(16, |_| lin("#ff2000"))).unwrap();
+        let lit = lit_colours(&layout, &Lighting { accent: picked.accent, secondary: picked.secondary, amount: 1.0, backdrop: None }, None);
+        assert_eq!((lit.accent.to_hex(), lit.secondary.to_hex()), ("#ff2000".to_string(), "#c51600".to_string()));
     }
 
     #[test]

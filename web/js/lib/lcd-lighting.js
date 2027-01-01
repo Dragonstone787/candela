@@ -147,8 +147,8 @@ export function readable(c, background, light) {
   return at(light ? hi : lo);
 }
 
-const DIM = 0.14;
-export const BACKDROP_LUMINANCE = 0.05;
+const DIM = 0.1, GREY = 0.25;
+export const BACKDROP_LUMINANCE = 0.02;
 
 /** The lights spread over a picture of `cols` × `rows` cells, dimmed (`backdrop`): `#rrggbb` each, row by row. @param {Light[]} lights @param {number} cols @param {number} rows */
 export function backdrop(lights, cols, rows) {
@@ -169,8 +169,8 @@ export function backdrop(lights, cols, rows) {
         for (let i = 0; i < 3; i++) sum[i] += /** @type {number[]} */ (rgb)[i] * w;
         total += w;
       }
-      const rgb = total > 0 ? sum.map((v) => (v / total) * DIM) : [0, 0, 0];
-      const lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2], cap = lum > BACKDROP_LUMINANCE ? BACKDROP_LUMINANCE / lum : 1;
+      const dim = total > 0 ? sum.map((v) => (v / total) * DIM) : [0, 0, 0];
+      const lum = 0.2126 * dim[0] + 0.7152 * dim[1] + 0.0722 * dim[2], rgb = dim.map((v) => v + (lum - v) * GREY), cap = lum > BACKDROP_LUMINANCE ? BACKDROP_LUMINANCE / lum : 1;
       out.push(`#${rgb.map((v) => Math.round(toSrgb(clamp(v * cap, 0, 1)) * 255).toString(16).padStart(2, '0')).join('')}`);
     }
   }
@@ -205,14 +205,36 @@ export function backdropFor(layout, colors) {
 }
 
 /**
+ * The luminance of the layout's see-through boxes (rectangles filled at half opacity or
+ * less, such as tiles) over a background of luminance `behind`, taken as grey
+ * (`tiles_over`). Boxes in the accent or secondary colour don't count.
+ * @param {any} layout @param {number} behind
+ */
+function tilesOver(layout, behind) {
+  const theme = themeOf(layout), grey = toSrgb(clamp(behind, 0, 1));
+  return (Array.isArray(layout?.elements) ? layout.elements : [])
+    .filter((e) => isObj(e) && e.type === 'rect' && e.fill != null && !['accent', 'secondary'].includes(roleOf(e.fill)?.role ?? ''))
+    .map((e) => parseHex(colorCss(e.fill, theme, '#00000000')))
+    .filter((c) => c && Math.round(c.alpha * 255) <= 128)
+    .map((c) => {
+      const x = /** @type {{ hex: string, alpha: number }} */ (c), a = Math.round(x.alpha * 255) / 255;
+      const [r, g, b] = [1, 3, 5].map((i) => toLinear(grey * (1 - a) + (parseInt(x.hex.slice(i, i + 2), 16) / 255) * a));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    });
+}
+
+/**
  * The lighting's colours as `layout` is drawn in them (`lit_colours`): readable on its
- * background, or on the lights where they are the background (`behind`, as drawn).
+ * background, or on the lights where they are the background (`behind`, as drawn), and
+ * on its see-through tiles.
  * @param {any} layout @param {Picked} picked @param {number} amount @param {string[] | null} [behind]
  * @returns {LitColours}
  */
 export function litColours(layout, picked, amount, behind = null) {
   const light = lightText(layout), own = backgroundLuminance(layout);
-  const back = (behind ?? []).reduce((n, c) => (light ? Math.max(n, luminance(c)) : Math.min(n, luminance(c))), own);
+  const pickOf = (/** @type {number} */ n, /** @type {number} */ v) => (light ? Math.max(n, v) : Math.min(n, v));
+  const lit = (behind ?? []).reduce((n, c) => pickOf(n, luminance(c)), own);
+  const back = tilesOver(layout, lit).reduce(pickOf, lit);
   return { accent: readable(picked.accent, back, light), secondary: readable(picked.secondary, back, light), amount: clamp(amount, 0, 1) };
 }
 
