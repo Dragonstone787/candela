@@ -294,20 +294,53 @@ fn value_color(v: &ValueText, value: Option<f64>) -> Rgba8 {
     }
 }
 
-/// `cells` stretched smooth over `width` × `height`: bicubic to a quarter of the size,
-/// then bilinear the rest of the way, which looks the same for a picture this soft and
-/// costs a fraction.
+/// `cells` (opaque) stretched smooth over `width` × `height`, in two passes of a cubic
+/// B-spline, which softens a little as it goes: the cells of the lights' picture don't
+/// show. Done by hand, as a pattern fill of the whole screen costs several times more.
 fn stretch(cells: &Pixmap, width: u32, height: u32) -> Option<Pixmap> {
-    let step = |from: &Pixmap, w: u32, h: u32, quality: FilterQuality| -> Option<Pixmap> {
-        let mut to = Pixmap::new(w, h)?;
-        let t = Transform::from_scale(w as f32 / from.width() as f32, h as f32 / from.height() as f32);
-        let shader = Pattern::new(from.as_ref(), SpreadMode::Pad, quality, 1.0, t);
-        let paint = Paint { shader, anti_alias: false, ..Default::default() };
-        to.fill_rect(Rect::from_xywh(0.0, 0.0, w as f32, h as f32)?, &paint, Transform::identity(), None);
-        Some(to)
+    let (cw, ch) = (cells.width() as usize, cells.height() as usize);
+    let (w, h) = (width as usize, height as usize);
+    // For each place along a side, the four cells around it and how much each counts.
+    let taps = |out: usize, cells: usize| -> Vec<([usize; 4], [f32; 4])> {
+        (0..out)
+            .map(|o| {
+                let x = (o as f32 + 0.5) * cells as f32 / out as f32 - 0.5;
+                let (i, t) = (x.floor(), x - x.floor());
+                let at = [-1.0, 0.0, 1.0, 2.0].map(|d: f32| (i + d).clamp(0.0, cells as f32 - 1.0) as usize);
+                let weights = [
+                    (1.0 - t).powi(3) / 6.0,
+                    (3.0 * t.powi(3) - 6.0 * t * t + 4.0) / 6.0,
+                    (-3.0 * t.powi(3) + 3.0 * t * t + 3.0 * t + 1.0) / 6.0,
+                    t.powi(3) / 6.0,
+                ];
+                (at, weights)
+            })
+            .collect()
     };
-    let middle = step(cells, (width / 4).max(cells.width()), (height / 4).max(cells.height()), FilterQuality::Bicubic)?;
-    step(&middle, width, height, FilterQuality::Bilinear)
+    let (across, down) = (taps(w, cw), taps(h, ch));
+    let src = cells.data();
+    // Each row of cells stretched across first.
+    let mut rows = vec![0f32; ch * w * 3];
+    for r in 0..ch {
+        for (x, (at, k)) in across.iter().enumerate() {
+            for c in 0..3 {
+                rows[(r * w + x) * 3 + c] = (0..4).map(|i| f32::from(src[(r * cw + at[i]) * 4 + c]) * k[i]).sum();
+            }
+        }
+    }
+    let mut out = Pixmap::new(width, height)?;
+    let data = out.data_mut();
+    for (y, (at, k)) in down.iter().enumerate() {
+        for x in 0..w {
+            let px = &mut data[(y * w + x) * 4..(y * w + x) * 4 + 4];
+            for c in 0..3 {
+                let v: f32 = (0..4).map(|i| rows[(at[i] * w + x) * 3 + c] * k[i]).sum();
+                px[c] = v.round().clamp(0.0, 255.0) as u8;
+            }
+            px[3] = 255;
+        }
+    }
+    Some(out)
 }
 
 fn read_value(values: &dyn Values, name: &str) -> Option<f64> {
