@@ -2,19 +2,32 @@
 //! leniently, as anything could have written it: what doesn't fit is left out.
 
 use super::{Game, MOST_GAMES, MOST_NAMES, Name, words};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::Value;
 
 const FORMAT: u32 = 1;
+/// The most its games take in the file, with room to spare below what is read back. Full
+/// lists of ordinary names take a third of it; only games that send the longest names
+/// there can be, in many games, come near.
+pub const MOST_BYTES: usize = 4 << 20;
 
-#[derive(Serialize)]
-struct File<'a> {
-    format: u32,
-    games: &'a [Game],
-}
-
+/// The file's text. What doesn't fit into [`MOST_BYTES`] is left out, whole games, those
+/// heard longest ago.
 pub(super) fn write(games: &[Game]) -> String {
-    serde_json::to_string(&File { format: FORMAT, games }).unwrap_or_default()
+    let texts: Vec<String> = games.iter().map(|g| serde_json::to_string(g).unwrap_or_default()).collect();
+    let mut latest: Vec<usize> = (0..games.len()).filter(|&i| !texts[i].is_empty()).collect();
+    latest.sort_by_key(|&i| std::cmp::Reverse(games[i].seen));
+    let mut room = MOST_BYTES;
+    latest.retain(|&i| {
+        let fits = texts[i].len() < room;
+        if fits {
+            room -= texts[i].len() + 1;
+        }
+        fits
+    });
+    latest.sort_unstable();
+    let kept: Vec<&str> = latest.into_iter().map(|i| texts[i].as_str()).collect();
+    format!("{{\"format\":{FORMAT},\"games\":[{}]}}", kept.join(","))
 }
 
 #[derive(Deserialize)]
@@ -114,5 +127,35 @@ mod tests {
         assert_eq!(names, [("FC6_Spotted", 3, None), ("FC6_Hp", 0, None)]);
         assert!(read("not json").is_empty());
         assert_eq!(read(&write(&games)).len(), 1);
+        assert_eq!(write(&[]), r#"{"format":1,"games":[]}"#);
+    }
+
+    #[test]
+    fn a_file_of_the_longest_names_keeps_the_games_heard_last_and_can_be_read_back() {
+        let name = |i: usize| Name {
+            // (A quotation mark takes two places in the file.)
+            name: format!("{i:0>4}{}", "\"".repeat(words::LONGEST_NAME - 4)),
+            kind: super::super::Kind::Value,
+            heard: u64::MAX,
+            range: Some([-1.0e-30, 1.0e30]),
+            last: u64::MAX,
+        };
+        let names: Vec<Name> = (0..MOST_NAMES).map(name).collect();
+        let game = |i: usize| Game {
+            maker: super::super::Maker::SteelSeries,
+            calls_itself: format!("GAME{i}"),
+            title: String::new(),
+            // The first was heard last.
+            seen: 1_000_000 - i as u64,
+            sends: Default::default(),
+            names: names.clone(),
+            live: None,
+        };
+        let games: Vec<Game> = (0..MOST_GAMES).map(game).collect();
+        let text = write(&games);
+        assert!(text.len() < MOST_BYTES + 100, "{} bytes", text.len());
+        let back = read(&text);
+        assert!(back.len() > 20 && back.len() < MOST_GAMES, "{} games", back.len());
+        assert!(back.iter().enumerate().all(|(i, g)| g.calls_itself == format!("GAME{i}")), "those heard last, in order");
     }
 }

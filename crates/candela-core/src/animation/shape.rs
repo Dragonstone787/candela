@@ -25,7 +25,7 @@ use super::FLASH_MS;
 use super::paint::Colors;
 use crate::Rgb;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 pub const MAX_KEYFRAMES: usize = 32;
 /// Smallest and largest width or height, in keys.
@@ -270,7 +270,24 @@ struct Read {
     same: Vec<usize>,
     /// For each form, how much of its box it fills.
     fill: Vec<f64>,
+    /// The shortest runs worked out last ([`Figure::shortest_run_ms`]), with what for.
+    runs: Mutex<Vec<(RunKey, f64)>>,
 }
+
+/// What the shortest run of a shape depends on besides its keyframes.
+#[derive(Clone, PartialEq)]
+struct RunKey {
+    colors: Vec<Rgb>,
+    softness: u64,
+    run_ms: u64,
+    trail_ms: u32,
+    edge: Edge,
+    end: End,
+}
+
+/// Most of them kept with the keyframes: a shape is used in one track, or in a few
+/// copies of it.
+const RUNS_KEPT: usize = 4;
 
 impl Keyframes {
     pub fn new(given: Vec<Keyframe>) -> Self {
@@ -279,7 +296,7 @@ impl Keyframes {
         let alike = |a: &Keyframe, b: &Keyframe| a.form == b.form && a.keys == b.keys && a.cells == b.cells;
         let same = (0..given.len()).map(|i| (0..=i).find(|&j| alike(&given[j], &given[i])).unwrap_or(i)).collect();
         let fill = forms.iter().map(fill_of).collect();
-        Keyframes(Arc::new(Read { given, forms, same, fill }))
+        Keyframes(Arc::new(Read { given, forms, same, fill, runs: Mutex::default() }))
     }
 
     pub fn given(&self) -> &[Keyframe] {
@@ -725,6 +742,20 @@ impl Figure {
         (pose.color, (cover * pose.opacity) as f32)
     }
 
+    /// How far from its middle it reaches on the way from keyframe `a` to `b`, in keys, and
+    /// what measuring one light takes then (see [`crate::animation::Room`]).
+    fn size_between(&self, a: usize, b: usize) -> (f64, u64) {
+        let read = &*self.keyframes.0;
+        let (ka, kb) = (&read.given[a], &read.given[b]);
+        // A curve that swings over goes up to as far again beyond the larger one.
+        let swings = matches!(ka.ease, Ease::Curve([_, y1, _, y2]) if !(0.0..=1.0).contains(&y1) || !(0.0..=1.0).contains(&y2));
+        let most = |p: f64, q: f64| p.max(q) + if swings { (p - q).abs() } else { 0.0 };
+        let (w, h) = (most(ka.w, kb.w), most(ka.h, kb.h));
+        let (fa, fb) = (read.forms[a].weight(), read.forms[b].weight());
+        let weight = if a == b || read.same[a] == read.same[b] { fa.max(fb) } else { fa + fb };
+        ((w * w + h * h).sqrt() / 2.0, weight)
+    }
+
     /// The pose laid into a picture where one key is `k` of it each way.
     pub fn lay<'a>(&'a self, pose: &'a Pose, k: [f64; 2]) -> Laid<'a> {
         let read = &*self.keyframes.0;
@@ -745,25 +776,74 @@ impl Figure {
     /// trail included as `trail` of a run: each such time the run must last another
     /// 334 ms. Sampled over a run, once for a track.
     pub fn flashes(&self, colors: &Colors, softness: f64, trail: f64) -> u32 {
+        if self.still() { 0 } else { Sampled::new(self, colors, softness).flashes(trail) }
+    }
+
+    /// The shortest a run may last for its flashes, in ms, when a run would last
+    /// `run_ms` as the track gives it. A trail keeps lights bright for longer when the
+    /// run is short, so it is counted at the longest the run may come to. Worked out once
+    /// and kept with the keyframes: the lights are laid again whenever a device comes.
+    pub fn shortest_run_ms(&self, colors: &Colors, softness: f64, run_ms: f64) -> f64 {
         if self.still() {
-            return 0;
+            return 0.0;
         }
-        const ACROSS: usize = 25;
-        let cells = ACROSS * ACROSS;
-        let steps = (8 * self.keyframes.len()).clamp(64, 256);
+        let key = RunKey {
+            colors: colors.0.to_vec(),
+            softness: softness.to_bits(),
+            run_ms: run_ms.to_bits(),
+            trail_ms: self.trail_ms,
+            edge: self.edge,
+            end: self.end,
+        };
+        let kept = || self.keyframes.0.runs.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, ms)) = kept().iter().find(|(k, _)| *k == key) {
+            return *ms;
+        }
+        let sampled = Sampled::new(self, colors, softness);
+        let first = sampled.flashes(0.0);
+        let ms = if self.trail_ms == 0 || first == 0 {
+            f64::from(first) * FLASH_MS
+        } else {
+            let longest = run_ms.max(f64::from(first) * FLASH_MS).max(1.0);
+            f64::from(sampled.flashes(f64::from(self.trail_ms) / longest)) * FLASH_MS
+        };
+        let mut kept = kept();
+        if kept.len() >= RUNS_KEPT {
+            kept.remove(0);
+        }
+        kept.push((key, ms));
+        ms
+    }
+}
+
+/// How bright a shape makes each place of a picture 6.25 keys high at moments spread
+/// evenly over one run, to count how often it flashes.
+struct Sampled {
+    /// For each moment, each place's light, 0 to 1.
+    light: Vec<Vec<f64>>,
+}
+
+impl Sampled {
+    const ACROSS: usize = 25;
+    const CELLS: usize = Self::ACROSS * Self::ACROSS;
+    /// A place this bright counts as lit.
+    const LIT: f64 = 0.1;
+
+    fn new(figure: &Figure, colors: &Colors, softness: f64) -> Self {
+        let steps = (8 * figure.keyframes.len()).clamp(64, 256);
         let k = [1.0 / KEYS_HIGH, 1.0 / KEYS_HIGH];
         let soft = softness.max(0.01);
-        let light: Vec<Vec<f64>> = (0..steps)
+        let light = (0..steps)
             .map(|j| {
-                let pose = self.pose(j as f64 / steps as f64, colors);
-                let laid = self.lay(&pose, k);
+                let pose = figure.pose(j as f64 / steps as f64, colors);
+                let laid = figure.lay(&pose, k);
                 let strength = luminance(pose.color) * pose.opacity;
-                (0..cells)
+                (0..Self::CELLS)
                     .map(|i| {
-                        let x = ((i % ACROSS) as f64 + 0.5) / ACROSS as f64 / k[0];
-                        let y = ((i / ACROSS) as f64 + 0.5) / ACROSS as f64 / k[1];
+                        let x = ((i % Self::ACROSS) as f64 + 0.5) / Self::ACROSS as f64 / k[0];
+                        let y = ((i / Self::ACROSS) as f64 + 0.5) / Self::ACROSS as f64 / k[1];
                         let d = laid.d(x, y);
-                        let cover = match self.edge {
+                        let cover = match figure.edge {
                             Edge::Whole => f64::from(u8::from(d < 0.0)),
                             Edge::Soft => (0.5 - d / soft).clamp(0.0, 1.0),
                         };
@@ -772,46 +852,43 @@ impl Figure {
                     .collect()
             })
             .collect();
-        // With a trail, what the shape left stays bright for a while.
+        Sampled { light }
+    }
+
+    /// See [`Figure::flashes`].
+    fn flashes(&self, trail: f64) -> u32 {
+        let (light, steps) = (&self.light, self.light.len());
+        // With a trail, what the shape left stays bright for a while: how much of its
+        // light is left each moment later.
         let back = (trail * steps as f64).ceil().min(steps as f64) as usize;
-        let lit: Vec<Vec<bool>> = (0..steps)
-            .map(|j| {
-                (0..cells)
-                    .map(|i| {
-                        let mut most = light[j][i];
-                        for b in 1..=back {
-                            let age = b as f64 / steps as f64 / trail;
-                            if age >= 1.0 {
-                                break;
-                            }
-                            let w = (1.0 - age) * (1.0 - age).sqrt();
-                            most = most.max(light[(j + steps - b) % steps][i] * w);
-                        }
-                        most >= 0.1
-                    })
-                    .collect()
-            })
+        let left: Vec<f64> = (1..=back)
+            .map(|b| b as f64 / steps as f64 / trail)
+            .take_while(|age| *age < 1.0)
+            .map(|age| (1.0 - age) * (1.0 - age).sqrt())
             .collect();
+        let mut lit = vec![false; steps * Self::CELLS];
+        for i in 0..Self::CELLS {
+            // Twice round: what was lit late in a run is still bright early in the next.
+            let mut until = 0;
+            for t in 0..2 * steps {
+                let now = light[t % steps][i];
+                if now >= Self::LIT {
+                    until = until.max(t + 1 + left.partition_point(|w| now * w >= Self::LIT));
+                }
+                if t < until {
+                    lit[t % steps * Self::CELLS + i] = true;
+                }
+            }
+        }
         let flash: Vec<bool> = (0..steps)
             .map(|j| {
-                let up = (0..cells).filter(|&i| lit[j][i] && !lit[(j + steps - 1) % steps][i]).count();
-                up * 4 >= cells
+                let (now, before) = (j * Self::CELLS, (j + steps - 1) % steps * Self::CELLS);
+                let up = (0..Self::CELLS).filter(|&i| lit[now + i] && !lit[before + i]).count();
+                up * 4 >= Self::CELLS
             })
             .collect();
         let begins = (0..steps).filter(|&j| flash[j] && !flash[(j + steps - 1) % steps]).count();
         if begins == 0 && flash[0] { steps as u32 } else { begins as u32 }
-    }
-
-    /// The shortest a run may last for its flashes, in ms, when a run would last
-    /// `run_ms` as the track gives it. A trail keeps lights bright for longer when the
-    /// run is short, so it is counted at the longest the run may come to.
-    pub fn shortest_run_ms(&self, colors: &Colors, softness: f64, run_ms: f64) -> f64 {
-        let first = self.flashes(colors, softness, 0.0);
-        if self.trail_ms == 0 || first == 0 {
-            return f64::from(first) * FLASH_MS;
-        }
-        let longest = run_ms.max(f64::from(first) * FLASH_MS).max(1.0);
-        f64::from(self.flashes(colors, softness, f64::from(self.trail_ms) / longest)) * FLASH_MS
     }
 }
 

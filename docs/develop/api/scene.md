@@ -141,6 +141,8 @@ the previous scene keeps running.
 | layers: the linked ones, and each device's or group's own | 64 |
 | reactions | 128 |
 | game effects, and the levels of each | 64, 16 |
+| tracks in the animations of all game effects and reactions together | 2048 |
+| shapes among those tracks | 256 |
 | devices with effects of their own, and ids in a layer's or reaction's `devices` | 128 |
 | groups with effects of their own | 16 |
 | palette stops, and an effect's `colors` | 64 |

@@ -1,7 +1,7 @@
 //! Effects from a game's values, every rule with time from outside.
 
 use super::*;
-use crate::animation::{Animation, Light, Lights, Motion, Place, Track};
+use crate::animation::{Animation, Light, Lights, Motion, Place, Room, Track};
 use crate::color::{Color, Rgb};
 use crate::device::DeviceKind;
 use crate::signals::Event;
@@ -83,8 +83,8 @@ fn bus(values: &[(&str, f32)]) -> SignalBus {
 fn look(fx: &mut GameEffects, now: f64, signals: &SignalBus) -> Vec<(f32, f32)> {
     fx.update(now, signals);
     let mut canvas = vec![Color::BLACK; 10];
-    fx.draw(now, &mut canvas, true);
-    fx.draw(now, &mut canvas, false);
+    fx.draw(now, &mut canvas, true, &mut Room::of(fx.loads(now)));
+    fx.draw(now, &mut canvas, false, &mut Room::of(fx.loads(now)));
     canvas.iter().map(|c| ((c.r * 100.0).round() / 100.0, (c.b * 100.0).round() / 100.0)).collect()
 }
 
@@ -335,9 +335,9 @@ fn effects_beneath_a_games_lighting_and_devices_without_game_effects_are_kept_ap
     assert!(fx.any_under());
     fx.update(0.0, &bus(&[("hp", 10.0)]));
     let mut canvas = vec![Color::BLACK; 10];
-    fx.draw(0.0, &mut canvas, false);
+    fx.draw(0.0, &mut canvas, false, &mut Room::of(fx.loads(0.0)));
     assert!(canvas.iter().all(|c| *c == Color::BLACK), "not in the pass over the game");
-    fx.draw(0.0, &mut canvas, true);
+    fx.draw(0.0, &mut canvas, true, &mut Room::of(fx.loads(0.0)));
     assert!(canvas[..5].iter().all(|c| c.r == 1.0) && canvas[5..].iter().all(|c| *c == Color::BLACK));
     assert!(fx.lights(0..5) && !fx.lights(5..10));
 }
@@ -485,7 +485,7 @@ fn eight_effects_of_four_tracks_on_a_thousand_lights_per_frame() {
         for f in 0..frames {
             let now = 10.0 + f64::from(f) / 60.0;
             fx.update(now, &bus);
-            fx.draw(now, &mut canvas, false);
+            fx.draw(now, &mut canvas, false, &mut Room::of(fx.loads(now)));
         }
         start.elapsed().as_secs_f64() * 1e6 / f64::from(frames)
     };

@@ -243,4 +243,73 @@ mod tests {
         assert!(!e.is_settled(), "fading out once the shield is down");
         assert_eq!(e.held_states().count(), 0);
     }
+
+    /// A scene of `effects` game effects that all show, each with `tracks` big stars that
+    /// move over the desk and drag a trail of three seconds, over a red one.
+    fn heavy(effects: usize, tracks: usize) -> SceneSpec {
+        let at = |i: usize| serde_json::json!({ "at": i as f32 / 7.0, "form": "star", "x": i as f32 / 7.0, "y": 0.5, "w": 20, "h": 6, "line": 1.5 });
+        let star = serde_json::json!({
+            "motion": "shape", "colors": ["#0000ff"], "runs": 50,
+            "shape": { "keyframes": (0..8).map(at).collect::<Vec<_>>(), "trail_ms": 3000 },
+        });
+        let when = serde_json::json!({ "type": "value", "signal": "mem.load" });
+        let effect = |id: String, tracks: Vec<serde_json::Value>| {
+            serde_json::json!({ "id": id, "when": when, "levels": [{ "from": 0, "animation": { "duration_ms": 20_000, "tracks": tracks } }] })
+        };
+        let mut all: Vec<_> = (0..effects).map(|i| effect(format!("e{i}"), vec![star.clone(); tracks])).collect();
+        all.push(effect("top".into(), vec![serde_json::json!({ "motion": "still", "colors": ["#ff0000"] })]));
+        serde_json::from_value(serde_json::json!({ "game_effects": all })).unwrap()
+    }
+
+    #[test]
+    fn a_scene_made_to_be_heavy_takes_no_longer_than_a_picture_may() {
+        let mut e = Engine::new();
+        let strips = (0..10).map(|i| device(&format!("s{i}"), DeviceKind::LedStrip, &[""; 100]));
+        e.set_devices(strips.collect());
+        let mut signals = SignalBus::new();
+        signals.set("mem.load", 50.0);
+        let frames = |e: &mut Engine| {
+            e.render(0.0, 0.016, &signals);
+            let start = std::time::Instant::now();
+            (1..6).for_each(|i| e.render(f64::from(i), 0.016, &signals));
+            start.elapsed() / 5
+        };
+        e.set_scene(heavy(1, 2)).unwrap();
+        frames(&mut e);
+        assert!(!e.is_crowded(), "two stars fit");
+        // 62 effects of 4 stars: 17 seconds a picture once. It takes 7 ms in a release
+        // build; the limit here leaves room for a debug build on a busy PC.
+        e.set_scene(heavy(62, 4)).unwrap();
+        let took = frames(&mut e);
+        assert!(e.is_crowded());
+        assert!(took < std::time::Duration::from_millis(1500), "{took:?} a picture");
+        assert!((0..10).all(|d| frame(&e, d) == [RED; 100]), "the topmost shows");
+        e.set_scene(SceneSpec::default()).unwrap();
+        frames(&mut e);
+        assert!(!e.is_crowded());
+    }
+
+    #[test]
+    fn a_scene_has_only_so_many_tracks_and_shapes_in_its_animations() {
+        use crate::scene::limits::{MAX_SHAPES, MAX_TRACKS};
+        assert_eq!(heavy(63, 4).check_limits(), Ok(()));
+        let e = heavy(40, 8).check_limits().unwrap_err();
+        assert!(40 * 8 > MAX_SHAPES && e.contains(&format!("{MAX_SHAPES}")) && e.contains("shapes"), "{e}");
+        // Plain tracks, in every level of an effect and in the reactions.
+        let scene = |levels: usize, rules: usize| {
+            let track = serde_json::json!({ "motion": "still", "colors": ["#ff0000"] });
+            let level = |i: usize| serde_json::json!({ "from": i, "animation": { "duration_ms": 1000, "tracks": vec![track.clone(); 8] } });
+            let levels: Vec<_> = (0..levels).map(level).collect();
+            let effect = |i: usize| serde_json::json!({ "id": format!("e{i}"), "when": { "type": "value", "signal": "mem.load" }, "levels": levels });
+            let mut s: SceneSpec = serde_json::from_value(serde_json::json!({ "game_effects": (0..64).map(effect).collect::<Vec<_>>() })).unwrap();
+            s.reactions = vec![rule(vec![still(RED)]); rules];
+            s
+        };
+        assert_eq!(MAX_TRACKS, 64 * 4 * 8);
+        assert_eq!(scene(4, 0).check_limits(), Ok(()));
+        for over in [scene(4, 1), scene(5, 0)] {
+            let e = over.check_limits().unwrap_err();
+            assert!(e.contains("2048") && e.contains("tracks"), "{e}");
+        }
+    }
 }

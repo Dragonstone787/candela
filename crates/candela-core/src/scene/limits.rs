@@ -41,6 +41,13 @@ pub const MAX_NAME: usize = 256;
 /// Most items in any other list a scene holds (one a later version adds).
 pub const MAX_ITEMS: usize = 4096;
 
+/// Most tracks in all animations of a scene's game effects and reactions together. Each is
+/// laid over every light when the devices or the scene change.
+pub const MAX_TRACKS: usize = 2048;
+/// Most shapes with keyframes among them: how often each flashes is worked out from
+/// hundreds of pictures of it, once.
+pub const MAX_SHAPES: usize = 256;
+
 /// Checks a whole scene; the error names the place.
 pub(super) fn scene(s: &SceneSpec) -> Result<(), String> {
     at_most(s.layers.len(), MAX_LAYERS, "layers")?;
@@ -57,7 +64,27 @@ pub(super) fn scene(s: &SceneSpec) -> Result<(), String> {
     for (i, r) in s.reactions.iter().enumerate() {
         reaction(r).map_err(|e| format!("reaction {} ({}): {e}", i + 1, short(&r.event)))?;
     }
-    crate::game_effects::validate(&s.game_effects)
+    crate::game_effects::validate(&s.game_effects)?;
+    animations(s)
+}
+
+/// Checks how much all the animations of a scene are together, and works out how often
+/// its shapes flash: that stays with them, so that it is done before the scene gets to the
+/// engine, whose lock the lights wait for.
+fn animations(s: &SceneSpec) -> Result<(), String> {
+    let all = || {
+        let reactions = s.reactions.iter().filter_map(|r| match &r.effect {
+            ReactionSpec::Animation(a) => Some(a),
+            _ => None,
+        });
+        s.game_effects.iter().flat_map(|e| &e.levels).filter_map(|l| l.animation.as_ref()).chain(reactions)
+    };
+    at_most(all().map(|a| a.tracks.len()).sum(), MAX_TRACKS, "tracks in its animations together")?;
+    at_most(all().flat_map(|a| &a.tracks).filter(|t| t.figure.is_some()).count(), MAX_SHAPES, "shapes in its animations together")?;
+    for a in all() {
+        a.plans();
+    }
+    Ok(())
 }
 
 /// Checks a device's or a group's own effects.

@@ -4,7 +4,7 @@
 use super::bar::{self, Laid};
 use super::levels::{State, level_of};
 use super::{GameEffect, Level, Play, When};
-use crate::animation::{Animation, Light, Lights, Place, Placed};
+use crate::animation::{Animation, Light, Lights, Load, Place, Placed, Room};
 use crate::color::{BlendMode, Color, Rgb, blend};
 use crate::layout::LedPoint;
 use crate::signals::{Event, SignalBus};
@@ -33,6 +33,11 @@ impl Laying {
         Laying { placed, bar }
     }
 
+    /// What drawing level `n`'s animation takes.
+    fn load(&self, n: usize) -> Option<Load> {
+        self.placed.get(n)?.as_ref().map(Placed::load)
+    }
+
     fn lights(&self) -> impl Iterator<Item = u32> + '_ {
         self.placed.iter().flatten().flat_map(|p| p.lights().iter().copied())
     }
@@ -49,6 +54,10 @@ impl Running {
         Running { spec, state: State::default(), laid: Laying::default() }
     }
 }
+
+/// The most places the canvas picture's effects are laid over at once, its points counted
+/// for each track: some 50 MB. What is beyond it isn't in that picture.
+const MOST_LAID: u64 = 2_000_000;
 
 /// How long a trial of a value lasts after the last call.
 pub const TRIAL_S: f64 = 10.0;
@@ -67,7 +76,8 @@ pub struct GameEffects {
     running: Vec<Running>,
     /// The same laid over the points of the canvas picture, while it is drawn: for the
     /// points of which generation (see [`crate::Engine::render_grid`]).
-    grid: Option<(u64, Vec<Laying>)>,
+    /// Only those that showed since are laid.
+    grid: Option<(u64, Vec<Option<Laying>>)>,
     /// When they were last brought up to date.
     now: f64,
     trial: Option<Trial>,
@@ -201,11 +211,16 @@ impl GameEffects {
         started
     }
 
+    /// What each picture the effects show at `now` takes (see [`Room`]).
+    pub fn loads(&self, now: f64) -> impl Iterator<Item = Load> + '_ {
+        self.all().flat_map(move |r| pictures(&r.spec, &r.state, now).into_iter().filter_map(|n| r.laid.load(n)))
+    }
+
     /// Draws the effects beneath a game's own lighting (`under`), or the others, over
-    /// `canvas` (the LEDs), later ones over earlier ones.
-    pub fn draw(&self, now: f64, canvas: &mut [Color], under: bool) {
+    /// `canvas` (the LEDs), later ones over earlier ones, as far as there is `room`.
+    pub fn draw(&self, now: f64, canvas: &mut [Color], under: bool, room: &mut Room) {
         for r in self.all().filter(|r| r.spec.under == under) {
-            draw_one(&r.spec, &r.state, &r.laid, now, canvas);
+            draw_one(&r.spec, &r.state, &r.laid, now, canvas, room);
         }
     }
 
@@ -219,6 +234,18 @@ impl GameEffects {
         }
         let count = self.all().count();
         if self.grid.as_ref().is_none_or(|(g, laid)| *g != generation || laid.len() != count) {
+            self.grid = Some((generation, std::iter::repeat_with(|| None).take(count).collect()));
+        }
+        let Some((_, mut laid)) = self.grid.take() else { return };
+        // Those that show are laid, the topmost first to have room; one that only ever
+        // waits for its event costs nothing.
+        let size = |r: &Running| {
+            let tracks: usize = r.spec.levels.iter().filter_map(|l| l.animation.as_ref()).map(|a| a.tracks.len()).sum();
+            Load { plain: (tracks * points.len()) as u64, moment: 0 }
+        };
+        let mut room = Room::within(MOST_LAID, self.all().filter(|r| r.state.shows()).map(size).sum());
+        let fits: Vec<bool> = self.all().map(|r| r.state.shows() && room.take(size(r)).is_some()).collect();
+        if fits.iter().zip(&laid).any(|(fits, laid)| *fits && laid.is_none()) {
             let lights: Vec<Light> = points
                 .iter()
                 .enumerate()
@@ -234,15 +261,22 @@ impl GameEffects {
                 })
                 .collect();
             let lights = Lights::new(&lights);
-            let laid = self.all().map(|r| Laying::new(&r.spec, &lights, &|_| true)).collect();
-            self.grid = Some((generation, laid));
-        }
-        let Some((_, laid)) = &self.grid else { return };
-        for under in [true, false] {
-            for (r, laid) in self.all().zip(laid).filter(|(r, _)| r.spec.under == under) {
-                draw_one(&r.spec, &r.state, laid, now, canvas);
+            for ((r, fits), laid) in self.all().zip(&fits).zip(&mut laid) {
+                if !fits {
+                    *laid = None;
+                } else if laid.is_none() {
+                    *laid = Some(Laying::new(&r.spec, &lights, &|_| true));
+                }
             }
         }
+        let shown = || self.all().zip(&laid).filter_map(|(r, laid)| Some((r, laid.as_ref()?)));
+        let mut room = Room::of(shown().flat_map(|(r, laid)| pictures(&r.spec, &r.state, now).into_iter().filter_map(|n| laid.load(n))));
+        for under in [true, false] {
+            for (r, laid) in shown().filter(|(r, _)| r.spec.under == under) {
+                draw_one(&r.spec, &r.state, laid, now, canvas, &mut room);
+            }
+        }
+        self.grid = Some((generation, laid));
     }
 
     /// Whether what the effects show changes from frame to frame while no value
@@ -268,34 +302,64 @@ impl GameEffects {
     }
 }
 
-/// Draws what effect `e` shows at `now` over `canvas`, where `laid` says.
-fn draw_one(e: &GameEffect, state: &State, laid: &Laying, now: f64, canvas: &mut [Color]) {
+/// The levels whose animations effect `e` shows at `now`, in the order they are drawn: one
+/// that shows twice is there twice.
+fn pictures(e: &GameEffect, state: &State, now: f64) -> Vec<usize> {
+    if !e.lasting() {
+        return state.shown.iter().filter(|s| s.strength(e, now).is_some()).map(|s| s.level).collect();
+    }
+    let Some((v, _)) = state.lasting(now) else { return Vec::new() };
+    if e.bar.is_some() {
+        return (0..e.levels.len()).collect();
+    }
+    blended(e, state, v).into_iter().filter(|(_, weight)| *weight > 0.0).map(|(n, _)| n).collect()
+}
+
+/// The level a lasting effect is in: once the value has gone, the one it was in.
+fn lasting_level(e: &GameEffect, state: &State, v: f32) -> Option<usize> {
+    if state.value.is_some() { state.level } else { level_of(&e.levels, v, None, 0.0) }
+}
+
+/// The two levels a blend mixes at `v`, with how much of each: by where the value is
+/// between them.
+fn blended(e: &GameEffect, state: &State, v: f32) -> Vec<(usize, f32)> {
+    let Some(n) = lasting_level(e, state, v) else { return Vec::new() };
+    let k = e.levels.get(n + 1).map_or(0.0, |next| {
+        let from = e.levels[n].from;
+        ((v - from) / (next.from - from)).clamp(0.0, 1.0)
+    });
+    vec![(n, 1.0 - k), (n + 1, k)]
+}
+
+/// Draws what effect `e` shows at `now` over `canvas`, where `laid` says, as far as there
+/// is `room`.
+fn draw_one(e: &GameEffect, state: &State, laid: &Laying, now: f64, canvas: &mut [Color], room: &mut Room) {
     if e.lasting() {
-        return draw_lasting(e, state, laid, now, canvas);
+        return draw_lasting(e, state, laid, now, canvas, room);
     }
     for s in &state.shown {
         let (Some(k), Some(level), Some(Some(placed))) = (s.strength(e, now), e.levels.get(s.level), laid.placed.get(s.level))
         else {
             continue;
         };
-        let Some(a) = &level.animation else { continue };
+        let (Some(a), Some(trail)) = (&level.animation, room.take(placed.load())) else { continue };
         let alpha = k * level.opacity();
-        a.draw_placed(placed, (now - s.start) * 1000.0, s.held, |i, c, cover| paint(canvas, i, c, cover * alpha));
+        a.draw_within(placed, (now - s.start) * 1000.0, s.held, trail, |i, c, cover| paint(canvas, i, c, cover * alpha));
     }
 }
 
 /// A bar or a blend: the pictures of the levels, all running from when the value came.
-fn draw_lasting(e: &GameEffect, state: &State, laid: &Laying, now: f64, canvas: &mut [Color]) {
+fn draw_lasting(e: &GameEffect, state: &State, laid: &Laying, now: f64, canvas: &mut [Color], room: &mut Room) {
     let Some((v, fade)) = state.lasting(now) else { return };
     let ms = (now - state.since) * 1000.0;
-    // Once the value has gone, the level it was in.
-    let level = if state.value.is_some() { state.level } else { level_of(&e.levels, v, None, 0.0) };
     if let (Some(b), Some(on_bar)) = (&e.bar, &laid.bar) {
+        let level = lasting_level(e, state, v);
         let filled = bar::filled(b, v);
         for (n, l) in e.levels.iter().enumerate() {
             let (Some(a), Some(Some(placed))) = (&l.animation, laid.placed.get(n)) else { continue };
+            let Some(trail) = room.take(placed.load()) else { continue };
             let alpha = l.opacity() * fade;
-            a.draw_placed(placed, ms, true, |i, c, cover| {
+            a.draw_within(placed, ms, true, trail, |i, c, cover| {
                 let Some((lit, place)) = on_bar.at(i, filled) else { return };
                 // Each light shows the level of the value it stands for, or with
                 // `whole` the level of the value now.
@@ -307,19 +371,14 @@ fn draw_lasting(e: &GameEffect, state: &State, laid: &Laying, now: f64, canvas: 
         }
         return;
     }
-    let Some(n) = level else { return };
-    // Mixed with the next level's picture by where the value is between them.
-    let k = e.levels.get(n + 1).map_or(0.0, |next| {
-        let from = e.levels[n].from;
-        ((v - from) / (next.from - from)).clamp(0.0, 1.0)
-    });
     // Each light's colour in linear light times its cover, and its cover.
     let mut mixed: HashMap<u32, [f32; 4]> = HashMap::new();
-    for (m, weight) in [(n, 1.0 - k), (n + 1, k)] {
+    for (m, weight) in blended(e, state, v) {
         let Some(l) = e.levels.get(m).filter(|_| weight > 0.0) else { continue };
         let (Some(a), Some(Some(placed))) = (&l.animation, laid.placed.get(m)) else { continue };
+        let Some(trail) = room.take(placed.load()) else { continue };
         let weight = weight * l.opacity();
-        a.draw_placed(placed, ms, true, |i, c, cover| {
+        a.draw_within(placed, ms, true, trail, |i, c, cover| {
             let (lin, a) = (Color::from_rgb8(c), cover * weight);
             let sum = mixed.entry(i).or_default();
             *sum = [sum[0] + lin.r * a, sum[1] + lin.g * a, sum[2] + lin.b * a, sum[3] + a];

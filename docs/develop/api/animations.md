@@ -190,6 +190,11 @@ A wrong shape is refused with 400, for example `track 1 (shape): its shape: keyf
 of 48 × 24 cells, is about 45 kB. Drawing eight shape tracks over 1000 lights takes about 0.5 ms a frame on a Ryzen 9
 7950X3D, about 4 ms with a trail, against 0.1 ms for eight waves.
 
+A frame has room for about 7 ms of game effects and reactions on that PC. The engine counts beforehand what those that
+show will take, from the lights they cover, their motion and the size of their shapes. When it's too much, trails get
+shorter first. If that isn't enough, the lowest ones are left out until the rest fits, and the topmost always shows. The
+service writes a line to its log when that starts. The presets stay far below it: the heaviest takes about 0.5 ms.
+
 ## Areas
 
 An area is a list of 1 to 16 parts. A light belongs to it when it is in any of them. Within a part, everything given

@@ -761,6 +761,40 @@ fn bad_sensor_parts_are_refused() {
     assert!(checked.refused.is_empty(), "{:?}", checked.refused);
 }
 
+/// The own animations, areas, looks and palettes are checked as their routes check them:
+/// one that couldn't run or has no name of its own refuses the lighting's part alone.
+#[test]
+fn bad_libraries_of_the_lighting_are_refused() {
+    let dir = scratch("lighting-libraries");
+    let built = file::build_from(&full(), &dir, &options(false)).unwrap();
+    let here = value(&empty());
+    let animation = |tracks: usize| json!({ "duration_ms": 1000, "tracks": vec![json!({ "motion": "still", "colors": ["#ff0000"] }); tracks] });
+    let own = |id: &str, tracks: usize| json!({ "id": id, "name": id, "animation": animation(tracks) });
+    let with = |key: &str, lib: &Value| {
+        imported(remade(built.bytes.clone(), |o| {
+            let mut v: Value = serde_json::from_slice(o.config()).unwrap();
+            v[key] = lib.clone();
+            o.files.insert("config.json".into(), serde_json::to_vec(&v).unwrap());
+        }))
+    };
+    let many: Vec<Value> = (0..300).map(|i| own(&format!("a{i}"), 1)).collect();
+    for (key, bad, says) in [
+        ("animation_library", json!({ "own": many, "areas": [] }), "animations: at most"),
+        ("animation_library", json!({ "own": [own("a", 1000)], "areas": [] }), "animations: the animation"),
+        ("animation_library", json!({ "own": [own("a", 1), own("a", 1)], "areas": [] }), "animations:"),
+        ("lighting_library", json!({ "looks": [{ "name": "", "scene": {} }], "palettes": [] }), "looks and palettes: a name needs"),
+        ("lighting_library", json!({ "looks": [], "palettes": [{ "name": "one", "stops": [] }] }), "looks and palettes: the palette"),
+    ] {
+        let checked = apply::check_parts(&here, &with(key, &bad), &Part::ALL);
+        assert_eq!(checked.refused.keys().copied().collect::<Vec<_>>(), [Part::Lighting], "{says}");
+        let e = &checked.refused[&Part::Lighting];
+        assert!(e.contains(says), "{e}");
+    }
+    let good = json!({ "own": [own("a", 1)], "areas": [] });
+    let checked = apply::check_parts(&here, &with("animation_library", &good), &Part::ALL);
+    assert!(checked.refused.is_empty(), "{:?}", checked.refused);
+}
+
 /// The graphics cards' names and order are checked as `PUT /api/sensors/cards`
 /// checks them (`sensor_parts::check_cards`); good ones come in.
 #[test]

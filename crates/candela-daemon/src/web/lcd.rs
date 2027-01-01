@@ -158,18 +158,30 @@ fn view(
     })
 }
 
-fn views(s: &AppState) -> Vec<Value> {
+/// What a screen shows of lights that copy the monitor is for this PC only, as those
+/// lights are (see `lcd/lighting.rs`): other computers get neither its colours nor its
+/// preview.
+fn for_others(snap: &mut LcdSnapshot) {
+    if snap.status.lighting.as_ref().is_some_and(|l| l.of_screen) {
+        snap.status.lighting = None;
+    }
+}
+
+fn views(s: &AppState, this_pc: bool) -> Vec<Value> {
     let saved = lock(&s.config).lcds.clone();
     let devices = s.screen_devices();
     let handed = s.hand_back.units();
     s.lcds
         .snapshot()
-        .iter()
-        .map(|snap| {
+        .into_iter()
+        .map(|mut snap| {
+            if !this_pc {
+                for_others(&mut snap);
+            }
             let handed_back =
                 crate::handback::view(&handed, crate::handback::Kind::Screen, &snap.id);
             view(
-                snap,
+                &snap,
                 &saved.get(&snap.id).cloned().unwrap_or_else(|| LcdSettings::first(&snap.id)),
                 devices.get(&snap.id),
                 handed_back,
@@ -178,8 +190,16 @@ fn views(s: &AppState) -> Vec<Value> {
         .collect()
 }
 
+/// One screen, for this PC.
 pub(super) fn one(s: &AppState, id: &str) -> ApiResult {
-    let snap = s.lcds.get(id).ok_or_else(|| not_found(id))?;
+    one_for(s, id, true)
+}
+
+fn one_for(s: &AppState, id: &str, this_pc: bool) -> ApiResult {
+    let mut snap = s.lcds.get(id).ok_or_else(|| not_found(id))?;
+    if !this_pc {
+        for_others(&mut snap);
+    }
     let saved = lock(&s.config).lcd(id);
     let devices = s.screen_devices();
     let handed_back =
@@ -188,13 +208,13 @@ pub(super) fn one(s: &AppState, id: &str) -> ApiResult {
 }
 
 /// `GET /api/lcds`
-pub(super) async fn list(State(s): St) -> Json<Value> {
-    Json(Value::Array(views(&s)))
+pub(super) async fn list(State(s): St, peer: Option<Peer>) -> Json<Value> {
+    Json(Value::Array(views(&s, from_this_pc(peer).is_ok())))
 }
 
 /// `GET /api/lcds/{id}`
-pub(super) async fn get_one(State(s): St, Path(id): Path<String>) -> ApiResult {
-    one(&s, &id)
+pub(super) async fn get_one(State(s): St, peer: Option<Peer>, Path(id): Path<String>) -> ApiResult {
+    one_for(&s, &id, from_this_pc(peer).is_ok())
 }
 
 /// Applies driver options one at a time and saves each accepted value (in the
@@ -282,9 +302,16 @@ const STALE_WAIT_STEPS: u32 = 50;
 
 /// `GET /api/lcds/{id}/preview`: the last picture as a JPEG. `ETag` is the picture's
 /// sequence number; `If-None-Match` with it answers 304 while it is unchanged. 204
-/// when there is no picture (the screen is off, or shows its own). Asking keeps a
-/// dashboard window drawn (see `lcd/window.rs`).
-pub(super) async fn preview(State(s): St, Path(id): Path<String>, headers: HeaderMap) -> Result<Response, ApiError> {
+/// when there is no picture (the screen is off, or shows its own), and to other computers
+/// while its colours come from lights that copy the monitor. Asking keeps a dashboard
+/// window drawn (see `lcd/window.rs`).
+pub(super) async fn preview(
+    State(s): St,
+    peer: Option<Peer>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let this_pc = from_this_pc(peer).is_ok();
     let store = s.lcds.watch(&id).ok_or_else(|| not_found(&id))?;
     // A dashboard window nobody watched still holds the picture from before: wait
     // (briefly) for the worker it just woke to draw the current one.
@@ -295,7 +322,7 @@ pub(super) async fn preview(State(s): St, Path(id): Path<String>, headers: Heade
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let none = || (StatusCode::NO_CONTENT, [(header::CACHE_CONTROL, "no-cache")]).into_response();
-    let Some(seq) = store.seq() else {
+    let Some(seq) = store.seq().filter(|_| this_pc || !store.is_of_screen()) else {
         return Ok(none());
     };
     let etag = format!("\"{seq}\"");
@@ -306,7 +333,7 @@ pub(super) async fn preview(State(s): St, Path(id): Path<String>, headers: Heade
     if matches {
         return Ok((StatusCode::NOT_MODIFIED, [(header::ETAG, etag), (header::CACHE_CONTROL, "no-cache".into())]).into_response());
     }
-    let Some((seq, jpeg)) = blocking(move || store.jpeg()).await? else {
+    let Some((seq, jpeg)) = blocking(move || store.jpeg(this_pc)).await? else {
         return Ok(none());
     };
     Ok((

@@ -16,6 +16,10 @@
 //! While graphics card and memory lighting holds still in a game
 //! (`game_hold.rs`), a screen taking its colours from such a device keeps the
 //! colours it had, as the lights do.
+//!
+//! Lights that copy the monitor ([`Lights::of_screen`]) colour the screen like any
+//! others, but what is made from them stays on this PC: other computers get neither the
+//! picture's preview nor the colours in its status, just as they get those lights dark.
 
 use super::LcdEnv;
 use crate::state::{AppState, lock};
@@ -117,6 +121,9 @@ pub struct Lights {
     /// The lighting is off (the brightness at zero, the device's own too): nothing of
     /// it shows.
     pub dark: bool,
+    /// Some of them show what is on the monitor (a layer that copies the screen): what is
+    /// made from them is for this PC only, as the lights themselves are.
+    pub of_screen: bool,
     /// Bumped only when the lights changed.
     pub seq: u64,
 }
@@ -212,6 +219,7 @@ impl LightingTap {
             wants.iter().map(|(screen, w)| (screen.clone(), w.from.clone())).collect()
         };
         let owners = lock(&self.owners).clone();
+        let copied = engine.screen_leds();
         let here = |id: &str| engine.devices().iter().position(|d| d.id == id);
         let resolve = |screen: &str, from: &str| -> Source {
             let own = || owners.get(screen).filter(|id| here(id).is_some()).map_or(Source::All, |id| Source::Device(id.clone()));
@@ -237,11 +245,12 @@ impl LightingTap {
                         Some(old) if holds => Arc::clone(old),
                         _ => {
                             let (lights, dark) = lights_of(engine, &source, flat);
+                            let of_screen = copied.as_ref().is_some_and(|lit| shows_screen(engine, &source, lit));
                             match old {
-                                Some(old) if old.lights == lights && old.dark == dark => Arc::clone(old),
+                                Some(old) if old.lights == lights && old.dark == dark && old.of_screen == of_screen => Arc::clone(old),
                                 _ => {
                                     let seq = self.seq.fetch_add(1, Ordering::Relaxed) + 1;
-                                    Arc::new(Lights { source: source.clone(), lights, dark, seq })
+                                    Arc::new(Lights { source: source.clone(), lights, dark, of_screen, seq })
                                 }
                             }
                         }
@@ -295,6 +304,15 @@ fn lights_of(engine: &Engine, source: &Source, flat: &dyn Fn(usize) -> Option<Rg
     (out, off || lit_devices == 0)
 }
 
+/// Whether any LED of `source` is among those a layer that copies the monitor lights
+/// (`lit`, see [`Engine::screen_leds`]).
+fn shows_screen(engine: &Engine, source: &Source, lit: &[bool]) -> bool {
+    (0..engine.devices().len())
+        .filter(|&i| matches!(source, Source::All) || engine.devices()[i].id == source.name())
+        .filter_map(|i| engine.led_range(i))
+        .any(|range| lit.get(range).is_some_and(|l| l.contains(&true)))
+}
+
 /// Takes the lights for the screens that want them, after the render loop drew a
 /// frame: cheap when none does, and at most every [`EVERY`].
 pub fn sample(state: &AppState, engine: &Engine, flat: &dyn Fn(usize) -> Option<Rgb>, now: Instant) {
@@ -325,6 +343,9 @@ pub struct LitNow {
     /// `#rrggbb` each.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop: Option<BackdropView>,
+    /// Made from lights that show what is on the monitor: other computers don't get it.
+    #[serde(skip)]
+    pub of_screen: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -352,7 +373,17 @@ pub(super) struct ScreenLighting {
     /// The lights come from somewhere else now (for the status, even when they look
     /// the same).
     moved: bool,
+    /// The lights last heard show what is on the monitor, and until when colours from such
+    /// lights are still in what shows (they glide, see [`TRACE`]).
+    from_screen: bool,
+    trace_until: Duration,
+    /// What shows now is made from such lights.
+    of_screen: bool,
 }
+
+/// The colours the lights had are out of the screen's this long after the lights changed:
+/// a dozen times what the glide takes for most of the way.
+const TRACE: Duration = Duration::from_secs(1);
 
 /// The colours a screen was last given, when, and the setting and size they were made for.
 struct Shown {
@@ -392,6 +423,7 @@ impl ScreenLighting {
             && self.seq != Some(lights.seq)
         {
             self.seq = Some(lights.seq);
+            self.from_screen = lights.of_screen;
             if self.source.as_ref() != Some(&lights.source) {
                 self.source = Some(lights.source.clone());
                 self.moved = true;
@@ -413,7 +445,15 @@ impl ScreenLighting {
             self.backdrop = Some((size, Backdrop { cols, rows, rgb: backdrop(&heard.lights, cols, rows) }));
         }
         self.follow.step(t);
-        let (accent, secondary, amount) = self.follow.shown()?;
+        if self.from_screen {
+            self.trace_until = t + TRACE;
+        }
+        let of_screen = t < self.trace_until || self.heard.as_ref().is_some_and(|h| h.of_screen);
+        let shown = self.follow.shown();
+        let of_screen = of_screen && shown.is_some();
+        self.moved |= self.of_screen != of_screen;
+        self.of_screen = of_screen;
+        let (accent, secondary, amount) = shown?;
         let backdrop = self.backdrop.as_ref().map(|(_, b)| b.clone());
         Some(Lighting { accent, secondary, amount, backdrop })
     }
@@ -421,6 +461,11 @@ impl ScreenLighting {
     /// Whether the lights came from somewhere else since the last time asked.
     pub(super) fn moved(&mut self) -> bool {
         std::mem::take(&mut self.moved)
+    }
+
+    /// Whether what shows is made from lights that show what is on the monitor.
+    pub(super) fn of_screen(&self) -> bool {
+        self.wanted && self.of_screen
     }
 
     /// What the status says of it, with the colours as `renderer` draws them: `None`
@@ -439,6 +484,7 @@ impl ScreenLighting {
             secondary: lit.secondary.to_hex(),
             amount: (lit.amount * 100.0).round() / 100.0,
             backdrop,
+            of_screen: self.of_screen,
         })
     }
 }

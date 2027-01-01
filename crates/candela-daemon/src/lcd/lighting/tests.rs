@@ -231,3 +231,60 @@ fn many_lights_are_thinned_out_evenly() {
     assert!(!dark);
     assert!(lights.len() <= MAX_LIGHTS && lights.len() > MAX_LIGHTS / 2, "{}", lights.len());
 }
+
+/// `engine` with a layer over `strip` that copies the monitor, which is white.
+fn copying(mut e: Engine) -> Engine {
+    let mut s = scene(red());
+    s.layers.push(serde_json::from_value(json!({ "devices": ["strip"], "effect": { "type": "screen_ambience", "smoothing_ms": 0, "unmapped": "canvas" } })).unwrap());
+    e.set_scene(s).unwrap();
+    let white = candela_core::screen::ScreenFrame::new(0, 1, 4, 4, vec![[1.0; 3]; 16]);
+    e.set_screen_frame(Some(Arc::new(white)));
+    e.render(0.1, 0.016, &Default::default());
+    e
+}
+
+#[test]
+fn lights_that_copy_the_monitor_are_marked() {
+    let mut e = copying(engine(red()));
+    let tap = tap();
+    let now = Instant::now();
+    tap.want("lcd", "strip", now);
+    tap.want("other", "cooler", now);
+    tap.want("third", "all", now);
+    tap.take(&e, NONE, &[], now);
+    let of_screen = |screen: &str, from: &str| tap.want(screen, from, now).unwrap().of_screen;
+    assert!(of_screen("lcd", "strip") && of_screen("third", "all"));
+    assert!(!of_screen("other", "cooler"), "its lights show none of it");
+    // The same lights from a layer of its own: nothing but the mark changes.
+    let seq = tap.want("lcd", "strip", now).unwrap().seq;
+    let white = scene(json!({ "type": "solid", "color": "#ffffff" }));
+    e.set_scene(white).unwrap();
+    e.render(0.2, 0.016, &Default::default());
+    tap.take(&e, NONE, &[], now);
+    let after = tap.want("lcd", "strip", now).unwrap();
+    assert!(!after.of_screen && after.seq != seq);
+}
+
+#[test]
+fn a_screen_shows_the_monitors_colours_a_moment_after_the_lights_changed() {
+    let env = crate::lcd::testing::env();
+    let setting = LcdLighting { from: "strip".into(), background: true };
+    let (now, size) = (Instant::now(), (480, 480));
+    let mut lit = ScreenLighting::default();
+    let at = |lit: &mut ScreenLighting, ms: u64| lit.at(&env, "lcd", Some(&setting), size, now, Duration::from_millis(ms));
+    assert!(at(&mut lit, 0).is_none() && !lit.of_screen(), "no lights yet");
+    let mut e = copying(engine(red()));
+    env.lighting.take(&e, NONE, &[], now);
+    assert!(at(&mut lit, 100).is_some() && lit.of_screen());
+    assert!(at(&mut lit, 5000).is_some() && lit.of_screen(), "as long as they do");
+    e.set_scene(scene(red())).unwrap();
+    e.render(0.3, 0.016, &Default::default());
+    env.lighting.take(&e, NONE, &[], now);
+    assert!(at(&mut lit, 5100).is_some() && lit.of_screen(), "the glide still has them");
+    assert!(at(&mut lit, 6200).is_some() && !lit.of_screen(), "gone");
+    // Dark while it copies the monitor: the background is kept, and so is the mark.
+    env.lighting.take(&copying(engine(red())), NONE, &[], now);
+    assert!(at(&mut lit, 6300).is_some() && lit.of_screen());
+    lit.at(&env, "lcd", None, size, now, Duration::from_millis(6400));
+    assert!(!lit.of_screen(), "its own colours");
+}

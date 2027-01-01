@@ -97,7 +97,7 @@ impl Desk {
 /// The lights `figure` lights `runs` runs in, with how much.
 fn lit(stage: &Stage, figure: &Figure, runs: f64) -> Vec<(u32, f32)> {
     let mut out = Vec::new();
-    stage.draw(figure, &Colors(&COLORS), 0.5, runs, &|_| None, |j, _, v| out.push((j, v)));
+    stage.draw(figure, &Colors(&COLORS), 0.5, runs, &|_| None, 16, |j, _, v| out.push((j, v)));
     out
 }
 
@@ -839,7 +839,7 @@ fn fixture_cases() -> Vec<(String, serde_json::Value, bool)> {
     cases.push(one("flashing, held back", 1000, json!({ "motion": "shape", "colors": ["#ffffff"], "runs": 10.0, "shape": { "keyframes": blink } }), true));
     let zigzag: Vec<serde_json::Value> = (0..6)
         .map(|i| kf(f64::from(i) / 5.0, if i % 2 == 0 { "diamond" } else { "arrow" }, 0.1 + 0.16 * f64::from(i), if i % 2 == 0 { 0.3 } else { 0.7 }, 2.0, 2.0,
-            json!({ "turn": f64::from(i) * 20.0, "color": 1 + i % 3 })))
+            json!({ "turn": f64::from(i) * 20.0, "color": (1 + i % 3) })))
         .collect();
     cases.push(one("many keyframes", 3000, shape(zigzag, none.clone()), true));
     cases.push(("two shapes added".into(), json!({ "duration_ms": 1500, "tracks": [
@@ -891,4 +891,98 @@ fn the_websites_drawing_of_shapes_has_its_worked_examples() {
         std::fs::write(&path, &text).unwrap();
     }
     assert_eq!(std::fs::read_to_string(&path).unwrap_or_default(), text, "UPDATE_GOLDEN=1 writes it again");
+}
+
+/// How often a shape flashes, counted place by place and moment by moment as the website
+/// does it: what the quick way must come to.
+fn flashes_one_by_one(f: &Figure, colors: &Colors, softness: f64, trail: f64) -> u32 {
+    const ACROSS: usize = 25;
+    let cells = ACROSS * ACROSS;
+    let light = Sampled::new(f, colors, softness).light;
+    let steps = light.len();
+    let back = (trail * steps as f64).ceil().min(steps as f64) as usize;
+    let lit = |j: usize, i: usize| {
+        let mut most = light[j][i];
+        for b in 1..=back {
+            let age = b as f64 / steps as f64 / trail;
+            if age >= 1.0 {
+                break;
+            }
+            most = most.max(light[(j + steps - b) % steps][i] * ((1.0 - age) * (1.0 - age).sqrt()));
+        }
+        most >= 0.1
+    };
+    let flash: Vec<bool> = (0..steps).map(|j| (0..cells).filter(|&i| lit(j, i) && !lit((j + steps - 1) % steps, i)).count() * 4 >= cells).collect();
+    let begins = (0..steps).filter(|&j| flash[j] && !flash[(j + steps - 1) % steps]).count();
+    if begins == 0 && flash[0] { steps as u32 } else { begins as u32 }
+}
+
+#[test]
+fn flashes_are_counted_the_quick_way_as_one_by_one() {
+    let (mut some, mut many) = (0, 0);
+    for (n, size, edge, end) in [(3, 6.0, "whole", "again"), (6, 9.0, "soft", "round"), (9, 12.0, "whole", "back"), (4, 30.0, "soft", "again")] {
+        let kf: Vec<serde_json::Value> = (0..n)
+            .map(|i| {
+                let k = f64::from(i);
+                json!({ "at": k / f64::from(n - 1), "form": (["star", "circle", "heart"][i as usize % 3]), "x": (k * 0.37) % 1.0, "y": (k * 0.61) % 1.0,
+                    "w": size, "h": size * 0.7, "opacity": ([1.0, 0.2, 0.0][i as usize % 3]), "ease": "hold", "color": (1 + i % 3) })
+            })
+            .collect();
+        let f: Figure = serde_json::from_value(json!({ "keyframes": kf, "edge": edge, "end": end })).unwrap();
+        for trail in [0.0, 0.03, 0.2, 0.77, 1.0, 3.0] {
+            let want = flashes_one_by_one(&f, &Colors(&COLORS), 0.5, trail);
+            assert_eq!(f.flashes(&Colors(&COLORS), 0.5, trail), want, "{n} keyframes, trail {trail}");
+            some += u32::from(want > 0);
+            many = many.max(want);
+        }
+    }
+    assert!(some > 4 && many > 1, "shapes that flash were among them: {some}, {many}");
+}
+
+#[test]
+fn the_shortest_run_is_worked_out_once_for_what_it_depends_on() {
+    let mut f = travelling();
+    f.trail_ms = 500;
+    let (a, b) = (Colors(&COLORS), Colors(&COLORS[..1]));
+    let asked = [(&a, 0.5, 900.0), (&b, 0.5, 900.0), (&a, 0.2, 900.0), (&a, 0.5, 4000.0), (&a, 0.5, 700.0), (&a, 0.5, 900.0)];
+    for (colors, softness, run) in asked {
+        let again = Figure { keyframes: Keyframes::new(f.keyframes.given().to_vec()), ..f.clone() };
+        assert_eq!(f.shortest_run_ms(colors, softness, run), again.shortest_run_ms(colors, softness, run));
+    }
+    assert_eq!(f.keyframes.0.runs.lock().unwrap().len(), RUNS_KEPT, "no more than that are kept");
+    let clone = f.clone();
+    clone.shortest_run_ms(&a, 0.5, 900.0);
+    assert_eq!(f.keyframes.0.runs.lock().unwrap().len(), RUNS_KEPT, "shared with a clone, not added again");
+}
+
+#[test]
+fn what_a_shape_takes_to_draw_grows_with_its_size_its_form_and_its_trail() {
+    let lights = thousand();
+    let l = Lights::new(&lights);
+    let load = |form: &str, size: f64, trail: u32| {
+        let kf = |at: f64, x: f64| json!({ "at": at, "form": form, "x": x, "y": 0.5, "w": size, "h": size });
+        let t: Track = serde_json::from_value(json!({ "motion": "shape", "shape": { "keyframes": [kf(0.0, 0.1), kf(1.0, 0.9)], "trail_ms": trail } })).unwrap();
+        crate::animation::Placed::new(&Animation::of(1000, t), &l, |_| true).load()
+    };
+    let (small, large) = (load("star", 1.0, 0), load("star", 40.0, 0));
+    assert!(small.plain * 8 < large.plain, "{small:?}, {large:?}");
+    assert_eq!(large, crate::animation::Load { plain: 18_000, moment: 0 }, "every light");
+    assert!(load("circle", 40.0, 0).plain * 4 < large.plain);
+    assert_eq!(load("star", 40.0, 700), crate::animation::Load { plain: 18_000, moment: 9000 });
+}
+
+#[test]
+fn a_shape_with_less_room_has_a_trail_of_fewer_moments() {
+    let lights = keyboard(&keychron_keys(Layout::Ansi));
+    let l = Lights::new(&lights);
+    let mut t = Track::new(Motion::Shape);
+    t.figure = Some(Figure { trail_ms: 900, ..travelling() });
+    let a = Animation::of(1000, t);
+    let placed = crate::animation::Placed::new(&a, &l, |_| true);
+    let lit = |trail: usize| {
+        let mut n = 0;
+        a.draw_within(&placed, 700.0, false, trail, |_, _, _| n += 1);
+        n
+    };
+    assert!(lit(0) < lit(4) && lit(4) <= lit(16), "{} {} {}", lit(0), lit(4), lit(16));
 }

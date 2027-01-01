@@ -119,11 +119,18 @@ fn rubbish_and_thousands_of_names_do_not_fill_the_register() {
 fn the_file_keeps_what_was_heard_and_is_written_only_after_a_change() {
     let reg = MakerGames::new();
     let t = Instant::now();
-    assert_eq!(reg.to_file(), None);
+    assert_eq!(reg.to_file(true), None);
     reg.hear(&far_cry(), &Said::Event("FC6_Spotted", None), t);
     reg.hear(&far_cry(), &Said::Declared("FC6_Health", Kind::Value, Some([0.0, 200.0])), t);
-    let text = reg.to_file().expect("something new");
-    assert_eq!(reg.to_file(), None, "once");
+    let text = reg.to_file(false).expect("something new");
+    assert_eq!(reg.to_file(true), None, "once");
+    // Heard again: only for the file now and then.
+    reg.hear(&far_cry(), &Said::Event("FC6_Spotted", None), t);
+    assert_eq!(reg.to_file(false), None);
+    assert!(reg.to_file(true).expect("its count").contains("\"heard\":2"));
+    assert_eq!(reg.to_file(true), None, "once");
+    reg.hear(&far_cry(), &Said::Event("FC6_Death", None), t);
+    assert!(reg.to_file(false).is_some(), "a new name");
     let again = MakerGames::new();
     again.read_file(&text);
     let names = again.names("icue_farcry6").unwrap();

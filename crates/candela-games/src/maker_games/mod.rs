@@ -239,8 +239,10 @@ struct Inner {
     waiting: Vec<(String, Event)>,
     /// Games whose values must leave the bus.
     gone: Vec<String>,
-    /// Something kept changed since the file was last written.
+    /// Something kept is new since the file was last written: a game, a name, a range.
     dirty: bool,
+    /// Something was heard again: only how often and when changed.
+    counted: bool,
     /// Something waits for the service.
     news: bool,
 }
@@ -284,11 +286,11 @@ impl MakerGames {
             return;
         };
         let taken = &|full: &str| self.taken.takes(full);
-        let Inner { games, waiting, dirty, .. } = &mut *inner;
+        let Inner { games, waiting, dirty, counted, .. } = &mut *inner;
         let game = &mut games[at];
         let stamp = seconds(clock);
-        // Seen again within the same minute is no news for the file.
-        *dirty |= game.seen / 60 != stamp / 60 || game.live.is_none();
+        *dirty |= game.live.is_none();
+        *counted = true;
         game.seen = stamp;
         if let Some(title) = words::checked(who.title, words::LONGEST_GAME) {
             *dirty |= game.title != title;
@@ -300,12 +302,14 @@ impl MakerGames {
         match *said {
             Said::Event(name, value) => {
                 if let Some(n) = name_in(game, &id, name, Kind::Event, taken, stamp) {
+                    *dirty |= game.names[n].heard == 1;
                     event = Some((n, value.filter(|v| v.is_finite())));
                 }
                 game.sends = game.sends.max(Sends::Names);
             }
             Said::State(name) => {
                 if let Some(n) = name_in(game, &id, name, Kind::State, taken, stamp) {
+                    *dirty |= game.names[n].heard == 1;
                     let full = full_name(&id, &game.names[n].name).unwrap_or_default();
                     let live = game.live.get_or_insert_with(Live::default);
                     if live.values.insert(full, 1.0) != Some(1.0) {
@@ -334,6 +338,7 @@ impl MakerGames {
             }
             Said::Value(name, value) if value.is_finite() => {
                 if let Some(n) = name_in(game, &id, name, Kind::Value, taken, stamp) {
+                    *dirty |= game.names[n].heard == 1;
                     let full = full_name(&id, &game.names[n].name).unwrap_or_default();
                     game.live.get_or_insert_with(Live::default).values.insert(full, value);
                 }
@@ -343,6 +348,7 @@ impl MakerGames {
             Said::Declared(name, kind, range) => {
                 let had = game.names.len();
                 if let Some(n) = name_in(game, &id, name, kind, taken, stamp) {
+                    *dirty |= game.names[n].heard == 1;
                     // Announcing is no hearing.
                     if game.names.len() > had {
                         game.names[n].heard = 0;
@@ -357,7 +363,6 @@ impl MakerGames {
                 game.sends = Sends::Colours;
             }
         }
-        *dirty |= matches!(said, Said::Event(..) | Said::State(_) | Said::Value(..) | Said::Declared(..));
         if let Some((n, value)) = event {
             let name = game.names[n].name.clone();
             let full = full_name(&id, &name).unwrap_or_default();
@@ -461,13 +466,18 @@ impl MakerGames {
         Arc::clone(&self.taken)
     }
 
-    /// The text of the register's file, if anything kept changed since the last call.
-    pub fn to_file(&self) -> Option<String> {
+    /// The text of the register's file, if anything in it is new since the last call; with
+    /// `counts` also if only something was heard again.
+    pub fn to_file(&self, counts: bool) -> Option<String> {
         let mut inner = self.lock();
-        if !std::mem::take(&mut inner.dirty) {
+        if !(inner.dirty || counts && inner.counted) {
             return None;
         }
-        Some(kept::write(&inner.games))
+        (inner.dirty, inner.counted) = (false, false);
+        let games = inner.games.clone();
+        // Written outside the lock: a game waiting for its answer doesn't wait for it.
+        drop(inner);
+        Some(kept::write(&games))
     }
 
     /// Takes the games of the file of an earlier run. What can't be read is left out;

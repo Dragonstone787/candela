@@ -398,6 +398,8 @@ Some of these have an exception, or a reason to know:
   them `null` for the volume and the song (see [Quick control](quick-control.md)).
 - `GET /api/displays/brightness` gives other computers what is known, without asking the monitors.
 - `GET /api/audio/devices` answers other computers without apps, levels or measuring inputs.
+- `GET /api/lcds` and a screen's preview leave out, for other computers, colours that come from lights copying the
+  monitor (see [LCD screens](lcd-screens.md)).
 - `GET /api/profiles`, the live status, the rules in `GET /api/settings`, `GET /api/history/events` and a profile's
   export don't tell other computers that a rule waits for the microphone, a full-screen game or a device (see
   [Profiles](profiles.md)).

@@ -1432,10 +1432,10 @@ const READS: &[(&str, Reads)] = &[
     ("/api/lcd/presets", Paired),
     ("/api/lcd/themes", Paired),
     ("/api/lcd/windows", Paired),
-    ("/api/lcds", Paired),
-    ("/api/lcds/{id}", Paired),
+    ("/api/lcds", Less), // colours that copy the monitor
+    ("/api/lcds/{id}", Less),
     ("/api/lcds/{id}/hand_back", Paired),
-    ("/api/lcds/{id}/preview", Paired),
+    ("/api/lcds/{id}/preview", Less),
     ("/api/licences/{which}", Paired),
     ("/api/lighting/animations", Paired),
     ("/api/lighting/import", Here),

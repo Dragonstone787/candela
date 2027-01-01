@@ -523,6 +523,8 @@ fn run(state: Arc<AppState>) {
     let mut canvas = views::Pictures::default();
     let mut offers = CycleOffers::default();
     let mut stills = StillFrames::default();
+    // The last picture had no room for all its game effects and reactions.
+    let mut crowded = false;
     let mut cycle_posts: Vec<(u64, Result<candela_core::LightCycle, String>)> = Vec::new();
     // The fastest device's rate, looked at again once a second (with the devices'
     // changes, see below): a device that comes or goes moves the rate within it.
@@ -611,6 +613,14 @@ fn run(state: Arc<AppState>) {
             // The lighting of the game in charge, if any.
             engine.set_chroma(state.chroma.current_frame());
             engine.render(t, dt, &signals);
+            if engine.is_crowded() != crowded {
+                crowded = !crowded;
+                if crowded {
+                    tracing::info!("more game effects and reactions show at once than one picture has room for: trails are shorter, the lowest may be left out");
+                } else {
+                    tracing::debug!("the game effects and reactions fit into a picture again");
+                }
+            }
             // Each engine device's key in the device manager: a frame finds its
             // device by it wherever a scan has moved it in the list meanwhile.
             let map = lock(&state.engine_keys).clone();

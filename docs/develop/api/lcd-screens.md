@@ -132,7 +132,8 @@ last one:
     `null` while it shows its layout's own colours: the setting is off, the lights haven't come yet or they are off.
     `from` is whose lights they are, as found on this PC (`"all"` or a device's id). `accent` and `secondary` are the
     two colours, already made readable on the layout's background. `amount` is how much of them shows, from 0 (the
-    layout's own colours) to 1. A layout's theme colours are mixed toward them by that much. With the lights as the
+    layout's own colours) to 1. A layout's theme colours are mixed toward them by that much. Other computers get `null`
+    while the lights copy the monitor. With the lights as the
     background, `backdrop` has them as a small picture: `{"cols": 24, "rows": 24, "colors": ["#1a0604", …]}`, row by
     row from the top. A layout with dark texts draws these cells lightened (to 70 % of the way to white), and one with
     a picture as its background doesn't draw them.
@@ -222,6 +223,9 @@ configuration file and handed to the screen's thread, which applies them on its 
     nothing more: the screen draws a new picture only when its colours change visibly, and never faster than its
     `fps` or about 15 times a second. While graphics card and memory lighting holds still in a game, a screen following such a device keeps its
     colours as well.
+  - Lights that copy the monitor (a screen ambience layer) colour the dashboard like any others. What is made from them
+    stays on this PC, as the lights' own preview does: other computers get `null` for `status.lighting` and no preview
+    picture until a second after the last of these colours is gone.
   - Screens without dashboards refuse it, and it is `null` in their `settings`. Setup files carry it with the screen's
     other settings.
 - `brightness`: 0 to 100. The ASUS panel stores a standby setting along with the brightness, so its driver sends at most
@@ -253,7 +257,8 @@ configuration file and handed to the screen's thread, which applies them on its 
 `GET /api/lcds/{id}/preview` returns the last picture as `image/jpeg`: the frame Candela sent to a live screen, or the
 virtual panel's own picture. Its `ETag` changes with the picture. As long as the picture is the same, a request with
 that value in `If-None-Match` gets a 304, so polling 2 to 5 times a second is cheap. If there is no picture, because the
-screen is off or shows something its firmware draws, the answer is 204 without a body. A dashboard window is only drawn
+screen is off or shows something its firmware draws, the answer is 204 without a body. Other computers also get 204
+while the dashboard has its colours from lights that copy the monitor. A dashboard window is only drawn
 as long as somebody asks for its picture (see "Dashboard windows").
 
 ## Flash images (the ASUS panel)

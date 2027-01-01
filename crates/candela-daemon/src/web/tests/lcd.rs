@@ -849,3 +849,58 @@ async fn a_dashboard_takes_its_colours_from_the_lighting_when_asked() {
     let saved = &file["lcds"]["virtual_lcd:aio"];
     assert!(saved.is_object() && saved.get("lighting").is_none(), "nothing left of it in the settings: {saved}");
 }
+
+#[tokio::test]
+async fn what_a_screen_shows_of_the_monitors_colours_stays_on_this_pc() {
+    let app = TestApp::new("lcd-lighting-screen");
+    wait_for(&app, AIO, "running", running).await;
+    let preview = format!("{AIO}/preview");
+    let scene = |effect: Value| serde_json::from_value(json!({ "layers": [{ "effect": effect }] })).unwrap();
+    lock(&app.state.engine).set_scene(scene(json!({ "type": "solid", "color": "#ff2000" }))).unwrap();
+    let (status, v) = app.send("PATCH", AIO, json!({ "lighting": { "from": "all", "background": true } })).await;
+    assert_eq!(status, OK, "{v}");
+    let lit = |v: &Value| v["status"]["lighting"]["accent"].is_string() && v["status"]["preview"] == true;
+    lit_until(&app, AIO, "lit", lit).await;
+    let (status, v) = app.lan_call("GET", AIO, None).await;
+    assert!(status == OK && lit(&v), "a phone sees the lights' colours: {v}");
+    assert_eq!(app.lan_call("GET", &preview, None).await.0, OK);
+
+    {
+        let mut engine = lock(&app.state.engine);
+        engine.set_scene(scene(json!({ "type": "screen_ambience", "smoothing_ms": 0 }))).unwrap();
+        let blue = candela_core::screen::ScreenFrame::new(0, 1, 4, 4, vec![[0.0, 0.0, 1.0]; 16]);
+        engine.set_screen_frame(Some(std::sync::Arc::new(blue)));
+    }
+    let blue = |v: &Value| {
+        let c = v["status"]["lighting"]["backdrop"]["colors"][0].as_str()?;
+        let part = |i: usize| u8::from_str_radix(c.get(i..i + 2)?, 16).ok();
+        Some(part(5)? > part(1)?)
+    };
+    lit_until(&app, AIO, "in the monitor's blue", |v| blue(v) == Some(true)).await;
+    let (status, v) = app.lan_call("GET", AIO, None).await;
+    assert_eq!(status, OK);
+    assert!(v["status"]["lighting"].is_null(), "{v}");
+    let (_, all) = app.lan_call("GET", "/api/lcds", None).await;
+    let of = |all: &Value| all.as_array().unwrap().iter().find(|l| l["id"] == "virtual_lcd:aio").unwrap()["status"]["lighting"].clone();
+    assert!(of(&all).is_null(), "{all}");
+    // (The picture follows the status within the same look at the lights.)
+    let start = Instant::now();
+    while app.lan_call("GET", &preview, None).await.0 != StatusCode::NO_CONTENT {
+        assert!(start.elapsed() < Duration::from_secs(20), "a phone still gets the picture");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!of(&app.get("/api/lcds").await).is_null(), "this PC sees it");
+    assert_eq!(app.call("GET", &preview, None, &[]).await.0, OK);
+
+    // Other lights again: a phone sees the screen again.
+    lock(&app.state.engine).set_scene(scene(json!({ "type": "solid", "color": "#ff2000" }))).unwrap();
+    let start = Instant::now();
+    loop {
+        lit_until(&app, AIO, "lit", lit).await;
+        if app.lan_call("GET", &preview, None).await.0 == OK {
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(20), "a phone never sees the screen again");
+    }
+    assert!(!app.lan_call("GET", AIO, None).await.1["status"]["lighting"].is_null());
+}

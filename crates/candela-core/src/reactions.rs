@@ -6,7 +6,7 @@
 //! flashing and fades out. Any [`Animation`] can be a reaction too
 //! ([`ReactionSpec::Animation`]); held, it repeats its rounds while the state lasts.
 
-use crate::animation::{Animation, Lights, Motion, Placed, Track, canvas_cell};
+use crate::animation::{Animation, Lights, Load, Motion, Placed, Room, Track, canvas_cell};
 use crate::color::{BlendMode, Color, Rgb, blend};
 use crate::layout::LedPoint;
 use crate::signals::{Event, SignalBus, event_matches};
@@ -614,8 +614,9 @@ impl ReactionRuntime {
     /// [`ReactionRuntime::draw`] let something go between.
     pub fn render(&mut self, now: f64, leds: &[LedPoint], canvas: &mut [Color], signals: &SignalBus) {
         self.update(now, signals);
-        self.draw(now, leds, canvas, true);
-        self.draw(now, leds, canvas, false);
+        let mut room = Room::of(self.loads(now));
+        self.draw(now, leds, canvas, true, &mut room);
+        self.draw(now, leds, canvas, false, &mut room);
     }
 
     /// Brings the reactions to `now`: those that hold learn whether their state
@@ -632,14 +633,24 @@ impl ReactionRuntime {
         self.now = now;
     }
 
+    /// What drawing each running animation takes at `now` (see [`Room`]). The other kinds
+    /// take a light each, and there are few of them.
+    pub fn loads(&self, now: f64) -> impl Iterator<Item = Load> + '_ {
+        self.active.iter().filter_map(move |a| {
+            a.moment(&self.rules[a.rule], now)?;
+            self.placed.get(a.rule)?.as_ref().map(Placed::load)
+        })
+    }
+
     /// Composites the running reactions drawn beneath a game's own lighting
-    /// (`under`), or the others, over `canvas`.
-    pub fn draw(&self, now: f64, leds: &[LedPoint], canvas: &mut [Color], under: bool) {
+    /// (`under`), or the others, over `canvas`, as far as there is `room`.
+    pub fn draw(&self, now: f64, leds: &[LedPoint], canvas: &mut [Color], under: bool, room: &mut Room) {
         for a in self.in_order(under) {
             let rule = &self.rules[a.rule];
             if let ReactionSpec::Animation(animation) = &rule.effect {
                 let (Some(placed), Some((ms, held, alpha))) = (&self.placed[a.rule], a.moment(rule, now)) else { continue };
-                animation.draw_placed(placed, ms, held, |i, color, cover| {
+                let Some(trail) = room.take(placed.load()) else { continue };
+                animation.draw_within(placed, ms, held, trail, |i, color, cover| {
                     if let Some(dst) = canvas.get_mut(i as usize) {
                         *dst = blend(*dst, Color::from_rgb8(color).with_alpha(cover * alpha), BlendMode::Normal, 1.0);
                     }
@@ -667,6 +678,15 @@ impl ReactionRuntime {
     /// reason; the others show as one picture over the whole canvas.
     pub fn render_unfiltered(&self, now: f64, points: &[LedPoint], canvas: &mut [Color]) {
         let mut cells = Vec::new();
+        let load = |animation: &Animation| {
+            let tracks = animation.tracks.iter().filter(|t| t.area.is_none()).count();
+            Load { plain: (tracks * points.len()) as u64, moment: 0 }
+        };
+        let drawn = self.active.iter().filter_map(|a| match &self.rules[a.rule] {
+            ReactionRule { devices: None, effect: ReactionSpec::Animation(animation), .. } => a.moment(&self.rules[a.rule], now).map(|_| load(animation)),
+            _ => None,
+        });
+        let mut room = Room::of(drawn);
         for a in self.in_order(true).chain(self.in_order(false)) {
             let rule = &self.rules[a.rule];
             if rule.devices.is_some() || !a.plays(rule, now) {
@@ -674,6 +694,9 @@ impl ReactionRuntime {
             }
             if let ReactionSpec::Animation(animation) = &rule.effect {
                 let Some((ms, held, alpha)) = a.moment(rule, now) else { continue };
+                if room.take(load(animation)).is_none() {
+                    continue;
+                }
                 if cells.is_empty() {
                     cells = points.iter().enumerate().map(|(i, p)| canvas_cell(p.x, p.y, i as u32)).collect();
                 }

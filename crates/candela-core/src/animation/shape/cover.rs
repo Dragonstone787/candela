@@ -14,7 +14,7 @@ use super::board::{self, Rect};
 use super::{Edge, Figure, KEYS_HIGH, Laid, Pose, count_inside};
 use crate::Rgb;
 use crate::animation::paint::Colors;
-use crate::animation::{Cell, Fit, Lights, Place};
+use crate::animation::{Cell, Fit, Lights, Load, Place};
 
 /// Points along one key, each way, to tell how much of it a shape covers. An odd number:
 /// where a shape's edge cuts two keys of a row, its other edge a whole number of keys on
@@ -112,7 +112,9 @@ impl Stage {
 
     /// Draws `figure` `runs` runs after it began, giving `out` each light that shows
     /// something (by its place among the track's lights) with its colour and how much.
-    /// `past(ms)` says how many runs it had been going `ms` before, for its trail.
+    /// `past(ms)` says how many runs it had been going `ms` before, for its trail, drawn
+    /// from at most `most` earlier moments.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &self,
         figure: &Figure,
@@ -120,6 +122,7 @@ impl Stage {
         softness: f64,
         runs: f64,
         past: &dyn Fn(f64) -> Option<f64>,
+        most: usize,
         mut out: impl FnMut(u32, Rgb, f32),
     ) {
         let mut lit = vec![(0.0f64, Rgb::BLACK); self.lights];
@@ -127,7 +130,7 @@ impl Stage {
         self.moment(figure, &now, 1.0, softness, &mut lit);
         if figure.trail_ms > 0 {
             let trail = f64::from(figure.trail_ms);
-            let samples = self.trail_samples(figure, &now, colors, past, trail);
+            let samples = self.trail_samples(figure, &now, colors, past, trail).min(most);
             for n in 1..=samples {
                 let age = trail * n as f64 / (samples + 1) as f64;
                 let Some(then) = past(age) else { break };
@@ -193,6 +196,23 @@ impl Stage {
                 }
             }
         }
+    }
+
+    /// What drawing `figure` once takes (see [`crate::animation::Room`]): the lights
+    /// near it where it is largest, each as much as its form takes to measure. Between
+    /// two forms both are.
+    pub fn load(&self, figure: &Figure) -> Load {
+        let n = figure.keyframes.len();
+        let mut most = 0u64;
+        for a in 0..n {
+            // The last one goes on into the first at the end of a round.
+            let b = (a + 1) % n;
+            let (reach, weight) = figure.size_between(a, b);
+            let lights: usize = self.groups.iter().map(|g| g.within(reach)).sum();
+            most = most.max(lights as u64 * weight);
+        }
+        // Of an earlier moment, half is as bright already.
+        Load { plain: most, moment: if figure.trail_ms > 0 && n > 1 { most.div_ceil(2) } else { 0 } }
     }
 
     /// How long one key is in each group's picture, in the order of their first lights.
@@ -455,6 +475,16 @@ impl Group {
             at(b[2], self.origin[0], self.across),
             at(b[3], self.origin[1], self.down),
         ]
+    }
+
+    /// How many of its lights something reaching `reach` keys from its middle each way can
+    /// be near to, wherever it is: as if the lights lay evenly.
+    fn within(&self, reach: f64) -> usize {
+        // A light beyond the edge by half its own size is near, too.
+        let side = (2.0 * reach + 1.0) / BUCKET;
+        let part = |n: usize| (side / n as f64).min(1.0);
+        let share = part(self.across) * part(self.down);
+        ((self.feet.len() as f64 * share).ceil() as usize).clamp(1, self.feet.len().max(1))
     }
 
     /// The feet whose bounds meet `b`, by their number.

@@ -610,6 +610,11 @@ impl Shares {
         Some(Shares { of, points })
     }
 
+    /// How many points all its lights stand for.
+    pub fn points(&self) -> usize {
+        self.points.len()
+    }
+
     /// The points light `i` of the track stands for; `None` for one that shows its place.
     pub fn of(&self, i: usize) -> Option<&[[f32; 2]]> {
         let (a, b) = *self.of.get(i)?;

@@ -1,26 +1,28 @@
 //! The games that light through a maker's program onto the bus: a thread of its own
 //! takes what they said from the register (`candela_games::maker_games`) and puts it
 //! where the reactions and game effects find it. It also writes the register's file,
-//! at most every 30 s and when it stops, so neither the render loop nor a game waiting
+//! for something new at most every 30 s, for counts every 10 min, and when it stops, so neither the render loop nor a game waiting
 //! for its answer ever waits on a disk.
 
 use crate::state::{AppState, GameEntry, lock};
 use candela_core::GameStatus;
 use candela_core::signals::MAX_SIGNALS;
 use candela_games::library::InstalledGame;
-use candela_games::chroma::Player;
+use candela_games::chroma::{ChromaHub, Player};
 use candela_games::corsair::Look;
 use candela_games::maker_games::{GameView, Kind, Known, Maker, MakerGames, Said, TRIAL, Trial, Who};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-/// How often the file is written at most.
+/// How often the file is written at most, for what is new in it.
 const SAVE_EVERY: Duration = Duration::from_secs(30);
+/// How often for how many times and when a name was heard, which changes all the time.
+const COUNTS_EVERY: Duration = Duration::from_secs(600);
 /// How long a game's values last on the bus; they are set again every [`BEAT`] while
 /// the game is there.
 const TTL: Duration = Duration::from_secs(3);
@@ -75,19 +77,25 @@ impl Drain {
 fn run(state: &AppState, stop: &AtomicBool) {
     let makers = Arc::clone(&state.chroma.makers);
     let mut saved = Instant::now();
+    let mut counted = Instant::now();
     let mut listed: Option<Instant> = None;
     let mut scene = None;
     while !stop.load(Ordering::SeqCst) && !state.shutdown.load(Ordering::Relaxed) {
         makers.wait(BEAT);
         take_over(state, &mut scene);
         sync(state);
+        state.chroma.trials.end(&state.chroma.hub, Instant::now());
         if listed.is_none_or(|t| t.elapsed() >= BEAT) {
             list(state);
             listed = Some(Instant::now());
         }
         if saved.elapsed() >= SAVE_EVERY {
-            save(&makers);
+            let counts = counted.elapsed() >= COUNTS_EVERY;
+            save(&makers, counts);
             saved = Instant::now();
+            if counts {
+                counted = saved;
+            }
         }
         std::thread::sleep(SPACING);
     }
@@ -96,7 +104,7 @@ fn run(state: &AppState, stop: &AtomicBool) {
     }
     sync(state);
     list(state);
-    save(&makers);
+    save(&makers, true);
 }
 
 /// The demo's games: one that told iCUE what happened in it and one that told SteelSeries
@@ -246,10 +254,11 @@ pub fn sync(state: &AppState) {
     }
 }
 
-/// Writes the register's file if something in it changed.
-fn save(makers: &MakerGames) {
+/// Writes the register's file if something in it is new, with `counts` also if only
+/// something was heard again.
+fn save(makers: &MakerGames, counts: bool) {
     let Some(path) = file() else { return };
-    if let Some(text) = makers.to_file()
+    if let Some(text) = makers.to_file(counts)
         && let Err(e) = candela_games::files::write(&path, text.as_bytes())
     {
         tracing::warn!("the games of makers' programs aren't kept: {e}");
@@ -261,11 +270,37 @@ fn trial_number(maker: Maker) -> u32 {
     u32::MAX - maker as u32
 }
 
+/// How long a trial stays in the hub's list of apps: until its look has faded too.
+const TRIAL_LISTED: Duration = TRIAL.saturating_add(Duration::from_secs(1));
+
+/// When each maker's trial leaves the hub's list of apps. A new trial takes the place of
+/// the one before, so however many are asked for there is one for each maker.
+#[derive(Default)]
+pub struct Trials {
+    until: Mutex<[Option<Instant>; Maker::ALL.len()]>,
+}
+
+impl Trials {
+    fn begin(&self, maker: Maker, now: Instant) {
+        lock(&self.until)[maker as usize] = Some(now + TRIAL_LISTED);
+    }
+
+    /// Takes the trials that are over from the hub's list.
+    fn end(&self, hub: &ChromaHub, now: Instant) {
+        let mut until = lock(&self.until);
+        for maker in Maker::ALL {
+            let slot = &mut until[maker as usize];
+            if slot.is_some_and(|t| now >= t) {
+                *slot = None;
+                hub.stop(maker.source(), trial_number(maker));
+            }
+        }
+    }
+}
+
 /// Shows Candela's own look of a name of a game for a moment, as if the game had said
 /// it. False when the maker's source is off, so nothing can show.
 pub fn try_look(chroma: &super::ChromaService, maker: Maker, title: &str, name: &str, look: Look, kind: Kind) -> bool {
-    use std::sync::atomic::AtomicU64;
-    static TRIALS: AtomicU64 = AtomicU64::new(0);
     if !chroma.lighting().enabled(maker.source()) {
         return false;
     }
@@ -273,18 +308,33 @@ pub fn try_look(chroma: &super::ChromaService, maker: Maker, title: &str, name: 
     let trial = Trial::new(name, look, kind, now);
     let player = Player { source: maker.source(), number: trial_number(maker), pid: None, title, exe: "" };
     chroma.hub.play(&player, Arc::new(trial), Some(name), now);
-    // Gone from the hub's list once it is over, unless another trial came since.
-    let this = TRIALS.fetch_add(1, Ordering::SeqCst) + 1;
-    let hub = Arc::clone(&chroma.hub);
-    let over = TRIAL + Duration::from_secs(2);
-    let ended = std::thread::Builder::new().name("maker-trial".into()).spawn(move || {
-        std::thread::sleep(over);
-        if TRIALS.load(Ordering::SeqCst) == this {
-            hub.stop(maker.source(), trial_number(maker));
-        }
-    });
-    if let Err(e) = ended {
-        tracing::debug!("a trial stays in the list of apps: {e}");
-    }
+    // Gone from the hub's list once it is over (see `run`).
+    chroma.trials.begin(maker, now);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_trial_leaves_the_list_of_apps_and_a_new_one_takes_its_place() {
+        let mut cfg = crate::config::Config::default();
+        cfg.games.corsair.enabled = true;
+        cfg.games.asus.enabled = false;
+        let chroma = crate::chroma::ChromaService::new(&cfg.games.game_lighting());
+        let start = Instant::now();
+        let listed = || chroma.hub.status(None, &|_| false, start).len();
+        let look = Look::of("FC6_Spotted", true).expect("a look for a name of Far Cry 6");
+        // As many as anyone cares to ask for: one app, and no thread of its own.
+        for _ in 0..200 {
+            assert!(try_look(&chroma, Maker::Corsair, "Far Cry 6", "FC6_Spotted", look, Kind::Event));
+        }
+        assert_eq!(listed(), 1);
+        chroma.trials.end(&chroma.hub, start + TRIAL);
+        assert_eq!(listed(), 1, "its look may still fade");
+        chroma.trials.end(&chroma.hub, Instant::now() + TRIAL_LISTED);
+        assert_eq!(listed(), 0);
+        assert!(!try_look(&chroma, Maker::Asus, "", "Shot", look, Kind::Event), "its source is off");
+    }
 }

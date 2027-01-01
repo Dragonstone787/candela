@@ -111,6 +111,20 @@ impl Distance {
         if matches!(self, Distance::Grid(_)) { GRID_STEEP } else { 1.0 }
     }
 
+    /// What measuring one light with it takes, in lights a plain motion draws (see
+    /// [`crate::animation::Room`]), as measured: a polygon looks at each of its sides.
+    pub fn weight(&self) -> u64 {
+        match self {
+            Distance::Circle | Distance::Square | Distance::Nothing => 4,
+            Distance::Heart | Distance::Cross => 6,
+            Distance::Triangle | Distance::Diamond => 9,
+            Distance::Arrow => 15,
+            Distance::Star => 18,
+            // Its distance leans up to two and a half times, so more points are counted.
+            Distance::Grid(_) => 34,
+        }
+    }
+
     /// Whether it is read from a grid, where a shape's area can't be told from its box.
     pub fn is_drawn(&self) -> bool {
         matches!(self, Distance::Grid(_) | Distance::Nothing)
@@ -247,9 +261,11 @@ impl Grid {
     /// form, at `split` points along each cell's edge.
     fn new(cw: usize, ch: usize, filled: &[bool], cell: f64, split: usize) -> Grid {
         let on = |c: isize, r: isize| c >= 0 && r >= 0 && (c as usize) < cw && (r as usize) < ch && filled[r as usize * cw + c as usize];
-        // The form's edges, in cells: where a cell of it meets one that isn't.
-        let mut edges: Vec<[f64; 4]> = Vec::new();
+        // The form's edges, in cells: where a cell of it meets one that isn't. By the row
+        // of their cell, so that a point looks at the rows near it first.
+        let mut rows: Vec<Vec<[f64; 4]>> = vec![Vec::new(); ch];
         for r in 0..ch as isize {
+            let edges = &mut rows[r as usize];
             for c in 0..cw as isize {
                 if !on(c, r) {
                     continue;
@@ -276,11 +292,22 @@ impl Grid {
             for gx in 0..nx as isize {
                 let (px, py) = (gx as f64 / split as f64, gy as f64 / split as f64);
                 let mut near = f64::INFINITY;
-                for &[x0, y0, x1, y1] in &edges {
-                    let dx = px - px.clamp(x0, x1);
-                    let dy = py - py.clamp(y0, y1);
-                    near = near.min(dx * dx + dy * dy);
-                }
+                let mut look = |r: usize| {
+                    // No edge of this row is nearer than the row itself.
+                    let away = py - py.clamp(r as f64, r as f64 + 1.0);
+                    if away * away >= near {
+                        return false;
+                    }
+                    for &[x0, y0, x1, y1] in &rows[r] {
+                        let dx = px - px.clamp(x0, x1);
+                        let dy = py - py.clamp(y0, y1);
+                        near = near.min(dx * dx + dy * dy);
+                    }
+                    true
+                };
+                let own = (py as usize).min(ch - 1);
+                let _ = (0..=own).rev().all(&mut look);
+                let _ = (own + 1..ch).all(&mut look);
                 // Inside when every cell the point touches is part of the form.
                 let around = |g: isize| if g % s == 0 { (g / s - 1, g / s) } else { (g / s, g / s) };
                 let ((c0, c1), (r0, r1)) = (around(gx), around(gy));
@@ -313,5 +340,48 @@ impl Grid {
         let top = at(i, j) + (at(i + 1, j) - at(i, j)) * fx;
         let bottom = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * fx;
         top + (bottom - top) * fy + (ox * ox + oy * oy).sqrt()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The distance to the nearest edge of `rows`, looking at every edge.
+    fn to_edge(rows: &[&str], x: f64, y: f64) -> f64 {
+        let on = |c: isize, r: isize| r >= 0 && c >= 0 && rows.get(r as usize).and_then(|l| l.as_bytes().get(c as usize)) == Some(&b'1');
+        let mut near = f64::INFINITY;
+        for r in 0..rows.len() as isize {
+            for c in 0..rows[0].len() as isize {
+                let (l, t) = (c as f64, r as f64);
+                let sides = [(-1, 0, [l, t, l, t + 1.0]), (1, 0, [l + 1.0, t, l + 1.0, t + 1.0]), (0, -1, [l, t, l + 1.0, t]), (0, 1, [l, t + 1.0, l + 1.0, t + 1.0])];
+                for (dc, dr, [x0, y0, x1, y1]) in sides {
+                    if on(c, r) && !on(c + dc, r + dr) {
+                        let (dx, dy) = (x - x.clamp(x0, x1), y - y.clamp(y0, y1));
+                        near = near.min(dx * dx + dy * dy);
+                    }
+                }
+            }
+        }
+        near.sqrt()
+    }
+
+    #[test]
+    fn a_drawings_distances_are_those_to_its_nearest_edge() {
+        let drawings: [&[&str]; 4] = [
+            &["1"],
+            &["1......", ".......", ".......", "......1", "......."],
+            &["1.1.1", ".1.1.", "1.1.1"],
+            &[".......", ".11111.", ".1...1.", ".1...1.", ".11111.", "......."],
+        ];
+        for rows in drawings {
+            let given: Vec<String> = rows.iter().map(|r| r.to_string()).collect();
+            let g = Grid::of_cells(&given).unwrap();
+            assert_eq!((g.nx, g.ny), (rows[0].len() * 2 + 1, rows.len() * 2 + 1));
+            for (i, d) in g.d.iter().enumerate() {
+                let (x, y) = ((i % g.nx) as f64 / 2.0, (i / g.nx) as f64 / 2.0);
+                assert_eq!(d.abs(), to_edge(rows, x, y), "{rows:?} at {x}, {y}");
+            }
+        }
     }
 }

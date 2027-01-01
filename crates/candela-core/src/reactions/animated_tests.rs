@@ -171,10 +171,10 @@ fn those_drawn_beneath_a_games_lighting_come_in_a_pass_of_their_own() {
     rt.trigger(&Event::new("hit"), 0.0);
     rt.update(0.1, &SignalBus::new());
     let mut canvas = vec![Color::BLACK; 8];
-    rt.draw(0.1, &points(), &mut canvas, true);
+    rt.draw(0.1, &points(), &mut canvas, true, &mut Room::of(rt.loads(0.1)));
     assert_eq!((canvas[0].r, canvas[0].b), (1.0, 0.0), "only the one beneath");
     canvas.fill(Color::BLACK);
-    rt.draw(0.1, &points(), &mut canvas, false);
+    rt.draw(0.1, &points(), &mut canvas, false, &mut Room::of(rt.loads(0.1)));
     assert_eq!((canvas[0].r, canvas[0].b), (0.0, 1.0), "only the one over");
     // Drawn whole, the one over comes last.
     assert_eq!(drawn(&mut rt, 0.2, &SignalBus::new())[0].b, 1.0);

@@ -110,7 +110,7 @@ What these games say also goes to `candela-games/src/maker_games/`, the register
   (`leave`). They never wait for it: the register only keeps what it heard, under its lock.
 - `candela-daemon/src/chroma/makers.rs` runs a thread of its own. It wakes when something was heard, at the latest
   every second, and puts what waits onto the bus (`sync`), lists the games in `state.games` with the kind `maker`, and
-  writes `maker-games.json` at most every 30 seconds. So every page and command that walks over the games sees these
+  writes `maker-games.json`, for something new at most every 30 seconds and for counts every 10 minutes. So every page and command that walks over the games sees these
   too.
 - `maker_games/known.rs` lists the games with Corsair's game state SDK that `corsair/own.rs` has names for, with their
   titles and Steam apps as the Steam store gives them, and the marks their names start with. A game we haven't looked

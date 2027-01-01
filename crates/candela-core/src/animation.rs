@@ -19,12 +19,14 @@ pub mod motion;
 pub mod paint;
 pub mod pattern;
 pub mod presets;
+pub mod room;
 pub mod shape;
 
 pub use area::{Area, AreaPart};
 pub use motion::{Motion, MotionInfo, Pen, Shape, turned};
 pub use paint::Colors;
 pub use pattern::{Frames, Move, Order, Pattern, Shares};
+pub use room::{Load, Room};
 pub use shape::{Figure, Keyframe, Stage};
 
 use crate::color::{BlendMode, Rgb};
@@ -47,6 +49,9 @@ pub const MAX_SIZE: f32 = 2.0;
 pub const FLASH_MS: f64 = 334.0;
 /// How many times faster than its own pace a motion that doesn't flash may run.
 pub const FASTEST: f64 = 4.0;
+/// This many points of a pattern a light of a small device stands for take as long to
+/// look up as a light takes to draw.
+const SHARED: usize = 3;
 
 /// Where a light is in a track's picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -507,7 +512,12 @@ impl Animation {
 
     /// Draws it at `ms` over the lights it was `placed` on, giving `out` the number of
     /// each light a track covers then, with its colour and how much it covers.
-    pub fn draw_placed(&self, placed: &Placed, ms: f64, held: bool, mut out: impl FnMut(u32, Rgb, f32)) {
+    pub fn draw_placed(&self, placed: &Placed, ms: f64, held: bool, out: impl FnMut(u32, Rgb, f32)) {
+        self.draw_within(placed, ms, held, room::TRAIL, out);
+    }
+
+    /// The same with its trails drawn from at most `trail` earlier moments (see [`Room`]).
+    pub fn draw_within(&self, placed: &Placed, ms: f64, held: bool, trail: usize, mut out: impl FnMut(u32, Rgb, f32)) {
         let times = self.times(&placed.plans, ms, held);
         if times.iter().all(Option::is_none) {
             return;
@@ -544,7 +554,7 @@ impl Animation {
                     };
                     let (colors, softness) = (palette.colors(), f64::from(track.shape().softness));
                     let runs = f64::from(time.t) / seconds;
-                    stage.draw(figure, &colors, softness, runs, &past, |j, color, cover| {
+                    stage.draw(figure, &colors, softness, runs, &past, trail, |j, color, cover| {
                         mixed[cells[j as usize].0 as usize].add(color, cover * time.alpha, track.blend);
                     });
                 }
@@ -760,6 +770,8 @@ pub struct Placed {
     shares: Vec<Option<Shares>>,
     /// For each shape track, its lights' rectangles in keys and how long a key is.
     stages: Vec<Option<Stage>>,
+    /// What drawing it once takes.
+    load: Load,
 }
 
 impl Placed {
@@ -769,7 +781,7 @@ impl Placed {
         let mut taken = Vec::new();
         let mut shares = Vec::with_capacity(animation.tracks.len());
         let mut stages = Vec::with_capacity(animation.tracks.len());
-        let tracks = animation
+        let tracks: Vec<Vec<(u32, Cell)>> = animation
             .tracks
             .iter()
             .map(|t| {
@@ -794,7 +806,22 @@ impl Placed {
                     .collect()
             })
             .collect();
-        Placed { lights: taken, tracks, plans: animation.plans(), shares, stages }
+        let load = animation.tracks.iter().zip(&tracks).zip(shares.iter().zip(&stages)).map(|((t, cells), (shares, stage))| {
+            match (&t.figure, stage) {
+                (Some(figure), Some(stage)) => stage.load(figure),
+                _ => {
+                    let points = shares.as_ref().map_or(0, Shares::points);
+                    Load { plain: (cells.len() + points / SHARED) as u64, moment: 0 }
+                }
+            }
+        });
+        let load = load.sum();
+        Placed { lights: taken, tracks, plans: animation.plans(), shares, stages, load }
+    }
+
+    /// What drawing it once takes (see [`Room`]).
+    pub fn load(&self) -> Load {
+        self.load
     }
 
     /// The lights it draws on, by their number in the lights it was laid over.

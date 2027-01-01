@@ -88,6 +88,7 @@ const SHOWN: &[&str] = &[
     "candela::profiles",
     "candela::programs",
     "candela::quick",
+    "candela::render",
     "candela::session_events",
     "candela::setup",
     "candela::shared_files",

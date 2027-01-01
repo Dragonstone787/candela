@@ -882,6 +882,8 @@ pub struct Engine {
     prev: Vec<Color>,
     /// The last frame equalled the one before it.
     steady: bool,
+    /// The last frame had no room for all of it (see [`Engine::is_crowded`]).
+    crowded: bool,
     /// Frames rendered; dithering moves on with it.
     frame: u64,
     /// Seconds the animations have moved on by: every frame's `dt`, added up (see
@@ -956,6 +958,7 @@ impl Engine {
             canvas: Vec::new(),
             prev: Vec::new(),
             steady: false,
+            crowded: false,
             frame: 0,
             elapsed: 0.0,
             scratch: Vec::new(),
@@ -1577,13 +1580,22 @@ impl Engine {
         // beneath it; the others go over it, the reactions over the game effects.
         self.effects.update(now, signals);
         self.reactions.update(now, signals);
-        self.effects.draw(now, &mut self.canvas, true);
-        self.reactions.draw(now, &self.leds, &mut self.canvas, true);
+        let mut room = crate::animation::Room::of(self.effects.loads(now).chain(self.reactions.loads(now)));
+        self.crowded = room.is_short();
+        self.effects.draw(now, &mut self.canvas, true, &mut room);
+        self.reactions.draw(now, &self.leds, &mut self.canvas, true, &mut room);
         self.chroma.draw(dt, &mut self.canvas);
-        self.effects.draw(now, &mut self.canvas, false);
-        self.reactions.draw(now, &self.leds, &mut self.canvas, false);
+        self.effects.draw(now, &mut self.canvas, false, &mut room);
+        self.reactions.draw(now, &self.leds, &mut self.canvas, false, &mut room);
         self.draw_highlights(now);
         self.steady = self.canvas == self.prev;
+    }
+
+    /// Whether the last frame had more game effects and reactions than one picture has
+    /// room for, so that some were left out or drawn with less of a trail (see
+    /// [`crate::animation::Room`]).
+    pub fn is_crowded(&self) -> bool {
+        self.crowded
     }
 
     /// Whether the next frame would be the same as the last one as long as nothing

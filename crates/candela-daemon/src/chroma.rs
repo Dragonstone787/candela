@@ -79,6 +79,8 @@ pub struct ChromaService {
     pub hub: Arc<ChromaHub>,
     /// The games that light through a maker's program, as games of their own.
     pub makers: Arc<MakerGames>,
+    /// Names of theirs being tried out.
+    trials: makers::Trials,
     cfg: Mutex<GameLighting>,
     inner: Mutex<Inner>,
     /// The open REST sessions.
@@ -97,6 +99,7 @@ impl ChromaService {
         Self {
             hub: Arc::new(hub),
             makers,
+            trials: makers::Trials::default(),
             cfg: Mutex::new(cfg.clone()),
             inner: Mutex::new(Inner::default()),
             sessions: Sessions::default(),

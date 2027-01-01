@@ -230,6 +230,8 @@ struct PreviewInner {
     stale: Option<u64>,
     frame: Option<Arc<Frame>>,
     jpeg: Option<(u64, Arc<Vec<u8>>)>,
+    /// Its colours come from lights that show what is on the monitor: for this PC only.
+    of_screen: bool,
 }
 
 impl PreviewStore {
@@ -293,6 +295,28 @@ impl PreviewStore {
         p.frame = frame.map(Arc::new);
         p.jpeg = None;
         p.stale = None;
+        p.of_screen = false;
+    }
+
+    /// The same with a picture whose colours come from lights that show what is on the
+    /// monitor (`of_screen`), which no other computer gets.
+    pub fn set_coloured(&self, frame: Frame, of_screen: bool) {
+        let mut p = lock(&self.inner);
+        p.seq += 1;
+        p.frame = Some(Arc::new(frame));
+        p.jpeg = None;
+        p.stale = None;
+        p.of_screen = of_screen;
+    }
+
+    /// The picture stays, and its colours are from such lights, or not any more.
+    pub fn mark_of_screen(&self, of_screen: bool) {
+        lock(&self.inner).of_screen = of_screen;
+    }
+
+    /// Whether the picture is for this PC only.
+    pub fn is_of_screen(&self) -> bool {
+        lock(&self.inner).of_screen
     }
 
     /// The picture's sequence number, or `None` when there is no picture.
@@ -306,10 +330,14 @@ impl PreviewStore {
         lock(&self.inner).frame.clone()
     }
 
-    /// The picture as a JPEG, with its sequence number.
-    pub fn jpeg(&self) -> Option<(u64, Arc<Vec<u8>>)> {
+    /// The picture as a JPEG, with its sequence number; for another computer (not
+    /// `this_pc`) none while it is for this PC only.
+    pub fn jpeg(&self, this_pc: bool) -> Option<(u64, Arc<Vec<u8>>)> {
         let (seq, frame) = {
             let p = lock(&self.inner);
+            if p.of_screen && !this_pc {
+                return None;
+            }
             if let Some(j) = &p.jpeg {
                 return Some(j.clone());
             }

@@ -119,8 +119,9 @@ this PC by their Steam app, their program or their title. Another computer on th
 this one.
 
 Candela keeps the games it heard in `maker-games.json` next to the game log, at most 128 games with 512 names each. It
-writes the file at most every 30 seconds and when the service stops, never from the render loop or while answering a
-request. A game that sends more names makes room by dropping the one it said longest ago, leaving out names that are on
+writes the file at most every 30 seconds when a game, a name or a range is new, every 10 minutes when names were only
+heard again, and when the service stops, never from the render loop or while answering a request. The file takes up to
+4 MB: beyond that it leaves out the games heard longest ago. A game that sends more names makes room by dropping the one it said longest ago, leaving out names that are on
 now or that the running profile reacts to. A full list drops the game heard longest ago, and the known games last.
 Names are cut to 64 bytes and the names games give themselves to 48, control characters taken out, before they are kept
 or written to a log. A name without a letter or a digit is left out.
@@ -169,7 +170,7 @@ state is on for 3 seconds, and a value is set for 3 seconds. The answer is:
 
 `lit` says whether Candela's own look plays on the lights, for 3 seconds. It doesn't when the profile takes the name
 over (`taken`), when Candela has no look for it, and while the game's source is switched off. A name the game doesn't
-have, and an id that isn't one of these games, get 404.
+have, and an id that isn't one of these games, get 404. A new trial takes the place of the maker's last one.
 
 ## Game catalogue and icons
 

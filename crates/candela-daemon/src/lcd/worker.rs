@@ -1322,11 +1322,13 @@ impl Worker {
         // the screen shows (a number as printed, a gauge to the pixel) draw nothing; a
         // gauge's glide to a new reading draws until it stands exactly at it.
         if !force && d.stable && !d.renderer.animates() && d.renderer.looks_unchanged(&values, t) {
+            self.shared.preview.mark_of_screen(self.lit.of_screen());
             return Ok(()); // It would look the same.
         }
         d.last_render = Some(now);
         let Some(frame) = d.renderer.render_changed_at(&values, t) else {
             d.stable = true;
+            self.shared.preview.mark_of_screen(self.lit.of_screen());
             return Ok(());
         };
         d.stable = false;
@@ -1338,7 +1340,7 @@ impl Worker {
                 d.last_sent = Some(now);
                 self.window.1 += 1;
                 self.beat.1 += 1;
-                self.shared.preview.set(Some(frame));
+                self.shared.preview.set_coloured(frame, self.lit.of_screen());
                 if self.live_failures > 0
                     && self.live_entered_at.is_some_and(|t| now.saturating_duration_since(t) >= LIVE_HEALTHY)
                 {
