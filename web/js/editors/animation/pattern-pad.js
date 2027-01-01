@@ -124,6 +124,9 @@ export class CdPatternPad extends CdElement {
     if ((changed.has('sheet') || changed.has('frame')) && this.matches(':focus-within')) this.tell();
   }
 
+  /** Whether single cells are painted on a keyboard too, drawn small over its keys (shape-pad.js). */
+  get fine() { return false; }
+
   get canvas() { return /** @type {HTMLCanvasElement | null} */ (this.querySelector('canvas')); }
 
   /** The track's picture of a frame: what the lights will show when it rests. @param {Uint8Array} f */
@@ -161,11 +164,14 @@ export class CdPatternPad extends CdElement {
     return /** @type {[number, number, number, number]} */ ([gx[0], gy[0], gx[1], gy[1]]);
   }
 
+  /** What is in view, in the piece's millimetres: all of it, and the grid where it stands out. @param {Piece} p @param {[number, number, number, number]} grid @returns {[number, number, number, number]} */
+  viewBox(p, grid) { return [Math.min(0, grid[0]), Math.min(0, grid[1]), Math.max(p.w, grid[2]), Math.max(p.h, grid[3])]; }
+
   layout() {
     const p = this.piece;
     if (!p || !this.width) { this.geo = null; this.paint(); return; }
     const grid = this.gridBox(p);
-    const box = /** @type {[number, number, number, number]} */ ([Math.min(0, grid[0]), Math.min(0, grid[1]), Math.max(p.w, grid[2]), Math.max(p.h, grid[3])]);
+    const box = this.viewBox(p, grid);
     const most = clamp(globalThis.innerHeight * 0.45, 160, this.width > 1600 ? 420 : 330);
     const k = Math.min((this.width - 2 * PAD) / (box[2] - box[0]), most / (box[3] - box[1]), 4);
     const height = Math.round((box[3] - box[1]) * k + 2 * PAD);
@@ -225,9 +231,9 @@ export class CdPatternPad extends CdElement {
         all += part;
         if (part > most) { most = part; best = i; }
       }
-      if (this.keyed && all >= 0.25) this.keyOf[n] = best;
+      if (this.keyed && !this.fine && all >= 0.25) this.keyOf[n] = best;
     }
-    if (this.keyed) {
+    if (this.keyed && !this.fine) {
       for (const { i } of sized) if (this.readsFrom[i] >= 0) this.keyOf[this.readsFrom[i]] = i;
       this.keyOf.forEach((i, n) => { if (i >= 0) this.keyCells[i].push(at(n)); });
     }
@@ -270,7 +276,7 @@ export class CdPatternPad extends CdElement {
    */
   takenAt(e) {
     const [mx, my] = this.mmOf(e);
-    const light = this.lightAtMm(mx, my);
+    const light = this.fine ? -1 : this.lightAtMm(mx, my);
     if (light >= 0 && this.keyCells[light]?.length) {
       const l = /** @type {Piece} */ (this.piece).lights[light];
       return { cells: this.keyCells[light], end: this.cellAtMm(l.x, l.y) ?? this.keyCells[light][0] };
@@ -430,6 +436,25 @@ export class CdPatternPad extends CdElement {
     ctx.roundRect(l.x - l.w / 2 + d, l.y - l.h / 2 + d, l.w - 2 * d, l.h - 2 * d, Math.min(l.w, l.h) * 0.14);
   }
 
+  /** The cells small over the keys, those drawn strong, in a dashed box. @param {CanvasRenderingContext2D} ctx @param {{ accent: string, focus: string }} theme */
+  paintCells(ctx, theme) {
+    const g = /** @type {NonNullable<typeof this.geo>} */ (this.geo), { w, h } = this.sheet, f = this.current;
+    const ink = rgbOf(theme.focus).join(' ');
+    for (let r = 0; r < h; r++) {
+      for (let c = 0; c < w; c++) {
+        const [x, y, cw, ch] = this.cellRect(c, r), side = Math.min(cw, ch) * (f[r * w + c] ? 0.56 : 0.24);
+        ctx.fillStyle = `rgb(${ink} / ${f[r * w + c] ? 0.9 : 0.5})`;
+        ctx.fillRect(x + (cw - side) / 2, y + (ch - side) / 2, side, side);
+      }
+    }
+    const [x0, y0, x1, y1] = g.grid;
+    ctx.setLineDash([5 / g.k, 4 / g.k]);
+    ctx.lineWidth = 1.5 / g.k;
+    ctx.strokeStyle = theme.accent;
+    ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.setLineDash([]);
+  }
+
   paint() {
     const canvas = this.canvas, g = this.geo, p = this.piece;
     if (!canvas || !g || !p) return;
@@ -460,7 +485,7 @@ export class CdPatternPad extends CdElement {
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
         const v = f[r * w + c], b = before ? before[r * w + c] : 0;
-        if (this.keyed && (this.keyOf[r * w + c] >= 0 || !(v || b))) continue;
+        if (this.keyed && (this.fine || this.keyOf[r * w + c] >= 0 || !(v || b))) continue;
         const [x, y, cw, ch] = this.cellRect(c, r);
         const gap = Math.min(cw, ch) * 0.07;
         ctx.beginPath();
@@ -495,6 +520,7 @@ export class CdPatternPad extends CdElement {
         ctx.fillText(l.label.length > 6 ? l.label.slice(0, 5) : l.label, l.x, l.y + fs * 0.05, l.w * 0.9);
       }
     });
+    if (this.fine) this.paintCells(ctx, theme);
     // What the pointer would change, and the keyboard's focus: the keys that would light
     // (or go dark) as they are, and the cells without a key.
     const mark = (/** @type {[number, number][]} */ cells, /** @type {string} */ colour, /** @type {number} */ width, /** @type {string} */ inside = '') => {
@@ -509,7 +535,7 @@ export class CdPatternPad extends CdElement {
         if (inside) ctx.fillRect(x, y, cw, ch);
         ctx.strokeRect(x + width * px / 2, y + width * px / 2, cw - width * px, ch - width * px);
       }
-      if (this.keyed) p.lights.forEach((l, i) => { if (taken.has(this.readsFrom[i])) { this.trace(ctx, l, 0); if (inside) ctx.fill(); ctx.stroke(); } });
+      if (this.keyed && !this.fine) p.lights.forEach((l, i) => { if (taken.has(this.readsFrom[i])) { this.trace(ctx, l, 0); if (inside) ctx.fill(); ctx.stroke(); } });
     };
     const ink = colours[Math.min(this.colour || 1, colours.length) - 1];
     mark(this.hover, theme.accent, 2, this.stamp ? `rgb(${ink.join(' ')} / 0.6)` : '');

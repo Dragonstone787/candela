@@ -18,13 +18,14 @@ import { MOTIONS } from '../../lib/animation.js';
 import { SHAPE_LIMITS, poseAt, poseDistance, readShape } from '../../lib/shape-draw.js';
 import { FORMS } from '../../lib/shape-forms.js';
 import {
-  EASES, atOfMs, cellsLike, changeAt, frameAt, frameMs, frameThere, framesOf, moveFrame, phaseAt, removeFrame, sameEase, setFrame, stateAt,
+  EASES, atOfMs, cellsLike, changeAt, frameAt, frameMs, frameThere, framesOf, moveFrame, phaseAt, removeFrame, sameEase, setFrame, stateAt, withoutColour,
 } from '../../lib/shape-frames.js';
 import { outlineOf, pathOf, stepFor } from '../../lib/shape-outline.js';
 import { pieces } from './data.js';
 import { pieceFor, placeOn } from './shape-place.js';
 import { formName, keyframeWords } from './shape-words.js';
 import './curve-box.js';
+import './pattern-colours.js';
 import '../../kit/slider.js';
 import '../../kit/segmented.js';
 import '../../kit/number.js';
@@ -52,8 +53,6 @@ const t = messages('lighting.animation.shape.fields', {
   outline: 'Outline',
   thickness: 'Thickness',
   colour: 'Colour',
-  colourN: 'Colour {n}',
-  addColour: 'Add a colour',
   opacity: 'Strength',
   time: 'Time',
   next: 'To the next',
@@ -72,9 +71,8 @@ const t = messages('lighting.animation.shape.fields', {
   keysMode: 'Keys',
   wholeKeys: 'Whole',
   softKeys: 'Soft',
-  keysHelp: 'Whole: a key is on or off, lit when the shape covers enough of it, and a shape of one key lights exactly one. Soft: keys at the edge glow as far as the shape reaches.',
+  keysHelp: 'Whole: a key is on or off, lit when the shape covers as much of it as Covered says, and a shape of one key lights exactly one. Soft: keys at the edge glow as far as the shape reaches.',
   cover: 'Covered',
-  coverHelp: 'How much of a key the shape must cover to light it.',
   edge: 'Edge',
   trail: 'Trail',
   trailHelp: 'Where the shape was goes dark over this time, in the colour it had there.',
@@ -84,9 +82,6 @@ const t = messages('lighting.animation.shape.fields', {
   back: 'There and back',
   endHelp: 'Again: from the last keyframe it waits, then starts over. Round: from the last keyframe it goes on into the first. There and back: it goes back the same way.',
 });
-
-/** The colours a new one is taken from. */
-const MORE = ['#ff2a6d', '#2f7bff', '#ffae00', '#1fd18a', '#ffffff', '#a040ff', '#00c8ff', '#ff4614'];
 
 /** The forms' small pictures as SVG paths, made once. @type {Map<string, string>} */
 const pictures = new Map();
@@ -243,16 +238,17 @@ export class CdShapeFields extends CdElement {
     this.send(setFrame(this.shape, v.from, { ease: kept }), `shape-ease:${v.from}`, done);
   }
 
-  /** A colour added to the track's and given to the keyframe. */
-  addColour() {
-    const colours = this.colours;
-    if (colours.length >= 8) return;
-    const hex = MORE.find((c) => !colours.includes(c)) ?? '#ffffff';
-    const next = [...colours, hex];
-    const v = this.view();
-    const got = changeAt(this.shape, v.k, { color: next.length }, this.keyIs, this.keyframe);
-    this.tell('track', { track: { ...this.track, colors: next, shape: got.shape }, merge: 'shape-colour-add', done: true });
-    if (got.added) this.tell('keyframe', { index: got.index, seek: false });
+  /** The track's colours changed: a new one is given to the keyframe, the keyframes of one taken away get the first. @param {{ colours: string[], added: number, removed: number, done: boolean }} d */
+  setColours({ colours, added, removed, done }) {
+    let shape = this.shape, index = -1;
+    if (added) {
+      const got = changeAt(shape, this.view().k, { color: added }, this.keyIs, this.keyframe);
+      shape = got.shape;
+      if (got.added) index = got.index;
+    }
+    if (removed) shape = withoutColour(shape, removed);
+    this.tell('track', { track: { ...this.track, colors: colours, shape }, merge: added ? 'shape-colour-add' : removed ? 'shape-colour-remove' : 'shape-colours', done });
+    if (index >= 0) this.tell('keyframe', { index, seek: false });
   }
 
   get colours() {
@@ -332,14 +328,11 @@ export class CdShapeFields extends CdElement {
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.change({ line: e.target.value === 'outline' ? Math.max(1, Math.min(f.w, f.h) / 4) : null }, 'shape-line'); }}></cd-segmented>
         ${num(f.line, 0) > 0 ? html`<cd-number label=${t('thickness')} unit=${t('keys')} min="0.25" max=${L.maxLine} step="0.25" decimals="2" .value=${f.line}
           @input=${thick.input} @change=${thick.change}></cd-number>` : nothing}
-        <div class="shp-colours" role="radiogroup" aria-label=${t('colour')}>
+        <div class="shp-colours">
           <span class="anim-insp-label">${t('colour')}</span>
-          <div class="pat-colours">
-            ${colours.map((/** @type {string} */ c, /** @type {number} */ i) => html`<button type="button" role="radio" class=${i + 1 === colour ? 'pat-colour is-on' : 'pat-colour'}
-              aria-checked=${String(i + 1 === colour)} aria-label=${t('colourN', { n: i + 1 })} title=${t('colourN', { n: i + 1 })} .style=${`--swatch: ${c}`}
-              @click=${() => this.change({ color: i === 0 ? null : i + 1 }, 'shape-colour')}></button>`)}
-            ${colours.length < 8 ? html`<cd-button small ghost icon-only icon="plus" label=${t('addColour')} @click=${() => this.addColour()}></cd-button>` : nothing}
-          </div>
+          <cd-pattern-colours .colours=${colours} .colour=${colour}
+            @colour=${(/** @type {any} */ e) => { e.stopPropagation(); this.change({ color: e.detail.n === 1 ? null : e.detail.n }, 'shape-colour'); }}
+            @colours=${(/** @type {any} */ e) => { e.stopPropagation(); this.setColours(e.detail); }}></cd-pattern-colours>
         </div>
         <cd-slider label=${t('opacity')} percent min="0" max="1" step="0.01" .value=${num(f.opacity, 1)} @input=${opacity.input} @change=${opacity.change}></cd-slider>
       </fieldset>
@@ -359,7 +352,7 @@ export class CdShapeFields extends CdElement {
           .options=${[{ value: 'whole', label: t('wholeKeys') }, { value: 'soft', label: t('softKeys') }]}
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.whole({ edge: e.target.value === 'soft' ? 'soft' : null }, 'shape-edge'); }}></cd-segmented>
         ${edge === 'whole'
-          ? html`<cd-slider label=${t('cover')} help=${t('coverHelp')} percent min=${L.minCover} max=${L.maxCover} step="0.05" .value=${num(shape.cover, 0.5)}
+          ? html`<cd-slider label=${t('cover')} percent min=${L.minCover} max=${L.maxCover} step="0.05" .value=${num(shape.cover, 0.5)}
             @input=${cover.input} @change=${cover.change}></cd-slider>`
           : html`<cd-slider label=${t('edge')} unit=${t('keys')} min="0" max="1" step="0.05" .value=${num(tr.softness, MOTIONS.shape.softness)}
             @input=${softness.input} @change=${softness.change}></cd-slider>`}

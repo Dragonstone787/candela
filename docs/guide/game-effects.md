@@ -141,8 +141,9 @@ that fixes the shape is a keyframe, a diamond on the track's bar in the timeline
   turn it, and Page Up and Page Down go to the keyframe before or after.
 
 Beside the stage, **Shape** picks the form. With **Keys** the form is keys you choose: click **Select keys**, then click
-or drag over them. **Draw** opens a drawing of your own, as for patterns. **Width** and **Height** are in keys, and
-**Turn**, **Line**, **Colour** and **Strength** belong to the keyframe too.
+or drag over them. **Draw** shows the keys under the shape close up, with a box of small cells over them. Paint the
+cells, and a key lights when they cover enough of it. **Width** and **Height** are in keys, and **Turn**, **Line**,
+**Colour** and **Strength** belong to the keyframe too.
 
 **To the next** says how the shape goes on to the next keyframe. Drag the two handles of the curve, or pick **Straight**,
 **Soft**, **Fast start**, **Slow start**, **Overshoot** (it swings past and comes back), **Jump** (it stays, then jumps)

@@ -165,7 +165,9 @@ export class CdPatternEditor extends CdElement {
         @colour=${(/** @type {any} */ e) => { e.stopPropagation(); this.chooseColour(e.detail.n); }}
         @colours=${(/** @type {any} */ e) => {
           e.stopPropagation();
-          const { colours, removed, done } = e.detail;
+          const { colours, added, removed, done } = e.detail;
+          if (added) { this._colour = added; if (this._tool === 'eraser') this._tool = 'pen'; }
+          if (removed && this._colour >= removed) this._colour = Math.max(1, this._colour - 1);
           this.keep(removed ? withoutColour(sheet, removed) : sheet, removed ? 'pattern-colour-remove' : 'pattern-colours', done, colours);
         }}
         @stamp=${(/** @type {any} */ e) => { e.stopPropagation(); this._stamp = e.detail; if (this._tool === 'eraser') this._tool = 'pen'; this.pad?.focus(); }}

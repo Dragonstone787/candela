@@ -340,6 +340,15 @@ export function removeFrame(shape, i) {
   return withFrames(shape, kf.filter((_, j) => j !== i));
 }
 
+/** The shape without the track's colour `n`: its keyframes take the first, those of the colours after it count one lower. @param {any} shape @param {number} n */
+export function withoutColour(shape, n) {
+  return withFrames(shape, framesOf(shape).map((f) => {
+    const { color: was = 1, ...rest } = f;
+    const now = was === n ? 1 : was > n ? was - 1 : was;
+    return now > 1 ? { ...rest, color: now } : rest;
+  }));
+}
+
 /**
  * The shape with a copy of `frame` at moment `at`: over the keyframe there, if one is.
  * @param {any} shape @param {any} frame @param {number} at @returns {{ shape: ShapeGiven, index: number }}

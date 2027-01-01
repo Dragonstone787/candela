@@ -178,7 +178,7 @@ export class CdAnimInspector extends CdElement {
           </button>
         </cd-popover>
       </div>
-      ${m.id === 'pattern' ? nothing : html`<cd-swatches label=${t('colours')} min="1" max=${LIMITS.colors} .colours=${colours}
+      ${m.id === 'pattern' || m.id === 'shape' ? nothing : html`<cd-swatches label=${t('colours')} min="1" max=${LIMITS.colors} .colours=${colours}
         @change=${(/** @type {any} */ e) => this.set({ colors: e.target.colours }, 'colors')}></cd-swatches>`}
       <div class="anim-insp-area">
         <cd-anim-areas .area=${tr.area} .pieces=${this.pieces} .own=${this.own}

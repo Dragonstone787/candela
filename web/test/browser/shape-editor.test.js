@@ -105,9 +105,13 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
     assert.equal(start.length, 2, 'a new shape has two keyframes');
     assert.deepEqual([start[0].form, start[0].w, start[1].form, start[1].w], ['circle', 1, 'circle', 3], 'a circle of one key becomes one of three');
 
-    // At the first keyframe: dragged three keys right, it lands on a key and lights exactly that one.
+    // It starts on the middle of a key. Dragged three keys right, it lands on a key and lights exactly that one.
     const s0 = await seen(page, 0);
     assert.equal(s0.lit.length, 1, `a shape of one key lights one: ${s0.lit}`);
+    assert.ok(Math.hypot(s0.middle[0] - mid(s0.rects[0])[0], s0.middle[1] - mid(s0.rects[0])[1]) < 0.01, `on the middle of ${s0.lit}: ${s0.middle}`);
+    // While it is placed nothing plays: the button offers Play, which shows the preview.
+    const play = page.locator('.anim-bar [data-role="play"], [data-role="play"]').first();
+    assert.equal(await play.getAttribute('label'), 'Play');
     await drag(page, s0.page, aside(s0, 3.2, 0.1));
     const s1 = await seen(page, 0);
     assert.equal((await frames(page)).length, 2, 'moving a keyframe adds none');
@@ -257,7 +261,7 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
     await context.close();
   });
 
-  test('a drawing as the form: painted on the keys under the shape, it lights the keys painted', async () => {
+  test('a drawing as the form: cells painted one by one over the keys under the shape light the key they cover', async () => {
     const { page, context, problems } = await h.page({ width: 1440, height: 1000 });
     await stage(page);
     await page.locator('.shp-canvas-wrap').focus();
@@ -272,15 +276,21 @@ describe('shapes with keyframes in the animation editor', { skip, concurrency: 2
     assert.deepEqual([f0.cells.length, f0.cells[0].length], [6, 6], 'two cells a key, like the circle it was');
     await page.locator('cd-shape-stage .shp-tool-bar').getByRole('button', { name: 'Clear' }).click();
     await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].cells.every((/** @type {string} */ r) => !r.includes('1')));
-    // A click on the key in the middle paints all of its cells.
-    const at = await page.evaluate((code) => {
+    // A click paints the one cell under it; the four in the middle cover the key there.
+    const cells = await page.evaluate(() => {
       const pad = /** @type {any} */ (document.querySelector('cd-shape-pad'));
-      const l = pad.piece.lights.find((/** @type {any} */ x) => x.key === code);
       const box = pad.querySelector('canvas').getBoundingClientRect();
-      return { x: box.left + pad.geo.x + l.x * pad.geo.k, y: box.top + pad.geo.y + l.y * pad.geo.k };
-    }, under);
-    await page.mouse.click(at.x, at.y);
+      return [[2, 2], [3, 2], [2, 3], [3, 3]].map(([c, r]) => {
+        const [x, y, w, h] = pad.cellRect(c, r);
+        return { x: box.left + pad.geo.x + (x + w / 2) * pad.geo.k, y: box.top + pad.geo.y + (y + h / 2) * pad.geo.k };
+      });
+    });
+    const painted = async () => (await frames(page))[0].cells.join('').replaceAll('.', '').length;
+    await page.mouse.click(cells[0].x, cells[0].y);
     await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].cells.join('').includes('1'));
+    assert.equal(await painted(), 1, 'one cell for one click');
+    for (const c of cells.slice(1)) await page.mouse.click(c.x, c.y);
+    await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).track.shape.keyframes[0].cells.join('').replaceAll('.', '').length === 4);
     await page.locator('cd-shape-stage [data-role="shape-drawn"]').click();
     await until(page, () => /** @type {any} */ (document.querySelector('cd-shape-stage')).tool === 'place');
     assert.deepEqual((await seen(page, 0)).lit, [under], 'it lights the key painted and no other');

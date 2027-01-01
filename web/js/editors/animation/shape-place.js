@@ -9,7 +9,7 @@ import { MOTIONS, placeLights } from '../../lib/animation.js';
 import { KEYS_HIGH, drawShape, poseAt, readShape, stageOf } from '../../lib/shape-draw.js';
 import { isLetter, keyMiddle, keyPlace } from '../../lib/shape-forms.js';
 import { cellsOf } from '../../lib/anim-cells.js';
-import { keyRows, lineThrough } from '../../lib/shape-frames.js';
+import { framesOf, keyRows, lineThrough, snapMiddle } from '../../lib/shape-frames.js';
 import { rgbOf } from './draw.js';
 
 /** @typedef {import('../../lib/anim-cells.js').Piece} Piece */
@@ -160,6 +160,15 @@ export function litOn(place, track, shape, k) {
     if (i !== undefined) out[i] = [color[0], color[1], color[2], cover];
   });
   return out;
+}
+
+/** The shape with its keyframes on whole keys of the device, as they snap when they are dragged. @param {Place} place @param {any} shape */
+export function onKeys(place, shape) {
+  const [kx, ky] = place.keyIs, round = (/** @type {number} */ v) => Math.round(v * 1e5) / 1e5;
+  return { ...shape, keyframes: framesOf(shape).map((f) => {
+    const [x, y] = snapMiddle([f.x / kx, f.y / ky], f.w, f.h, f.turn ?? 0, place.rows);
+    return { ...f, x: round(x * kx), y: round(y * ky) };
+  }) };
 }
 
 /** The pose of a shape at moment `k` of a run. @param {any} shape @param {number} k @param {any} track */

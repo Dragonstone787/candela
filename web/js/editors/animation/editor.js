@@ -26,7 +26,7 @@ import './inspector.js';
 import { patternKept, patternSwitch } from './pattern-editor.js';
 import { shapeKept, shapeSwitch } from './shape-stage.js';
 import { addOnBar, shapeMarks } from './shape-marks.js';
-import { pieceFor, placeOn } from './shape-place.js';
+import { onKeys, pieceFor, placeOn } from './shape-place.js';
 import { frameMs, framesOf, frameThere, phaseAt } from '../../lib/shape-frames.js';
 import '../../kit/button.js';
 import '../../kit/number.js';
@@ -142,7 +142,7 @@ export class CdAnimationEditor extends CdElement {
 
   /** Adds a keyframe to the chosen shape track at the clock, with the state the shape has there. */
   addKeyframe() {
-    if (this._playing) { this._playing = false; this._clock = this.clock; }
+    if (this._playing && !this.working) { this._playing = false; this._clock = this.clock; }
     const a = this.animation, i = this.sel, tr = a.tracks[i];
     const got = frameThere(tr.shape, phaseAt(tr, durationOf(a), this._clock), this.keyIs(), this._keyframe);
     if (got.added) this.keepTrack(i, { track: { ...tr, shape: got.shape }, merge: 'shape-add', done: true });
@@ -194,7 +194,12 @@ export class CdAnimationEditor extends CdElement {
   /** A new version of track `i`, from the inspector or the drawing. @param {number} i @param {{ track: any, merge: string, done: boolean }} d */
   keepTrack(i, d) {
     const a = this.animation;
-    const track = shapeKept(this.droppedShapes, i, a.tracks[i], patternKept(this.dropped, i, a.tracks[i], d.track));
+    let track = shapeKept(this.droppedShapes, i, a.tracks[i], patternKept(this.dropped, i, a.tracks[i], d.track));
+    // A new shape starts on whole keys of the keyboard it is placed on.
+    if (track.motion === 'shape' && a.tracks[i]?.motion !== 'shape' && !this.droppedShapes.has(i)) {
+      const piece = pieceFor(pieces.value, track), place = piece && placeOn(pieces.value, track, piece.id);
+      if (place) track = { ...track, shape: onKeys(place, track.shape) };
+    }
     if ((track.motion === 'pattern' || track.motion === 'shape') && a.tracks[i]?.motion !== track.motion) { this._mode = 'draw'; this._keyframe = 0; this._tool = 'place'; }
     this.edit({ ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ k) => (k === i ? track : tr)) }, `${d.merge}:${i}`, d.done);
   }
@@ -226,19 +231,25 @@ export class CdAnimationEditor extends CdElement {
     toast(t('kept', { name }));
   }
 
+  /** Whether the stage shows a pattern or a shape to work on, which stands still. */
+  get working() {
+    const motion = this.animation?.tracks?.[this.sel]?.motion;
+    return this._mode === 'draw' && (motion === 'pattern' || motion === 'shape');
+  }
+
   /** Plays or stops; from the start when a round that doesn't repeat is over. */
   togglePlay() {
-    // A shape being placed plays in the preview; where it stops is where it is placed next.
-    const placing = this.animation.tracks[this.sel]?.motion === 'shape' && this._mode === 'draw';
-    if (placing && !this._playing) { this._mode = 'preview'; this._tool = 'place'; }
+    // What is worked on plays in the preview; where it stops is where a shape is placed next.
+    if (this.working) { this.setMode('preview'); return; }
     if (this._playing) this._clock = this.clock;
     if (!this._playing && !this._loop && (this.preview?.elapsed ?? 0) >= durationOf(this.animation)) this.preview?.seek(0);
     this._playing = !this._playing;
   }
 
-  /** Place or Preview. @param {'draw' | 'preview'} mode */
+  /** Draw or Place, which stand still, or Preview, which plays. @param {'draw' | 'preview'} mode */
   setMode(mode) {
-    if (mode === 'draw') { this._clock = this.clock; this._playing = false; }
+    if (mode === 'draw') this._clock = this.clock;
+    else { this._tool = 'place'; this._playing = true; }
     this._mode = mode;
   }
 
@@ -263,25 +274,26 @@ export class CdAnimationEditor extends CdElement {
     const chosen = a.tracks[sel];
     const shown = { ...a, tracks: a.tracks.map((/** @type {any} */ tr, /** @type {number} */ i) => (this._hidden.has(i) ? { ...tr, hidden: true } : tr)) };
     const d = durationOf(a);
+    const playing = this._playing && !this.working;
     return html`<div class="anim-editor">
       <div class="anim-main">
       <div class="anim-stage">
         ${chosen?.motion === 'pattern' && this._mode === 'draw'
-          ? html`<cd-pattern-editor .track=${chosen} @mode=${(/** @type {any} */ e) => { this._mode = e.detail.mode; }}
+          ? html`<cd-pattern-editor .track=${chosen} @mode=${(/** @type {any} */ e) => this.setMode(e.detail.mode)}
             @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.keepTrack(sel, e.detail); }}></cd-pattern-editor>`
           : chosen?.motion === 'shape' && this._mode === 'draw'
           ? html`<cd-shape-stage .track=${chosen} .duration=${d} .clock=${this._clock} .keyframe=${this._keyframe} .tool=${this._tool} ?snap=${this._snap}
             @mode=${(/** @type {any} */ e) => this.setMode(e.detail.mode)} @tool=${(/** @type {any} */ e) => { this._tool = e.detail.tool; }}
             @snap=${(/** @type {any} */ e) => { this._snap = e.detail.on; }} @keyframe=${(/** @type {any} */ e) => this.pickKeyframe(e.detail)}
             @track=${(/** @type {any} */ e) => { e.stopPropagation(); this.keepTrack(sel, e.detail); }}></cd-shape-stage>`
-          : html`${chosen?.motion === 'pattern' ? html`<div class="pat-head">${patternSwitch('preview', (m) => { this._mode = m; })}</div>` : nothing}
+          : html`${chosen?.motion === 'pattern' ? html`<div class="pat-head">${patternSwitch('preview', (m) => this.setMode(m))}</div>` : nothing}
         ${chosen?.motion === 'shape' ? html`<div class="pat-head">${shapeSwitch('preview', (m) => this.setMode(m))}</div>` : nothing}
         <cd-anim-preview .animation=${shown} ?playing=${this._playing} ?loop=${this._loop} .outline=${this._outline} .time=${this._clock}
           label=${t('preview', { name: this.label || motionName(a.tracks[0]?.motion ?? '') })}
           @time=${(/** @type {any} */ e) => this.showTime(e.detail.ms)} @end=${() => { this._playing = false; }}></cd-anim-preview>`}
       </div>
       <div class="anim-bar">
-        <cd-button icon-only icon=${this._playing ? 'pause' : 'play'} label=${this._playing ? t('pause') : t('play')} data-role="play"
+        <cd-button icon-only icon=${playing ? 'pause' : 'play'} label=${playing ? t('pause') : t('play')} data-role="play"
           @click=${() => this.togglePlay()}></cd-button>
         <cd-button icon-only icon="loop" label=${t('loop')} .pressed=${this._loop} data-role="loop"
           @click=${() => { this._loop = !this._loop; }}></cd-button>

@@ -48,7 +48,7 @@ const t = messages('lighting.animation.shape.stage', {
   pickHelp: 'Click keys or drag over them; with Shift they go out again, a double click takes a whole row.',
   pickMap: 'Keys of the shape: {n} picked',
   picked: { one: '{n} key', other: '{n} keys' },
-  drawHelp: 'Draw the shape on the keys: the cells under the outline are its drawing.',
+  drawHelp: 'Draw in the box. The keys under it show what will light.',
   pen: 'Pen',
   eraser: 'Eraser',
   fill: 'Fill',
@@ -787,8 +787,11 @@ export class CdShapeStage extends CdElement {
     const colours = coloursOf(this.track);
     const c = colours[Math.min(Math.max((f.color ?? 1) - 1, 0), colours.length - 1)];
     const hex = `#${c.map((x) => x.toString(16).padStart(2, '0')).join('')}`;
+    // Drawn as it stands, not turned: the cells lie over the keys they light.
+    const upright = { ...f };
+    delete upright.turn;
     return html`<cd-shape-pad .sheet=${this.sheetOf(f.cells ?? ['1'])} .frame=${0} .track=${{ colors: [hex] }} .piece=${place.piece} .tool=${this._pen} .colour=${1}
-      .box=${box} .shown=${litOn(place, this.track, v.shown, v.at)}
+      .box=${box} .shown=${litOn(place, this.track, aloneOf(upright, this.shape), 0)}
       @cells=${(/** @type {any} */ e) => { e.stopPropagation(); this.drawn(e.detail); }}
       @colour=${(/** @type {Event} */ e) => e.stopPropagation()} @frame-step=${(/** @type {Event} */ e) => e.stopPropagation()}></cd-shape-pad>`;
   }
@@ -798,6 +801,8 @@ export class CdShapeStage extends CdElement {
   /** @param {Map<string, unknown>} changed */
   updated(changed) {
     if (changed.has('tool') && this.tool === 'keys') this.startPicking();
+    // Picked in the fields, which stand under the stage on a phone: the stage comes into view.
+    if (changed.has('tool') && (this.tool === 'keys' || this.tool === 'drawing')) this.scrollIntoView({ block: 'nearest' });
     if (changed.has('tool') || changed.has('_piece')) { this.width = Math.round(this.getBoundingClientRect().width); this.layout(); } else this.paint();
   }
 

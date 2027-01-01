@@ -51,6 +51,8 @@ cd-shape-fields { display: contents; }
 .shp-form .i { width: 20px; height: 20px; }
 @media (pointer: coarse) { .shp-form { min-height: 44px; } }
 .shp-size { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-6); align-items: end; }
+.shp-size cd-number { justify-items: stretch; }
+.shp-size .kit-number { width: auto; max-width: 192px; }
 /* As the inspector's pairs: on a narrow touch screen the height goes under the width, the lock beside the width. */
 @container (max-width: 459px) {
   @media (pointer: coarse) {

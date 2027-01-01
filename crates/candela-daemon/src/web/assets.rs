@@ -629,6 +629,7 @@ pub(super) static ASSETS: &[Asset] = assets![
     "js/editors/animation/draw.js",
     "js/editors/animation/editor.js",
     "js/editors/animation/inspector.js",
+    "js/editors/animation/pattern-colours.js",
     "js/editors/animation/pattern-editor.js",
     "js/editors/animation/pattern-fields.js",
     "js/editors/animation/pattern-frames.js",

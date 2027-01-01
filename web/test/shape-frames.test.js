@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   atOfMs, cellsLike, changeAt, frameAt, frameMs, framesMs, frameThere, keyRows, keysBox, keysFrame, lineThrough, moveFrame, pasteFrame,
-  phaseAt, removeFrame, snapMiddle, splitEase, startShape, stateAt,
+  phaseAt, removeFrame, snapMiddle, splitEase, startShape, stateAt, withoutColour,
 } from '../js/lib/shape-frames.js';
 import { outlineOf, pathOf, stepFor } from '../js/lib/shape-outline.js';
 import { easeAt, poseAt, poseDistance, poseMiddle, readShape } from '../js/lib/shape-draw.js';
@@ -124,6 +124,12 @@ test('a keyframe moved in time passes others and keeps the curve it leaves with'
   assert.equal(moved.shape.keyframes[1].ease, 'hold');
   assert.equal(removeFrame({ keyframes: [shape.keyframes[0]] }, 0).keyframes.length, 1);
   assert.equal(removeFrame(shape, 1).keyframes.length, 2);
+});
+
+test('a colour taken out: its keyframes go back to the first, those after it keep theirs', () => {
+  const shape = { keyframes: [1, 2, 3, undefined].map((color, i) => ({ at: i / 4, form: 'circle', x: 0.5, y: 0.5, w: 1, h: 1, ...(color ? { color } : {}) })) };
+  assert.deepEqual(withoutColour(shape, 2).keyframes.map((/** @type {any} */ f) => f.color), [undefined, undefined, 2, undefined]);
+  assert.deepEqual(withoutColour(shape, 3).keyframes.map((/** @type {any} */ f) => f.color), [undefined, 2, undefined, undefined]);
 });
 
 test('a keyframe pasted at a moment goes over the one there, else in its place in time', () => {
