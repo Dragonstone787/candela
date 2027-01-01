@@ -25,7 +25,7 @@ import { clamp, num } from '../../lib/util.js';
 import { messages } from '../../lib/i18n.js';
 import { drawColours, rgbOf } from './draw.js';
 
-const t = messages('lighting.animation.pattern', {
+const t = messages('lighting.animation.pattern.pad', {
   pad: 'Frame {n} of {of}, {w} by {h} cells',
   padHelp: 'Arrow keys move, Space paints, Delete clears, 1 to 8 choose a colour, Page Up and Page Down change the frame.',
   at: 'Column {c}, row {r}: {what}',
@@ -86,6 +86,8 @@ export class CdPatternPad extends CdElement {
     this.keyCells = [];
     /** The colours the lights will have, for the frame drawn last. @type {{ key: string, frame: [number, number, number, number][] } | null} */
     this.lit = null;
+    /** How large a light without a shape of its own is drawn, in millimetres. */
+    this.dot = 2;
   }
 
   connectedCallback() {
@@ -99,6 +101,8 @@ export class CdPatternPad extends CdElement {
   updated(changed) {
     if (changed.has('piece') || changed.has('track') || changed.has('sheet')) this.layout();
     else this.paint();
+    // What a key changed is said once the frame has it.
+    if ((changed.has('sheet') || changed.has('frame')) && this.matches(':focus-within')) this.tell();
   }
 
   get canvas() { return /** @type {HTMLCanvasElement | null} */ (this.querySelector('canvas')); }
@@ -148,6 +152,7 @@ export class CdPatternPad extends CdElement {
     const x = PAD + ((this.width - 2 * PAD) - (box[2] - box[0]) * k) / 2 - box[0] * k, y = PAD - box[1] * k;
     this.geo = { k, x, y, box, grid, height };
     this.keyCells = p.lights.map((l) => this.cellsUnder(l));
+    this.dot = dotSize(p);
     const c = this.canvas;
     if (c) {
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1);
@@ -194,7 +199,7 @@ export class CdPatternPad extends CdElement {
   lightAtMm(mx, my) {
     const p = this.piece;
     if (!p) return -1;
-    const dot = Math.min(p.w, p.h) * 0.05;
+    const dot = Math.max(this.dot * 1.4, 2);
     let best = -1, bd = Infinity;
     p.lights.forEach((l, i) => {
       const inside = l.w > 0 && l.h > 0 && l.shape !== 'dot' ? Math.abs(mx - l.x) <= l.w / 2 && Math.abs(my - l.y) <= l.h / 2 : Math.hypot(mx - l.x, my - l.y) <= dot;
@@ -401,7 +406,7 @@ export class CdPatternPad extends CdElement {
     // The lights over them, each in the colour it will have.
     const lit = this.litFrame();
     const keySize = Math.min(...p.lights.filter((l) => l.shape === 'key').slice(0, 20).map((l) => Math.min(l.w, l.h) * g.k), 99);
-    const dot = Math.min(p.w, p.h) * 0.045;
+    const dot = this.dot;
     p.lights.forEach((l, i) => {
       const fr = lit[i] ?? [0, 0, 0, 0];
       const a = fr[3];
@@ -449,7 +454,7 @@ export class CdPatternPad extends CdElement {
 
   render() {
     const { w, h, frames } = this.sheet;
-    return html`<div class="pat-pad" tabindex="0" role="application" aria-roledescription=${t('pad', { n: this.frame + 1, of: frames.length, w, h })}
+    return html`<div class="pat-pad" tabindex="0" role="application"
         aria-label=${t('pad', { n: this.frame + 1, of: frames.length, w, h })} aria-description=${t('padHelp')}
         @keydown=${(/** @type {KeyboardEvent} */ e) => this.key(e)} @focus=${() => { this.tell(); this.paint(); }} @blur=${() => this.paint()}>
         <canvas class="pat-canvas" @pointerdown=${(/** @type {PointerEvent} */ e) => this.down(e)} @pointermove=${(/** @type {PointerEvent} */ e) => this.move(e)}
@@ -463,6 +468,21 @@ export class CdPatternPad extends CdElement {
   focus() { /** @type {HTMLElement | null} */ (this.querySelector('.pat-pad'))?.focus({ preventScroll: true }); }
 
   firstUpdated() { this.layout(); }
+}
+
+/**
+ * The radius of a piece's dots: under half the way to the nearest other light, so that
+ * a fan's ring of close lights stays a ring, and never more than a twentieth of the piece.
+ * @param {Piece} p
+ */
+function dotSize(p) {
+  const dots = p.lights.filter((l) => l.shape === 'dot' || !(l.w > 0 && l.h > 0));
+  const most = Math.min(p.w, p.h) * 0.045;
+  if (dots.length < 2) return most;
+  const near = dots.slice(0, 400).map((a) => Math.min(...dots.map((b) => (a === b ? Infinity : Math.hypot(a.x - b.x, a.y - b.y) || Infinity))));
+  near.sort((a, b) => a - b);
+  const middle = near[Math.floor(near.length / 2)];
+  return Number.isFinite(middle) ? Math.max(0.8, Math.min(most, middle * 0.42)) : most;
 }
 
 /** @type {Map<string, Path2D | null>} */
