@@ -17,7 +17,7 @@ const motionWords = messages('lighting.animation.motions', {
   alarm: 'Alarm', turns: 'Turns', burst: 'Burst', bar: 'Bar', up: 'Up', down: 'Down', left: 'Left', right: 'Right', rise: 'Rise',
   fill: 'Fill and glitter', finish: 'Finish', edges: 'Edges', throb: 'Throb', border: 'Border', sides: 'Sides', middle: 'Middle',
   claws: 'Claws', cross: 'Cross', slash: 'Slash', splatter: 'Splatter', beam: 'Spot', arc: 'Arc', band: 'Band', sparkle: 'Sparkle',
-  heart: 'Heart', aid: 'First aid', spin: 'Spin', faint: 'Faint', dead: 'Dead', fade_to: 'Fade to', span: 'Span', halo: 'Halo', pattern: 'Pattern',
+  heart: 'Heart', aid: 'First aid', spin: 'Spin', faint: 'Faint', dead: 'Dead', fade_to: 'Fade to', span: 'Span', halo: 'Halo', pattern: 'Pattern', shape: 'Shape',
   frame: 'Frame', drift: 'Drift', course: 'Course', cycle: 'Cycle', flag: 'Flag', stars: 'Stars', pillars: 'Pillars', burn: 'Burn',
 });
 

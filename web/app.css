@@ -93,5 +93,6 @@
 @import url("css/pages/modules.css") layer(pages);
 @import url("css/pages/monitor.css") layer(pages);
 @import url("css/pages/osd.css") layer(pages);
+@import url("css/pages/shape.css") layer(pages);
 @import url("css/pages/profiles.css") layer(pages);
 @import url("css/pages/settings.css") layer(pages);

@@ -281,6 +281,16 @@ class Laid {
 }
 
 /**
+ * How far a place `(u, v)` keys from the middle of a pose, not turned, is from its edge, in
+ * keys (negative inside): for the editor's outline. @param {Figure} fig @param {Pose} pose
+ * @returns {(u: number, v: number) => number}
+ */
+export function poseDistance(fig, pose) {
+  const laid = new Laid(fig, pose, [1, 1]);
+  return (u, v) => laid.local(u, v);
+}
+
+/**
  * How many of the points `(x0, y0) + ((i, j) + 0.5) × (sx, sy)`, for `i` from `i0` to
  * `i1` and `j` from `j0` to `j1`, lie inside the distance `d`, which changes at most
  * `steep` keys per key: a block at a time where its middle is clearly in or out.

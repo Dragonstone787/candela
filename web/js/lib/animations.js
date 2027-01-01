@@ -7,6 +7,7 @@
 import { clamp, clone, isObj, num } from './util.js';
 import { MOTIONS, periodMs } from './animation.js';
 import { startPattern } from './pattern.js';
+import { startShape } from './shape-frames.js';
 
 export const LIMITS = Object.freeze({
   duration: [100, 20000], pause: [0, 10000], tracks: 8, colors: 8, runs: [0.1, 50], size: [0.02, 2], softness: [0, 1],
@@ -49,7 +50,7 @@ const START_COLOURS = ['#ff4614', '#ffae00', '#2b7bff', '#1fd18a', '#ffffff', '#
 export function newTrack(m, colours) {
   const n = Math.max(1, m.colors || 1);
   return { motion: m.id, colors: (colours?.length ? colours : m.defaults?.length ? m.defaults : START_COLOURS).slice(0, n),
-    ...(m.id === 'pattern' ? { pattern: startPattern() } : {}) };
+    ...(m.id === 'pattern' ? { pattern: startPattern() } : {}), ...(m.id === 'shape' ? { shape: startShape() } : {}) };
 }
 
 /** A new animation: one track of the first motion that goes on, or of `motion`. @param {Motion[]} motions @param {string} [motion] */
@@ -165,6 +166,9 @@ export function withMotion(t, m) {
   // device. What another motion's size, edge, way and middle meant doesn't carry over.
   if (m.id === 'pattern' && t.motion !== 'pattern') for (const k of ['size', 'softness', 'angle', 'origin']) delete next[k];
   if (m.id === 'pattern' && !isObj(next.pattern)) next.pattern = startPattern();
+  // A shape starts as a circle of one key that grows as it crosses; what the size meant doesn't carry over.
+  if (m.id === 'shape' && t.motion !== 'shape') for (const k of ['size', 'angle', 'origin']) delete next[k];
+  if (m.id === 'shape' && !isObj(next.shape)) next.shape = startShape();
   return next;
 }
 

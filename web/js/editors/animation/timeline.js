@@ -7,7 +7,8 @@
 //
 // Events (bubbling): `pick` { index }, `edit` { value, merge, done } (while a drag goes
 // on `done` is false: show it, don't keep it yet), `hide` { index } (the tracks hidden are `off`), `seek` { ms },
-// `action` { action: 'duplicate' | 'delete' | 'up' | 'down', index }.
+// `action` { action: 'duplicate' | 'delete' | 'up' | 'down', index }. `marks` (tr, i) draws
+// more on a track's lane: a shape's keyframes (shape-marks.js).
 
 import { CdElement, icon } from '../../base/element.js';
 import { html, nothing, repeat } from '../../base/lit.js';
@@ -54,6 +55,7 @@ export class CdAnimTimeline extends CdElement {
     selected: { type: Number },
     off: { attribute: false },
     names: { attribute: false },
+    marks: { attribute: false },
     scaleWidth: { state: true },
   };
 
@@ -71,6 +73,8 @@ export class CdAnimTimeline extends CdElement {
     this.off = new Set();
     /** What a track is called: its motion and area in words. @type {(t: any, i: number) => { title: string, sub: string }} */
     this.names = (tr) => ({ title: String(tr?.motion ?? ''), sub: '' });
+    /** What else a track's lane shows. @type {((t: any, i: number) => unknown) | null} */
+    this.marks = null;
     /** Where the play head is, 0..1, set without drawing the rows again. */
     this.at = 0;
     /** @type {{ kind: string, index: number, x0: number, y0: number, span: number[], dur: number, lane: DOMRect, moved: boolean, pointer: string, to?: number } | null} */
@@ -371,6 +375,7 @@ export class CdAnimTimeline extends CdElement {
           ${colours.map((c) => html`<i .style=${`background-color: ${c}`}></i>`)}
           ${frameMarks(tr, e - s, 8 / Math.max(1, ((this.querySelector('.atl-lane')?.clientWidth ?? 600) * (e - s)) / dur)).map((x) => html`<b class="atl-frame" .style=${`--f: ${x}`}></b>`)}
         </div>
+        ${this.marks ? this.marks(tr, i) : nothing}
       </div>
       <cd-menu class="atl-more" placement="bottom-end" label=${t('more', { name: title })} .items=${items}>
         <cd-button small ghost icon-only icon="more" label=${t('more', { name: title })}></cd-button>

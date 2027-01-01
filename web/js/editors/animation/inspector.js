@@ -20,6 +20,7 @@ import { groupName, motionName } from './words.js';
 import './areas.js';
 import './tiles.js';
 import './pattern-fields.js';
+import './shape-fields.js';
 import '../../kit/swatches.js';
 import '../../kit/slider.js';
 import '../../kit/segmented.js';
@@ -78,6 +79,8 @@ export class CdAnimInspector extends CdElement {
     pieces: { attribute: false },
     own: { attribute: false },
     blends: { attribute: false },
+    keyframe: { type: Number },
+    clock: { type: Number },
   };
 
   constructor() {
@@ -91,6 +94,9 @@ export class CdAnimInspector extends CdElement {
     this.own = [];
     /** @type {string[] | null} */
     this.blends = null;
+    /** A shape track's chosen keyframe and the clock, in ms (shape-fields.js). */
+    this.keyframe = 0;
+    this.clock = 0;
   }
 
   /** @param {any} track @param {string} merge @param {boolean} [done] */
@@ -167,7 +173,7 @@ export class CdAnimInspector extends CdElement {
         <span class="anim-insp-label">${t('motion')}</span>
         <cd-popover class="anim-motion-pop" label=${t('motion')} placement="bottom-start" .content=${() => this.motionTiles()}>
           <button type="button" class="anim-motion-now" data-role="motion" aria-label=${t('pickMotion', { name: motionName(m.id) })}>
-            <cd-anim-tile .animation=${{ duration_ms: Math.round(clamp(m.seconds || 1, 0.4, 4) * 1000), tracks: [{ motion: m.id, colors: colours, ...(tr.angle ? { angle: tr.angle } : {}), ...(tr.pattern ? { pattern: tr.pattern } : {}) }] }}></cd-anim-tile>
+            <cd-anim-tile .animation=${{ duration_ms: Math.round(clamp(m.seconds || 1, 0.4, 4) * 1000), tracks: [{ motion: m.id, colors: colours, ...(tr.angle ? { angle: tr.angle } : {}), ...(tr.pattern ? { pattern: tr.pattern } : {}), ...(tr.shape ? { shape: tr.shape } : {}) }] }}></cd-anim-tile>
             <span>${motionName(m.id)}</span>
           </button>
         </cd-popover>
@@ -182,7 +188,8 @@ export class CdAnimInspector extends CdElement {
           @change=${(/** @type {any} */ e) => { e.stopPropagation(); this.set({ fit: e.target.value === 'device' ? null : e.target.value }, 'fit'); }}></cd-segmented>
       </div>
       ${m.id === 'pattern' ? html`<cd-pattern-fields .track=${tr}></cd-pattern-fields>` : nothing}
-      ${uses.size ? html`<fieldset class="anim-insp-group"><legend>${t('look')}</legend>
+      ${m.id === 'shape' ? html`<cd-shape-fields .track=${tr} .duration=${d} .clock=${this.clock} .keyframe=${this.keyframe}></cd-shape-fields>` : nothing}
+      ${uses.size && m.id !== 'shape' ? html`<fieldset class="anim-insp-group"><legend>${t('look')}</legend>
         ${uses.has('angle') && m.id !== 'pattern' ? html`<cd-slider label=${t('angle')} min="0" max="359" step="1" unit="°" .value=${num(tr.angle, 0)}
           @input=${angle.input} @change=${angle.change}></cd-slider>` : nothing}
         ${uses.has('size') ? html`<cd-slider label=${t('size')} percent min=${LIMITS.size[0]} max=${LIMITS.size[1]} step="0.01" .value=${num(tr.size, m.size)}
