@@ -139,10 +139,13 @@ export class CdShapeFields extends CdElement {
     return /** @type {[number, number]} */ ((piece && placeOn(pieces.value, this.track, piece.id)?.keyIs) ?? [1 / 22.5, 1 / 6.25]);
   }
 
-  /** Where the clock is, the keyframe it is on and the one the transition leaves. */
-  view() {
+  /**
+   * Where the clock is, the keyframe it is on and the one the transition leaves.
+   * @param {number} [clock]  The play head, when it moved before this has been drawn again.
+   */
+  view(clock = this.clock) {
     const shape = this.shape, kf = framesOf(shape);
-    const k = phaseAt(this.track, this.duration, this.clock);
+    const k = phaseAt(this.track, this.duration, clock);
     const on = frameAt(shape, k, this.keyframe);
     const frame = on >= 0 ? kf[on] : stateAt(shape, k, this.keyIs).frame;
     // The transition: the one the keyframe leaves, or the one the clock is in.
@@ -261,10 +264,10 @@ export class CdShapeFields extends CdElement {
   setTime(ms) {
     const box = /** @type {import('./curve-box.js').CdCurveBox | null} */ (this.querySelector('cd-curve-box'));
     if (!box || !this.track) return;
-    const v = this.view(), kf = v.kf, n = kf.length;
+    const v = this.view(ms), kf = v.kf, n = kf.length;
     const a = kf[v.from], b = kf[(v.from + 1) % n];
     if (!a || !b || n < 2) { box.dot(null); return; }
-    const k = phaseAt(this.track, this.duration, ms);
+    const k = v.k;
     const span = v.from + 1 < n ? b.at - a.at : 1 - a.at + b.at;
     const gone = k >= a.at ? k - a.at : k + 1 - a.at;
     box.dot(span > 0 && gone <= span + 1e-9 && (v.from + 1 < n || this.shape?.end === 'round') ? gone / span : null);
