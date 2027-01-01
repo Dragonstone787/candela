@@ -23,7 +23,7 @@ A pack is a zip archive of at most 64 MB:
   Next to them it may hold games, animations and areas (see [Animations and game effects](animations.md)):
 
   ```json
-  { "kind": "candela-pack", "format": 2, "candela": "0.4.0", "name": "Far Cry", "author": "Joe",
+  { "kind": "candela-pack", "format": 2, "candela": "0.3.1", "name": "Far Cry", "author": "Joe",
     "games": [{ "name": "Far Cry 6", "game": "icue_farcry6", "effects": [], "reactions": [] }],
     "animations": [{ "name": "Level up", "animation": { "duration_ms": 1600, "tracks": [{ "motion": "rise" }] } }],
     "areas": [{ "name": "WASD", "area": [{ "keys": ["KeyW", "KeyA", "KeyS", "KeyD"] }] }] }
