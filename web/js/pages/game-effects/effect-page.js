@@ -556,7 +556,7 @@ export class CdGameEffectPage extends CdElement {
       <cd-button ghost icon-only icon="undo" label=${t('undo')} data-role="undo" ?disabled=${!this.history.canUndo} @click=${() => this.undo()}></cd-button>
       <cd-button ghost icon-only icon="redo" label=${t('redo')} data-role="redo" ?disabled=${!this.history.canRedo} @click=${() => this.redo()}></cd-button>
       <cd-switch .checked=${e.enabled !== false} text=${t('enabled')} data-role="enabled" @change=${(/** @type {any} */ ev) => this.set({ enabled: ev.currentTarget.checked })}></cd-switch>
-      <cd-switch .checked=${this._trying} text=${t('onLights')} title=${t('onLightsHelp')} data-role="on-lights" @change=${(/** @type {any} */ ev) => this.setTrying(ev.currentTarget.checked)}></cd-switch>
+      <span class="gfe-head-last"><cd-switch .checked=${this._trying} text=${t('onLights')} title=${t('onLightsHelp')} data-role="on-lights" @change=${(/** @type {any} */ ev) => this.setTrying(ev.currentTarget.checked)}></cd-switch>
       <cd-menu placement="bottom-end" label=${t('more', { name: e.name })} .items=${[
         { label: t('rename'), icon: 'edit', run: () => this.rename() },
         { label: t('duplicate'), icon: 'dup', run: () => this.duplicate() },
@@ -565,7 +565,7 @@ export class CdGameEffectPage extends CdElement {
         ...(isMakerId(this._game?.id ?? '') || e.under ? [{ separator: /** @type {const} */ (true) }, { label: t('beneath'), checked: !!e.under, run: () => this.set({ under: !e.under || undefined }) }] : []),
         { separator: true },
         { label: t('delete'), icon: 'trash', danger: true, run: () => this.deleteEffect() },
-      ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu>`;
+      ]}><cd-button ghost icon-only icon="more" label=${t('more', { name: e.name })}></cd-button></cd-menu></span>`;
     return html`<cd-page heading=${e.name} .crumbs=${crumbs} .actions=${actions}>
       <div class="gfe">
         <section class="gfe-when panel" aria-label=${t('when')}>

@@ -141,7 +141,8 @@ export class CdAnimPreview extends CdElement {
     this.last = performance.now();
     const step = (/** @type {number} */ now) => {
       if (!this.ticking) return;
-      const dt = Math.min(100, now - this.last);
+      // A frame's time can be a little before the moment run() noted: never a step back.
+      const dt = Math.max(0, Math.min(100, now - this.last));
       this.last = now;
       const a = this.animation, whole = roundOf(a), dur = Math.max(100, a?.duration_ms ?? 1200);
       this.elapsed += dt;
