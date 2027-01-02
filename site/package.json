@@ -4,5 +4,8 @@
   "description": "The upload tool for the website (site/deploy.sh), at one fixed version. Building the site needs nothing of it.",
   "devDependencies": {
     "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "ws": "^8.23.4"
   }
 }
